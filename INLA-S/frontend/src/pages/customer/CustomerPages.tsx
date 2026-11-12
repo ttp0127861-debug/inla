@@ -3,7 +3,6 @@ import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router-
 import {
   addSalesRelation,
   createContact,
-  createCustomer,
   CustomersApiError,
   customersErrorMessage,
   deactivateContact,
@@ -21,7 +20,6 @@ import {
   type ApiContact,
   type ApiCustomer,
   type ApiSalesRelation,
-  type CustomerInput,
   type CustomerType,
   type EntityStatus,
 } from "../../api/customers";
@@ -48,7 +46,6 @@ import {
 import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
 import {
   ContactFormFields,
-  contactFormTouched,
   phoneForForm,
   validateContactForm,
   type ContactFormFieldKey,
@@ -56,17 +53,23 @@ import {
 import { IconLock } from "../admin/adminUserIcons";
 import { customerFormIcons } from "./customerFormIcons";
 import { IconUnlink } from "./customerListIcons";
-import {
-  validateEmailField,
-  validatePhoneField,
-  validateProvinceField,
-  validateTaxIdField,
-  validateWebsiteField,
-} from "./customerValidation";
 import { CustomerLayoutSkeleton } from "../../components/ui/ListPanelState";
 import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
 import { Modal } from "../../components/ui/Modal";
 import { customerTabs, TabRow, type CustomerTabCounts } from "../../components/ui/Tabs";
+import { CustomerCreateForm } from "./CustomerCreateForm";
+import {
+  buildCustomerPayload,
+  contactPayloadFromRow,
+  contactRowFromApi,
+  emptyCustomerForm,
+  formFromCustomer,
+  newInlineContactRow,
+  validateCustomerForm,
+  type CustomerFormState,
+  type InlineContactFormState,
+  type InlineContactRow,
+} from "./customerFormShared";
 
 type CustomerCtx = {
   customer: ApiCustomer;
@@ -141,124 +144,6 @@ function userDisplayName(account: ApiUser | undefined, username: string): string
 type ListDraft = { q: string; customerType: string; province: string; status: string };
 
 const emptyListDraft: ListDraft = { q: "", customerType: "", province: "", status: "" };
-
-type CustomerFormState = CustomerInput;
-
-const emptyCustomerForm: CustomerFormState = {
-  customerType: "business",
-  name: "",
-  taxId: "",
-  phone: "",
-  email: "",
-  addressLine: "",
-  province: "",
-  shortName: "",
-  website: "",
-  notes: "",
-};
-
-type InlineContactFormState = {
-  fullName: string;
-  jobTitle: string;
-  department: string;
-  phone: string;
-  email: string;
-  notes: string;
-  isPrimary: boolean;
-};
-
-type InlineContactRow = InlineContactFormState & { id: string; contactId?: string };
-
-const emptyInlineContact: InlineContactFormState = {
-  fullName: "",
-  jobTitle: "",
-  department: "",
-  phone: "",
-  email: "",
-  notes: "",
-  isPrimary: true,
-};
-
-function newInlineContactRow(isPrimary: boolean): InlineContactRow {
-  return { ...emptyInlineContact, isPrimary, id: crypto.randomUUID() };
-}
-
-function contactRowFromApi(contact: ApiContact): InlineContactRow {
-  return {
-    id: contact.id,
-    contactId: contact.id,
-    fullName: contact.fullName,
-    jobTitle: contact.jobTitle ?? "",
-    department: contact.department ?? "",
-    phone: phoneForForm(contact.phone),
-    email: contact.email,
-    notes: contact.notes ?? "",
-    isPrimary: contact.isPrimary,
-  };
-}
-
-function contactPayloadFromRow(row: InlineContactRow) {
-  return {
-    fullName: row.fullName.trim(),
-    jobTitle: row.jobTitle.trim() || undefined,
-    department: row.department.trim() || undefined,
-    notes: row.notes.trim() || undefined,
-    email: row.email.trim(),
-    phone: normalizePhoneInput(row.phone.trim()),
-    isPrimary: row.isPrimary,
-  };
-}
-
-function formFromCustomer(customer: ApiCustomer): CustomerFormState {
-  return {
-    customerType: customer.customerType,
-    name: customer.name,
-    taxId: customer.taxId,
-    phone: phoneForForm(customer.phone),
-    email: customer.email,
-    addressLine: customer.addressLine,
-    province: customer.province,
-    shortName: customer.shortName ?? "",
-    website: customer.website ?? "",
-    notes: customer.notes ?? "",
-  };
-}
-
-function validateCustomerForm(form: CustomerFormState): Partial<Record<keyof CustomerFormState, string>> {
-  const errors: Partial<Record<keyof CustomerFormState, string>> = {};
-  if (!form.name.trim()) errors.name = "Nhập tên khách hàng.";
-  const taxErr = validateTaxIdField(form.taxId);
-  if (taxErr) errors.taxId = taxErr;
-  const phoneErr = validatePhoneField(form.phone);
-  if (phoneErr) errors.phone = phoneErr;
-  if (form.email.trim()) {
-    const emailErr = validateEmailField(form.email);
-    if (emailErr) errors.email = emailErr;
-  }
-  const provinceErr = validateProvinceField(form.province);
-  if (provinceErr) errors.province = provinceErr;
-  if (!form.addressLine.trim()) errors.addressLine = "Nhập địa chỉ.";
-  const websiteErr = validateWebsiteField(form.website);
-  if (websiteErr) errors.website = websiteErr;
-  return errors;
-}
-
-function buildCustomerPayload(form: CustomerFormState): CustomerInput {
-  const shortName = form.shortName?.trim();
-  const website = form.website?.trim();
-  return {
-    customerType: form.customerType,
-    name: form.name.trim(),
-    taxId: form.taxId.trim(),
-    phone: normalizePhoneInput(form.phone.trim()),
-    email: form.email.trim(),
-    addressLine: form.addressLine.trim(),
-    province: form.province.trim(),
-    notes: form.notes?.trim() || undefined,
-    shortName: shortName || undefined,
-    website: website || undefined,
-  };
-}
 
 function CustomerLayout() {
   const code = useCustomerCode();
@@ -383,7 +268,7 @@ export function CustomerListPage() {
   }, [applied]);
 
   useEffect(() => {
-    if (loading || distinctProvinces.length >= 3) return;
+    if (distinctProvinces.length >= 3) return;
     let cancelled = false;
     (async () => {
       for (let page = 1; page <= 2; page++) {
@@ -396,64 +281,89 @@ export function CustomerListPage() {
     return () => {
       cancelled = true;
     };
-  }, [loading, distinctProvinces.length]);
+  }, [distinctProvinces.length]);
 
   return (
     <>
       <PageTitle title="Quản lý khách hàng" aside={<Button to="/customers/new">+ Tạo khách hàng</Button>} />
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Card className="mb-4">
-        <div className="grid gap-3 md:grid-cols-[1fr_180px_180px_160px_auto_auto]">
-          <input
-            placeholder="Tìm theo tên khách hàng, mã số thuế, SĐT, email..."
-            className="h-10 rounded border border-[var(--color-input-border)] px-3 text-sm"
-            value={draft.q}
-            onChange={(event) => setDraft((prev) => ({ ...prev, q: event.target.value }))}
-          />
-          <select
-            className="h-10 rounded border border-[var(--color-input-border)] px-3 text-sm"
-            value={draft.customerType}
-            onChange={(event) => setDraft((prev) => ({ ...prev, customerType: event.target.value }))}
-          >
-            <option value="">Loại khách hàng</option>
-            <option value="business">Doanh nghiệp</option>
-            <option value="individual">Cá nhân</option>
-          </select>
-          <Combobox
-            placeholder="Tỉnh/Thành phố"
-            ariaLabel="Tỉnh/Thành phố"
-            value={draft.province}
-            options={distinctProvinces}
-            onChange={(province) => setDraft((prev) => ({ ...prev, province }))}
-          />
-          <select
-            className="h-10 rounded border border-[var(--color-input-border)] px-3 text-sm"
-            value={draft.status}
-            onChange={(event) => setDraft((prev) => ({ ...prev, status: event.target.value }))}
-          >
-            <option value="">Trạng thái</option>
-            <option value="active">Hoạt động</option>
-            <option value="inactive">Ngừng hoạt động</option>
-          </select>
-          <Button onClick={() => setApplied({ ...draft })}>Lọc</Button>
-          <Button
-            variant="text"
-            onClick={() => {
-              setDraft(emptyListDraft);
-              setApplied(emptyListDraft);
-            }}
-          >
-            Đặt lại
-          </Button>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[min(100%,16rem)] flex-1">
+            <Field
+              label="Tìm kiếm"
+              iconKind="search"
+              placeholder="Tên KH, MST, SĐT, email..."
+              value={draft.q}
+              onChange={(q) => setDraft((prev) => ({ ...prev, q }))}
+            />
+          </div>
+          <div className="w-full min-w-[10rem] sm:w-[11rem]">
+            <Field
+              label="Loại khách hàng"
+              iconKind="select"
+              as="select"
+              allowEmpty
+              options={[
+                { value: "business", label: "Doanh nghiệp" },
+                { value: "individual", label: "Cá nhân" },
+              ]}
+              placeholder="Tất cả"
+              value={draft.customerType}
+              onChange={(customerType) => setDraft((prev) => ({ ...prev, customerType }))}
+            />
+          </div>
+          <div className="w-full min-w-[10rem] sm:w-[12rem]">
+            <Combobox
+              label="Tỉnh/Thành phố"
+              iconKind="address"
+              placeholder="Tỉnh/Thành phố"
+              value={draft.province}
+              options={distinctProvinces}
+              onChange={(province) => setDraft((prev) => ({ ...prev, province }))}
+            />
+          </div>
+          <div className="w-full min-w-[10rem] sm:w-[11rem]">
+            <Field
+              label="Trạng thái"
+              iconKind="select"
+              as="select"
+              allowEmpty
+              options={[
+                { value: "active", label: "Hoạt động" },
+                { value: "inactive", label: "Ngừng hoạt động" },
+              ]}
+              placeholder="Tất cả"
+              value={draft.status}
+              onChange={(status) => setDraft((prev) => ({ ...prev, status }))}
+            />
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button onClick={() => setApplied({ ...draft })}>Lọc</Button>
+            <Button
+              variant="text"
+              onClick={() => {
+                setDraft(emptyListDraft);
+                setApplied(emptyListDraft);
+              }}
+            >
+              Đặt lại
+            </Button>
+          </div>
         </div>
       </Card>
       <DataTable
         loading={loading}
         emptyHint={FILTER_EMPTY_HINT}
         skeletonCells={["barWide", "bar", "bar", "barNarrow", "barWide", "bar", "pill"]}
+        columnWidths={["15%", "7%", "11%", "9%", "18%", "14%", "7%"]}
         columns={["Tên khách hàng", "Loại KH", "Mã số thuế", "Số điện thoại", "Email", "Tỉnh/Thành phố", "Trạng thái"]}
         rows={(rows ?? []).map((row) => [
-          <Link key={`${row.code}-name`} to={customerHref(row.code)} className="font-semibold text-[var(--color-action-primary)]">
+          <Link
+            key={`${row.code}-name`}
+            to={customerHref(row.code)}
+            className="inline font-semibold break-words text-[var(--color-action-primary)] [overflow-wrap:anywhere]"
+          >
             {row.name}
           </Link>,
           customerTypeLabel(row.customerType),
@@ -468,13 +378,10 @@ export function CustomerListPage() {
   );
 }
 
-function CustomerFormBody({ code }: { code?: string }) {
-  const editing = Boolean(code);
+function CustomerFormBody({ code }: { code: string }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
-  const isAdmin = Boolean(user?.groups.includes("ADMIN"));
-  const isSales = Boolean(user?.role === "SALES" || user?.groups.includes("SALES"));
+  const isAdmin = Boolean(useAuth().user?.groups.includes("ADMIN"));
   const [form, setForm] = useState<CustomerFormState>(emptyCustomerForm);
   const [inlineContacts, setInlineContacts] = useState<InlineContactRow[]>([newInlineContactRow(true)]);
   const [inlineContactErrors, setInlineContactErrors] = useState<
@@ -483,7 +390,7 @@ function CustomerFormBody({ code }: { code?: string }) {
   const [customerInfoOpen, setCustomerInfoOpen] = useState(true);
   const [contactsSectionOpen, setContactsSectionOpen] = useState(true);
   const [errors, setErrors] = useState<Partial<Record<keyof CustomerFormState, string>>>({});
-  const [loading, setLoading] = useState(editing);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
@@ -496,8 +403,8 @@ function CustomerFormBody({ code }: { code?: string }) {
   const [formProvinceSeed, setFormProvinceSeed] = useState<ApiCustomer[] | null>(null);
   const formDistinctProvinces = useDistinctProvinces(formProvinceSeed);
   const formProvinceOptions = useMemo(
-    () => provinceComboboxOptions(formDistinctProvinces, form.province, PROVINCE_OPTIONS, editing),
-    [formDistinctProvinces, form.province, editing],
+    () => provinceComboboxOptions(formDistinctProvinces, form.province, PROVINCE_OPTIONS, true),
+    [formDistinctProvinces, form.province],
   );
 
   useEffect(() => {
@@ -514,7 +421,7 @@ function CustomerFormBody({ code }: { code?: string }) {
   }, []);
 
   useEffect(() => {
-    if (!editing || !code) return;
+    if (!code) return;
     let active = true;
     Promise.all([getCustomer(code), listSalesRelations(code), listUsers(), listContacts(code)])
       .then(([detail, relations, users, contactList]) => {
@@ -545,10 +452,10 @@ function CustomerFormBody({ code }: { code?: string }) {
     return () => {
       active = false;
     };
-  }, [code, editing]);
+  }, [code]);
 
   useEffect(() => {
-    if (editing || !isAdmin) return;
+    if (!isAdmin) return;
     let active = true;
     listUsers()
       .then((result) => {
@@ -559,7 +466,7 @@ function CustomerFormBody({ code }: { code?: string }) {
     return () => {
       active = false;
     };
-  }, [editing, isAdmin]);
+  }, [isAdmin]);
 
   const setField = (key: keyof CustomerFormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -614,13 +521,13 @@ function CustomerFormBody({ code }: { code?: string }) {
     const contactErrorsById: Record<string, Partial<Record<ContactFormFieldKey, string>>> = {};
     if (form.customerType === "business") {
       for (const row of inlineContacts) {
-        const rowErrors = validateContactForm(row, editing ? { requireAll: true } : undefined);
+        const rowErrors = validateContactForm(row, { requireAll: true });
         if (Object.keys(rowErrors).length > 0) contactErrorsById[row.id] = rowErrors;
       }
       setInlineContactErrors(contactErrorsById);
     }
     if (Object.keys(nextErrors).length > 0 || Object.keys(contactErrorsById).length > 0) return;
-    if (editing && form.customerType === "business" && inlineContacts.length < 1) {
+    if (form.customerType === "business" && inlineContacts.length < 1) {
       setNotice("Doanh nghiệp phải có ít nhất một người liên hệ đang hoạt động.");
       return;
     }
@@ -629,62 +536,39 @@ function CustomerFormBody({ code }: { code?: string }) {
     setNotice(null);
     const payload = buildCustomerPayload(form);
     try {
-      if (editing && code) {
-        const { customer } = await updateCustomer(code, payload);
-        if (isAdmin) {
-          const toAdd = [...selectedSales].filter((username) => !initialSales.has(username));
-          const toRemove = [...initialSales].filter((username) => !selectedSales.has(username));
-          await Promise.all([
-            ...toAdd.map((username) => addSalesRelation(customer.code, username)),
-            ...toRemove.map((username) => removeSalesRelation(customer.code, username)),
-          ]);
-        }
-        if (form.customerType === "business") {
-          const remainingIds = new Set(
-            inlineContacts.map((row) => row.contactId).filter((id): id is string => Boolean(id)),
-          );
-          const toDeactivate = initialContactIds.filter((id) => !remainingIds.has(id));
-          try {
-            for (const contactId of toDeactivate) {
-              await deactivateContact(code, contactId);
-            }
-            for (const row of inlineContacts) {
-              const contactPayload = contactPayloadFromRow(row);
-              if (row.contactId) {
-                await updateContact(code, row.contactId, contactPayload);
-              } else {
-                await createContact(code, contactPayload);
-              }
-            }
-          } catch (contactError: unknown) {
-            setSaving(false);
-            setNotice(customersErrorMessage(contactError));
-            return;
-          }
-        }
-        navigate(customerHref(customer.code));
-      } else {
-        const { customer } = await createCustomer(payload);
-        if (isAdmin && selectedSales.size > 0) {
-          await Promise.all([...selectedSales].map((username) => addSalesRelation(customer.code, username)));
-        }
-        const contactsToCreate = inlineContacts.filter((row) => contactFormTouched(row));
-        if (form.customerType === "business" && contactsToCreate.length > 0) {
-          try {
-            for (const row of contactsToCreate) {
-              await createContact(customer.code, contactPayloadFromRow(row));
-            }
-          } catch (contactError: unknown) {
-            setSaving(false);
-            navigate(customerHref(customer.code), {
-              replace: true,
-              state: { notice: customersErrorMessage(contactError) },
-            });
-            return;
-          }
-        }
-        navigate(customerHref(customer.code));
+      const { customer } = await updateCustomer(code, payload);
+      if (isAdmin) {
+        const toAdd = [...selectedSales].filter((username) => !initialSales.has(username));
+        const toRemove = [...initialSales].filter((username) => !selectedSales.has(username));
+        await Promise.all([
+          ...toAdd.map((username) => addSalesRelation(customer.code, username)),
+          ...toRemove.map((username) => removeSalesRelation(customer.code, username)),
+        ]);
       }
+      if (form.customerType === "business") {
+        const remainingIds = new Set(
+          inlineContacts.map((row) => row.contactId).filter((id): id is string => Boolean(id)),
+        );
+        const toDeactivate = initialContactIds.filter((id) => !remainingIds.has(id));
+        try {
+          for (const contactId of toDeactivate) {
+            await deactivateContact(code, contactId);
+          }
+          for (const row of inlineContacts) {
+            const contactPayload = contactPayloadFromRow(row);
+            if (row.contactId) {
+              await updateContact(code, row.contactId, contactPayload);
+            } else {
+              await createContact(code, contactPayload);
+            }
+          }
+        } catch (contactError: unknown) {
+          setSaving(false);
+          setNotice(customersErrorMessage(contactError));
+          return;
+        }
+      }
+      navigate(customerHref(customer.code));
     } catch (saveError: unknown) {
       const message = customersErrorMessage(saveError);
       if (
@@ -709,8 +593,8 @@ function CustomerFormBody({ code }: { code?: string }) {
         ← Quay lại danh sách khách hàng
       </Link>
       <PageTitle
-        title={editing ? "Cập nhật khách hàng" : "Tạo khách hàng mới"}
-        aside={editing && code ? <Badge tone={statusTone(entityStatusLabel(customerStatus))}>{`${code} · ${entityStatusLabel(customerStatus)}`}</Badge> : undefined}
+        title="Cập nhật khách hàng"
+        aside={<Badge tone={statusTone(entityStatusLabel(customerStatus))}>{`${code} · ${entityStatusLabel(customerStatus)}`}</Badge>}
       />
       {notice ? <Notice tone="error">{notice}</Notice> : null}
       <Card className="space-y-4">
@@ -849,11 +733,6 @@ function CustomerFormBody({ code }: { code?: string }) {
             onChange={(value) => setField("notes", value)}
           />
         </div>
-        {!editing && isSales && user?.name ? (
-          <p className="mt-4 text-sm text-[var(--color-text-body)]">
-            <span className="font-medium text-[var(--color-text-muted)]">Sales phụ trách:</span> {user.name}
-          </p>
-        ) : null}
         </CollapsibleSection>
         {form.customerType === "business" ? (
           <CollapsibleSection
@@ -868,7 +747,6 @@ function CustomerFormBody({ code }: { code?: string }) {
             </Notice>
             <div className="mt-4 space-y-6">
               {inlineContacts.map((row, index) => {
-                const touched = contactFormTouched(row);
                 const rowErrors = inlineContactErrors[row.id] ?? {};
                 return (
                   <div key={row.id} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-4">
@@ -884,7 +762,7 @@ function CustomerFormBody({ code }: { code?: string }) {
                     <ContactFormFields
                       values={row}
                       errors={rowErrors}
-                      required={editing || touched}
+                      required
                       layout="grid"
                       primaryMode="checkbox"
                       isPrimary={row.isPrimary}
@@ -928,7 +806,7 @@ function CustomerFormBody({ code }: { code?: string }) {
           </>
         ) : null}
         <div className="mt-6 flex justify-end gap-3">
-          {editing && code && isAdmin && customerStatus === "active" ? (
+          {isAdmin && customerStatus === "active" ? (
             <Button to={customerHref(code, "deactivate")} variant="error-outline">
               Ngừng hoạt động
             </Button>
@@ -937,7 +815,7 @@ function CustomerFormBody({ code }: { code?: string }) {
             Hủy
           </Button>
           <Button loading={saving} onClick={save}>
-            {editing ? "Lưu thay đổi" : "Lưu"}
+            Lưu thay đổi
           </Button>
         </div>
       </Card>
@@ -946,7 +824,25 @@ function CustomerFormBody({ code }: { code?: string }) {
 }
 
 export function CustomerCreatePage() {
-  return <CustomerFormBody />;
+  const navigate = useNavigate();
+  return (
+    <>
+      <Link to="/customers" className="mb-3 inline-block text-sm text-[var(--color-action-primary)]">
+        ← Quay lại danh sách khách hàng
+      </Link>
+      <PageTitle title="Tạo khách hàng mới" />
+      <Card className="space-y-4">
+        <CustomerCreateForm
+          onCancel={() => navigate("/customers")}
+          onSuccess={(customer, _primaryContactId, options) =>
+            navigate(customerHref(customer.code), {
+              state: options?.notice ? { notice: options.notice } : undefined,
+            })
+          }
+        />
+      </Card>
+    </>
+  );
 }
 
 export function CustomerEditPage() {

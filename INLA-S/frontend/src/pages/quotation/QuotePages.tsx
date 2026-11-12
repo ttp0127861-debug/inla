@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { listContacts, listCustomers, type ApiContact, type ApiCustomer } from "../../api/customers";
 import {
@@ -43,7 +43,9 @@ import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState
 import { FILTER_EMPTY_HINT } from "../../components/ui/Skeleton";
 import { Dropzone } from "../../components/ui/Dropzone";
 import { Combobox } from "../../components/ui/Combobox";
+import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
 import { Field } from "../../components/ui/Field";
+import { fieldIcons, qaIcons, type FieldIconKind } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import {
   businessOutcomeLabel,
@@ -52,6 +54,7 @@ import {
 } from "../../lib/quotationLabels";
 import {
   emptyLineItemDraft,
+  lineItemFieldLabel,
   lineItemsFromDetail,
   lineItemsToInput,
   resolvedLineItems,
@@ -76,7 +79,9 @@ import {
 import { LineItemsEditor } from "./LineItemsEditor";
 import { LineContextHeading } from "./quoteLineReviewUi";
 import { consolidationLinePayload, PriceFormatGrid, pricesFromLineItems } from "./PriceFormatGrid";
-import { QuotationLayout, quoteHref, useQuotationCode, useQuotationContext } from "./quotationContext";
+import { newQuoCustomerRequestNo } from "../../lib/generateQuoRef";
+import { QuotationLayout, quoteHref, useQuotationCode, useQuotationContext, useQuotationDetail } from "./quotationContext";
+import { QuoteInlineCustomerDrawer } from "./QuoteInlineCustomerDrawer";
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -269,6 +274,7 @@ export function QuoteListPage() {
 type SalesFormState = {
   customerId: string;
   contactId: string;
+  customerRequestNo: string;
   lineItems: LineItemDraft[];
   printingDescription: string;
   deliveryLocation: string;
@@ -280,6 +286,7 @@ type SalesFormState = {
 const emptySalesForm: SalesFormState = {
   customerId: "",
   contactId: "",
+  customerRequestNo: "",
   lineItems: [emptyLineItemDraft(1)],
   printingDescription: "",
   deliveryLocation: "",
@@ -292,10 +299,19 @@ function customerComboboxLabel(customer: ApiCustomer): string {
   return `${customer.name} (${customer.code})`;
 }
 
+function formatLineValidationErrors(validation: LineItemValidation[]): string {
+  const parts = validation.map((row) => {
+    const labels = row.fields.map(lineItemFieldLabel).join(", ");
+    return `Dòng ${row.lineNumber}: ${labels}`;
+  });
+  return parts.join("; ");
+}
+
 function salesBodyFromForm(form: SalesFormState) {
   return {
     customerId: form.customerId,
     contactId: form.contactId || undefined,
+    customerRequestNo: form.customerRequestNo.trim() || undefined,
     lineItems: lineItemsToInput(form.lineItems),
     printingDescription: form.printingDescription || undefined,
     deliveryLocation: form.deliveryLocation || undefined,
@@ -309,7 +325,11 @@ function QuoteForm({ mode }: { mode: "create" | "edit" }) {
   const navigate = useNavigate();
   const editCode = useQuotationCode();
   const { user } = useAuth();
-  const [form, setForm] = useState<SalesFormState>(emptySalesForm);
+  const [form, setForm] = useState<SalesFormState>(() =>
+    mode === "create" ? { ...emptySalesForm, customerRequestNo: newQuoCustomerRequestNo() } : { ...emptySalesForm },
+  );
+  const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
+  const [customerDrawerFormKey, setCustomerDrawerFormKey] = useState(0);
   const [version, setVersion] = useState<number | undefined>();
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [contacts, setContacts] = useState<ApiContact[]>([]);
@@ -320,8 +340,13 @@ function QuoteForm({ mode }: { mode: "create" | "edit" }) {
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [lineValidation, setLineValidation] = useState<LineItemValidation[]>([]);
+  const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
+  const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
+  const [generalSectionOpen, setGeneralSectionOpen] = useState(false);
 
   const canMutate = user && !isAdmin(user.groups) && hasRole(user.groups, "SALES");
+  const customerReady = Boolean(form.customerId && selectedCustomer);
+  const showSalesSections = mode === "edit" || customerReady;
 
   useEffect(() => {
     if (mode !== "edit" || !editCode) return;
@@ -338,6 +363,7 @@ function QuoteForm({ mode }: { mode: "create" | "edit" }) {
           ...emptySalesForm,
           customerId: detail.quotation.customerId,
           contactId: detail.quotation.contactId ?? "",
+          customerRequestNo: detail.salesData?.customerRequestNo ?? "",
           lineItems: lineItemsFromDetail(detail),
           printingDescription: detail.salesData?.printingDescription ?? "",
           deliveryLocation: detail.salesData?.deliveryLocation ?? "",
@@ -403,29 +429,56 @@ function QuoteForm({ mode }: { mode: "create" | "edit" }) {
       setContacts([]);
       return;
     }
+    let active = true;
     listContacts(selectedCustomer.code)
-      .then((result) => setContacts(result.contacts.filter((c) => c.status === "active")))
-      .catch(() => setContacts([]));
+      .then((result) => {
+        if (!active) return;
+        const activeContacts = result.contacts.filter((c) => c.status === "active");
+        setContacts(activeContacts);
+        setForm((f) => {
+          if (f.contactId && activeContacts.some((c) => c.id === f.contactId)) return f;
+          if (activeContacts.length === 1) return { ...f, contactId: activeContacts[0]!.id };
+          return { ...f, contactId: "" };
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setContacts([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [form.customerId, selectedCustomer?.code]);
 
   const pickCustomer = (customer: ApiCustomer) => {
     setSelectedCustomer(customer);
     setForm((f) => ({ ...f, customerId: customer.id, contactId: "" }));
     setCustomerQuery(customerComboboxLabel(customer));
+    setBm02SectionOpen(true);
   };
 
   const customerOptions = useMemo(() => customers.map(customerComboboxLabel), [customers]);
   const selectedCustomerLabel = selectedCustomer ? customerComboboxLabel(selectedCustomer) : "";
+  const lineErrors = useMemo(() => validateLineItemDrafts(form.lineItems), [form.lineItems]);
+  const contactRuleOk = contacts.length === 0 || Boolean(form.contactId.trim());
+  const canSaveDraft = Boolean(canMutate && form.customerId && form.lineItems.length >= 1);
+  const canSubmitSales = Boolean(
+    canMutate && form.customerId && form.lineItems.length >= 1 && lineErrors.length === 0 && contactRuleOk,
+  );
 
   const saveDraft = async () => {
     if (!canMutate || !form.customerId) {
       setError("Chọn khách hàng và đảm bảo bạn có quyền Sales.");
       return;
     }
+    if (form.lineItems.length < 1) {
+      setError("Thêm ít nhất một dòng sản phẩm BM02.");
+      return;
+    }
     const validation = validateLineItemDrafts(form.lineItems);
     setLineValidation(validation);
     if (validation.length) {
-      setError("Kiểm tra các dòng sản phẩm (tên, sóng, kích thước, số lượng).");
+      setError(`Kiểm tra dòng sản phẩm BM02: ${formatLineValidationErrors(validation)}`);
       return;
     }
     setPending(true);
@@ -453,10 +506,18 @@ function QuoteForm({ mode }: { mode: "create" | "edit" }) {
 
   const sendSubmit = async () => {
     if (!canMutate) return;
+    if (form.lineItems.length < 1) {
+      setError("Thêm ít nhất một dòng sản phẩm BM02.");
+      return;
+    }
+    if (!contactRuleOk) {
+      setError("Chọn người liên hệ.");
+      return;
+    }
     const validation = validateLineItemDrafts(form.lineItems);
     setLineValidation(validation);
     if (validation.length) {
-      setError("Kiểm tra các dòng sản phẩm trước khi gửi xử lý.");
+      setError(`Kiểm tra dòng sản phẩm trước khi gửi: ${formatLineValidationErrors(validation)}`);
       return;
     }
     setPending(true);
@@ -499,98 +560,177 @@ function QuoteForm({ mode }: { mode: "create" | "edit" }) {
       ) : null}
       <div className="flex flex-col gap-4">
         <Card>
-          <h2 className="mb-4 font-semibold">Thông tin Khách hàng</h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Combobox
-              label="Tìm khách hàng"
-              required
-              allowCustom={false}
-              placeholder="Nhập tên hoặc mã KH"
-              value={selectedCustomerLabel}
-              onChange={(label) => {
-                const match = customers.find((customer) => customerComboboxLabel(customer) === label);
-                if (match) pickCustomer(match);
-              }}
-              onDraftChange={(draft) => {
-                setCustomerQuery(draft);
-                if (selectedCustomer && draft !== customerComboboxLabel(selectedCustomer)) {
-                  setSelectedCustomer(null);
-                  setForm((f) => ({ ...f, customerId: "", contactId: "" }));
-                }
-              }}
-              options={customerOptions}
-              disabled={!canMutate}
-            />
-            <Field
-              label="Người liên hệ"
-              as="select"
-              options={contacts.map((c) => ({ value: c.id, label: c.fullName }))}
-              value={form.contactId}
-              onChange={(value) => setForm((f) => ({ ...f, contactId: value }))}
-              disabled={!canMutate || !form.customerId}
-            />
-            <Field label="Mã số thuế" value={selectedCustomer?.taxId ?? ""} readOnly />
-            <Field label="Số điện thoại" value={selectedCustomer?.phone ?? ""} readOnly />
-            <Field label="Địa chỉ" value={selectedCustomer?.addressLine ?? ""} readOnly />
-          </div>
+          <CollapsibleSection
+            title="Thông tin khách hàng"
+            open={customerSectionOpen}
+            onToggle={() => setCustomerSectionOpen((v) => !v)}
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <p className="mb-1 text-sm font-medium text-[var(--color-text-body)]">Số YCBG</p>
+                <div className="flex items-stretch overflow-hidden rounded border border-[#d1d5db] bg-[#f9fafb] text-sm">
+                  <span className="flex items-center border-r border-[#d1d5db] bg-[#f3f4f6] px-3 font-semibold text-[var(--color-text-muted)]">
+                    QUO-
+                  </span>
+                  <input
+                    className="h-11 min-w-0 flex-1 bg-[#f9fafb] px-3 font-mono tabular-nums text-[var(--color-text-strong)]"
+                    readOnly
+                    value={form.customerRequestNo.replace(/^QUO-/i, "")}
+                    aria-label="Mã số yêu cầu báo giá"
+                  />
+                </div>
+              </div>
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <Combobox
+                    label="Tìm khách hàng"
+                    icon={fieldIcons.customer}
+                    required
+                    requiredInside
+                    allowCustom={false}
+                    placeholder="Nhập tên hoặc mã KH"
+                    value={selectedCustomerLabel}
+                    onChange={(label) => {
+                      const match = customers.find((customer) => customerComboboxLabel(customer) === label);
+                      if (match) pickCustomer(match);
+                    }}
+                    onDraftChange={(draft) => {
+                      setCustomerQuery(draft);
+                      if (selectedCustomer && draft !== customerComboboxLabel(selectedCustomer)) {
+                        setSelectedCustomer(null);
+                        setForm((f) => ({ ...f, customerId: "", contactId: "" }));
+                      }
+                    }}
+                    options={customerOptions}
+                    disabled={!canMutate}
+                  />
+                </div>
+                {canMutate ? (
+                  <CircleIconButton
+                    label="Tạo khách hàng mới"
+                    variant="add"
+                    onClick={() => {
+                      setCustomerDrawerFormKey((k) => k + 1);
+                      setCustomerDrawerOpen(true);
+                    }}
+                  />
+                ) : null}
+              </div>
+              {showSalesSections ? (
+                <>
+                  <Field
+                    label="Người liên hệ"
+                    iconKind="contact"
+                    as="select"
+                    options={contacts.map((c) => ({ value: c.id, label: c.fullName }))}
+                    value={form.contactId}
+                    onChange={(value) => setForm((f) => ({ ...f, contactId: value }))}
+                    disabled={!canMutate || !form.customerId}
+                  />
+                  <Field label="Mã số thuế" iconKind="tax" value={selectedCustomer?.taxId ?? ""} readOnly />
+                  <Field label="Số điện thoại" iconKind="phone" value={selectedCustomer?.phone ?? ""} readOnly />
+                  <Field label="Địa chỉ" iconKind="address" value={selectedCustomer?.addressLine ?? ""} readOnly />
+                </>
+              ) : null}
+            </div>
+            {mode === "create" && !showSalesSections ? (
+              <p className="mt-3 text-sm text-[var(--color-text-muted)]">Chọn khách hàng để nhập yêu cầu báo giá.</p>
+            ) : null}
+          </CollapsibleSection>
         </Card>
-        <Card>
-          <h2 className="mb-4 font-semibold">SKU</h2>
-          <LineItemsEditor
-            rows={form.lineItems}
-            validation={lineValidation}
-            disabled={!canMutate}
-            onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
-          />
-        </Card>
-        <Card>
-          <h2 className="mb-4 font-semibold">Thông tin chung</h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              label="Mô tả in ấn"
-              as="textarea"
-              value={form.printingDescription}
-              onChange={(v) => setForm((f) => ({ ...f, printingDescription: v }))}
-              disabled={!canMutate}
-            />
-            <Field
-              label="Địa điểm giao hàng"
-              value={form.deliveryLocation}
-              onChange={(v) => setForm((f) => ({ ...f, deliveryLocation: v }))}
-              disabled={!canMutate}
-            />
-            <Field
-              label="Thời gian giao mong muốn"
-              value={form.desiredDeliveryTime}
-              onChange={(v) => setForm((f) => ({ ...f, desiredDeliveryTime: v }))}
-              disabled={!canMutate}
-            />
-            <Field label="Ghi chú Sales" as="textarea" value={form.salesNote} onChange={(v) => setForm((f) => ({ ...f, salesNote: v }))} disabled={!canMutate} />
-            <Field
-              label="Yêu cầu bổ sung"
-              as="textarea"
-              value={form.additionalRequirements}
-              onChange={(v) => setForm((f) => ({ ...f, additionalRequirements: v }))}
-              disabled={!canMutate}
-            />
-          </div>
-        </Card>
-        <div className="flex justify-end gap-3">
-          <Button to={user?.role === "SALES" ? "/dashboard" : "/quotations"} variant="text">
-            Hủy
-          </Button>
-          {canMutate ? (
-            <>
-              <Button variant="secondary" disabled={pending} onClick={() => void saveDraft()}>
-                Lưu nháp
+        {showSalesSections ? (
+          <>
+            <Card>
+              <CollapsibleSection
+                title="Yêu cầu báo giá (BM02)"
+                open={bm02SectionOpen}
+                onToggle={() => setBm02SectionOpen((v) => !v)}
+              >
+                <LineItemsEditor
+                  rows={form.lineItems}
+                  validation={lineValidation}
+                  disabled={!canMutate}
+                  onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
+                />
+              </CollapsibleSection>
+            </Card>
+            <Card>
+              <CollapsibleSection
+                title="Thông tin chung"
+                open={generalSectionOpen}
+                onToggle={() => setGeneralSectionOpen((v) => !v)}
+              >
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Field
+                    label="Mô tả in ấn"
+                    iconKind="note"
+                    as="textarea"
+                    value={form.printingDescription}
+                    onChange={(v) => setForm((f) => ({ ...f, printingDescription: v }))}
+                    disabled={!canMutate}
+                  />
+                  <Field
+                    label="Thời gian giao mong muốn"
+                    iconKind="date"
+                    value={form.desiredDeliveryTime}
+                    onChange={(v) => setForm((f) => ({ ...f, desiredDeliveryTime: v }))}
+                    disabled={!canMutate}
+                  />
+                  <Field
+                    label="Ghi chú Sales"
+                    iconKind="note"
+                    as="textarea"
+                    value={form.salesNote}
+                    onChange={(v) => setForm((f) => ({ ...f, salesNote: v }))}
+                    disabled={!canMutate}
+                  />
+                  <Field
+                    label="Yêu cầu bổ sung"
+                    iconKind="note"
+                    as="textarea"
+                    value={form.additionalRequirements}
+                    onChange={(v) => setForm((f) => ({ ...f, additionalRequirements: v }))}
+                    disabled={!canMutate}
+                  />
+                </div>
+              </CollapsibleSection>
+            </Card>
+            <div className="flex justify-end gap-3">
+              <Button to={user?.role === "SALES" ? "/dashboard" : "/quotations"} variant="text">
+                Hủy
               </Button>
-              <Button disabled={pending} onClick={() => void sendSubmit()}>
-                Lưu & xử lý
-              </Button>
-            </>
-          ) : null}
-        </div>
+              {canMutate ? (
+                <>
+                  <Button variant="secondary" disabled={pending || !canSaveDraft} onClick={() => void saveDraft()}>
+                    Lưu nháp
+                  </Button>
+                  <Button disabled={pending || !canSubmitSales} onClick={() => void sendSubmit()}>
+                    Lưu & xử lý
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <div className="flex justify-end">
+            <Button to={user?.role === "SALES" ? "/dashboard" : "/quotations"} variant="text">
+              Hủy
+            </Button>
+          </div>
+        )}
       </div>
+      <QuoteInlineCustomerDrawer
+        open={customerDrawerOpen}
+        formKey={customerDrawerFormKey}
+        onClose={() => setCustomerDrawerOpen(false)}
+        onCreated={(customer, primaryContactId) => {
+          setCustomers((prev) => (prev.some((c) => c.id === customer.id) ? prev : [customer, ...prev]));
+          pickCustomer(customer);
+          if (primaryContactId) {
+            setForm((f) => ({ ...f, contactId: primaryContactId }));
+          }
+        }}
+      />
     </>
   );
 }
@@ -608,7 +748,8 @@ export function QuoteChrome({ children }: { children: ReactNode }) {
 }
 
 export function QuoteRequestPage() {
-  const { code, detail } = useQuotationContext();
+  const { code } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const snap = detail.customerSnapshot;
   const sales = detail.salesData;
@@ -618,12 +759,14 @@ export function QuoteRequestPage() {
   const [infoOpen, setInfoOpen] = useState(true);
 
   const customerName = detail.quotation.customerName ?? snap?.customerName ?? "—";
-  const rows: [string, string][] = [
-    ["Người liên hệ", detail.quotation.contactFullName ?? snap?.contactFullName ?? "—"],
-    ["Tổng số lượng", totalQty > 0 ? `${totalQty.toLocaleString("vi-VN")} thùng` : "—"],
-    ["Ngày giao mong muốn", sales?.desiredDeliveryTime ?? "—"],
-    ["Địa điểm giao hàng", sales?.deliveryLocation ?? "—"],
-    ["Mô tả in ấn", sales?.printingDescription ?? "—"],
+  const infoFields: { label: string; value: string; iconKind: FieldIconKind }[] = [
+    { label: "Số YCBG", value: sales?.customerRequestNo ?? "—", iconKind: "product" },
+    { label: "Người liên hệ", value: detail.quotation.contactFullName ?? snap?.contactFullName ?? "—", iconKind: "contact" },
+    { label: "Tổng số lượng", value: totalQty > 0 ? `${totalQty.toLocaleString("vi-VN")} thùng` : "—", iconKind: "quantity" },
+    { label: "Ngày giao mong muốn", value: sales?.desiredDeliveryTime ?? "—", iconKind: "date" },
+    { label: "Mô tả in ấn", value: sales?.printingDescription ?? "—", iconKind: "note" },
+    { label: "Ghi chú Sales", value: sales?.salesNote ?? "—", iconKind: "note" },
+    { label: "Yêu cầu bổ sung", value: sales?.additionalRequirements ?? "—", iconKind: "note" },
   ];
 
   return (
@@ -631,17 +774,14 @@ export function QuoteRequestPage() {
       <fieldset className={`mb-6 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 ${infoOpen ? "pb-3" : ""}`}>
         <SubFormLegend title={customerName} open={infoOpen} onToggle={() => setInfoOpen((value) => !value)} />
         {infoOpen ? (
-          <dl className="grid gap-4 md:grid-cols-2">
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs text-[var(--color-text-muted)]">{label}</dt>
-                <dd className="text-sm font-medium whitespace-pre-wrap">{value}</dd>
-              </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {infoFields.map((field) => (
+              <Field key={field.label} label={field.label} iconKind={field.iconKind} value={field.value} readOnly />
             ))}
-          </dl>
+          </div>
         ) : null}
       </fieldset>
-      <h3 className="mb-3 text-sm font-semibold">Dòng sản phẩm</h3>
+      <h3 className="mb-3 text-sm font-semibold">Chi tiết báo giá</h3>
       <LineItemsEditor rows={lineItemsFromDetail(detail)} onChange={() => {}} disabled />
       {canOpenSimilar ? (
         <div className="mt-6 flex gap-2">
@@ -706,137 +846,6 @@ function patchQaLine(rows: QaLinePayload[], lineNumber: number, patch: Partial<Q
 function patchRndLine(rows: RndLinePayload[], lineNumber: number, patch: Partial<RndLinePayload>): RndLinePayload[] {
   return rows.map((row) => (row.lineNumber === lineNumber ? { ...row, ...patch, lineNumber } : row));
 }
-
-function QaIcon({ children }: { children: ReactNode }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-8 w-8" aria-hidden>
-      {children}
-    </svg>
-  );
-}
-
-const qaIcons = {
-  result: (
-    <QaIcon>
-      <path d="M8 4h8v2H8z" />
-      <path d="M8 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1" />
-      <path d="m9 13 2 2 4-4" />
-    </QaIcon>
-  ),
-  note: (
-    <QaIcon>
-      <path d="M7 3h8l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
-      <path d="M15 3v5h5M8 13h8M8 17h5" />
-    </QaIcon>
-  ),
-  burst: (
-    <QaIcon>
-      <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z" />
-      <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" />
-    </QaIcon>
-  ),
-  compression: (
-    <QaIcon>
-      <path d="M12 3v6M9 6l3 3 3-3" />
-      <path d="M12 21v-6M9 18l3-3 3 3" />
-    </QaIcon>
-  ),
-  weight: (
-    <QaIcon>
-      <path d="M12 3v3" />
-      <path d="M5 8h14" />
-      <path d="M7 8 4 15h6L7 8zM17 8l-3 7h6l-3-7z" />
-      <path d="M12 6v15" />
-    </QaIcon>
-  ),
-  kcg: (
-    <QaIcon>
-      <path d="M12 3.5 14.8 9l6 .9-4.4 4.2 1 5.9L12 17.2 6.6 20l1-5.9L3.2 9.9 9.2 9z" />
-    </QaIcon>
-  ),
-  proposal: (
-    <QaIcon>
-      <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
-      <path d="m13.5 6.5 3 3" />
-    </QaIcon>
-  ),
-  plate: (
-    <QaIcon>
-      <rect x="4" y="6" width="16" height="12" rx="2" />
-      <path d="M8 10h8M8 14h5" />
-    </QaIcon>
-  ),
-  die: (
-    <QaIcon>
-      <path d="M5 4h14v6H5z" />
-      <path d="M8 10v10M16 10v10M8 15h8" />
-    </QaIcon>
-  ),
-  plan: (
-    <QaIcon>
-      <path d="M5 7h6M5 12h14M5 17h10" />
-      <path d="m14 5 3 2-3 2M19 15l-3 2 3 2" />
-    </QaIcon>
-  ),
-  glue: <img src="/icons/dan.png" alt="" className="h-8 w-8 object-contain" />,
-  staple: <img src="/icons/ghim.png" alt="" className="h-8 w-8 object-contain" />,
-  box: <img src="/icons/be.png" alt="" className="h-8 w-8 object-contain" />,
-  film: <img src="/icons/can-mang.png" alt="" className="h-8 w-8 object-contain" />,
-  flute: (
-    <QaIcon>
-      <path d="M3 15c2-4 4-4 6 0s4 4 6 0 4-4 6 0" />
-      <path d="M3 19h18" />
-    </QaIcon>
-  ),
-  crease: (
-    <QaIcon>
-      <path d="M5 6h14M5 12h14M5 18h14" />
-    </QaIcon>
-  ),
-  sheet: (
-    <QaIcon>
-      <rect x="4" y="5" width="16" height="14" rx="1" />
-      <path d="M8 9h8M8 13h5" />
-    </QaIcon>
-  ),
-  bundle: (
-    <QaIcon>
-      <path d="M4 8h16v10H4z" />
-      <path d="M8 8V6h8v2M12 8v10" />
-    </QaIcon>
-  ),
-  pallet: (
-    <QaIcon>
-      <path d="M4 8h16v6H4z" />
-      <path d="M6 14v3M12 14v3M18 14v3M4 17h16" />
-    </QaIcon>
-  ),
-  edge: (
-    <QaIcon>
-      <path d="M8 5v14M16 5v14" />
-      <path d="M4 8h4M16 8h4M4 16h4M16 16h4" />
-    </QaIcon>
-  ),
-  angle: (
-    <QaIcon>
-      <path d="M5 19h14" />
-      <path d="M5 19 16 7" />
-      <path d="M8 19a5 5 0 0 1 4-4" />
-    </QaIcon>
-  ),
-  water: (
-    <QaIcon>
-      <path d="M12 3s5 5.2 5 9a5 5 0 0 1-10 0c0-3.8 5-9 5-9z" />
-      <path d="M9 14h6" />
-    </QaIcon>
-  ),
-  paper: (
-    <QaIcon>
-      <path d="M7 3h7l5 5v13H7z" />
-      <path d="M14 3v5h5M9 13h6M9 17h4" />
-    </QaIcon>
-  ),
-};
 
 const PRINT_TITLES = {
   qa: "Tiêu chuẩn kiểm soát chất lượng",
@@ -1406,7 +1415,8 @@ function RndMinutesFields({
 const RND_ATTACHMENT_LIMIT = 10;
 
 function RndAttachmentBlock() {
-  const { code, detail } = useQuotationContext();
+  const { code } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const [files, setFiles] = useState<QuotationAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -1576,7 +1586,8 @@ function RndLineSubForm({
 }
 
 export function QuoteQaPage() {
-  const { code, detail, applyDetail } = useQuotationContext();
+  const { code, applyDetail } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
   const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() => buildQaLineState(detail));
@@ -1814,7 +1825,8 @@ export function QuoteQaPage() {
 }
 
 export function QuoteConsolidationPage() {
-  const { code, detail, applyDetail } = useQuotationContext();
+  const { code, applyDetail } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const data = detail.executorConsolidation;
   const rnd = detail.rndData;
@@ -1896,7 +1908,8 @@ export function QuoteConsolidationPage() {
 }
 
 export function QuoteAccountingPage() {
-  const { code, detail, applyDetail } = useQuotationContext();
+  const { code, applyDetail } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const data = detail.accountingData;
   const items = resolvedLineItems(detail);
@@ -1987,7 +2000,8 @@ export function QuoteAccountingPage() {
 }
 
 export function QuoteApprovalPage() {
-  const { code, detail, applyDetail, reload } = useQuotationContext();
+  const { code, applyDetail, reload } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const [approvalNote, setApprovalNote] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
@@ -2089,7 +2103,8 @@ function defaultUploadSection(role: string | undefined): UploadSection {
 }
 
 export function QuoteFilesPage() {
-  const { code, detail } = useQuotationContext();
+  const { code } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const sectionOptions = uploadSectionsForRole(user?.role);
   const [attachments, setAttachments] = useState<QuotationAttachment[]>([]);
@@ -2241,10 +2256,6 @@ export function QuoteHistoryPage() {
       )}
     </>
   );
-}
-
-export function QuotationDetailRoute({ children }: { children: ReactNode }) {
-  return <QuotationLayout>{children}</QuotationLayout>;
 }
 
 export function QuoteRevisionsPage() {
