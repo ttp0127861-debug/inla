@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: 'Thư mục cần quét (ví dụ: INLA-S/frontend/src)'
+        description: 'Thư mục cần quét (để trống = vùng của hôm nay)'
         required: false
-        default: 'toàn bộ repo'
+        default: ''
 
 permissions: {}
 
@@ -19,7 +19,7 @@ jobs:
   # Chỉ đọc: Gemini không có quyền ghi repo hay issue.
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     permissions:
       contents: read
       issues: read
@@ -35,23 +35,12 @@ jobs:
       - name: Build prompt
         env:
           GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ inputs.scope || 'toàn bộ repo' }}
-        run: |
-          node .github/scripts/ai-issues-cli.mjs export-existing "$RUNNER_TEMP/existing.json"
-          {
-            cat .github/prompts/gemini-scan.md
-            printf '\n## Phạm vi quét\n%s\n\n## Issue đã có (mở và đóng)\n' "$SCOPE"
-            cat "$RUNNER_TEMP/existing.json"
-          } > "$RUNNER_TEMP/prompt.md"
+          SCOPE: ${{ inputs.scope }}
+        run: node .github/scripts/ai-issues-cli.mjs gemini-prompt .github/prompts/gemini-scan.md "$RUNNER_TEMP/prompt.md"
       - name: Scan
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          gemini --skip-trust --approval-mode default --output-format json \
-            -p 'Làm đúng hướng dẫn ở trên. Chỉ trả về mảng JSON.' \
-            < "$RUNNER_TEMP/prompt.md" > "$RUNNER_TEMP/raw.json"
-      - name: Validate answer
-        run: node .github/scripts/ai-issues-cli.mjs extract-findings "$RUNNER_TEMP/raw.json" "$RUNNER_TEMP/findings.json"
+        run: node .github/scripts/ai-issues-cli.mjs run-gemini "$RUNNER_TEMP/prompt.md" "$RUNNER_TEMP/findings.json"
       - uses: actions/upload-artifact@v7
         with:
           name: findings

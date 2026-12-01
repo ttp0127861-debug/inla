@@ -1,17 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as lib from './ai-issues.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const item = (n, extra = {}) => ({
   title: `Lỗi ${n}`,
   files: [`src/a${n}.ts:10`],
   context: 'c',
+  scenario: 's',
   implementation: 'i',
   verification: 'v',
   ...extra,
 });
 const envelope = (response) => JSON.stringify({ response, stats: {} });
-const accept = (number, score, extra = {}) => ({ number, score, verdict: 'accept', files: ['INLA-S/frontend/src/a.ts'], ...extra });
+const rating = { severity: 'critical', likelihood: 'certain', effort: 'S', handoffReady: true };
+const accept = (number, extra = {}) => ({ number, verdict: 'accept', files: ['INLA-S/frontend/src/a.ts'], ...rating, ...extra });
 
 test('Gemini: an empty list is valid; fences and prose are tolerated', () => {
   assert.deepEqual(lib.parseGemini(envelope('[]')), []);
@@ -23,6 +29,32 @@ test('Gemini: errors, a missing array and incomplete findings throw', () => {
   assert.throws(() => lib.parseGemini(envelope('không có gì')));
   assert.throws(() => lib.parseGemini(envelope(JSON.stringify([{ title: 'x' }]))));
   assert.throws(() => lib.parseGemini('not json'));
+});
+
+const overload = { ok: false, stdout: '', text: 'Error\n  cause: { code: 503, message: "This model is currently experiencing high demand." }' };
+
+test('Gemini retry: overload waits, falls back to flash, then succeeds', () => {
+  const used = [];
+  const waits = [];
+  const call = (model) => {
+    used.push(model);
+    return used.length < 4 ? overload : { ok: true, stdout: envelope('[]'), text: '' };
+  };
+  const result = lib.scanWithRetry(call, (minutes) => waits.push(minutes));
+  assert.deepEqual(used, ['pro', 'pro', 'pro', 'flash']);
+  assert.deepEqual(waits, [2, 5, 5]);
+  assert.deepEqual(result, { model: 'flash', items: [] });
+});
+
+test('Gemini retry: an unusable answer is tried again; a bad key is not; endless overload fails', () => {
+  let n = 0;
+  const flaky = () => ({ ok: true, stdout: envelope((n += 1) === 1 ? 'xin lỗi' : '[]'), text: '' });
+  assert.deepEqual(lib.scanWithRetry(flaky, () => {}).items, []);
+  let calls = 0;
+  const badKey = () => ((calls += 1), { ok: false, stdout: '', text: '{"error":{"code": 400,"message":"API key not valid"}}' });
+  assert.throws(() => lib.scanWithRetry(badKey, () => {}), /không thử lại/);
+  assert.equal(calls, 1);
+  assert.throws(() => lib.scanWithRetry(() => overload, () => {}), /sau 5 lần/);
 });
 
 test('at most 10 new issues, in order', () => {
@@ -46,29 +78,49 @@ test('issue body has four sections and a marker; mentions are inert outside code
 });
 
 test('triage: the best 5 go to codex, the rest are ready, rejects are separate', () => {
-  const verdicts = Array.from({ length: 8 }, (_, i) => accept(i + 1, i * 10));
-  const plan = lib.planTriage([...verdicts, { number: 99, verdict: 'reject' }]);
-  assert.deepEqual(plan.codex.map((v) => v.number), [8, 7, 6, 5, 4]);
-  assert.deepEqual(plan.ready.map((v) => v.number), [3, 2, 1]);
+  const weak = [1, 2, 3].map((n) => accept(n, { severity: 'high', likelihood: 'likely' }));
+  const strong = [4, 5, 6, 7, 8].map((n) => accept(n));
+  const plan = lib.planTriage([...weak, ...strong, { number: 99, verdict: 'reject' }]);
+  assert.deepEqual(plan.codex.map((v) => v.number), [4, 5, 6, 7, 8]);
+  assert.deepEqual(plan.ready.map((v) => v.number), [1, 2, 3]);
   assert.deepEqual(plan.rejected.map((v) => v.number), [99]);
 });
 
 test('triage: an issue that needs a forbidden path is never sent to codex', () => {
   const plan = lib.planTriage([
-    accept(1, 100, { needsForbiddenPaths: true }),
-    accept(2, 90, { files: ['INLA-S/backend/db/migrations/047.sql'] }),
-    accept(3, 1),
+    accept(1, { needsForbiddenPaths: true }),
+    accept(2, { files: ['INLA-S/backend/db/migrations/047.sql'] }),
+    accept(3, { effort: 'L' }),
   ]);
   assert.deepEqual(plan.codex.map((v) => v.number), [3]);
   assert.deepEqual(plan.ready.map((v) => v.number), [1, 2]);
 });
 
+test('fixed score: ordering, cap for unclear work, minor issues are never automatic', () => {
+  const s = (extra) => lib.scoreOf({ ...rating, ...extra });
+  assert.equal(s({}), 100);
+  assert.ok(s({ severity: 'high' }) > s({ severity: 'medium' }));
+  assert.ok(s({ effort: 'S' }) > s({ effort: 'L' }));
+  assert.ok(s({ handoffReady: false }) < lib.MIN_AUTO_SCORE);
+  const plan = lib.planTriage([accept(1, { severity: 'low' }), accept(2, { handoffReady: false }), accept(3, { severity: 'high', likelihood: 'rare' })]);
+  assert.deepEqual(plan.codex, []);
+  assert.equal(plan.ready.length, 3);
+});
+
+test('findings without a real file:line are dropped, not created', () => {
+  const real = item(1, { files: ['.github/scripts/ai-issues.mjs:1'] });
+  const { kept, dropped } = lib.withEvidence([real, item(2), item(3, { files: ['.github/scripts/ai-issues.mjs'] })], root);
+  assert.deepEqual(kept, [real]);
+  assert.equal(dropped.length, 2);
+});
+
 test('verdict parsing', () => {
-  const ok = { verdict: 'accept', reason: 'r', score: 5, title: 't', body: 'b' };
+  const ok = { verdict: 'accept', reason: 'r', title: 't', body: 'b', ...rating };
   assert.equal(lib.parseVerdict(JSON.stringify({ structured_output: ok }), 7).number, 7);
   assert.equal(lib.parseVerdict(JSON.stringify({ result: JSON.stringify(ok) }), 7).title, 't');
   assert.throws(() => lib.parseVerdict(JSON.stringify({ is_error: true, result: 'x' }), 1));
   assert.throws(() => lib.parseVerdict(JSON.stringify({ structured_output: { ...ok, body: '' } }), 1));
+  assert.throws(() => lib.parseVerdict(JSON.stringify({ structured_output: { ...ok, severity: 'huge' } }), 1));
 });
 
 test('forbidden paths', () => {

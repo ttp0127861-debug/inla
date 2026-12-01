@@ -1,8 +1,11 @@
-// Pure helpers for the AI issue pipeline (Gemini -> Claude -> Codex). No I/O here.
+// Helpers for the AI issue pipeline (Gemini -> Claude -> Codex).
 import { createHash } from 'node:crypto';
+import { locationProblem } from './ai-context.mjs';
 
 export const MAX_NEW_ISSUES = 10;
 export const MAX_AUTO_CODEX = 5;
+/** Below this an issue is real but not worth doing automatically. */
+export const MIN_AUTO_SCORE = 40;
 export const BOT = 'github-actions[bot]';
 export const LABELS = {
   triage: ['fbca04', 'Gemini báo, chờ Claude duyệt'],
@@ -60,13 +63,61 @@ export function parseGemini(raw) {
   for (const item of items) {
     const ok =
       item &&
-      [item.title, item.context, item.implementation, item.verification].every(str) &&
+      [item.title, item.context, item.scenario, item.implementation, item.verification].every(str) &&
       Array.isArray(item.files) &&
       item.files.length > 0 &&
       item.files.every(str);
     if (!ok) throw new Error(`Invalid finding: ${JSON.stringify(item).slice(0, 200)}`);
   }
   return items;
+}
+
+/** Model and wait (minutes) before each try. Pro first; flash only when pro stays overloaded. */
+export const GEMINI_TRIES = [
+  { model: 'pro', wait: 0 },
+  { model: 'pro', wait: 2 },
+  { model: 'pro', wait: 5 },
+  { model: 'flash', wait: 5 },
+  { model: 'flash', wait: 5 },
+];
+
+/** Worth another try: overload, rate limit, server error, timeout. Bad key or bad request is not. */
+export function isTransient(text) {
+  const code = Number(/"?code"?:\s*(\d{3})\b/.exec(text)?.[1] ?? 0);
+  if (code) return code === 429 || code >= 500;
+  return /high demand|overloaded|UNAVAILABLE|RESOURCE_EXHAUSTED|ETIMEDOUT|ECONNRESET|fetch failed/i.test(text);
+}
+
+/** `call(model)` -> { ok, stdout, text }. Returns the first usable findings; throws when tries run out. */
+export function scanWithRetry(call, pause, tries = GEMINI_TRIES) {
+  let last = '';
+  for (const [index, { model, wait }] of tries.entries()) {
+    if (wait) pause(wait, last);
+    const run = call(model);
+    if (run.ok) {
+      try {
+        return { model, items: parseGemini(run.stdout) };
+      } catch (error) {
+        last = error.message;
+        continue;
+      }
+    }
+    last = run.text.trim().split('\n').slice(-12).join('\n');
+    if (!isTransient(run.text)) throw new Error(`Gemini lỗi, không thử lại (lần ${index + 1}, ${model}):\n${last}`);
+  }
+  throw new Error(`Gemini vẫn lỗi sau ${tries.length} lần:\n${last}`);
+}
+
+/** Keep findings whose every cited location is a real file and line. */
+export function withEvidence(items, root = '.') {
+  const kept = [];
+  const dropped = [];
+  for (const item of items) {
+    const problem = item.files.map((f) => locationProblem(f, root)).find(Boolean);
+    if (problem) dropped.push({ title: item.title, problem });
+    else kept.push(item);
+  }
+  return { kept, dropped };
 }
 
 /** Drop duplicates of any existing issue (open or closed) and cap the list, keeping Gemini's order. */
@@ -89,18 +140,28 @@ export function selectNew(items, existing, max = MAX_NEW_ISSUES) {
 export function issueBody(item) {
   const files = item.files.map((f) => `- \`${f}\``).join('\n');
   const text =
-    `## Context\n${item.context}\n\n## Target Files\n${files}\n\n` +
+    `## Context\n${item.context}\n\n**Kịch bản gây lỗi:** ${item.scenario}\n\n## Target Files\n${files}\n\n` +
     `## Implementation Details\n${item.implementation}\n\n## Verification\n${item.verification}\n`;
   return `${neutralizeMentions(text)}\n${marker(fingerprint(item))}\n`;
+}
+
+const SEVERITY = { critical: 4, high: 3, medium: 2, low: 1 };
+const LIKELIHOOD = { certain: 3, likely: 2, rare: 1 };
+const EFFORT = { S: 4, M: 2, L: 0 };
+/** Fixed scale 0-100: severity x likelihood, small bonus for low effort; unclear work is capped. */
+export function scoreOf(v) {
+  const raw = SEVERITY[v.severity] * LIKELIHOOD[v.likelihood] * 8 + EFFORT[v.effort];
+  return v.handoffReady ? raw : Math.min(raw, MIN_AUTO_SCORE - 1);
 }
 
 /** Claude verdicts -> actions. Accepted issues are ranked; the best `max` allowed ones get `codex`. */
 export function planTriage(verdicts, max = MAX_AUTO_CODEX) {
   const accepted = verdicts
     .filter((v) => v.verdict === 'accept')
+    .map((v) => ({ ...v, score: scoreOf(v) }))
     .sort((a, b) => b.score - a.score || a.number - b.number);
   const codex = accepted
-    .filter((v) => !v.needsForbiddenPaths && forbiddenPaths(v.files ?? []).length === 0)
+    .filter((v) => v.score >= MIN_AUTO_SCORE && !v.needsForbiddenPaths && forbiddenPaths(v.files ?? []).length === 0)
     .slice(0, max);
   const picked = new Set(codex.map((v) => v.number));
   return {
@@ -118,8 +179,11 @@ export function parseVerdict(raw, number) {
   const str = (s) => typeof s === 'string' && s.trim() !== '';
   if (!['accept', 'reject'].includes(v?.verdict)) throw new Error('Missing verdict');
   if (!str(v.reason)) throw new Error('Missing reason');
-  if (v.verdict === 'accept' && !(str(v.title) && str(v.body) && typeof v.score === 'number')) {
-    throw new Error('Missing enriched title, body or score');
+  if (v.verdict === 'accept') {
+    if (!str(v.title) || !str(v.body)) throw new Error('Missing enriched title or body');
+    if (!(v.severity in SEVERITY && v.likelihood in LIKELIHOOD && v.effort in EFFORT) || typeof v.handoffReady !== 'boolean') {
+      throw new Error('Missing rating');
+    }
   }
   return { ...v, number };
 }

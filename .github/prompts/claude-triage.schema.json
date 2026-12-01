@@ -1,11 +1,14 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["verdict", "reason", "score", "files", "needsForbiddenPaths", "title", "body"],
+  "required": ["verdict", "reason", "severity", "likelihood", "effort", "handoffReady", "files", "needsForbiddenPaths", "title", "body"],
   "properties": {
     "verdict": { "type": "string", "enum": ["accept", "reject"] },
     "reason": { "type": "string" },
-    "score": { "type": "number" },
+    "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+    "likelihood": { "type": "string", "enum": ["certain", "likely", "rare"] },
+    "effort": { "type": "string", "enum": ["S", "M", "L"] },
+    "handoffReady": { "type": "boolean" },
     "files": { "type": "array", "items": { "type": "string" } },
     "needsForbiddenPaths": { "type": "boolean" },
     "title": { "type": "string" },

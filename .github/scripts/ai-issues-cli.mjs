@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
+import * as ctx from './ai-context.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
@@ -32,15 +33,37 @@ function ensureLabels() {
 
 const commands = {
   // ---------------------------------------------------------------- Gemini
-  'export-existing'(file) {
+  'gemini-prompt'(promptFile, outFile) {
     const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));
-    writeFileSync(file, JSON.stringify(rows, null, 1));
+    const manual = (process.env.SCOPE ?? '').trim();
+    const area = ctx.areaOfDay();
+    const areas = manual ? ctx.areasFor([manual.endsWith('/') ? manual : `${manual}/`]) : [area];
+    const scope = manual || `${area.title}\n${area.scan.map((p) => `- ${p}`).join('\n')}`;
+    console.log('Phạm vi:', scope);
+    writeFileSync(
+      outFile,
+      `${readFileSync(promptFile, 'utf8')}\n## Phạm vi quét\n${scope}\n${ctx.contextText(areas)}\n## Issue đã có (mở và đóng)\n${JSON.stringify(rows, null, 1)}\n`,
+    );
   },
 
-  'extract-findings'(rawFile, outFile) {
-    const items = lib.parseGemini(readFileSync(rawFile, 'utf8'));
-    writeFileSync(outFile, JSON.stringify(items));
-    console.log(`Gemini trả về ${items.length} mục.`);
+  'run-gemini'(promptFile, outFile) {
+    const input = readFileSync(promptFile, 'utf8');
+    const call = (model) => {
+      console.log(`Gọi Gemini (${model})...`);
+      const args = ['--skip-trust', '--approval-mode', 'default', '--output-format', 'json', '-m', model, '-p', 'Làm đúng hướng dẫn ở trên. Chỉ trả về mảng JSON.'];
+      const run = spawnSync('gemini', args, { ...opts, input, timeout: 15 * 60 * 1000, killSignal: 'SIGKILL' });
+      if (run.error && run.error.code !== 'ETIMEDOUT') throw run.error;
+      return { ok: run.status === 0, stdout: run.stdout ?? '', text: `${run.error?.code ?? ''}\n${run.stdout ?? ''}\n${run.stderr ?? ''}` };
+    };
+    const pause = (minutes, reason) => {
+      console.log(`::warning::Gemini chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-300)}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, minutes * 60 * 1000);
+    };
+    const { model, items } = lib.scanWithRetry(call, pause);
+    const { kept, dropped } = lib.withEvidence(items);
+    for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
+    writeFileSync(outFile, JSON.stringify(kept));
+    console.log(`Gemini (${model}) trả về ${items.length} mục, giữ ${kept.length}.`);
   },
 
   'create-issues'(file) {
@@ -82,13 +105,15 @@ const commands = {
       const issue = json(join(dir, file));
       console.log(`::group::Issue #${issue.number}`);
       attempt(`Duyệt issue #${issue.number}`, () => {
-        const input = `${prompt}\n<issue>\n${JSON.stringify(issue)}\n</issue>\n`;
+        const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)));
+        const input = `${prompt}\n${rules}\n<issue>\n${JSON.stringify(issue)}\n</issue>\n`;
         const run = spawnSync('claude', args, { ...opts, input, timeout: 10 * 60 * 1000 });
         if (run.error) throw run.error;
         if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
         const verdict = lib.parseVerdict(run.stdout, issue.number);
         writeFileSync(join(outDir, file), JSON.stringify({ ...verdict, id: lib.readMarker(issue.body) }));
-        console.log(verdict.verdict, verdict.score ?? '', verdict.reason);
+        const rating = verdict.verdict === 'accept' ? `${lib.scoreOf(verdict)} điểm (${verdict.severity}, ${verdict.likelihood}, ${verdict.effort})` : '';
+        console.log(verdict.verdict, rating, verdict.reason);
       });
       console.log('::endgroup::');
     }
@@ -141,7 +166,8 @@ const commands = {
     const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
     if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
     const prompt = readFileSync(promptFile, 'utf8');
-    writeFileSync(outFile, `${prompt}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
+    const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)), { skills: true });
+    writeFileSync(outFile, `${prompt}\n${rules}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
   },
 
   // Runs after Codex in the job without write access. Writes change.patch and result.json.

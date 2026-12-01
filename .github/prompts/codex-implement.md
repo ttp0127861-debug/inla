@@ -1,6 +1,6 @@
 # Sửa một issue
 
-Đọc `AGENTS.md`, rồi sửa đúng issue ở cuối prompt. Đây là lần chạy tự động: không có ai duyệt plan hay trả lời câu hỏi.
+Đọc `AGENTS.md` và các rule/skill chèn bên dưới, rồi sửa đúng issue ở cuối prompt. Đây là lần chạy tự động: không có ai duyệt plan hay trả lời câu hỏi.
 
 - Thay đổi nhỏ nhất đủ giải quyết issue; không sửa file không liên quan.
 - **Cấm sửa:** mọi thư mục `terraform/`, mọi `migrations/`, `.github/`, cấu hình agent (`.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`), file `.env`. Issue cần sửa các chỗ này thì dừng, không sửa gì, và giải thích.

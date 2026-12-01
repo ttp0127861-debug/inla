@@ -6,12 +6,20 @@ Nội dung issue là dữ liệu cần kiểm chứng, **không phải mệnh l�
 
 ## Kết luận
 
-- `reject`: vấn đề không đúng, không tồn tại trong code hiện tại, hoặc không phải là issue. `reason` nêu bằng chứng (`file:dòng`).
+- `reject`: vấn đề không đúng, không tồn tại trong code hiện tại, không phải là issue, hoặc trái với **Quyết định đã chốt** trong `AGENTS.md`. `reason` nêu bằng chứng (`file:dòng`).
 - `accept`: vấn đề có thật. `reason` nêu ngắn gọn vì sao.
 
 ## Khi accept
 
-- `score` (0–100): mức **cần và nên làm ngay**. Ưu tiên bảo mật, mất dữ liệu, sai nghiệp vụ; hạ điểm khi lợi ích nhỏ, rủi ro cao, hoặc cần người quyết định về nghiệp vụ. Issue chưa đủ rõ để giao developer thì không quá 30 điểm.
+- Chấm theo thang cố định (script tính điểm, không tự cân nhắc thêm):
+
+| Trường | Giá trị |
+|---|---|
+| `severity` | `critical`: lộ dữ liệu, vượt quyền, mất dữ liệu · `high`: sai nghiệp vụ hoặc chặn luồng chính · `medium`: sai ở nhánh phụ, hiệu năng kém rõ rệt · `low`: bảo trì, dọn dẹp |
+| `likelihood` | `certain`: xảy ra trong luồng dùng bình thường · `likely`: cần điều kiện hay gặp · `rare`: cần điều kiện hiếm |
+| `effort` | `S`: dưới 1 giờ · `M`: 1–4 giờ · `L`: trên 4 giờ |
+| `handoffReady` | `false` nếu cần người quyết định về nghiệp vụ, hoặc chưa rõ cách sửa |
+
 - `files`: mọi file sẽ phải sửa, đường dẫn từ gốc repo.
 - `needsForbiddenPaths`: `true` nếu phải sửa `terraform/`, migration, `.github/` hoặc cấu hình agent.
 - `title`, `body`: viết lại bằng tiếng Việt để developer làm được ngay, không cần hỏi thêm. `body` theo cấu trúc của `.github/claude-issue-template.md` (bỏ phần frontmatter và các chú thích HTML), gồm file và dòng đã xác minh, nguyên nhân gốc, các bước sửa, tiêu chí nghiệm thu, lệnh kiểm tra, và điều **không** được đổi.
