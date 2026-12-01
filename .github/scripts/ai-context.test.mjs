@@ -52,6 +52,14 @@ test('a scan carries AGENTS.md, contracts and numbered code, but no tests or mig
   for (const bad of ['a/x.test.ts', 'INLA-S/backend/db/migrations/1.sql', 'a/dist/x.js', '.env', 'x.tfstate', 'x.tfvars']) assert.equal(ctx.isSource(bad), false, bad);
 });
 
+test('the scope for Cursor lists files, rules and references, and fits one command-line argument', () => {
+  for (const scan of plan) {
+    const text = ctx.scopeText(scan);
+    for (const f of [...scan.files, ...scan.areas.flatMap((a) => [...a.rules, ...a.refs])]) assert.ok(text.includes(f), f);
+    assert.ok(Buffer.byteLength(text) < 60_000, scan.title);
+  }
+});
+
 test('a typed folder is scanned alone; an empty or oversized one is refused', () => {
   const scan = ctx.scanOfScope('./INLA-S/backend/s3/', tracked, root);
   assert.ok(scan.files.every((f) => f.startsWith('INLA-S/backend/s3/')));

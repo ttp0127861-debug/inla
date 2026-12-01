@@ -185,6 +185,14 @@ export function areasFor(paths) {
   return [...out.values()];
 }
 
+/** Scope of a scan for an agent that opens the files itself. */
+export function scopeText({ title, areas, files }) {
+  const items = (paths) => paths.map((p) => `- ${p}`).join('\n') || '(không có)';
+  const rules = [...new Set(areas.flatMap((a) => a.rules))];
+  const refs = [...new Set(areas.flatMap((a) => a.refs))];
+  return `## Rule cần đọc\n${items(rules)}\n\n## Tài liệu tham chiếu\n${items(refs)}\n\n## Phạm vi quét: ${title}\n${items(files)}\n`;
+}
+
 /** Text of the rules (and skills) for some areas, ready to paste into a prompt. */
 export function contextText(areas, { skills = false, root = '.' } = {}) {
   const files = [...new Set(areas.flatMap((a) => [...a.rules, ...(skills ? a.skills : [])]))];

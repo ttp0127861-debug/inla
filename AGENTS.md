@@ -1,4 +1,4 @@
-# INLA — hướng dẫn cho agent tự động (Codex, Gemini)
+# INLA — hướng dẫn cho agent tự động (Codex, Gemini, Cursor)
 
 INLA-S (Sales): phần mềm báo giá thùng carton theo **đơn giá**; không tính tổng từ đơn giá × số lượng.
 

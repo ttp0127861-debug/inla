@@ -1,4 +1,4 @@
-# Duyệt một issue do Gemini tạo
+# Duyệt một issue do AI quét tạo
 
 Đây là lần chạy tự động, không có ai trả lời câu hỏi. Đọc code thật trong repo để xác minh issue ở cuối prompt, rồi trả kết luận theo schema. Không sửa file.
 

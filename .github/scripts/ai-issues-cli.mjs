@@ -71,13 +71,48 @@ const commands = {
       console.log(`::warning::Gemini chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-300)}`);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, minutes * 60 * 1000);
     };
-    const { model, items } = lib.scanWithRetry(call, pause, lib.geminiTries(process.env.GEMINI_MODEL));
+    const { model, items } = lib.scanWithRetry(call, pause, lib.geminiTries(process.env.GEMINI_MODEL), (name, text) =>
+      console.log(`::warning::Bỏ qua ${name}: ${text.replace(/\s+/g, ' ').slice(0, 1500)}`),
+    );
     const { kept, dropped } = lib.withEvidence(items);
     for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
     writeFileSync(outFile, JSON.stringify(kept));
     console.log(`Gemini (${model}) trả về ${items.length} mục, giữ ${kept.length}.`);
   },
 
+  // ---------------------------------------------------------------- Cursor
+  'cursor-prompt'(promptFile, outFile) {
+    const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));
+    const manual = (process.env.SCOPE ?? '').trim();
+    const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
+    const scan = manual ? ctx.scanOfScope(manual, tracked) : ctx.scanOfDay(ctx.scanPlan(tracked));
+    console.log(`Phạm vi: ${scan.title} — ${scan.files.length} file`);
+    mkdirSync('.ai-scan', { recursive: true });
+    writeFileSync('.ai-scan/issues.json', JSON.stringify(rows, null, 1));
+    writeFileSync(outFile, `${readFileSync(promptFile, 'utf8')}\n${ctx.scopeText(scan)}`);
+  },
+
+  'run-cursor'(promptFile, outFile) {
+    const model = (process.env.CURSOR_MODEL ?? '').trim();
+    const args = ['-p', '--mode', 'ask', '--trust', '--output-format', 'json', ...(model ? ['--model', model] : []), readFileSync(promptFile, 'utf8')];
+    const call = () => {
+      console.log(`Gọi Cursor (${model || 'model mặc định'})...`);
+      const run = spawnSync('agent', args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'], timeout: 40 * 60 * 1000, killSignal: 'SIGKILL' });
+      if (run.error && run.error.code !== 'ETIMEDOUT') throw run.error;
+      return { ok: run.status === 0, stdout: run.stdout ?? '', text: `${run.error?.code ?? ''}\n${run.stdout ?? ''}\n${run.stderr ?? ''}` };
+    };
+    const pause = (minutes, reason) => {
+      console.log(`::warning::Cursor chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-500)}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, minutes * 60 * 1000);
+    };
+    const items = lib.cursorScan(call, pause);
+    const { kept, dropped } = lib.withEvidence(items);
+    for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
+    writeFileSync(outFile, JSON.stringify(kept));
+    console.log(`Cursor trả về ${items.length} mục, giữ ${kept.length}.`);
+  },
+
+  // ---------------------------------------------------------------- Issues
   'create-issues'(file) {
     ensureLabels();
     const items = lib.selectNew(json(file), issuesOf('state=all'));

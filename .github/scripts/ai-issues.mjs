@@ -1,4 +1,4 @@
-// Helpers for the AI issue pipeline (Gemini -> Claude -> Codex).
+// Helpers for the AI issue pipeline (Gemini or Cursor -> Claude -> Codex).
 import { createHash } from 'node:crypto';
 import { locationProblem } from './ai-context.mjs';
 
@@ -8,7 +8,7 @@ export const MAX_AUTO_CODEX = 5;
 export const MIN_AUTO_SCORE = 40;
 export const BOT = 'github-actions[bot]';
 export const LABELS = {
-  triage: ['fbca04', 'Gemini báo, chờ Claude duyệt'],
+  triage: ['fbca04', 'AI quét báo, chờ Claude duyệt'],
   ready: ['0e8a16', 'Claude đã duyệt và enrich; gắn codex thủ công khi muốn'],
   codex: ['5319e7', 'Giao Codex làm'],
   rejected: ['b60205', 'Claude từ chối'],
@@ -50,19 +50,19 @@ export function neutralizeMentions(text) {
     .join('');
 }
 
-/** Gemini `generateContent` response -> array of findings. Throws when the answer is not usable. */
-export function parseGemini(raw) {
-  const response = JSON.parse(raw);
-  if (response.error) throw new Error(`Gemini error: ${JSON.stringify(response.error)}`);
-  const candidate = response.candidates?.[0];
-  if (candidate?.finishReason !== 'STOP') {
-    throw new Error(`Gemini dừng giữa chừng: ${candidate?.finishReason ?? JSON.stringify(response.promptFeedback ?? {})}`);
+/** Text of an answer -> array of findings. Throws when it is not usable. */
+export function parseFindings(text) {
+  const outer = text.slice(text.indexOf('['), text.lastIndexOf(']') + 1);
+  const fenced = /```(?:json)?\s*(\[[\s\S]*\])\s*```/.exec(text)?.[1];
+  let items;
+  for (const candidate of [fenced, outer]) {
+    try {
+      items ??= JSON.parse(candidate);
+    } catch {
+      // try the next candidate
+    }
   }
-  const text = (candidate.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
-  const start = text.indexOf('[');
-  const end = text.lastIndexOf(']');
-  if (start < 0 || end < start) throw new Error('Gemini answer has no JSON array');
-  const items = JSON.parse(text.slice(start, end + 1));
+  if (!Array.isArray(items)) throw new Error('Answer has no JSON array');
   const str = (v) => typeof v === 'string' && v.trim() !== '';
   for (const item of items) {
     const ok =
@@ -76,12 +76,51 @@ export function parseGemini(raw) {
   return items;
 }
 
+/** Gemini `generateContent` response -> array of findings. Throws when the answer is not usable. */
+export function parseGemini(raw) {
+  const response = JSON.parse(raw);
+  if (response.error) throw new Error(`Gemini error: ${JSON.stringify(response.error)}`);
+  const candidate = response.candidates?.[0];
+  if (candidate?.finishReason !== 'STOP') {
+    throw new Error(`Gemini dừng giữa chừng: ${candidate?.finishReason ?? JSON.stringify(response.promptFeedback ?? {})}`);
+  }
+  return parseFindings((candidate.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join(''));
+}
+
+/** Cursor CLI `--output-format json` result (last line) -> array of findings. Throws when the answer is not usable. */
+export function parseCursor(raw) {
+  const result = JSON.parse(raw.trim().split('\n').at(-1));
+  if (result.is_error || typeof result.result !== 'string') throw new Error(`Cursor error: ${JSON.stringify(result).slice(0, 500)}`);
+  return parseFindings(result.result);
+}
+
+/** `call()` -> { ok, stdout, text }. One more try after a failure, unless the key, model or plan is the problem. */
+export function cursorScan(call, pause) {
+  let last = '';
+  for (const wait of [0, 3]) {
+    if (wait) pause(wait, last);
+    const run = call();
+    if (run.ok) {
+      try {
+        return parseCursor(run.stdout);
+      } catch (error) {
+        last = `${error.message}\n${run.stdout.slice(0, 1500)}`;
+        continue;
+      }
+    }
+    last = run.text.trim().slice(-1500);
+    if (/api key|authenticat|cannot use this model|usage limit|upgrade|unknown option/i.test(run.text)) break;
+  }
+  throw new Error(`Cursor lỗi:\n${last}`);
+}
+
+/** The free tier allows 20 requests a day for this model; each try is one request. */
 /** The free tier allows 20 requests a day for this model; each try is one request. */
 export const GEMINI_MODEL = 'gemini-3.8-flash';
-/** Model and wait (minutes) before each try: the preferred model first, then the fallbacks once each. */
+/** Model and wait (minutes) before each try: the preferred model first, then the fallbacks, twice each. */
 export function geminiTries(preferred) {
   const [first, ...rest] = new Set([preferred || GEMINI_MODEL, GEMINI_MODEL, 'gemini-flash-latest']);
-  return [...[0, 2, 5].map((wait) => ({ model: first, wait })), ...rest.map((model) => ({ model, wait: 5 }))];
+  return [...[0, 2, 5].map((wait) => ({ model: first, wait })), ...rest.flatMap((model) => [5, 10].map((wait) => ({ model, wait })))];
 }
 
 /** This key cannot use the model today: unknown model, no quota, or the daily quota is used up. Waiting is useless. */
@@ -97,7 +136,7 @@ export function isTransient(text) {
 }
 
 /** `call(model)` -> { ok, stdout, text }. Returns the first usable findings; throws when tries run out. */
-export function scanWithRetry(call, pause, tries = geminiTries()) {
+export function scanWithRetry(call, pause, tries = geminiTries(), warn = () => {}) {
   const exhausted = new Set();
   let calls = 0;
   let last = '';
@@ -120,6 +159,7 @@ export function scanWithRetry(call, pause, tries = geminiTries()) {
     if (isExhausted(run.text)) {
       exhausted.add(model);
       skipWait = true;
+      warn(model, run.text);
     } else if (!isTransient(run.text)) {
       throw new Error(`Gemini lỗi, không thử lại (lần ${calls}, ${model}):\n${last}`);
     }
@@ -140,7 +180,7 @@ export function withEvidence(items, root = '.') {
   return { kept, dropped };
 }
 
-/** Drop duplicates of any existing issue (open or closed) and cap the list, keeping Gemini's order. */
+/** Drop duplicates of any existing issue (open or closed) and cap the list, keeping the given order. */
 export function selectNew(items, existing, max = MAX_NEW_ISSUES) {
   const ids = new Set(existing.map((i) => readMarker(i.body)).filter(Boolean));
   const titles = new Set(existing.map((i) => normalize(i.title)));

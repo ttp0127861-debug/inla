@@ -40,8 +40,8 @@ const noQuota = { ok: false, stdout: '', text: 'code: 429, Quota exceeded for me
 const [FLASH, LATEST] = [lib.GEMINI_MODEL, 'gemini-flash-latest'];
 
 test('Gemini tries: flash by default; another model falls back to flash; few requests', () => {
-  for (const model of [undefined, '', FLASH]) assert.deepEqual(lib.geminiTries(model).map((t) => t.model), [FLASH, FLASH, FLASH, LATEST]);
-  assert.deepEqual(lib.geminiTries('pro-x').map((t) => t.model), ['pro-x', 'pro-x', 'pro-x', FLASH, LATEST]);
+  for (const model of [undefined, '', FLASH]) assert.deepEqual(lib.geminiTries(model).map((t) => t.model), [FLASH, FLASH, FLASH, LATEST, LATEST]);
+  assert.deepEqual(lib.geminiTries('pro-x').map((t) => t.model), ['pro-x', 'pro-x', 'pro-x', FLASH, FLASH, LATEST, LATEST]);
 });
 
 test('Gemini retry: overload waits, falls back, then succeeds', () => {
@@ -64,6 +64,11 @@ test('Gemini retry: a model without quota, or unknown, is skipped without waitin
     assert.equal(lib.scanWithRetry(call, () => assert.fail('waited'), lib.geminiTries('pro-x')).model, FLASH);
     assert.deepEqual(used, ['pro-x', FLASH]);
   }
+  const answers = [overload, noQuota, overload, { ok: true, stdout: envelope('[]'), text: '' }];
+  const waits = [];
+  const warned = [];
+  assert.equal(lib.scanWithRetry(() => answers.shift(), (m) => waits.push(m), undefined, (model) => warned.push(model)).model, LATEST);
+  assert.deepEqual([waits, warned], [[2, 10], [FLASH]]);
   assert.throws(() => lib.scanWithRetry(() => noQuota, () => assert.fail('waited')), /sau 2 lần.*hạn mức.*flash/);
 });
 
@@ -83,7 +88,30 @@ test('Gemini retry: an unusable answer is tried again; a bad key is not; endless
   const badKey = () => ((calls += 1), { ok: false, stdout: '', text: '{"error":{"code": 400,"message":"API key not valid"}}' });
   assert.throws(() => lib.scanWithRetry(badKey, () => {}), /không thử lại/);
   assert.equal(calls, 1);
-  assert.throws(() => lib.scanWithRetry(() => overload, () => {}), /sau 4 lần/);
+  assert.throws(() => lib.scanWithRetry(() => overload, () => {}), /sau 5 lần/);
+});
+
+test('Cursor: result line is parsed; prose with brackets around a fence is tolerated; errors throw', () => {
+  const line = (result, is_error = false) => JSON.stringify({ type: 'result', is_error, result });
+  assert.deepEqual(lib.parseCursor(line('[]')), []);
+  const text = 'Đã quét [51 file].\n```json\n' + JSON.stringify([item(1, { context: 'code: ```a[0]```' })]) + '\n```\nHết [xong].';
+  assert.equal(lib.parseCursor(`cảnh báo\n${line(text)}\n`).length, 1);
+  for (const bad of [line('Tôi không thể'), line('[]', true), '{}', '']) assert.throws(() => lib.parseCursor(bad));
+});
+
+test('Cursor: one more try after a failure, none for a bad key or model', () => {
+  const good = { ok: true, stdout: JSON.stringify({ is_error: false, result: '[]' }), text: '' };
+  for (const first of [{ ok: false, stdout: '', text: 'ECONNRESET' }, { ...good, stdout: 'xin lỗi' }]) {
+    const answers = [first, good];
+    const waits = [];
+    assert.deepEqual(lib.cursorScan(() => answers.shift(), (m) => waits.push(m)), []);
+    assert.deepEqual(waits, [3]);
+  }
+  for (const text of ['The provided API key is invalid.', 'Authentication required.', 'Cannot use this model: x.', 'You hit your usage limit']) {
+    let calls = 0;
+    assert.throws(() => lib.cursorScan(() => ((calls += 1), { ok: false, stdout: '', text }), () => {}), /Cursor lỗi/);
+    assert.equal(calls, 1, text);
+  }
 });
 
 test('at most 10 new issues, in order', () => {
