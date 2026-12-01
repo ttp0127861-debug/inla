@@ -1,4 +1,4 @@
-/** camelCase API field → snake_case DB column on `quotation_line_qa`. */
+/** camelCase API field → snake_case DB column on `quotation_line_items_qa`. */
 
 const QA_LINE_COLUMN_MAP = [
   ["qualityAssessmentResult", "quality_assessment_result"],
@@ -110,10 +110,18 @@ function qaLineUpdateParams(line) {
   });
 }
 
+const QA_DB_COPY_LIST = QA_LINE_COLUMN_MAP.map(([, col]) => col).join(", ");
+
+function qaFlatSelectList(alias = "qa") {
+  return QA_LINE_COLUMN_MAP.map(([, col]) => `${alias}.${col}`).join(", ");
+}
+
 module.exports = {
   QA_LINE_COLUMN_MAP,
   QA_LINE_SQL_SELECT,
+  QA_DB_COPY_LIST,
   mapQaLineRowFromDb,
   qaLineUpdateAssignments,
   qaLineUpdateParams,
+  qaFlatSelectList,
 };

@@ -6,6 +6,9 @@ import {
   signIn,
   signOut,
 } from "aws-amplify/auth";
+import { canAccessPath, mapPermittedURLs } from "./routeAccess";
+
+export { canAccessPath, mapPermittedURLs } from "./routeAccess";
 
 export const cognitoConfig = {
   region: "ap-southeast-1",
@@ -22,12 +25,16 @@ const homeByGroup: Record<(typeof groupOrder)[number], string> = {
   SALES: "/dashboard",
   QA: "/dashboard/qa",
   "R&D": "/dashboard/rnd",
-  /** Same overview experience as Executor (department head planning). */
-  ACCOUNTING: "/dashboard/executor",
+  ACCOUNTING: "/dashboard/accounting",
 };
 
 export type AuthUser = {
   email: string;
+  /** Cognito username — so sánh với sales_owner_username (viết thường). */
+  username: string;
+  /** Mã sale (backend) — 3 chữ số trong Số YCBG; thiếu → 000. */
+  userId?: string | number | null;
+  phoneNumber?: string;
   name: string;
   initials: string;
   groups: string[];
@@ -52,13 +59,13 @@ Amplify.configure({
 
 const sectionsByRole: Record<string, string[]> = {
   ADMIN: ["overview", "quotations", "tasks", "customers", "reports", "admin"],
-  DIRECTOR: ["overview", "quotations", "reports"],
-  EXECUTOR: ["overview", "quotations", "tasks", "reports"],
+  DIRECTOR: ["overview", "reports"],
+  EXECUTOR: ["overview", "tasks", "reports"],
   SALES: ["overview", "customers"],
   QA: ["overview", "tasks"],
   "R&D": ["overview", "tasks"],
-  /** Mirror EXECUTOR — Trưởng phòng Kế hoạch. */
-  ACCOUNTING: ["overview", "quotations", "tasks", "reports"],
+  /** Mirror EXECUTOR — Trưởng phòng Kế hoạch. Menu «Báo giá» chỉ ADMIN. */
+  ACCOUNTING: ["overview", "tasks", "reports"],
 };
 
 /** Screen Inventory §9 — RPT-03 departments excludes SALES; other report tabs need reports section. */
@@ -73,80 +80,22 @@ export function sectionsFor(role: string): string[] {
   return sectionsByRole[role] ?? sectionsByRole.SALES;
 }
 
-function dashboardRole(path: string): string | null {
-  if (path.startsWith("/dashboard/executor")) return "EXECUTOR";
-  if (path.startsWith("/dashboard/qa")) return "QA";
-  if (path.startsWith("/dashboard/rnd")) return "R&D";
-  if (path.startsWith("/dashboard/accounting")) return "ACCOUNTING";
-  if (path.startsWith("/dashboard/director")) return "DIRECTOR";
-  if (path.startsWith("/dashboard/admin")) return "ADMIN";
-  if (path === "/dashboard") return "SALES";
-  return null;
-}
-
-function sectionFor(path: string): string | null {
-  const dashboard = dashboardRole(path);
-  if (dashboard) return "overview";
-  if (path.startsWith("/quotations")) return "quotations";
-  if (path.startsWith("/tasks")) return "tasks";
-  if (path.startsWith("/customers")) return "customers";
-  if (path.startsWith("/reports")) return "reports";
-  if (path.startsWith("/admin")) return "admin";
-  return null;
-}
-
-const quotationUtilityRoutes = new Set(["new", "clone", "resubmit", "similar-product", "similar-customer"]);
-const quotationMutationSegments = new Set(["edit", "send"]);
-
-/** Detail of an existing quotation (workflow tabs). Excludes list, create, clone, and sales edit/send. */
-function isQuotationWorkflowPath(path: string): boolean {
-  const parts = path.split("/").filter(Boolean);
-  if (parts[0] !== "quotations" || parts.length < 2) return false;
-  const code = decodeURIComponent(parts[1] ?? "");
-  if (quotationUtilityRoutes.has(code)) return false;
-  const segment = parts[2];
-  if (segment && quotationMutationSegments.has(segment)) return false;
-  return true;
-}
-
-/** Sales creates a quotation, continues on the draft editor, then opens the saved detail. */
-function salesCanOpenQuotation(path: string): boolean {
-  if (path === "/quotations/new") return true;
-  const parts = path.split("/").filter(Boolean);
-  if (parts[0] !== "quotations" || parts.length < 2) return false;
-  const code = decodeURIComponent(parts[1] ?? "");
-  if (quotationUtilityRoutes.has(code)) return false;
-  if (parts[2] === "edit") return true;
-  return isQuotationWorkflowPath(path);
-}
-
-export function canAccessPath(groups: string[], path: string): boolean {
-  const role = orderedGroups(groups)[0] ?? "SALES";
-  const required = dashboardRole(path);
-  if (required) {
-    if (role === "ACCOUNTING" && required === "EXECUTOR") return true;
-    return required === role;
-  }
-  if (path.startsWith("/quotations") && (role === "SALES" || role === "QA" || role === "R&D")) {
-    if (role === "QA" || role === "R&D") return isQuotationWorkflowPath(path);
-    if (role === "SALES") return salesCanOpenQuotation(path);
-    return false;
-  }
-  if (path.startsWith("/reports")) {
-    if (role === "SALES" || role === "QA" || role === "R&D") return false;
-    return canAccessReportTab(role, path);
-  }
-  const section = sectionFor(path);
-  if (!section) return true;
-  return sectionsFor(role).includes(section);
-}
+/** Error and demo shells are allow-listed so the redirect does not loop. They are not a place to resume after login. */
+const postLoginDeadEnds = ["/shared/forbidden", "/shared/not-found"] as const;
 
 export function destinationFor(groups: string[], from?: string): string {
   const home = homeFor(groups);
-  if (from && from.startsWith("/") && from !== "/" && !from.startsWith("/forgot") && !from.startsWith("/reset") && canAccessPath(groups, from)) {
+  const permitted = mapPermittedURLs(groups);
+  if (from && isResumePath(from) && canAccessPath(permitted, from)) {
     return from;
   }
   return home;
+}
+
+function isResumePath(from: string): boolean {
+  if (!from.startsWith("/") || from === "/" || from.startsWith("/forgot") || from.startsWith("/reset")) return false;
+  const path = from.split("?")[0]?.split("#")[0] ?? from;
+  return !postLoginDeadEnds.some((deadEnd) => path === deadEnd);
 }
 
 export function homeFor(groups: string[]): string {
@@ -246,17 +195,25 @@ async function userFromToken(payload: Record<string, unknown>): Promise<AuthUser
   let name = claimString(payload.name);
   let email = claimString(payload.email);
   let level = claimString(payload["custom:level"]);
+  let userId = claimString(payload["custom:userId"]) || claimString(payload["custom:userid"]);
 
-  if (!name || !email || !level) {
+  if (!name || !email || !level || !userId) {
     const attributes = await fetchUserAttributes();
     name = name || attributes.name || "";
     email = email || attributes.email || "";
     level = level || attributes["custom:level"] || "";
+    userId = userId || attributes["custom:userId"] || attributes["custom:userid"] || "";
   }
 
   const displayName = name || email || "Người dùng";
+  const username =
+    claimString(payload["cognito:username"]) ||
+    claimString(payload.preferred_username) ||
+    (email.includes("@") ? email.split("@")[0]! : email);
   return {
     email,
+    username,
+    userId: userId.trim() || null,
     name: displayName,
     initials: initialsFrom(displayName),
     groups,

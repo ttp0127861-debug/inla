@@ -1,5 +1,6 @@
 import type { CycleType, WorkflowStatus } from "../../api/quotations";
 import { getQuotation, listQuotations } from "../../api/quotations";
+import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import type {
   BusinessReportResponse,
   DepartmentsReportResponse,
@@ -81,11 +82,15 @@ async function loadOperationsDetailRows(filters: ReportFilterState): Promise<Ops
     .filter((row) => inReportRange(row.createdAt, filters.fromDate, filters.toDate))
     .slice(0, 50);
   const details = await mapInChunks(scoped, 6, (row) => getQuotation(row.code));
-  return details.map((detail) => {
+  return details.map((detail, index) => {
     const slaTask = activeSlaTask(detail.tasks);
+    const listRow = scoped[index];
     return {
       code: detail.quotation.code,
-      customerName: detail.quotation.customerName ?? "—",
+      customerName: quotationDisplayCustomerName({
+        customerName: listRow?.customerName ?? detail.quotation.customerName,
+        customerSnapshot: detail.customerSnapshot,
+      }),
       cycleType: detail.quotation.currentCycleType,
       workflowStatus: detail.quotation.workflowStatus,
       slaState: slaTask?.slaAlertState ?? "normal",

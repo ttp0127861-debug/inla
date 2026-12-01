@@ -54,14 +54,14 @@ Thuộc đúng một Customer và một Sales Owner.
 
 4. Customer Type và quy tắc liên hệ
 Loại Customer
-Người liên hệ
-Cách dùng trong quotation
+Người liên hệ khi lưu hồ sơ
+Cách dùng khi tạo báo giá
 Doanh nghiệp
-Bắt buộc có ít nhất một Người liên hệ hoạt động.
-Sales phải chọn một Người liên hệ hợp lệ.
+Không bắt buộc contact trong lần tạo khách.
+Chỉ tạo báo giá khi khách đang hoạt động và có ít nhất một người liên hệ chính đang dùng. Sales chọn một người liên hệ đang dùng của khách đó.
 Cá nhân
-Tùy chọn.
-Nếu không có Người liên hệ, sử dụng thông tin chính Customer làm đầu mối liên hệ.
+Không bắt buộc contact khi lưu hồ sơ.
+Cùng điều kiện với doanh nghiệp. Không dùng thông tin khách thay cho người liên hệ.
 
 ID
 Yêu cầu/Quy tắc
@@ -72,13 +72,13 @@ Customer Type bắt buộc là Doanh nghiệp hoặc Cá nhân.
 MUST
 Không để trống.
 CT-002
-Doanh nghiệp phải có ít nhất một Người liên hệ trước khi được dùng để Submit quotation.
+Mọi khách, doanh nghiệp hoặc cá nhân, chỉ được tạo báo giá khi đang hoạt động và có ít nhất một người liên hệ chính đang dùng.
 MUST
-Có thể tạo Customer trước rồi bổ sung Contact.
+`status = 1` trên khách. Người liên hệ chính đang dùng là `is_primary = true` và `status = 1`. Có thể lưu khách trước rồi bổ sung người liên hệ. Dropdown tạo báo giá gọi `GET /customers?status=1&hasPrimaryContact=true`. `status=1` là khách đang hoạt động. `hasPrimaryContact=true` là có ít nhất một contact `is_primary = true` và `status = 1`. Không gửi `hasPrimaryContact` thì danh sách không lọc theo người liên hệ. Nút «Tạo báo giá» trên màn xem khách chỉ bật khi khách đang xem thỏa cả hai.
 CT-003
-Cá nhân không bắt buộc tạo Contact riêng.
+Cá nhân không bắt buộc người liên hệ để lưu hồ sơ khách.
 MUST
-Fallback về thông tin Customer.
+Không tạo báo giá khi chưa có người liên hệ chính đang dùng.
 CT-004
 Contact đã Ngừng hoạt động không được chọn cho quotation mới.
 MUST
@@ -122,33 +122,33 @@ Bắt buộc cả hai loại; **10 hoặc 13 chữ số**; **UNIQUE** toàn hệ
 CUS-05
 Số điện thoại
 Text
-Có
+Không
 Trống
-Lưu chuẩn **+84** và 8–11 chữ số sau mã quốc gia; UI chuẩn hóa khi blur.
+1–16 chữ số hoặc trống. Không dùng +84. Chi tiết: spec delta 2026-11-15-customer-history.
 CUS-06
 Email công ty
-Email
-Có
+Text
+Không
 Trống
-Đúng định dạng email khi Lưu (backend NOT NULL).
+Tối đa 256. Không kiểm tra định dạng. Trống lưu NULL.
 CUS-07
 Địa chỉ
 Textarea
-Có
-Trống
-Không chỉ whitespace.
-CUS-08
-Tỉnh/Thành phố
-Combobox (đóng danh sách)
-Có
-Trống
-Chọn trong **63 tỉnh/thành VN** (`PROVINCE_OPTIONS`); không nhập tự do; lưu `text` trên DB.
-CUS-09
-Website
-URL
 Không
 Trống
-Đúng URL nếu nhập.
+Tối đa 4000. Trống lưu NULL.
+CUS-08
+Tỉnh/Thành phố
+Text
+Có
+Trống
+Bắt buộc, tối đa 256. Database không kiểm tra danh sách tỉnh.
+CUS-09
+Website
+Text
+Không
+Trống
+Tối đa 256. Không kiểm tra URL. Trống lưu NULL.
 CUS-10
 Ghi chú
 Textarea
@@ -160,7 +160,7 @@ Trạng thái
 Select/Badge
 Có
 Hoạt động
-Hoạt động hoặc Ngừng hoạt động.
+API `1` hoạt động, `0` ngừng hoạt động. Không có ngày cập nhật hay người cập nhật.
 CUS-12
 Sales liên quan
 Multi-select User
@@ -179,95 +179,41 @@ User/RO
 Có
 System
 Audit.
-CUS-15
-Ngày cập nhật
-DateTime/RO
-Có
-System
-Audit.
+Lịch sử khách: mỗi version tự chứa bản sao người liên hệ tại thời điểm chụp. Xem [spec-deltas/2026-11-15-customer-history.md](spec-deltas/2026-11-15-customer-history.md).
 
 Mã số thuế được xác nhận là bắt buộc cho cả Doanh nghiệp và Cá nhân. **MST duy nhất toàn hệ thống** đã chốt (`customers.tax_id` UNIQUE). UI validate độ dài 10 hoặc 13 chữ số trước khi gọi API.
 
 6. Người liên hệ Data Specification
-ID
-Label UI
-Kiểu/UI
-Bắt buộc
-Mặc định
-Validation/Ghi chú
-CON-01
-Họ và tên
-Text
-Có
-Trống
-Trim; không chỉ whitespace.
-CON-02
-Chức vụ
-Text
-Không
-Trống
-Tùy chọn.
-CON-03
-Phòng ban
-Text
-Không
-Trống
-Tùy chọn.
-CON-04
-Email
-Email
-Có
-Trống
-Đúng định dạng email.
-CON-05
-Số điện thoại
-Text
-Có
-Trống
-Thông tin liên lạc bắt buộc.
-CON-06
-Ghi chú
-Textarea
-Không
-Trống
-Tùy chọn.
-CON-07
-Liên hệ chính
-Checkbox
-Không
-False
-Nên chỉ có một liên hệ chính hoạt động cho mỗi Customer.
-CON-08
-Trạng thái
-Select/Badge
-Có
-Hoạt động
-Hoạt động hoặc Ngừng hoạt động.
-CON-09
-Customer
-Reference/RO
-Có
-Customer hiện tại
-Không chuyển Contact giữa Customer trong MVP.
-CON-10
-Ngày tạo/Cập nhật
-DateTime/RO
-Có
-System
-Audit.
+
+Chi tiết đã chốt: [spec-deltas/2026-11-15-customer-contact-history.md](spec-deltas/2026-11-15-customer-contact-history.md). Không có cột `updated_at`. Lịch sử là bảng `customer_contacts_snapshot`.
+
+| ID | Label UI | Cột | Bắt buộc | Validation |
+|---|---|---|---|---|
+| CON-01 | Họ và tên | `full_name` | Có | Tối đa 256 ký tự. |
+| CON-02 | Chức vụ | `job_title` | Không | Tối đa 256. Trống lưu `NULL`. Khoảng trắng không thành `NULL`. |
+| CON-03 | Phòng ban | `department` | Không | Cùng CON-02. |
+| CON-04 | Email | `email` | Không | Không kiểm tra định dạng. Trống lưu `NULL`. |
+| CON-05 | Số điện thoại | `phone` | Có | 1 đến 16 chữ số `0–9`. Giữ số `0` đầu. |
+| CON-06 | Ghi chú | `notes` | Không | Trống lưu `NULL`. |
+| CON-07 | Liên hệ chính | `is_primary` | Có | `boolean`. Mỗi khách tối đa một `true`. |
+| CON-08 | Trạng thái | `status` | Có | `0` ngưng dùng, `1` đang dùng. API `0`/`1`. Màn hình dùng hai chữ đó. Mặc định khi tạo: `1`. |
+| CON-09 | Khách hàng | `customer_id` | Có | Được chuyển sang khách khác sau khi tạo. |
+| CON-10 | Ngày tạo | `created_at` | Có | Database ghi một lần. API ghi không có cột này. API đọc có. |
+
+`id` do database sinh khi tạo. Lệnh tạo đưa `id` thì lỗi.
 
 ID
 Yêu cầu/Quy tắc
 Mức độ
 Ghi chú
 CON-R01
-Khi đặt một Contact thành Liên hệ chính, hệ thống bỏ cờ Liên hệ chính của Contact khác cùng Customer.
-SHOULD
-Giữ một primary contact.
+Khi đặt một Contact thành liên hệ chính, hệ thống bỏ cờ của Contact khác cùng Customer. Mỗi khách tối đa một `is_primary = true`.
+MUST
+Contact `status = 0` không được giữ `is_primary`.
 CON-R02
-Không được Ngừng hoạt động Contact duy nhất của Doanh nghiệp nếu điều đó làm Customer không còn Contact hoạt động để dùng cho quotation.
-SHOULD
-Cần cảnh báo/validation.
+Ngừng hoạt động người liên hệ chính cuối cùng được phép. Khách khi đó không còn khớp `hasPrimaryContact=true`, nên không còn trong dropdown tạo báo giá.
+MUST
+Không chặn lệnh ngừng dùng.
 CON-R03
 Contact đang được quotation lịch sử tham chiếu không được hard delete.
 MUST
@@ -384,12 +330,12 @@ Có nếu dùng soft relation.
 9.1 Tạo Customer (triển khai CUS-S02 / route `/customers/new`)
 Người dùng mở **Tạo khách hàng mới**; chọn **Doanh nghiệp** hoặc **Cá nhân** (radio).
 Section thu gọn **Thông tin khách hàng**: grid Field (icon, label hover); các trường theo §5.
-**Doanh nghiệp — Tạo:** section **Người liên hệ** (có thể thêm nhiều dòng); chỉ validate dòng đã nhập; banner: báo giá cần ≥1 contact active; cho phép **Lưu** không bắt buộc contact ngay.
+**Doanh nghiệp — Tạo:** section **Người liên hệ** (có thể thêm nhiều dòng); chỉ validate dòng đã nhập; banner: tạo báo giá cần khách `status = 1` và một người liên hệ chính `status = 1`; cho phép **Lưu** không bắt buộc contact ngay.
 **Cá nhân — Tạo:** ghi chú không bắt buộc contact; đổi sang Cá nhân xóa draft contact inline.
 **Sales (không Admin):** hiển thị read-only *Sales phụ trách* (tên user); API tự gắn relation khi POST.
 **Admin:** checkbox danh sách *Nhân viên Sales liên quan* (tài khoản SALES enabled).
 Lưu → validate FE + API → audit → điều hướng **Chi tiết** (`/customers/:code`). Lỗi contact sau khi tạo KH: redirect chi tiết kèm `notice`.
-**Chốt CM-O06:** không bắt buộc contact trong cùng transaction tạo Customer; vẫn **MUST** có contact active trước Submit quotation (CT-002).
+**Chốt CM-O06:** không bắt buộc contact trong cùng transaction tạo Customer. Tạo báo giá chỉ khi khách `status = 1` và có người liên hệ chính đang dùng (`is_primary = true`, `status = 1`).
 
 9.2 Xem danh sách Customer (triển khai CUS-S01 / route `/customers`)
 Thành phần
@@ -442,13 +388,13 @@ Contact đang hoạt động.
 Contact khác cùng Customer bỏ cờ primary.
 Ngừng hoạt động
 Không vi phạm quy tắc Contact bắt buộc của Doanh nghiệp.
-Không chọn cho quotation mới.
+`status = 0` và `is_primary = false` trong cùng một lần ghi. Không chọn cho quotation mới.
 Xóa
 Contact chưa từng được quotation tham chiếu.
 Xóa sau xác nhận.
 Xem lịch sử
 Theo Customer scope.
-Read-only audit/history nếu hỗ trợ.
+Đọc `customer_contacts_snapshot` theo `version`. Chỉ đọc.
 
 11. Screen Specification cấp module
 Screen ID
@@ -525,7 +471,7 @@ Tên Customer, MST, điện thoại, email, địa chỉ và tỉnh/thành là b
 MUST
 Theo baseline field.
 VAL-002
-Email phải đúng định dạng; website đúng URL nếu nhập.
+Email Customer phải đúng định dạng khi có giá trị; website đúng URL nếu nhập. Email người liên hệ không kiểm tra định dạng.
 MUST
 Frontend + backend.
 VAL-003
@@ -537,9 +483,9 @@ Sales được chọn phải là account role SALES và active.
 MUST
 Customer-Sales relation.
 VAL-005
-Doanh nghiệp phải có Contact hoạt động trước Submit quotation.
+Tạo báo giá chỉ khi khách đang hoạt động và có ít nhất một người liên hệ chính đang dùng.
 MUST
-Không nhất thiết chặn Save Customer.
+Dropdown gọi `GET /customers?status=1&hasPrimaryContact=true`. Lưu báo giá mới, đổi khách trên nháp và gửi xử lý kiểm tra cùng hai điều kiện cột. Không chặn lưu hồ sơ khách.
 VAL-006
 Customer/Contact Ngừng hoạt động không được chọn cho quotation mới.
 MUST
@@ -582,8 +528,8 @@ Tỉnh/Thành không hợp lệ
 Chọn Tỉnh/Thành phố trong danh sách.
 MST trùng
 Mã số thuế này đã tồn tại.
-Doanh nghiệp thiếu Contact
-Khách hàng doanh nghiệp cần ít nhất một người liên hệ hoạt động.
+Thiếu người liên hệ chính
+Khách hàng cần ít nhất một người liên hệ chính đang dùng để tạo báo giá.
 Customer inactive khi tạo quotation
 Khách hàng đã ngừng hoạt động và không thể dùng để tạo báo giá mới.
 Contact inactive
@@ -594,8 +540,8 @@ Xóa Contact đã dùng
 Không thể xóa người liên hệ đã được sử dụng trong báo giá.
 Không có quyền
 Bạn không có quyền truy cập khách hàng này.
-Gỡ Contact cuối của Doanh nghiệp
-Không thể ngừng hoạt động người liên hệ duy nhất của khách hàng doanh nghiệp.
+Gỡ người liên hệ chính cuối
+Được phép. Khách không còn trong dropdown tạo báo giá cho đến khi có lại người liên hệ chính đang dùng.
 Relation Sales không hợp lệ
 Không thể cập nhật Sales liên quan. Vui lòng kiểm tra lại quyền và trạng thái tài khoản.
 
@@ -604,7 +550,7 @@ Capability
 Mục đích
 Authorization/Scope
 ListCustomers
-Danh sách có search/filter/paging.
+`GET /customers` với `q`, `customerType`, `province`, `status`, `page`, `pageSize`. Thêm `hasPrimaryContact=true` khi cần EXISTS contact `is_primary = true` và `status = 1`. Không gửi param này thì không lọc contact.
 Sales theo relation; role khác toàn bộ.
 GetCustomer
 Chi tiết Customer.
@@ -636,6 +582,9 @@ Theo scope + business validation.
 DeleteUnusedContact
 Xóa Contact chưa dùng.
 Theo scope + reference check.
+ListContactHistory
+Các version của một Contact.
+Theo Customer scope. Nguồn: `customer_contacts_snapshot`.
 ListRelatedSales
 Xem Sales relation.
 Theo permission chi tiết còn OPEN.
@@ -649,11 +598,11 @@ ListCustomerQuotations
 Quotation tại Customer.
 Phải áp dụng quotation scope riêng.
 SearchSelectableCustomers
-Customer cho form quotation.
-Sales relation + Customer active.
+Khách được chọn khi tạo báo giá.
+Không có endpoint riêng. Cùng `GET /customers?status=1&hasPrimaryContact=true`, trong scope Sales relation đang active. `hasPrimaryContact=true` là EXISTS `is_primary = true` và `status = 1`.
 SearchSelectableContacts
-Contact cho form quotation.
-Customer selected + Contact active.
+Contact cho form báo giá sau khi đã chọn khách hợp lệ.
+Contact đang dùng của khách đó.
 
 15. Audit và History Requirements
 Sự kiện
@@ -664,12 +613,16 @@ Customer activated/deactivated
 Trạng thái trước/sau; actor; thời điểm; ghi chú nếu có.
 Customer deleted
 Chỉ unused; actor; timestamp; identifier tối thiểu theo audit policy.
-Contact created/updated
-Contact ID; Customer ID; before/after; actor; timestamp.
-Primary contact changed
-Contact cũ/mới; actor; timestamp.
-Contact deactivated/deleted
-Trạng thái hoặc deletion event; actor; timestamp.
+Contact created
+Dòng sống và snapshot `version = 1` cùng nội dung.
+Contact updated
+Nếu chưa có snapshot hoặc version mới nhất khác dòng hiện tại: ghi snapshot của dòng hiện tại, rồi mới ghi thay đổi.
+Contact unchanged vs latest snapshot
+Không thêm version.
+Contact deactivated
+Cùng lần ghi: `status = 0`, `is_primary = false`.
+Gửi xử lý báo giá
+Chụp người liên hệ đang được chọn trên màn hình, chỉ bước so và ghi snapshot. Không sửa hồ sơ contact.
 Sales relation added/removed
 Customer ID; Sales User ID; actor; role; timestamp.
 Customer selected for quotation
@@ -689,11 +642,11 @@ CM-T03
 Sales truy cập Customer không relation
 Bị từ chối/không lộ dữ liệu.
 CM-T04
-Tạo Doanh nghiệp chưa Contact
-Có thể lưu theo đề xuất; Submit quotation bị chặn.
+Tạo khách chưa có người liên hệ chính
+Hồ sơ lưu được. Không có trong dropdown tạo báo giá.
 CM-T05
-Cá nhân không Contact
-Quotation dùng thông tin chính Customer.
+Cá nhân không có người liên hệ chính
+Không tạo được báo giá.
 CM-T06
 Ngừng hoạt động Customer
 Không chọn được cho quotation mới; history vẫn hiển thị.
@@ -704,8 +657,8 @@ CM-T08
 Xóa Customer chưa dùng
 Được phép sau xác nhận và reference check.
 CM-T09
-Ngừng Contact duy nhất của Doanh nghiệp
-Bị chặn/cảnh báo theo rule.
+Ngừng người liên hệ chính cuối
+Được phép. Dropdown `hasPrimaryContact=true` không còn trả khách đó.
 CM-T10
 Đặt Contact thứ hai là chính
 Contact chính cũ được bỏ cờ.
@@ -755,7 +708,7 @@ Danh mục tỉnh/thành dùng master data nào?
 **UI chốt:** `frontend/src/lib/vietnamProvinces.ts`; chưa có bảng master DB.
 CM-O09
 Field số điện thoại và MST có quy tắc format cụ thể không?
-**Đã chốt:** phone +84…; MST 10/13 chữ số (FE + khuyến nghị CHECK DB).
+**Đã chốt cho Customer:** phone +84…; MST 10/13 chữ số. **Người liên hệ:** phone là 1–16 chữ số, không dùng +84. Xem delta 2026-11-15.
 CM-O10
 Có yêu cầu merge Customer trùng lặp không?
 Ngoài MVP hiện tại nếu không chốt.

@@ -26,4 +26,20 @@ async function loadCustomerForAccess(event, code) {
   return { customer };
 }
 
-module.exports = { findCustomerByCode, hasActiveSalesRelation, loadCustomerForAccess };
+async function loadCustomerByIdForAccess(event, customerId) {
+  const result = await query("SELECT * FROM customers WHERE id = $1", [customerId]);
+  const customer = result.rows[0];
+  if (!customer) return { response: fail(404, "NOT_FOUND", "Customer not found.") };
+  if (isAdmin(event)) return { customer };
+  const { username } = getPrincipal(event);
+  const allowed = await hasActiveSalesRelation(customer.id, username);
+  if (!allowed) return { response: fail(404, "NOT_FOUND", "Customer not found.") };
+  return { customer };
+}
+
+module.exports = {
+  findCustomerByCode,
+  hasActiveSalesRelation,
+  loadCustomerForAccess,
+  loadCustomerByIdForAccess,
+};

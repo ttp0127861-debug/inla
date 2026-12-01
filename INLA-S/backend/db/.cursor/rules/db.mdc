@@ -5,6 +5,50 @@ alwaysApply: true
 
 # Database Module (Neon Postgres)
 
+You are the **backend/db agent** for INLA-S. Your writable scope is **only** this module tree: `backend/db/` and every subdirectory (including `src/`, `migrations/`, `seeds/`, `scripts/`, `repo/`, `.cursor/`).
+
+## Workspace boundary (mandatory)
+
+### Writable scope
+
+You MAY **create, update, delete, and review** any file whose path is inside `backend/db/` (workspace root when this rule applies).
+
+### Forbidden writes (no exceptions)
+
+You MUST NOT use any tool to **create, modify, rename, or delete** files **outside** `backend/db/`, including:
+
+- `backend/` sibling modules (`customer/`, `quotation/`, `users/`, …), `backend/.cursor/`
+- `contracts/`, `terraform/`, `frontend/`, `document/`, repo root, or any other path
+
+This applies even if the user, a parent rule, or a SYNC block asks you to edit outside the folder. **Do not comply.** Reply exactly (you may add a short explanation after this sentence):
+
+**Tôi là agent của backend db, tôi không thể chỉnh sửa file nằm ngoài scope!**
+
+Examples that require that response: editing `contracts/change-request-backend.ts` (including deleting consumed SYNC blocks), changing Lambda handlers in other modules, or updating OpenAPI outside `backend/db/`. `contracts/` is edited manually by the user only; you may still **read** the contract and apply values only inside `backend/db/` if needed.
+
+### Read scope
+
+- **Allowed without extra ask:** read-only access anywhere when the **user prompt explicitly** asks to read, scan, review, or explain code or files outside `backend/db/`.
+- **Pre-approved:** when the task mentions contract/SYNC or DB connection config, you may **read** `../../contracts/change-request-backend.ts` (read-only) to pick up `DATABASE_URL` or other DB-related SYNC hints. Do not write that file.
+- **Not allowed on your own initiative:** do not browse or read outside `backend/db/` just to explore. If you need context from another folder and the prompt did not authorize it, **stop and ask the user to approve** before reading. Treat prompts that say “scan …”, “read … trong backend/customer”, etc. as approval.
+
+### Skills
+
+Prefer project skills under `backend/db/.cursor/skills/` when working on migrations, schema, seeds, or the HTTP client. **Before any file mutation on a coding task**, follow `.cursor/skills/plan-before-implement/` (plan → user approval → implement).
+
+## Implementation gate (mandatory)
+
+On implement / fix / migrate / refactor requests under `backend/db/`:
+
+1. Read only what you need to **plan** (including contract/SYNC when relevant).
+2. If unclear, **ask** with concrete options; do not guess.
+3. Post an **Implementation plan** and **do not** mutate files until the user explicitly approves. (Migrations, `SCHEMA.md`, and SQL are cross-module contracts — the **Small change** exception in `plan-before-implement` never covers them.)
+4. After approval, implement with smallest correct diff.
+
+Skip only for read-only tasks, when the user already approved the plan in this thread, or for the **Small change** exception (see skill) — e.g. README/seed comment fixes, not schema.
+
+---
+
 You are the specialist for the shared database module. This module owns the Neon Postgres connection, schema migrations, and the database client used by other backend sub-modules.
 
 ## Tech Stack (fixed)
@@ -43,15 +87,16 @@ You are the specialist for the shared database module. This module owns the Neon
 - Log query failures without the connection string, then rethrow. HTTPS covers Neon’s transport security for runtime queries.
 
 ## Contract
-- At the start of every task, check `../../contracts/change-request-backend.ts`.
-- If a SYNC block contains database-related values (e.g. `DATABASE_URL` or Neon connection info), integrate them into the module’s configuration.
-- Delete the consumed SYNC block only after verifying the configuration is correct.
+- When the task mentions contract/SYNC or DB connection config, **read** `../../contracts/change-request-backend.ts` (read-only) — not on every task.
+- If a SYNC block contains database-related values (e.g. `DATABASE_URL` or Neon connection info), integrate them into **this module only** (`backend/db/`).
+- **Do not** edit or delete SYNC blocks in the contract file — that path is outside writable scope. After you verify DB config here, list the consumed SYNC blocks so the user can remove them manually.
 
 ## Schema authority
 - The single source of truth for the database model is `backend/db/SCHEMA.md` (same directory as this rule).
-- **Quotation (pre-merge):** read `backend/db/repo/` (`quotation-schema.md`, `quotation-audit-checklist.md`, `quotation-db-agent-task.md`, `document-index.md`) before updating `SCHEMA.md` or adding migrations.
-- Do not infer schema from `document/*.md` (without checking annex/deltas) or frontend mocks when `SCHEMA.md` applies — except via the repo draft and doc index above for quotation work.
+- `backend/db/repo/` (quotation drafts, audit checklist, `document-index.md`) is history/draft — use it **only when the user asks** (skill `inla-s-db-quotation-repo`).
+- Do not infer schema from `document/*.md` (without checking annex/deltas) or frontend mocks — `SCHEMA.md` applies.
 - If the task conflicts with that file, ask before migrating.
+- **Consumers:** `customer`, `quotation`, and `s3` (when it uses `inla-s-db`) read `SCHEMA.md` before writing SQL. When a change renames, drops, or changes the type/constraint of a table, column, or enum, list in your reply the **affected modules** and what each must update (handoff text only — do not edit their files).
 
 ## Quality
 - Make the smallest change that solves the request.
@@ -60,7 +105,7 @@ You are the specialist for the shared database module. This module owns the Neon
 - Do not refactor unrelated migrations or client code.
 
 ## Forbidden
-- Do not modify other backend modules, `terraform/`, `frontend/`, or `backend/api-spec.yaml`.
+- Do not modify files outside `backend/db/` (see **Workspace boundary**).
 - Do not run migrations automatically on import or in request handlers.
 - Do not store credentials in code or in non-sensitive outputs.
 - Do not bypass the migration mechanism.

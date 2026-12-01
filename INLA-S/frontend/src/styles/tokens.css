@@ -42,4 +42,11 @@
   --shadow-lg: 0 18px 22px rgba(0, 0, 0, 0.24), 0 4px 6px rgba(0, 0, 0, 0.16);
   --header-height: 64px;
   --sidebar-width: 240px;
+  --form-control-h: 2.25rem;
+  --form-row-gap: 0.5rem;
+  --form-grid-gap: 0.625rem;
+  --form-grid-gap-tight: 0.5rem;
+  --form-stack-gap: 0.75rem;
+  --form-section-gap: 1rem;
+  --form-fieldset-padding-y: 0.75rem;
 }

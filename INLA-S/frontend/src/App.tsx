@@ -1,7 +1,8 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
-import { canAccessPath } from "./auth/cognito";
+import { canAccessPath, mapPermittedURLs } from "./auth/cognito";
 import { AppShell } from "./components/ui/AppShell";
+import { ToastHost } from "./components/ui/ToastHost";
 import { CreateUserPage, EditUserPage, ReplaceUserPage, ResetPasswordPage as AdminResetPage, SlaConfigPage, UserListPage } from "./pages/admin/AdminPages";
 import { AuthNavigationRegistrar } from "./auth/AuthNavigationRegistrar";
 import { IdleSessionMonitor } from "./auth/IdleSessionMonitor";
@@ -21,8 +22,8 @@ import {
 } from "./pages/customer/CustomerPages";
 import { DashAdminPage, DashDirectorPage, DashExecutorPage, DashQaPage, DashRndPage, DashSalesPage, ProfilePage } from "./pages/dashboard/DashboardPages";
 import { SlaHistoryPage, TaskListPage } from "./pages/history/HistoryPages";
+import { QuotationDetailRoute } from "./pages/quotation/quotationContext";
 import {
-  QuotationDetailRoute,
   QuoteAccountingPage,
   QuoteApprovalPage,
   QuoteConsolidationPage,
@@ -32,7 +33,7 @@ import {
   QuoteHistoryPage,
   QuoteListPage,
   QuoteQaPage,
-  QuoteRequestPage,
+  QuoteDefaultDetailPage,
   QuoteRevisionsPage,
 } from "./pages/quotation/QuotePages";
 import { QuoteClonePage, QuoteResubmitPage, QuoteSnapshotPage, SendConfirmPage, SimilarCustomerPage, SimilarProductPage } from "./pages/quotation/QuoteFlows";
@@ -62,10 +63,7 @@ function RequirePath() {
   const { user } = useAuth();
   const location = useLocation();
   if (!user) return <Outlet />;
-  if (location.pathname.startsWith("/admin") && !user.groups.includes("ADMIN")) {
-    return <Navigate to="/shared/forbidden" replace />;
-  }
-  if (!canAccessPath(user.groups, location.pathname)) {
+  if (!canAccessPath(mapPermittedURLs(user.groups), location.pathname)) {
     return <Navigate to="/shared/forbidden" replace />;
   }
   return <Outlet />;
@@ -74,14 +72,6 @@ function RequirePath() {
 function LegacyRndTabRedirect() {
   const { code = "" } = useParams();
   return <Navigate to={`/quotations/${encodeURIComponent(code)}/qa`} replace />;
-}
-
-function RequireAdmin() {
-  const { user } = useAuth();
-  if (!user?.groups.includes("ADMIN")) {
-    return <Navigate to="/shared/forbidden" replace />;
-  }
-  return <Outlet />;
 }
 
 function AppRoutes() {
@@ -101,7 +91,7 @@ function AppRoutes() {
           <Route path="/dashboard/executor" element={<DashExecutorPage />} />
           <Route path="/dashboard/qa" element={<DashQaPage />} />
           <Route path="/dashboard/rnd" element={<DashRndPage />} />
-          <Route path="/dashboard/accounting" element={<Navigate to="/dashboard/executor" replace />} />
+          <Route path="/dashboard/accounting" element={<DashExecutorPage />} />
           <Route path="/dashboard/director" element={<DashDirectorPage />} />
           <Route path="/dashboard/admin" element={<DashAdminPage />} />
           <Route path="/profile" element={<ProfilePage />} />
@@ -113,10 +103,9 @@ function AppRoutes() {
           <Route path="/quotations/similar-product" element={<SimilarProductPage />} />
           <Route path="/quotations/similar-customer" element={<SimilarCustomerPage />} />
           <Route path="/quotations/:code/edit" element={<QuoteEditPage />} />
-          <Route path="/quotations/:code" element={<QuotationDetailRoute><QuoteRequestPage /></QuotationDetailRoute>} />
+          <Route path="/quotations/:code" element={<QuotationDetailRoute><QuoteDefaultDetailPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/qa" element={<QuotationDetailRoute><QuoteQaPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/rnd" element={<LegacyRndTabRedirect />} />
-          <Route path="/quotations/:code/development-minutes" element={<LegacyRndTabRedirect />} />
           <Route path="/quotations/:code/consolidation" element={<QuotationDetailRoute><QuoteConsolidationPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/accounting" element={<QuotationDetailRoute><QuoteAccountingPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/approval" element={<QuotationDetailRoute><QuoteApprovalPage /></QuotationDetailRoute>} />
@@ -149,16 +138,14 @@ function AppRoutes() {
           <Route path="/reports/departments" element={<ReportDeptPage />} />
           <Route path="/reports/resubmit" element={<ReportResubmitPage />} />
 
-          <Route element={<RequireAdmin />}>
-            <Route path="/admin" element={<UserListPage />} />
-            <Route path="/admin/users/new" element={<CreateUserPage />} />
-            <Route path="/admin/users/:username/edit" element={<EditUserPage />} />
-            <Route path="/admin/users/:username/reset" element={<AdminResetPage />} />
-            <Route path="/admin/users/:username/replace" element={<ReplaceUserPage />} />
-            <Route path="/admin/sla" element={<SlaConfigPage />} />
-            <Route path="/admin/sla/edit" element={<SlaConfigPage modal="edit" />} />
-            <Route path="/admin/sla/history" element={<SlaConfigPage modal="history" />} />
-          </Route>
+          <Route path="/admin" element={<UserListPage />} />
+          <Route path="/admin/users/new" element={<CreateUserPage />} />
+          <Route path="/admin/users/:username/edit" element={<EditUserPage />} />
+          <Route path="/admin/users/:username/reset" element={<AdminResetPage />} />
+          <Route path="/admin/users/:username/replace" element={<ReplaceUserPage />} />
+          <Route path="/admin/sla" element={<SlaConfigPage />} />
+          <Route path="/admin/sla/edit" element={<SlaConfigPage modal="edit" />} />
+          <Route path="/admin/sla/history" element={<SlaConfigPage modal="history" />} />
 
           <Route path="/shared/states" element={<SharedIndexPage />} />
           <Route path="/shared/loading" element={<LoadingPage />} />
@@ -191,6 +178,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <ToastHost />
       </AuthProvider>
     </BrowserRouter>
   );

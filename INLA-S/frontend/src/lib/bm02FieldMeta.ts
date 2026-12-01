@@ -1,0 +1,43 @@
+import type { FieldIconKind } from "../components/ui/fieldIcons";
+import type { Bm02LineItemDraft } from "./bm02LineItems";
+
+export type Bm02FieldMeta = { label: string; iconKind: FieldIconKind };
+
+export const BM02_FIELD_META: Partial<Record<keyof Bm02LineItemDraft, Bm02FieldMeta>> = {
+  fgCode: { label: "Mã thùng", iconKind: "product" },
+  sapCode: { label: "SAPCODE", iconKind: "product" },
+  itemName: { label: "Tên SP", iconKind: "product" },
+  innerLengthMm: { label: "Lọt lòng D (mm)", iconKind: "dimension" },
+  innerWidthMm: { label: "Lọt lòng R (mm)", iconKind: "dimension" },
+  innerHeightMm: { label: "Lọt lòng C (mm)", iconKind: "dimension" },
+  outerLengthMm: { label: "Phủ bì D (mm)", iconKind: "dimension" },
+  outerWidthMm: { label: "Phủ bì R (mm)", iconKind: "dimension" },
+  outerHeightMm: { label: "Phủ bì C (mm)", iconKind: "dimension" },
+  layerCount: { label: "Lớp", iconKind: "number" },
+  fluteType: { label: "Sóng", iconKind: "product" },
+  burstWithDriverNote: { label: "Bục (kgf/cm²)", iconKind: "note" },
+  burstWithoutDriverNote: { label: "Bục không driver", iconKind: "note" },
+  compressionStrengthNote: { label: "Nén", iconKind: "note" },
+  productWeightG: { label: "Trọng lượng", iconKind: "number" },
+  printColorCount: { label: "Số màu mực", iconKind: "number" },
+  paperStructureNote: { label: "Kết cấu giấy", iconKind: "note" },
+  quantity: { label: "SL", iconKind: "quantity" },
+  deliveryLocation: { label: "Địa điểm giao", iconKind: "address" },
+  salesLineNote: { label: "Ghi chú", iconKind: "note" },
+  lineSalesNote: { label: "Ghi chú sale", iconKind: "note" },
+  unitsPerBundle: { label: "Thùng/bó", iconKind: "quantity" },
+  bundlesPerPallet: { label: "Bó/pallet", iconKind: "quantity" },
+  palletStackStrapped: { label: "Chất xá/pallet", iconKind: "checkbox" },
+  palletColumnStrap: { label: "Cột đai", iconKind: "checkbox" },
+  shrinkWrap: { label: "Cuốn màng co", iconKind: "checkbox" },
+  noShrinkWrap: { label: "Không màng co", iconKind: "checkbox" },
+  inkCoverageBand: { label: "Diện tích phủ mực", iconKind: "select" },
+  boxCategory: { label: "Loại thùng", iconKind: "product" },
+  boxStyle: { label: "Kiểu dáng thùng", iconKind: "product" },
+  moistureResistance: { label: "Chống thấm", iconKind: "select" },
+  moistureResistanceTc: { label: "TC chống thấm", iconKind: "number" },
+  lamination: { label: "Cán màng", iconKind: "select" },
+  laminationTc: { label: "TC cán màng", iconKind: "note" },
+  outerCoating: { label: "Lớp phủ ngoài", iconKind: "note" },
+  outerCoatingTc: { label: "TC lớp phủ ngoài", iconKind: "note" },
+};

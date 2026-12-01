@@ -1,12 +1,10 @@
-const { randomUUID } = require("crypto");
 const { query, runWithRequestContext } = require("inla-s-db");
-const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
-const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { mapAttachment } = require("./mappers");
+const { quotationCode } = require("../lib/quotationKey");
 
-const MAX_FILES_PER_SCOPE = 10;
+const MAX_FILES_PER_SCOPE = 5;
 
 /** ATT-007/008: section must match caller role. */
 const SECTION_ROLE = {
@@ -26,20 +24,49 @@ function assertSectionRole(section, role) {
   return null;
 }
 
-function attachmentBucket() {
-  return process.env.ATTACHMENTS_BUCKET || "";
+function expectedStorageKey(code, lineNumber, section, fileName) {
+  return `quotations/${code}/${lineNumber}/${section}/${fileName}`;
 }
 
-function s3Client() {
-  return new S3Client({ region: process.env.AWS_REGION || "ap-southeast-1" });
+function storageKeyMatchesQuotation(storageKey, code, lineNumber, section, fileName) {
+  if (!storageKey || storageKey.includes("..")) return false;
+  return storageKey === expectedStorageKey(code, lineNumber, section, fileName);
 }
 
-async function listAttachments(row, { cycleId, section }, pagination) {
-  const params = [row.id];
-  const where = ["quotation_id = $1", "deleted_at IS NULL"];
-  if (cycleId) {
-    params.push(cycleId);
-    where.push(`cycle_id = $${params.length}`);
+function attachmentCompositeId(row) {
+  return `${row.line_number}:${row.section}:${row.attachment}`;
+}
+
+function parseAttachmentId(attachmentId) {
+  if (!attachmentId || typeof attachmentId !== "string") return null;
+  const first = attachmentId.indexOf(":");
+  const second = attachmentId.indexOf(":", first + 1);
+  if (first < 1 || second < 0) return null;
+  const lineNumber = Number(attachmentId.slice(0, first));
+  if (!Number.isInteger(lineNumber) || lineNumber < 1) return null;
+  const section = attachmentId.slice(first + 1, second);
+  const attachment = attachmentId.slice(second + 1);
+  if (!section || !attachment) return null;
+  return { lineNumber, section, attachment };
+}
+
+async function lineBelongsToQuotation(code, lineNumber) {
+  const result = await query(
+    `SELECT 1 FROM quotation_line_items
+     WHERE quotation_code = $1 AND line_number = $2
+     LIMIT 1`,
+    [code, lineNumber]
+  );
+  return result.rows.length > 0;
+}
+
+async function listAttachments(row, { lineNumber, section }, pagination) {
+  const code = quotationCode(row);
+  const params = [code];
+  const where = ["quotation_code = $1", "deleted_at IS NULL"];
+  if (lineNumber != null) {
+    params.push(lineNumber);
+    where.push(`line_number = $${params.length}`);
   }
   if (section) {
     params.push(section);
@@ -68,78 +95,48 @@ async function listAttachments(row, { cycleId, section }, pagination) {
   };
 }
 
-async function presignUpload(event, row, { fileName, mimeType, section, size }) {
-  const bucket = attachmentBucket();
-  if (!bucket) {
-    return fail(500, "INTERNAL_ERROR", "ATTACHMENTS_BUCKET is not configured.");
-  }
-  const { username, role } = getPrincipal(event);
-  const roleDenied = assertSectionRole(section, role);
-  if (roleDenied) return roleDenied;
-  const ext = fileName.includes(".") ? fileName.split(".").pop().toLowerCase() : "";
-  const storageKey = `quotations/${row.id}/${row.current_cycle_id}/${section}/${randomUUID()}.${ext}`;
-
-  const count = await query(
-    `SELECT count(*)::int AS n FROM quotation_attachments
-     WHERE cycle_id = $1 AND section = $2::attachment_section_enum
-       AND uploaded_by_role = $3 AND deleted_at IS NULL`,
-    [row.current_cycle_id, section, role]
-  );
-  if (count.rows[0].n >= MAX_FILES_PER_SCOPE) {
-    return fail(409, "CONFLICT", "Maximum 10 attachments per role and section.");
-  }
-
-  const command = new PutObjectCommand({
-    Bucket: bucket,
-    Key: storageKey,
-    ContentType: mimeType,
-    ContentLength: size,
-  });
-  const uploadUrl = await getSignedUrl(s3Client(), command, { expiresIn: 900 });
-  return { uploadUrl, storageKey, expiresInSeconds: 900 };
-}
-
 async function confirmUpload(event, row, body) {
-  const bucket = attachmentBucket();
-  if (!bucket) {
-    return fail(500, "INTERNAL_ERROR", "ATTACHMENTS_BUCKET is not configured.");
-  }
-  if (!body.storageKey.startsWith(`quotations/${row.id}/`)) {
-    return fail(400, "VALIDATION_ERROR", "Invalid storageKey for this quotation.");
+  const code = quotationCode(row);
+  if (!storageKeyMatchesQuotation(body.storageKey, code, body.lineNumber, body.section, body.fileName)) {
+    return fail(400, "VALIDATION_ERROR", "storageKey does not match the expected object key for this quotation.");
   }
   const { username, role } = getPrincipal(event);
   const roleDenied = assertSectionRole(body.section, role);
   if (roleDenied) return roleDenied;
-  const ext = body.fileName.includes(".") ? body.fileName.split(".").pop().toLowerCase() : null;
+
+  if (!row.current_cycle_id) {
+    return fail(409, "CONFLICT", "No workflow cycle.");
+  }
+  const lineOk = await lineBelongsToQuotation(code, body.lineNumber);
+  if (!lineOk) {
+    return fail(400, "VALIDATION_ERROR", "lineNumber is not on this quotation.");
+  }
 
   const count = await query(
     `SELECT count(*)::int AS n FROM quotation_attachments
-     WHERE cycle_id = $1 AND section = $2::attachment_section_enum
-       AND uploaded_by_role = $3 AND deleted_at IS NULL`,
-    [row.current_cycle_id, body.section, role]
+     WHERE quotation_code = $1 AND line_number = $2 AND section = $3::attachment_section_enum
+       AND deleted_at IS NULL`,
+    [code, body.lineNumber, body.section]
   );
   if (count.rows[0].n >= MAX_FILES_PER_SCOPE) {
-    return fail(409, "CONFLICT", "Maximum 10 attachments per role and section.");
+    return fail(409, "CONFLICT", "Maximum 5 attachments per line and section.");
   }
 
   const results = await runWithRequestContext(event, (txn) => [
     txn.query(
       `INSERT INTO quotation_attachments (
-         quotation_id, cycle_id, section, file_name, file_extension, mime_type, file_size_bytes,
-         storage_key, uploaded_by, uploaded_by_role
-       ) VALUES ($1,$2,$3::attachment_section_enum,$4,$5,$6,$7,$8,$9,$10)
+         quotation_code, line_number, section, attachment, object_key, mime_type, file_size_bytes, uploaded_by
+       ) VALUES ($1,$2,$3::attachment_section_enum,$4,$5,$6,$7,$8)
        RETURNING *`,
       [
-        row.id,
-        row.current_cycle_id,
+        code,
+        body.lineNumber,
         body.section,
         body.fileName,
-        ext,
+        body.storageKey,
         body.mimeType,
         body.size,
-        body.storageKey,
         username,
-        role,
       ]
     ),
   ]);
@@ -147,21 +144,40 @@ async function confirmUpload(event, row, body) {
 }
 
 async function softDeleteAttachment(event, row, attachmentId) {
+  const code = quotationCode(row);
+  const parsed = parseAttachmentId(attachmentId);
+  if (!parsed) {
+    return fail(400, "VALIDATION_ERROR", "Invalid attachment id.");
+  }
   const existing = await query(
-    `SELECT * FROM quotation_attachments WHERE id = $1 AND quotation_id = $2 AND deleted_at IS NULL`,
-    [attachmentId, row.id]
+    `SELECT * FROM quotation_attachments
+     WHERE quotation_code = $1 AND line_number = $2 AND section = $3::attachment_section_enum
+       AND attachment = $4 AND deleted_at IS NULL`,
+    [code, parsed.lineNumber, parsed.section, parsed.attachment]
   );
   const att = existing.rows[0];
   if (!att) return fail(404, "NOT_FOUND", "Attachment not found.");
-  const { username, role } = getPrincipal(event);
+  const { username } = getPrincipal(event);
   if (att.uploaded_by !== username) {
     return fail(403, "FORBIDDEN", "You can only delete your own attachments.");
   }
 
   await runWithRequestContext(event, (txn) => [
-    txn.query(`UPDATE quotation_attachments SET deleted_at = now() WHERE id = $1`, [attachmentId]),
+    txn.query(
+      `UPDATE quotation_attachments SET deleted_at = now()
+       WHERE quotation_code = $1 AND line_number = $2 AND section = $3::attachment_section_enum AND attachment = $4`,
+      [code, parsed.lineNumber, parsed.section, parsed.attachment]
+    ),
   ]);
   return { ok: true };
 }
 
-module.exports = { listAttachments, presignUpload, confirmUpload, softDeleteAttachment };
+module.exports = {
+  listAttachments,
+  confirmUpload,
+  softDeleteAttachment,
+  expectedStorageKey,
+  parseAttachmentId,
+  attachmentCompositeId,
+  MAX_FILES_PER_SCOPE,
+};

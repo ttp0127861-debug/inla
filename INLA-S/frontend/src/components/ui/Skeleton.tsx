@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import { resolveFieldIcon, type FieldIconKind } from "./fieldIcons";
+
 export type SkeletonPreset = "bar" | "barWide" | "barNarrow" | "pill" | "avatarRow" | "link" | "actions" | "icon";
 
 const presetSize: Record<SkeletonPreset, string> = {
@@ -31,6 +34,84 @@ export function ActionsSkeleton() {
       <SkeletonBar preset="icon" />
       <SkeletonBar preset="icon" />
     </span>
+  );
+}
+
+/** Icon cạnh thanh shimmer — cùng hàng chữ của field chỉ xem, không khung ô nhập. */
+export function StaticIconValueSkeleton({
+  iconKind,
+  label = "",
+  multiline = false,
+  className = "",
+}: {
+  iconKind: FieldIconKind;
+  label?: string;
+  multiline?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex min-w-0 w-full gap-2 ${multiline ? "items-start" : "items-center"} ${className}`}
+    >
+      <span className={`shrink-0 text-[#6b7280] ${multiline ? "mt-0.5" : ""}`} aria-hidden>
+        {resolveFieldIcon({ iconKind, label })}
+      </span>
+      {multiline ? (
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+          <SkeletonBar preset="barWide" className="h-3 w-full max-w-none" />
+          <SkeletonBar preset="barWide" className="h-3 w-[85%] max-w-none" />
+        </span>
+      ) : (
+        <SkeletonBar preset="barWide" className="h-4 min-w-0 flex-1 max-w-none" />
+      )}
+    </div>
+  );
+}
+
+export type LoadingFieldSpec = FieldIconKind | { iconKind: FieldIconKind; multiline?: boolean };
+
+export function LoadingFieldGrid({
+  fields,
+  columns = 2,
+  className = "",
+}: {
+  fields: readonly LoadingFieldSpec[];
+  columns?: 1 | 2;
+  className?: string;
+}) {
+  const items = fields.map((field) => (typeof field === "string" ? { iconKind: field } : field));
+  return (
+    <div className={`form-grid ${columns === 2 ? "form-grid--2" : ""} ${className}`.trim()}>
+      {items.map((field, index) => (
+        <StaticIconValueSkeleton
+          key={`${field.iconKind}-${index}`}
+          iconKind={field.iconKind}
+          multiline={field.multiline}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function LoadingSection({
+  title,
+  children,
+  titleAs = "h2",
+  className = "",
+}: {
+  title?: string;
+  children: ReactNode;
+  titleAs?: "h2" | "h3";
+  className?: string;
+}) {
+  const TitleTag = titleAs;
+  return (
+    <section className={className} aria-busy="true">
+      {title ? (
+        <TitleTag className="mb-4 text-base font-semibold text-[var(--color-text-strong)]">{title}</TitleTag>
+      ) : null}
+      {children}
+    </section>
   );
 }
 

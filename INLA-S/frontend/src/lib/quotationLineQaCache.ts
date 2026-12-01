@@ -1,0 +1,69 @@
+import { getQuotationLineItemQa, type QaLineDataRow } from "../api/quotations";
+
+function cacheKey(quotationCode: string, lineNumber: number): string {
+  return `${quotationCode}:${lineNumber}`;
+}
+
+const qaCache = new Map<string, QaLineDataRow>();
+const inFlight = new Map<string, Promise<QaLineDataRow>>();
+
+let perLineEndpointAvailable: boolean | null = null;
+
+export function peekQuotationLineQa(quotationCode: string, lineNumber: number): QaLineDataRow | undefined {
+  return qaCache.get(cacheKey(quotationCode, lineNumber));
+}
+
+/** GET per-line đã thành công ít nhất một lần (dùng cho PUT per-line). */
+export function serverSupportsPerLineQaFetch(): boolean {
+  return perLineEndpointAvailable === true;
+}
+
+/** Chưa bị 404 — vẫn thử GET khi expand (trạng thái ban đầu = thử). */
+export function shouldAttemptPerLineQaFetch(): boolean {
+  return perLineEndpointAvailable !== false;
+}
+
+export function markPerLineQaUnsupported(): void {
+  perLineEndpointAvailable = false;
+}
+
+export function fetchQuotationLineQaCached(quotationCode: string, lineNumber: number): Promise<QaLineDataRow> {
+  const key = cacheKey(quotationCode, lineNumber);
+  const hit = qaCache.get(key);
+  if (hit) return Promise.resolve(hit);
+
+  let pending = inFlight.get(key);
+  if (!pending) {
+    pending = getQuotationLineItemQa(quotationCode, lineNumber)
+      .then((row) => {
+        perLineEndpointAvailable = true;
+        qaCache.set(key, row);
+        inFlight.delete(key);
+        return row;
+      })
+      .catch((err) => {
+        inFlight.delete(key);
+        if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 404) {
+          perLineEndpointAvailable = false;
+        }
+        throw err;
+      });
+    inFlight.set(key, pending);
+  }
+  return pending;
+}
+
+export function clearQuotationLineQaCache(quotationCode?: string): void {
+  if (!quotationCode) {
+    qaCache.clear();
+    inFlight.clear();
+    return;
+  }
+  const prefix = `${quotationCode}:`;
+  for (const key of [...qaCache.keys()]) {
+    if (key.startsWith(prefix)) qaCache.delete(key);
+  }
+  for (const key of [...inFlight.keys()]) {
+    if (key.startsWith(prefix)) inFlight.delete(key);
+  }
+}

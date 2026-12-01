@@ -4,7 +4,6 @@ import { taskTypeLabel } from "../../lib/quotationLabels";
 export type ReportFilterVariant = "ops" | "business" | "departments" | "resubmit";
 
 const REPORT_DEPARTMENTS: TaskType[] = [
-  "executor_intake",
   "qa_review",
   "rnd_review",
   "executor_consolidation",

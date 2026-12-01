@@ -1,0 +1,184 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AuthUser } from "../../auth/cognito";
+import type { WorkflowStatus } from "../../api/quotations";
+import { QuotationCloneCell, QuotationDraftDeleteCell } from "./quotationListUi";
+
+const ownerEmail = "sales@example.com";
+
+function userWith(groups: string[], email = ownerEmail): AuthUser {
+  return {
+    email,
+    username: "sales.user",
+    name: "Sales",
+    initials: "S",
+    groups,
+    role: groups[0] ?? "USER",
+    level: "",
+  };
+}
+
+function renderIcons(status: WorkflowStatus, groups: string[], salesOwnerUsername = ownerEmail) {
+  render(
+    <MemoryRouter>
+      <QuotationCloneCell
+        quotation={{ code: "BG-202601-001", workflowStatus: status }}
+        user={userWith(groups)}
+      />
+      <QuotationDraftDeleteCell
+        quotation={{ code: "BG-202601-001", workflowStatus: status, salesOwnerUsername }}
+        user={userWith(groups)}
+        onRequestDelete={() => undefined}
+      />
+    </MemoryRouter>,
+  );
+}
+
+function cloneLink() {
+  return screen.queryByRole("link", { name: "Sao chép" });
+}
+
+function deleteButton() {
+  return screen.queryByRole("button", { name: "Xóa nháp" });
+}
+
+const nonDraftStatuses = [
+  "qa_rnd_review",
+  "executor_consolidation",
+  "accounting_review",
+  "director_review",
+  "approved",
+  "rejected",
+  "cancelled",
+] as const satisfies readonly WorkflowStatus[];
+
+describe("list row clone and delete icons", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("shows only delete for the SALES owner of a draft", () => {
+    renderIcons("draft", ["SALES"]);
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).toBeInTheDocument();
+  });
+
+  it("shows neither icon on someone else's draft", () => {
+    renderIcons("draft", ["SALES"], "other@example.com");
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("shows neither icon for ADMIN on a draft", () => {
+    renderIcons("draft", ["ADMIN"], "admin@example.com");
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("shows only delete for ADMIN+SALES when they own the draft", () => {
+    renderIcons("draft", ["ADMIN", "SALES"]);
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).toBeInTheDocument();
+  });
+
+  it("shows neither icon for ADMIN+SALES on a draft they do not own", () => {
+    renderIcons("draft", ["SALES", "ADMIN"], "other@example.com");
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it.each(nonDraftStatuses)("shows only clone for SALES on %s", (status) => {
+    renderIcons(status, ["SALES"], "other@example.com");
+    expect(cloneLink()).toHaveAttribute("href", "/quotations/clone?source=BG-202601-001");
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it.each(nonDraftStatuses)("shows only clone for ADMIN on %s", (status) => {
+    renderIcons(status, ["ADMIN"]);
+    expect(cloneLink()).toHaveAttribute("href", "/quotations/clone?source=BG-202601-001");
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("shows clone for a user who has SALES among other groups", () => {
+    renderIcons("approved", ["QA", "SALES"], "other@example.com");
+    expect(cloneLink()).toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("hides both icons for QA, R&D, EXECUTOR, ACCOUNTING and DIRECTOR", () => {
+    for (const group of ["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR"] as const) {
+      cleanup();
+      renderIcons("approved", [group]);
+      expect(cloneLink()).not.toBeInTheDocument();
+      expect(deleteButton()).not.toBeInTheDocument();
+      cleanup();
+      renderIcons("draft", [group]);
+      expect(cloneLink()).not.toBeInTheDocument();
+      expect(deleteButton()).not.toBeInTheDocument();
+    }
+  });
+
+  it("hides both icons when the group string is not exactly SALES or ADMIN", () => {
+    renderIcons("approved", ["sales"]);
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+    cleanup();
+    renderIcons("approved", ["admin"]);
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+    cleanup();
+    renderIcons("draft", ["sales"]);
+    expect(cloneLink()).not.toBeInTheDocument();
+    expect(deleteButton()).not.toBeInTheDocument();
+  });
+
+  it("puts clone and delete in the same row actions when the page renders a list", () => {
+    render(
+      <MemoryRouter>
+        <table>
+          <tbody>
+            <tr>
+              <td>BG-DRAFT</td>
+              <td>
+                <QuotationCloneCell
+                  quotation={{ code: "BG-DRAFT", workflowStatus: "draft" }}
+                  user={userWith(["SALES"])}
+                />
+                <QuotationDraftDeleteCell
+                  quotation={{ code: "BG-DRAFT", workflowStatus: "draft", salesOwnerUsername: ownerEmail }}
+                  user={userWith(["SALES"])}
+                  onRequestDelete={() => undefined}
+                />
+              </td>
+            </tr>
+            <tr>
+              <td>BG-LIVE</td>
+              <td>
+                <QuotationCloneCell
+                  quotation={{ code: "BG-LIVE", workflowStatus: "approved" }}
+                  user={userWith(["SALES"])}
+                />
+                <QuotationDraftDeleteCell
+                  quotation={{ code: "BG-LIVE", workflowStatus: "approved", salesOwnerUsername: ownerEmail }}
+                  user={userWith(["SALES"])}
+                  onRequestDelete={() => undefined}
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </MemoryRouter>,
+    );
+
+    const draftRow = screen.getByRole("row", { name: /BG-DRAFT/ });
+    const liveRow = screen.getByRole("row", { name: /BG-LIVE/ });
+    expect(within(draftRow).queryByRole("link", { name: "Sao chép" })).not.toBeInTheDocument();
+    expect(within(draftRow).getByRole("button", { name: "Xóa nháp" })).toBeInTheDocument();
+    expect(within(liveRow).getByRole("link", { name: "Sao chép" })).toHaveAttribute(
+      "href",
+      "/quotations/clone?source=BG-LIVE",
+    );
+    expect(within(liveRow).queryByRole("button", { name: "Xóa nháp" })).not.toBeInTheDocument();
+  });
+});

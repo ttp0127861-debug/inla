@@ -41,21 +41,3 @@ resource "aws_s3_bucket_cors_configuration" "quotation_attachments" {
 
   depends_on = [aws_s3_bucket_public_access_block.quotation_attachments]
 }
-
-data "aws_iam_policy_document" "quotation_attachments_s3" {
-  statement {
-    sid    = "QuotationAttachmentObjects"
-    effect = "Allow"
-    actions = [
-      "s3:PutObject",
-      "s3:GetObject",
-    ]
-    resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*"]
-  }
-}
-
-resource "aws_iam_role_policy" "quotation_attachments_s3" {
-  name   = "${local.name_prefix}-quotation-attachments-s3"
-  role   = aws_iam_role.quotation.id
-  policy = data.aws_iam_policy_document.quotation_attachments_s3.json
-}

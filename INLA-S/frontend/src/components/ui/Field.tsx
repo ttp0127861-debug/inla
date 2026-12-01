@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { type FieldIconKind, resolveFieldIcon } from "./fieldIcons";
 
 type FieldOption = string | { value: string; label: string };
 
@@ -17,12 +19,19 @@ type FieldProps = {
   rows?: number;
   options?: FieldOption[];
   icon?: ReactNode;
-  /** Hide the label until the control is hovered or focused. */
+  iconKind?: FieldIconKind;
+  /** Show label only on hover/focus of the control. Default true. */
   labelOnHover?: boolean;
+  /** Force a visible label above the control (e.g. design previews). */
+  showStaticLabel?: boolean;
   /** Red asterisk inside the control, right-aligned. Hidden once the value is non-blank. */
   requiredInside?: boolean;
   /** Stretch a textarea to the height of its grid cell. */
   stretch?: boolean;
+  /** Read-only: match `--form-control-h` and vertical centering beside editable controls. */
+  alignWithControl?: boolean;
+  /** Allow clearing select to empty value (filters). */
+  allowEmpty?: boolean;
   trailing?: ReactNode;
   onChange?: (value: string) => void;
   onBlur?: () => void;
@@ -31,6 +40,13 @@ type FieldProps = {
 function optionOf(option: FieldOption): { value: string; label: string } {
   return typeof option === "string" ? { value: option, label: option } : option;
 }
+
+const ICON_INSET = "pl-9";
+
+const iconInFieldClass = (as: FieldProps["as"]) =>
+  as === "textarea"
+    ? "pointer-events-none absolute left-0 top-2.5 z-[2] flex w-9 justify-center text-[#6b7280]"
+    : "pointer-events-none absolute inset-y-0 left-0 z-[2] flex w-9 items-center justify-center text-[#6b7280]";
 
 export function Field({
   label,
@@ -47,13 +63,93 @@ export function Field({
   rows,
   options = [],
   icon,
-  labelOnHover = false,
+  iconKind,
+  labelOnHover = true,
+  showStaticLabel = false,
   requiredInside = false,
   stretch = false,
+  alignWithControl = false,
+  allowEmpty = false,
   trailing,
   onChange,
   onBlur,
 }: FieldProps) {
+  const effectiveLabelOnHover = labelOnHover ?? true;
+  const effectiveShowStaticLabel = showStaticLabel ?? false;
+  const hoverLabel = effectiveLabelOnHover && !effectiveShowStaticLabel;
+  const resolvedIcon = resolveFieldIcon({ icon, iconKind, label, type, as });
+
+  if (readOnly) {
+    const raw = value ?? "";
+    const optionLabel =
+      as === "select"
+        ? options.map(optionOf).find((option) => option.value === raw)?.label
+        : undefined;
+    const text = (optionLabel ?? raw).trim() || "—";
+    const multiline = as === "textarea" || (rows != null && rows > 1);
+    const textareaParagraphs = multiline && /\r?\n/.test(text);
+    const rowAlign =
+      multiline && !textareaParagraphs ? "items-center" : multiline ? "items-start" : "items-center";
+    const iconNudge = textareaParagraphs ? "mt-0.5" : "";
+    return (
+      <div className={`form-field w-full ${stretch ? "h-full min-h-0 flex-1" : ""}`}>
+        {hoverLabel ? <PrintOnlyFieldLabel label={label} /> : null}
+        {effectiveShowStaticLabel && !hoverLabel ? (
+          <span className="text-sm leading-5 font-semibold text-[var(--color-text-body)]">
+            {label}
+          </span>
+        ) : null}
+        {(() => {
+          const valueRow = (
+            <span className={`relative flex min-w-0 w-full gap-2 ${rowAlign}`}>
+              <span
+                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center text-[#6b7280] ${iconNudge}`}
+                aria-hidden
+              >
+                {resolvedIcon}
+              </span>
+              <span
+                className={`min-w-0 flex-1 break-words text-[#111827] ${
+                  multiline
+                    ? `text-base font-medium whitespace-pre-wrap ${textareaParagraphs ? "" : "leading-5"}`
+                    : alignWithControl
+                      ? "text-sm font-medium leading-[21px]"
+                      : "text-base font-medium leading-5"
+                }`}
+              >
+                {text}
+              </span>
+              {trailing ? <span className="absolute right-0 top-1/2 -translate-y-1/2 print-hide">{trailing}</span> : null}
+            </span>
+          );
+          if (!hoverLabel) {
+            return (
+              <span
+                className={
+                  alignWithControl && !multiline ? "flex min-h-[var(--form-control-h)] w-full items-center" : "block w-full"
+                }
+                aria-label={label}
+              >
+                {valueRow}
+              </span>
+            );
+          }
+          return (
+            <ControlWithHoverLabel
+              label={label}
+              stretch={stretch}
+              className={
+                alignWithControl && !multiline ? "flex min-h-[var(--form-control-h)] w-full items-center" : ""
+              }
+            >
+              {valueRow}
+            </ControlWithHoverLabel>
+          );
+        })()}
+      </div>
+    );
+  }
+
   const control = [
     "w-full rounded-[4px] border-[1.05px] bg-white px-3 text-sm leading-[21px] text-[#111827] outline-none",
     "placeholder:text-[#9ca3af] transition-[border-color,box-shadow,background-color] duration-150",
@@ -63,9 +159,7 @@ export function Field({
   ].join(" ");
   const border = error
     ? "border-[var(--color-semantic-error)] hover:border-[var(--color-semantic-error)] focus:border-[var(--color-semantic-error)] focus:shadow-[0_0_0_3px_rgba(239,68,68,0.2)]"
-    : readOnly
-      ? "cursor-default border-transparent bg-[#f9fafb] px-3 text-base font-medium text-[#111827] hover:border-transparent focus:border-transparent focus:shadow-none"
-      : "border-[#d1d5db]";
+    : "border-[#d1d5db]";
 
   const blank = (value ?? "").trim() === "";
   const showAsterisk = Boolean(required && requiredInside && blank);
@@ -74,7 +168,7 @@ export function Field({
     disabled,
     placeholder,
     autoComplete,
-    "aria-label": labelOnHover ? label : undefined,
+    "aria-label": hoverLabel ? label : undefined,
     "aria-required": required || undefined,
     "aria-invalid": error ? true : undefined,
     ...(onChange
@@ -86,17 +180,35 @@ export function Field({
       : { defaultValue: as === "select" ? (value ?? "") : value }),
   };
 
-  const pad = showAsterisk ? "pr-7" : "";
+  const padRight =
+    trailing && as === "select"
+      ? showAsterisk
+        ? "pr-[4.75rem]"
+        : "pr-12"
+      : showAsterisk
+        ? "pr-7"
+        : "";
+  const padLeft = ICON_INSET;
+  const textareaRows = rows ?? 1;
+  const multiLine = stretch || (rows != null && rows > 1);
   const input = as === "textarea" ? (
     <textarea
       {...shared}
-      rows={rows ?? 4}
-      readOnly={readOnly}
-      className={`${control} ${pad} ${stretch ? "h-full min-h-0 flex-1 resize-none py-1.5" : rows === 1 ? "h-10 min-h-10 resize-none py-2" : rows ? "h-auto py-1.5" : "h-24 py-2"} ${border}`}
+      rows={textareaRows}
+      className={`${control} ${padLeft} ${padRight} ${
+        stretch
+          ? "h-full min-h-0 flex-1 resize-none py-1.5"
+          : multiLine
+            ? `min-h-[var(--form-control-h)] resize-y py-2 ${rows ? "h-auto" : ""}`
+            : "h-[var(--form-control-h)] min-h-[var(--form-control-h)] resize-none overflow-y-auto py-2"
+      } ${border}`}
     />
   ) : as === "select" ? (
-    <select {...shared} className={`${control} h-10 ${border}`}>
-      <option value="" disabled>
+    <select
+      {...shared}
+      className={`${control} ${padLeft} h-[var(--form-control-h)] ${padRight} ${border}`}
+    >
+      <option value="" disabled={!allowEmpty}>
         {placeholder ?? "Chọn"}
       </option>
       {options.map((option) => {
@@ -109,52 +221,68 @@ export function Field({
       })}
     </select>
   ) : (
-    <input type={type} {...shared} readOnly={readOnly} className={`${control} h-10 ${pad} ${border} ${trailing ? "pr-11" : ""}`} />
+    <input
+      type={type}
+      {...shared}
+      className={`${control} ${padLeft} h-[var(--form-control-h)] ${padRight} ${border} ${trailing ? "pr-11" : ""}`}
+    />
   );
 
-  const adorned = showAsterisk || (trailing && as === "input") || labelOnHover;
-  const controlBox = adorned ? (
-    <span className={`relative min-w-0 flex-1 ${stretch ? "flex h-full min-h-0" : "block"}`}>
+  const inner = (
+    <span
+      className={`relative isolate min-w-0 w-full ${stretch ? "flex h-full min-h-0 flex-1" : "block"} ${
+        as !== "textarea" ? "min-h-[var(--form-control-h)]" : ""
+      }`}
+    >
+      <span className={iconInFieldClass(as)} aria-hidden>
+        {resolvedIcon}
+      </span>
       {input}
       {showAsterisk ? (
-        <span className={`pointer-events-none absolute right-2.5 font-semibold text-[var(--color-semantic-error)] ${as === "textarea" ? "top-2" : "top-1/2 -translate-y-1/2"}`} aria-hidden>
+        <span
+          className={`pointer-events-none absolute font-semibold text-[var(--color-semantic-error)] ${
+            trailing && (as === "input" || as === "select") ? "right-11" : "right-2.5"
+          } ${as === "textarea" ? "top-2" : "top-1/2 -translate-y-1/2"}`}
+          aria-hidden
+        >
           *
         </span>
       ) : null}
-      {trailing && as === "input" ? trailing : null}
-      {labelOnHover ? (
+      {trailing && (as === "input" || as === "select") ? (
         <span
-          role="tooltip"
-          className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 whitespace-nowrap rounded bg-[#111827] px-2 py-1 text-xs font-medium text-white opacity-0 shadow transition-opacity group-hover/field:opacity-100 group-focus-within/field:opacity-100"
+          className="absolute inset-y-0 right-0 z-[3] flex w-10 items-center justify-center"
+          onMouseDown={(event) => event.preventDefault()}
         >
-          {label}
+          {trailing}
         </span>
       ) : null}
     </span>
-  ) : (
-    input
   );
 
+  const controlBox =
+    hoverLabel || showAsterisk || (trailing && (as === "input" || as === "select")) ? (
+      hoverLabel ? (
+        <ControlWithHoverLabel label={label} stretch={stretch} className="w-full">
+          {inner}
+        </ControlWithHoverLabel>
+      ) : (
+        inner
+      )
+    ) : (
+      inner
+    );
+
   return (
-    <label className={`flex w-full flex-col gap-1 ${stretch ? "h-full min-h-0 flex-1" : ""}`}>
-      {labelOnHover ? <span className="print-only text-xs leading-4 font-semibold text-[var(--color-text-body)]">{label}</span> : null}
-      {labelOnHover ? null : (
+    <label className={`form-field w-full ${stretch ? "h-full min-h-0 flex-1" : ""}`}>
+      {hoverLabel ? <PrintOnlyFieldLabel label={label} /> : null}
+      {!hoverLabel ? (
         <span className="text-sm leading-5 font-semibold text-[var(--color-text-body)]">
           {label}{" "}
           {required && !requiredInside ? <span className="text-[var(--color-semantic-error)]">(*)</span> : null}
         </span>
-      )}
-      <span className={`${labelOnHover ? "group/field " : ""}${icon ? `flex min-w-0 gap-2 ${stretch ? "h-full min-h-0 flex-1 items-stretch" : "items-center"}` : stretch ? "block h-full min-h-0 flex-1" : "block"}`}>
-        {icon ? (
-          <span className={`shrink-0 text-[#6b7280] ${stretch ? "self-center" : ""}`} aria-hidden>
-            {icon}
-          </span>
-        ) : null}
-        {controlBox}
-      </span>
-      {error ? (
-        <span className="text-xs text-[var(--color-semantic-error)]">{error}</span>
       ) : null}
+      <span className={`block min-w-0 w-full ${stretch ? "h-full min-h-0 flex-1" : ""}`}>{controlBox}</span>
+      {error ? <span className="text-xs text-[var(--color-semantic-error)]">{error}</span> : null}
     </label>
   );
 }

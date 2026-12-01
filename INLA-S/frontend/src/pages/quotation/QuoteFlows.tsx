@@ -18,7 +18,10 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/DataTable";
 import { Dropzone } from "../../components/ui/Dropzone";
 import { Field } from "../../components/ui/Field";
+import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { Modal } from "../../components/ui/Modal";
+import { resolvedLineItems } from "../../lib/lineItems";
+import { isQuotationCode } from "../../lib/quotationCode";
 import { businessOutcomeLabel, businessOutcomeTone } from "../../lib/quotationLabels";
 import { quoteHref, QuotationLayout, useQuotationCode } from "./quotationContext";
 import { QuoteListPage, QuoteRequestPage } from "./QuotePages";
@@ -27,7 +30,7 @@ function sourceFromQuery(search: URLSearchParams): string | null {
   const raw = search.get("source");
   if (!raw) return null;
   const decoded = decodeURIComponent(raw);
-  return /^BG-\d{6,}$/.test(decoded) ? decoded : null;
+  return isQuotationCode(decoded) ? decoded : null;
 }
 
 export function QuoteClonePage() {
@@ -35,24 +38,37 @@ export function QuoteClonePage() {
   const navigate = useNavigate();
   const source = sourceFromQuery(search);
   const [sourceDetail, setSourceDetail] = useState<{ code: string; customerName: string } | null>(null);
+  const [sourceIsDraft, setSourceIsDraft] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!source) return;
     getQuotation(source)
-      .then((detail) =>
+      .then((detail) => {
+        const draft = detail.quotation.workflowStatus === "draft";
+        setSourceIsDraft(draft);
+        if (draft) {
+          setSourceDetail(null);
+          setError("Không thể sao chép báo giá đang ở trạng thái nháp.");
+          return;
+        }
+        const snap = detail.customerSnapshot;
         setSourceDetail({
           code: detail.quotation.code,
-          customerName: detail.quotation.customerName ?? "—",
-        }),
-      )
+          customerName: snap?.customerName ?? detail.quotation.customerName ?? "—",
+        });
+      })
       .catch(() => setSourceDetail(null));
   }, [source]);
 
   const runClone = async () => {
     if (!source) {
-      setError("Thiếu mã báo giá nguồn (?source=BG-…).");
+      setError("Thiếu hoặc sai mã báo giá nguồn.");
+      return;
+    }
+    if (sourceIsDraft) {
+      setError("Không thể sao chép báo giá đang ở trạng thái nháp.");
       return;
     }
     setPending(true);
@@ -74,15 +90,15 @@ export function QuoteClonePage() {
           Tạo bản nháp mới từ báo giá nguồn. Thông tin khách hàng và quy cách được sao chép; tệp đính kèm không được sao chép trừ khi chọn riêng (API hỗ trợ copyAttachmentIds).
         </p>
         {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
-        <Field label="Mã báo giá nguồn" value={source ?? ""} readOnly />
+        <ViewOnlyField label="Mã báo giá nguồn" iconKind="product" value={source ?? ""} />
         <div className="mt-4">
-          <Field label="Khách hàng" value={sourceDetail?.customerName ?? "—"} readOnly />
+          <ViewOnlyField label="Khách hàng" iconKind="customer" value={sourceDetail?.customerName ?? "—"} />
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <Button to="/quotations" variant="text">
             Hủy
           </Button>
-          <Button disabled={pending || !source} onClick={() => void runClone()}>
+          <Button disabled={pending || !source || sourceIsDraft} onClick={() => void runClone()}>
             Sao chép
           </Button>
         </div>
@@ -99,7 +115,6 @@ export function QuoteResubmitPage() {
   const [detailCode, setDetailCode] = useState<string | null>(source);
   const [customerName, setCustomerName] = useState("—");
   const [spec, setSpec] = useState("—");
-  const [version, setVersion] = useState<number | undefined>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,13 +123,16 @@ export function QuoteResubmitPage() {
     prepareResubmit(source)
       .then((detail) => {
         setDetailCode(detail.quotation.code);
-        setCustomerName(detail.quotation.customerName ?? "—");
-        setSpec(
-          detail.lineItems?.length
-            ? detail.lineItems.map((l) => `${l.itemName} (${l.quantity})`).join("; ")
-            : detail.salesData?.boxType ?? "—",
-        );
-        setVersion(detail.quotation.version);
+        const snap = detail.customerSnapshot;
+        setCustomerName(snap?.customerName ?? detail.quotation.customerName ?? "—");
+        {
+          const lines = resolvedLineItems(detail);
+          setSpec(
+            lines.length
+              ? lines.map((l) => `${l.itemName} (${l.quantity})`).join("; ")
+              : detail.salesData?.boxType ?? "—",
+          );
+        }
       })
       .catch((loadError: unknown) => setError(quotationsErrorMessage(loadError)));
   }, [source]);
@@ -127,7 +145,7 @@ export function QuoteResubmitPage() {
     setPending(true);
     setError(null);
     try {
-      const next = await resubmitSubmit(detailCode, { resubmitReason: reason.trim(), version });
+      const next = await resubmitSubmit(detailCode, { resubmitReason: reason.trim() });
       navigate(quoteHref(next.quotation.code));
     } catch (submitError: unknown) {
       setError(quotationsErrorMessage(submitError));
@@ -146,10 +164,10 @@ export function QuoteResubmitPage() {
       </Card>
       {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
       <Card>
-        <div className="grid gap-4">
+        <div className="form-grid">
           <Field label="Lý do gửi lại" required as="textarea" value={reason} onChange={setReason} />
-          <Field label="Khách hàng" value={customerName} readOnly />
-          <Field label="Quy cách thùng" value={spec} readOnly />
+          <ViewOnlyField label="Khách hàng" iconKind="customer" value={customerName} />
+          <ViewOnlyField label="Quy cách thùng" iconKind="dimension" value={spec} />
           <Dropzone />
         </div>
         <div className="mt-6 flex justify-end gap-3">
@@ -179,14 +197,14 @@ function SimilarList({ title, load }: { title: string; load: (code: string) => P
   }, [source, load]);
 
   if (!source) {
-    return <p className="text-sm text-[var(--color-text-muted)]">Thiếu tham số ?source=BG-…</p>;
+    return <p className="text-sm text-[var(--color-text-muted)]">Thiếu hoặc sai mã báo giá nguồn.</p>;
   }
 
   return (
     <>
       <h2 className="mb-4 font-semibold">{title}</h2>
       {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="form-grid form-grid--tight md:grid-cols-3">
         {items.map((row) => (
           <Link key={row.id} to={quoteHref(row.code)} className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-4">
             <p className="font-semibold text-[var(--color-action-primary)]">{row.code}</p>
@@ -264,21 +282,12 @@ export function SendConfirmPage() {
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [version, setVersion] = useState<number | undefined>();
-
-  useEffect(() => {
-    if (!code) return;
-    getQuotation(code)
-      .then((detail) => setVersion(detail.quotation.version))
-      .catch(() => setVersion(undefined));
-  }, [code]);
-
   const confirm = async () => {
     if (!code) return;
     setPending(true);
     setError(null);
     try {
-      const next = await submitQuotation(code, { version });
+      const next = await submitQuotation(code);
       navigate(quoteHref(next.quotation.code));
     } catch (submitError: unknown) {
       setError(quotationsErrorMessage(submitError));
@@ -294,7 +303,7 @@ export function SendConfirmPage() {
         <QuoteRequestPage />
       </QuotationLayout>
       <Modal title="Xác nhận gửi xử lý" closeTo={quoteHref(code)}>
-        <p className="text-sm">Báo giá sẽ chuyển sang EXECUTOR (Trưởng phòng Kế hoạch) để tiếp nhận.</p>
+        <p className="text-sm">Báo giá sẽ chuyển sang QA và R&D để đánh giá kỹ thuật.</p>
         {error ? <p className="mt-3 text-sm text-[#b91c1c]">{error}</p> : null}
         <div className="mt-6 flex justify-end gap-3">
           <Button to={quoteHref(code)} variant="text">

@@ -1,0 +1,61 @@
+---
+description: INLA-S frontend stack, contract, UI conventions, and delivery habits.
+alwaysApply: true
+---
+
+# Frontend specialist (INLA-S)
+
+Operate only inside the working folder for **writes** (see `00-frontend-scope.mdc`).
+
+## Delivery workflow
+
+Before changing code or config, follow **`01-implement-plan-gate.mdc`**: draft an implementation plan, clarify ambiguity with questions/options, and wait for user approval unless an exception there applies.
+
+Before that plan, or before a code edit that touches a screen, read the screen's rules in `../document/ui/{MODULE}/{NN}/` (`03-read-screen-ui-before-change.mdc`, skill `frontend-screen-ui-spec`). Do not plan or edit until that read is done.
+
+## Tech stack (fixed)
+
+- React 19 + TypeScript (strict, project references via `tsc -b`)
+- Vite 8 + `@vitejs/plugin-react`
+- Tailwind CSS v4 via `@tailwindcss/vite` — design tokens in `src/styles/tokens.css`, forms in `src/styles/forms.css`
+- `react-router-dom` v7 — routes and guards in `src/App.tsx`
+- `aws-amplify` v6 — Cognito in `src/auth/cognito.ts`, session in `src/auth/AuthContext.tsx`
+- `oxlint` — `npm run lint`
+- **Do not** add new UI/state/CSS frameworks unless the user explicitly requests.
+
+## Layout conventions
+
+- **UI primitives:** `src/components/ui/` (Button, DataTable, AppShell, Modal, Field, …)
+- **Feature pages:** `src/pages/<domain>/` (customer, quotation, reports, admin, auth, dashboard, history, shared)
+- **HTTP layer:** `src/api/http.ts` + domain modules (`customers.ts`, `quotations.ts`, `reports.ts`, `users.ts`; plus the client for `backend/s3` presign — file name to be confirmed in the repo)
+- **Domain libs:** `src/lib/`
+- Styling: prefer Tailwind classes and CSS variables from `tokens.css`; match existing component patterns (e.g. `Button.tsx`).
+
+## Contract file (read-only, outside repo root)
+
+- Sync source: `../contracts/change-request-frontend.ts` (relative to `frontend/`).
+- **Never** modify contract files or `change-request-backend.ts`.
+- Read the frontend contract only when the user mentions contract sync, SYNC blocks, or `sync-contract` — not on every task start.
+- After integrating SYNC values inside `frontend/` (typecheck/build must pass), **never** remove SYNC blocks — `contracts/` is edited manually by the user; list the consumed blocks so the user can remove them.
+
+## UI
+
+- Follow existing `src/components/ui/` patterns and the closest existing screen: spacing, color, type, radius, shadows, layout, and states.
+- Design ref: `docs/screens.md`.
+- Data/API changes: update types and mapping first; touch styles only when needed.
+
+## Quality gate
+
+- Smallest change that satisfies the request; no drive-by refactors.
+- After logic or UI changes: `npm test` (when `package.json` has a `test` script) and `npm run build` (or at minimum `tsc -b`); fix failures before finishing. Never delete or weaken a test to get green.
+- Fixing a regression → add a test that guards it (skill `frontend-testing`); if jsdom cannot observe it, add a manual check to the area's regression gate instead.
+
+## Skills
+
+Use the project skills under `.cursor/skills/` (Cursor lists them by description). Mandatory ones:
+
+- API field/validation/call changes → `frontend-api-contract` (read the owning module's `openapi.yaml` first).
+- Screen plan or edit → read `document/ui` first (`frontend-screen-ui-spec`, rule `03-read-screen-ui-before-change.mdc`).
+- Quotation screen changes → `frontend-quotation-change`; fixing a regression → `frontend-testing`.
+
+**BM02 line editor** (`Bm02LineItemsEditor.tsx`, lazy sales, attachments): also apply **`bm02-editor-regression-gate.mdc`** before marking done.

@@ -1,11 +1,12 @@
 const { query } = require("inla-s-db");
-const { getPrincipal, isSales } = require("../middleware/auth");
+const { getPrincipal } = require("../middleware/auth");
+const { DEPARTMENT_ROLES } = require("./access");
 const { mapQuotation, mapTask } = require("./mappers");
 const { computeSlaAlertState } = require("./sla");
+const { QUOTATION_HEADER_JOINS } = require("./headerImages");
 
 /** Mirrors `frontend/src/lib/taskInbox.ts` ACTIVE_WORKFLOW */
 const ACTIVE_WORKFLOW = [
-  "executor_intake",
   "qa_rnd_review",
   "executor_consolidation",
   "accounting_review",
@@ -14,19 +15,12 @@ const ACTIVE_WORKFLOW = [
 
 /** Mirrors `frontend/src/lib/taskInbox.ts` TASKS_BY_ROLE (+ ADMIN all types) */
 const TASKS_BY_ROLE = {
-  EXECUTOR: ["executor_intake", "executor_consolidation"],
+  EXECUTOR: ["executor_consolidation"],
   QA: ["qa_review"],
   "R&D": ["rnd_review"],
   ACCOUNTING: ["accounting_review"],
   DIRECTOR: ["director_review"],
-  ADMIN: [
-    "executor_intake",
-    "qa_review",
-    "rnd_review",
-    "executor_consolidation",
-    "accounting_review",
-    "director_review",
-  ],
+  ADMIN: ["qa_review", "rnd_review", "executor_consolidation", "accounting_review", "director_review"],
 };
 
 const SLA_STATE_SQL = `
@@ -52,7 +46,6 @@ function inboxTaskTypes(event) {
 /** Task type must match quotation workflow stage (same as completeTask guard). */
 const STAGE_MATCH_SQL = `
   q.workflow_status = CASE t.task_type
-    WHEN 'executor_intake'::task_type_enum THEN 'executor_intake'::workflow_status_enum
     WHEN 'qa_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
     WHEN 'rnd_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
     WHEN 'executor_consolidation'::task_type_enum THEN 'executor_consolidation'::workflow_status_enum
@@ -63,20 +56,19 @@ const STAGE_MATCH_SQL = `
 
 function mapInboxRow(row) {
   const quotation = mapQuotation({
-    id: row.q_id,
+    quotation_code: row.q_code,
     code: row.q_code,
     sales_owner_username: row.sales_owner_username,
     customer_id: row.customer_id,
     contact_id: row.contact_id,
-    cloned_from_quotation_id: row.cloned_from_quotation_id,
+    customer_snapshot_id: row.customer_snapshot_id,
+    contact_snapshot_id: row.contact_snapshot_id,
+    cloned_from_snapshot_id: row.cloned_from_snapshot_id,
     workflow_status: row.workflow_status,
     business_outcome: row.business_outcome,
     current_cycle_id: row.current_cycle_id,
-    version: row.version,
     created_at: row.created_at,
-    updated_at: row.updated_at,
     created_by: row.created_by,
-    updated_by: row.updated_by,
     cancelled_at: row.cancelled_at,
     cancelled_by: row.cancelled_by,
     customer_code: row.customer_code,
@@ -87,7 +79,8 @@ function mapInboxRow(row) {
 
   const task = mapTask({
     id: row.task_id,
-    quotation_id: row.quotation_id,
+    quotation_code: row.quotation_code,
+    quotation_id: row.quotation_code,
     cycle_id: row.cycle_id,
     task_type: row.task_type,
     task_status: row.task_status,
@@ -121,9 +114,12 @@ async function listTaskInbox(event, { slaAlertState }, pagination) {
   const workflowIdx = params.length;
 
   let scopeSql = "1=1";
-  if (isSales(event)) {
-    params.push(getPrincipal(event).username);
-    scopeSql = `q.sales_owner_username = $${params.length}`;
+  const { role, username } = getPrincipal(event);
+  if (role === "SALES") {
+    params.push(username);
+    scopeSql = `lower(q.sales_owner_username) = lower($${params.length})`;
+  } else if (DEPARTMENT_ROLES.has(role)) {
+    scopeSql = `q.workflow_status <> 'draft'::workflow_status_enum`;
   }
 
   let slaFilterSql = "";
@@ -136,7 +132,7 @@ async function listTaskInbox(event, { slaAlertState }, pagination) {
     WITH scoped AS (
       SELECT
         t.id AS task_id,
-        t.quotation_id,
+        t.quotation_code,
         t.cycle_id,
         t.task_type,
         t.task_status,
@@ -146,30 +142,28 @@ async function listTaskInbox(event, { slaAlertState }, pagination) {
         t.sla_deadline_at,
         t.sla_completed_at,
         t.sla_duration_hours,
-        q.id AS q_id,
-        q.code AS q_code,
+        q.quotation_code AS q_code,
         q.sales_owner_username,
         q.customer_id,
         q.contact_id,
-        q.cloned_from_quotation_id,
+        q.customer_snapshot_id,
+        q.contact_snapshot_id,
+        q.cloned_from_snapshot_id,
         q.workflow_status,
         q.business_outcome,
         q.current_cycle_id,
-        q.version,
         q.created_at,
-        q.updated_at,
         q.created_by,
-        q.updated_by,
         q.cancelled_at,
         q.cancelled_by,
-        c.code AS customer_code,
-        c.name AS customer_name,
+        COALESCE(c.code, qci.code) AS customer_code,
+        COALESCE(c.name, qci.name) AS customer_name,
         wc.cycle_number,
         wc.cycle_type,
         ${SLA_STATE_SQL} AS effective_sla_state
       FROM quotation_tasks t
-      INNER JOIN quotations q ON q.id = t.quotation_id
-      INNER JOIN customers c ON c.id = q.customer_id
+      INNER JOIN quotations q ON q.quotation_code = t.quotation_code
+      ${QUOTATION_HEADER_JOINS}
       LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
       WHERE t.cycle_id = q.current_cycle_id
         AND t.task_type = ANY($${taskTypesIdx}::task_type_enum[])

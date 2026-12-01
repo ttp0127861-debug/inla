@@ -10,27 +10,22 @@ import {
 import { useAuth } from "../../auth/AuthContext";
 import { Button } from "../../components/ui/Button";
 import { Card, DataTable } from "../../components/ui/DataTable";
-import { SkeletonBar } from "../../components/ui/Skeleton";
-import { Field } from "../../components/ui/Field";
+import { LoadingFieldGrid, LoadingSection } from "../../components/ui/Skeleton";
+import { EditableOrViewField, ViewOnlyField } from "../../components/ui/ViewOnlyField";
+import { qaIcons } from "../../components/ui/fieldIcons";
 import { resolvedLineItems } from "../../lib/lineItems";
 import { buildQaLineState, buildRndLineState } from "../../lib/qaRndLineData";
 import { LineContextHeading, LineItemsSummaryTable } from "./quoteLineReviewUi";
-import { hasRole, isAdmin } from "./QuotePages";
-import { useQuotationContext } from "./quotationContext";
+import { canEditQaRndForm } from "../../lib/quotationAccess";
+import { QuoteDevelopmentMinutesTabLoading } from "./quotationTabLoading";
+import { useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
 
 function Notice({ children }: { children: string }) {
   return <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{children}</p>;
 }
 
-function ReadOnlyBlock({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-[#374151]">{label}</p>
-      <p className="mt-1 min-h-[42px] rounded-[4px] border border-[#e5e7eb] bg-[#faf7f4] px-3 py-2 text-sm whitespace-pre-wrap">
-        {value.trim() ? value : "—"}
-      </p>
-    </div>
-  );
+function displayOrDash(text: string): string {
+  return text.trim() ? text : "—";
 }
 
 function defaultPrintPlates(): DevelopmentMinutesPrintPlate[] {
@@ -67,7 +62,16 @@ function normalizeMinutes(raw: DevelopmentMinutes | null | undefined): Developme
 }
 
 export function QuoteDevelopmentMinutesPage() {
-  const { code, detail } = useQuotationContext();
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteDevelopmentMinutesTabLoading />;
+  }
+  return <QuoteDevelopmentMinutesPageBody />;
+}
+
+function QuoteDevelopmentMinutesPageBody() {
+  const { code } = useQuotationContext();
+  const detail = useQuotationDetail();
   const { user } = useAuth();
   const [minutes, setMinutes] = useState<DevelopmentMinutes>(() => normalizeMinutes(detail.developmentMinutes));
   const [loading, setLoading] = useState(true);
@@ -75,7 +79,7 @@ export function QuoteDevelopmentMinutesPage() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
-  const canEdit = Boolean(user && !isAdmin(user.groups) && hasRole(user.groups, "R&D"));
+  const canEdit = canEditQaRndForm(detail, user, "R&D");
   const snapshot = detail.customerSnapshot;
   const lineItems = resolvedLineItems(detail);
   const qaLineMirror = buildQaLineState(detail);
@@ -155,14 +159,17 @@ export function QuoteDevelopmentMinutesPage() {
 
   if (loading) {
     return (
-      <Card>
-        <SkeletonBar preset="barWide" className="mb-2 h-6 w-72" />
-        <SkeletonBar preset="barWide" className="mb-6 w-full max-w-2xl" />
-        <SkeletonBar preset="barWide" className="mb-4 h-5 w-48" />
-        <div className="mb-6 grid gap-3 md:grid-cols-2">
-          <SkeletonBar preset="barWide" className="h-16 w-full" />
-          <SkeletonBar preset="barWide" className="h-16 w-full" />
-        </div>
+      <Card aria-busy="true" aria-label="Đang tải biên bản PTDSP">
+        <h2 className="mb-1 font-semibold">Biên bản họp PTDSP (BM03-QT02-LTM)</h2>
+        <p className="mb-6 text-sm text-[var(--color-text-muted)]">
+          Việc B — nội dung họp phát triển sản phẩm. Tiêu chuẩn QA và phương án R&D mirror theo từng dòng từ tab QA / R&D.
+        </p>
+        <LoadingSection title="Khách hàng & Sales (read-only)" titleAs="h3" className="mb-6">
+          <LoadingFieldGrid fields={["customer", "quantity"]} className="form-grid--tight" />
+        </LoadingSection>
+        <LoadingSection title="Meta cuộc họp" titleAs="h3" className="mb-6">
+          <LoadingFieldGrid fields={["address", "date"]} className="form-grid--tight" />
+        </LoadingSection>
         <h3 className="mb-3 font-semibold">Thành phần tham dự</h3>
         <DataTable
           loading
@@ -185,9 +192,13 @@ export function QuoteDevelopmentMinutesPage() {
 
       <section className="mb-6 space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[#faf7f4] p-4">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Khách hàng & Sales (read-only)</h3>
-        <div className="grid gap-3 md:grid-cols-2">
-          <ReadOnlyBlock label="Khách hàng" value={[snapshot?.customerCode, snapshot?.customerName].filter(Boolean).join(" — ")} />
-          <ReadOnlyBlock label="Số dòng sản phẩm" value={String(lineItems.length)} />
+        <div className="form-grid form-grid--2 form-grid--tight">
+          <ViewOnlyField
+            label="Khách hàng"
+            iconKind="customer"
+            value={displayOrDash([snapshot?.customerCode, snapshot?.customerName].filter(Boolean).join(" — "))}
+          />
+          <ViewOnlyField label="Số dòng sản phẩm" iconKind="quantity" value={String(lineItems.length)} />
         </div>
       </section>
 
@@ -204,15 +215,15 @@ export function QuoteDevelopmentMinutesPage() {
           return (
             <div key={qaRow.lineNumber} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white p-3">
               <LineContextHeading line={line} />
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <ReadOnlyBlock label="Tiêu chuẩn — Bục (QA-09)" value={qaRow.burstStandard} />
-                <ReadOnlyBlock label="Tiêu chuẩn — Nén (QA-10)" value={qaRow.compressionStandard} />
-                <ReadOnlyBlock label="Tiêu chuẩn — TL (QA-11)" value={qaRow.weightLimitStandard} />
-                <ReadOnlyBlock label="Tiêu chuẩn — KCG (QA-12)" value={qaRow.kcgStandard} />
+              <div className="mt-3 form-grid form-grid--2 form-grid--tight">
+                <ViewOnlyField label="Tiêu chuẩn — Bục (QA-09)" icon={qaIcons.burst} value={displayOrDash(qaRow.burstStandard)} />
+                <ViewOnlyField label="Tiêu chuẩn — Nén (QA-10)" icon={qaIcons.compression} value={displayOrDash(qaRow.compressionStandard)} />
+                <ViewOnlyField label="Tiêu chuẩn — TL (QA-11)" icon={qaIcons.weight} value={displayOrDash(qaRow.weightLimitStandard)} />
+                <ViewOnlyField label="Tiêu chuẩn — KCG (QA-12)" icon={qaIcons.kcg} value={displayOrDash(qaRow.kcgStandard)} />
               </div>
-              <ReadOnlyBlock label="KCG QA+SX đề xuất — dòng 1 (QA-13)" value={qaRow.kcgQaSxProposal1} />
-              <ReadOnlyBlock label="KCG QA+SX đề xuất — dòng 2 (QA-14)" value={qaRow.kcgQaSxProposal2} />
-              <ReadOnlyBlock label="KCG QA+SX đề xuất — dòng 3 (QA-15)" value={qaRow.kcgQaSxProposal3} />
+              <ViewOnlyField label="KCG QA+SX đề xuất — dòng 1 (QA-13)" icon={qaIcons.proposal} value={displayOrDash(qaRow.kcgQaSxProposal1)} />
+              <ViewOnlyField label="KCG QA+SX đề xuất — dòng 2 (QA-14)" icon={qaIcons.proposal} value={displayOrDash(qaRow.kcgQaSxProposal2)} />
+              <ViewOnlyField label="KCG QA+SX đề xuất — dòng 3 (QA-15)" icon={qaIcons.proposal} value={displayOrDash(qaRow.kcgQaSxProposal3)} />
             </div>
           );
         })}
@@ -226,11 +237,11 @@ export function QuoteDevelopmentMinutesPage() {
           return (
             <div key={rndRow.lineNumber} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white p-3">
               <LineContextHeading line={line} />
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <ReadOnlyBlock label="Phương án sản xuất (RND-11)" value={rndRow.productionPlan} />
-                <ReadOnlyBlock label="Ghi chú kỹ thuật (RND-05)" value={rndRow.rndNote} />
-                <ReadOnlyBlock label="Chi phí bản in (RND-01)" value={rndRow.printingPlateCost} />
-                <ReadOnlyBlock label="Chi phí khuôn bế (RND-02)" value={rndRow.dieCost} />
+              <div className="mt-3 form-grid form-grid--2 form-grid--tight">
+                <ViewOnlyField label="Phương án sản xuất (RND-11)" icon={qaIcons.plan} value={displayOrDash(rndRow.productionPlan)} />
+                <ViewOnlyField label="Ghi chú kỹ thuật (RND-05)" icon={qaIcons.note} value={displayOrDash(rndRow.rndNote)} />
+                <ViewOnlyField label="Chi phí bản in (RND-01)" icon={qaIcons.plate} value={displayOrDash(rndRow.printingPlateCost)} />
+                <ViewOnlyField label="Chi phí khuôn bế (RND-02)" icon={qaIcons.die} value={displayOrDash(rndRow.dieCost)} />
               </div>
             </div>
           );
@@ -239,19 +250,21 @@ export function QuoteDevelopmentMinutesPage() {
 
       <section className="mb-6 space-y-4">
         <h3 className="font-semibold">Meta cuộc họp</h3>
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field
+        <div className="form-grid form-grid--2">
+          <EditableOrViewField
+            viewOnly={!canEdit}
             label="Địa điểm họp (BM03-M01)"
+            iconKind="address"
             value={minutes.meetingPlace ?? ""}
             onChange={(value) => patch({ meetingPlace: value })}
-            disabled={!canEdit}
           />
-          <Field
+          <EditableOrViewField
+            viewOnly={!canEdit}
             label="Ngày họp (BM03-M02)"
+            iconKind="date"
             type="date"
             value={minutes.meetingDate ?? ""}
             onChange={(value) => patch({ meetingDate: value })}
-            disabled={!canEdit}
           />
         </div>
       </section>
@@ -274,25 +287,31 @@ export function QuoteDevelopmentMinutesPage() {
         ) : (
         <div className="space-y-3">
           {(minutes.participants ?? []).map((row, index) => (
-            <div key={index} className="grid gap-3 rounded border border-[var(--color-border)] p-3 md:grid-cols-[64px_1fr_1fr_1fr_auto]">
-              <Field label="STT" value={String(row.seq)} readOnly disabled />
-              <Field
+            <div
+              key={index}
+              className="form-grid form-grid--tight rounded border border-[var(--color-border)] p-3 md:grid-cols-[64px_1fr_1fr_1fr_auto]"
+            >
+              <ViewOnlyField label="STT" iconKind="number" value={String(row.seq)} />
+              <EditableOrViewField
+                viewOnly={!canEdit}
                 label="Họ và tên"
+                iconKind="contact"
                 value={row.fullName}
                 onChange={(value) => updateParticipant(index, { fullName: value })}
-                disabled={!canEdit}
               />
-              <Field
+              <EditableOrViewField
+                viewOnly={!canEdit}
                 label="Bộ phận"
+                iconKind="text"
                 value={row.department}
                 onChange={(value) => updateParticipant(index, { department: value })}
-                disabled={!canEdit}
               />
-              <Field
+              <EditableOrViewField
+                viewOnly={!canEdit}
                 label="Chức vụ"
+                iconKind="text"
                 value={row.jobTitle ?? ""}
                 onChange={(value) => updateParticipant(index, { jobTitle: value })}
-                disabled={!canEdit}
               />
               {canEdit && (minutes.participants?.length ?? 0) > 1 ? (
                 <div className="flex items-end">
@@ -307,38 +326,38 @@ export function QuoteDevelopmentMinutesPage() {
         )}
       </section>
 
-      <section className="mb-6 grid gap-4 md:grid-cols-2">
-        <Field
+      <section className="form-section-gap form-grid form-grid--2">
+        <EditableOrViewField
           label="Thiết kế (BM03-R01)"
           as="textarea"
           value={minutes.designNotes ?? ""}
           onChange={(value) => patch({ designNotes: value })}
-          disabled={!canEdit}
+          viewOnly={!canEdit}
         />
-        <Field
+        <EditableOrViewField
           label="Thùng mẫu (BM03-R02)"
           as="textarea"
           value={minutes.sampleBoxNotes ?? ""}
           onChange={(value) => patch({ sampleBoxNotes: value })}
-          disabled={!canEdit}
+          viewOnly={!canEdit}
         />
       </section>
 
-      <section className="mb-6 grid gap-4 md:grid-cols-3">
-        <Field label="Tạo bóng (UV) (BM03-R23)" value={minutes.uvCoating ?? ""} onChange={(v) => patch({ uvCoating: v })} disabled={!canEdit} />
-        <Field
+      <section className="form-section-gap form-grid form-grid--tight md:grid-cols-3">
+        <EditableOrViewField label="Tạo bóng (UV) (BM03-R23)" value={minutes.uvCoating ?? ""} onChange={(v) => patch({ uvCoating: v })} viewOnly={!canEdit} />
+        <EditableOrViewField
           label="Vận chuyển / giao hàng (BM03-R26)"
           as="textarea"
           value={minutes.shippingNotes ?? ""}
           onChange={(v) => patch({ shippingNotes: v })}
-          disabled={!canEdit}
+          viewOnly={!canEdit}
         />
-        <Field
+        <EditableOrViewField
           label="Kết thúc cuộc họp (BM03-R28)"
           as="textarea"
           value={minutes.meetingConclusion ?? ""}
           onChange={(v) => patch({ meetingConclusion: v })}
-          disabled={!canEdit}
+          viewOnly={!canEdit}
         />
       </section>
 

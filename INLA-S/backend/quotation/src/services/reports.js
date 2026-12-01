@@ -1,5 +1,6 @@
 const { query } = require("inla-s-db");
 const { getPrincipal, isSales } = require("../middleware/auth");
+const { DEPARTMENT_ROLES } = require("./access");
 /**
  * Reporting period anchor (OQ-RPT-05/06 pending):
  * all RPT endpoints filter quotations by `quotations.created_at` in [fromDate, toDate] (inclusive calendar days, UTC).
@@ -8,7 +9,6 @@ const { getPrincipal, isSales } = require("../middleware/auth");
 const PERIOD_ANCHOR = "quotationCreatedAt";
 
 const DEPARTMENT_LABELS = {
-  executor_intake: "Tiếp nhận",
   qa_review: "QA",
   rnd_review: "R&D",
   executor_consolidation: "Tổng hợp",
@@ -18,7 +18,6 @@ const DEPARTMENT_LABELS = {
 
 const WORKFLOW_STATUS_ORDER = [
   "draft",
-  "executor_intake",
   "qa_rnd_review",
   "executor_consolidation",
   "accounting_review",
@@ -43,9 +42,12 @@ function buildQuotationScope(event, filters) {
     `q.created_at < ($2::date + interval '1 day')`,
   ];
 
-  if (isSales(event)) {
-    params.push(getPrincipal(event).username);
+  const { role, username } = getPrincipal(event);
+  if (role === "SALES") {
+    params.push(username);
     where.push(`lower(q.sales_owner_username) = lower($${params.length})`);
+  } else if (DEPARTMENT_ROLES.has(role)) {
+    where.push(`q.workflow_status <> 'draft'::workflow_status_enum`);
   }
 
   if (filters.department) {
@@ -54,7 +56,7 @@ function buildQuotationScope(event, filters) {
     where.push(
       `EXISTS (
          SELECT 1 FROM quotation_tasks t
-         WHERE t.quotation_id = q.id
+         WHERE t.quotation_code = q.quotation_code
            AND t.cycle_id = q.current_cycle_id
            AND t.task_type = $${idx}::task_type_enum
        )`
@@ -122,16 +124,16 @@ async function getBusinessReport(event, filters) {
   const valueResult = await query(
     `SELECT COALESCE(SUM(sub.final_quotation_value), 0)::float8 AS total_won_value
      FROM (
-       SELECT DISTINCT ON (q.id)
+       SELECT DISTINCT ON (q.quotation_code)
          acc.final_quotation_value
        FROM quotations q
-       JOIN workflow_cycles wc ON wc.quotation_id = q.id
+       JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
        JOIN quotation_accounting_data acc ON acc.workflow_cycle_id = wc.id
        WHERE ${whereSql}
          AND q.business_outcome = 'won'::business_outcome_enum
          AND q.workflow_status = 'approved'::workflow_status_enum
          AND acc.final_quotation_value IS NOT NULL
-       ORDER BY q.id, wc.cycle_number DESC
+       ORDER BY q.quotation_code, wc.cycle_number DESC
      ) sub`,
     params
   );
@@ -176,7 +178,7 @@ async function getDepartmentsReport(event, filters) {
            AND t.completed_at > t.sla_deadline_at
        )::int AS over_sla_count
      FROM quotation_tasks t
-     JOIN quotations q ON q.id = t.quotation_id
+     JOIN quotations q ON q.quotation_code = t.quotation_code
      WHERE ${whereSql}
        AND t.task_status = 'completed'::task_status_enum
        AND t.completed_at >= $${fromIdx}::date
@@ -184,12 +186,11 @@ async function getDepartmentsReport(event, filters) {
        ${taskTypeSql}
      GROUP BY t.task_type
      ORDER BY CASE t.task_type
-       WHEN 'executor_intake'::task_type_enum THEN 1
-       WHEN 'qa_review'::task_type_enum THEN 2
-       WHEN 'rnd_review'::task_type_enum THEN 3
-       WHEN 'executor_consolidation'::task_type_enum THEN 4
-       WHEN 'accounting_review'::task_type_enum THEN 5
-       WHEN 'director_review'::task_type_enum THEN 6
+       WHEN 'qa_review'::task_type_enum THEN 1
+       WHEN 'rnd_review'::task_type_enum THEN 2
+       WHEN 'executor_consolidation'::task_type_enum THEN 3
+       WHEN 'accounting_review'::task_type_enum THEN 4
+       WHEN 'director_review'::task_type_enum THEN 5
        ELSE 99
      END`,
     taskParams
@@ -212,19 +213,19 @@ async function getResubmitReport(event, filters) {
 
   const summaryResult = await query(
     `WITH scoped AS (
-       SELECT q.id
+       SELECT q.quotation_code
        FROM quotations q
        WHERE ${whereSql}
      ),
      cycle_stats AS (
        SELECT
-         q.id AS quotation_id,
+         q.quotation_code,
          count(wc.id)::int AS cycle_count,
          bool_or(wc.cycle_type = 're_submit'::cycle_type_enum) AS has_resubmit
        FROM scoped q
-       JOIN workflow_cycles wc ON wc.quotation_id = q.id
+       JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
        WHERE wc.submitted_at IS NOT NULL
-       GROUP BY q.id
+       GROUP BY q.quotation_code
      )
      SELECT
        count(*)::int AS submitted_quotations,
@@ -246,19 +247,19 @@ async function getResubmitReport(event, filters) {
 
   const seriesResult = await query(
     `WITH scoped AS (
-       SELECT q.id
+       SELECT q.quotation_code
        FROM quotations q
        WHERE ${whereSql}
      ),
      months AS (
        SELECT
          to_char(date_trunc('month', wc.submitted_at), 'YYYY-MM') AS month,
-         count(DISTINCT wc.quotation_id)::int AS submitted_quotations,
-         count(DISTINCT wc.quotation_id) FILTER (
+         count(DISTINCT wc.quotation_code)::int AS submitted_quotations,
+         count(DISTINCT wc.quotation_code) FILTER (
            WHERE wc.cycle_type = 're_submit'::cycle_type_enum
          )::int AS quotations_with_resubmit
        FROM scoped q
-       JOIN workflow_cycles wc ON wc.quotation_id = q.id
+       JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
        WHERE wc.submitted_at IS NOT NULL
          AND wc.submitted_at >= $${params.length + 1}::date
          AND wc.submitted_at < ($${params.length + 2}::date + interval '1 day')

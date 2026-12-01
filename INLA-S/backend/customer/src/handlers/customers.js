@@ -1,6 +1,5 @@
 const { json, fail } = require("../lib/http");
 const { readBody, pathParam, parsePagination } = require("../lib/request");
-const { requireAdmin } = require("../middleware/auth");
 const { loadCustomerForAccess } = require("../services/access");
 const customerService = require("../services/customers");
 const { mapCustomer } = require("../services/mappers");
@@ -38,22 +37,18 @@ async function update(event) {
 }
 
 async function deactivate(event) {
-  const denied = requireAdmin(event);
-  if (denied) return denied;
   const code = pathParam(event, "code");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
-  const customer = await customerService.setCustomerStatus(event, loaded.customer.id, "inactive");
+  const customer = await customerService.setCustomerStatus(event, loaded.customer.id, 0);
   return json(200, { customer });
 }
 
 async function activate(event) {
-  const denied = requireAdmin(event);
-  if (denied) return denied;
   const code = pathParam(event, "code");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
-  const customer = await customerService.setCustomerStatus(event, loaded.customer.id, "active");
+  const customer = await customerService.setCustomerStatus(event, loaded.customer.id, 1);
   return json(200, { customer });
 }
 

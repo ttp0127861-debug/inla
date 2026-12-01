@@ -12,7 +12,13 @@ function fail(statusCode, code, message) {
 
 function mapError(error) {
   console.error(error.name || "Error", error.message);
+  if (error.name === "ConflictError") {
+    return fail(409, "CONFLICT", error.message);
+  }
   if (error.code === "23505") {
+    if (error.constraint === "customer_contacts_one_primary_per_customer_uniq") {
+      return fail(409, "CONFLICT", "This customer already has a primary contact.");
+    }
     return fail(409, "CONFLICT", "A customer with this tax ID (MST) already exists.");
   }
   return fail(500, "INTERNAL_ERROR", "Unexpected error.");

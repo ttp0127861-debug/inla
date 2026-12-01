@@ -6,6 +6,7 @@ import {
   CustomersApiError,
   customersErrorMessage,
   deactivateContact,
+  activateCustomer,
   deactivateCustomer,
   getContact,
   getCustomer,
@@ -16,12 +17,13 @@ import {
   removeSalesRelation,
   updateContact,
   updateCustomer,
-  type ApiAuditEvent,
   type ApiContact,
   type ApiCustomer,
+  type ApiCustomerHistorySnapshot,
   type ApiSalesRelation,
+  type ContactEntityStatus,
+  type CustomerEntityStatus,
   type CustomerType,
-  type EntityStatus,
 } from "../../api/customers";
 import { listCustomerQuotations, quotationsErrorMessage, type Quotation } from "../../api/quotations";
 import { listUsers, type ApiUser } from "../../api/users";
@@ -36,7 +38,7 @@ import { FILTER_EMPTY_HINT } from "../../components/ui/Skeleton";
 import { EntityStatusIcon } from "../../components/ui/EntityStatusIcon";
 import { IconAction } from "../../components/ui/IconAction";
 import { Field } from "../../components/ui/Field";
-import { formatPhoneDisplay, normalizePhoneInput } from "../../lib/phoneVN";
+import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import {
   distinctProvincesFrom,
   mergeProvinceCustomers,
@@ -44,20 +46,16 @@ import {
   useDistinctProvinces,
 } from "../../lib/useDistinctProvinces";
 import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
-import {
-  ContactFormFields,
-  phoneForForm,
-  validateContactForm,
-  type ContactFormFieldKey,
-} from "./customerContactForm";
+import { ContactFormFields, validateContactForm, type ContactFormFieldKey } from "./customerContactForm";
 import { IconLock } from "../admin/adminUserIcons";
 import { customerFormIcons } from "./customerFormIcons";
 import { IconUnlink } from "./customerListIcons";
 import { CustomerLayoutSkeleton } from "../../components/ui/ListPanelState";
 import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
 import { Modal } from "../../components/ui/Modal";
-import { customerTabs, TabRow, type CustomerTabCounts } from "../../components/ui/Tabs";
+import { customerTabs, TabRow } from "../../components/ui/Tabs";
 import { CustomerCreateForm } from "./CustomerCreateForm";
+import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
 import {
   buildCustomerPayload,
   contactPayloadFromRow,
@@ -73,9 +71,7 @@ import {
 
 type CustomerCtx = {
   customer: ApiCustomer;
-  tabCounts: CustomerTabCounts;
   reload: () => Promise<void>;
-  refreshTabCounts: () => Promise<void>;
   isAdmin: boolean;
 };
 
@@ -102,8 +98,110 @@ function customerTypeLabel(type: CustomerType): string {
   return type === "business" ? "Doanh nghiệp" : "Cá nhân";
 }
 
-function entityStatusLabel(status: EntityStatus): string {
-  return status === "active" ? "Hoạt động" : "Ngừng hoạt động";
+function customerStatusLabel(status: CustomerEntityStatus): string {
+  return status === 1 ? "Hoạt động" : "Ngừng hoạt động";
+}
+
+function contactStatusLabel(status: ContactEntityStatus): string {
+  return status === 1 ? "đang dùng" : "ngưng dùng";
+}
+
+function salesRelationKeysForAccount(account: ApiUser): string[] {
+  const keys = [account.username.toLowerCase()];
+  const email = account.email.trim().toLowerCase();
+  if (email && !keys.includes(email)) keys.push(email);
+  return keys;
+}
+
+function isSalesAccountSelected(selectedSales: Set<string>, account: ApiUser): boolean {
+  return salesRelationKeysForAccount(account).some((key) => selectedSales.has(key));
+}
+
+function selectedSalesWithoutAccount(selectedSales: Set<string>, account: ApiUser): Set<string> {
+  const next = new Set(selectedSales);
+  for (const key of salesRelationKeysForAccount(account)) {
+    next.delete(key);
+  }
+  return next;
+}
+
+function nullableField(value: string | null | undefined): string {
+  if (value == null || value === "") return "—";
+  return value;
+}
+
+type CustomerReadOnlyShape = {
+  code?: string;
+  name: string;
+  shortName?: string | null;
+  taxId: string;
+  phone: string | null;
+  email: string | null;
+  province: string;
+  addressLine: string | null;
+  website?: string | null;
+  customerType: CustomerType;
+  status: CustomerEntityStatus;
+  notes?: string | null;
+};
+
+function buildCustomerReadOnlyFields(
+  data: CustomerReadOnlyShape,
+  options?: { includeCustomerCode?: boolean; showEmptyOptionals?: boolean },
+): { label: string; value: string; icon: ReactNode }[] {
+  const showEmpty = options?.showEmptyOptionals ?? false;
+  const fields: { label: string; value: string; icon: ReactNode }[] = [];
+
+  if (options?.includeCustomerCode && data.code) {
+    fields.push({ label: "Mã khách hàng", value: data.code, icon: customerFormIcons.taxId });
+  }
+  fields.push({ label: "Tên khách hàng", value: data.name, icon: customerFormIcons.name });
+
+  const shortName = data.shortName?.trim();
+  if (shortName || showEmpty) {
+    fields.push({
+      label: "Tên viết tắt",
+      value: shortName || "—",
+      icon: customerFormIcons.shortName,
+    });
+  }
+
+  fields.push(
+    { label: "Mã số thuế", value: data.taxId, icon: customerFormIcons.taxId },
+    { label: "Số điện thoại", value: nullableField(data.phone), icon: customerFormIcons.phone },
+    { label: "Email", value: nullableField(data.email), icon: customerFormIcons.email },
+    { label: "Tỉnh/Thành phố", value: data.province, icon: customerFormIcons.province },
+    { label: "Địa chỉ", value: nullableField(data.addressLine), icon: customerFormIcons.address },
+  );
+
+  const website = data.website?.trim();
+  if (website || showEmpty) {
+    fields.push({
+      label: "Website",
+      value: website || "—",
+      icon: customerFormIcons.website,
+    });
+  }
+
+  fields.push(
+    { label: "Loại khách hàng", value: customerTypeLabel(data.customerType), icon: customerFormIcons.customerType },
+    {
+      label: "Trạng thái",
+      value: customerStatusLabel(data.status),
+      icon: <EntityStatusIcon status={data.status} />,
+    },
+  );
+
+  const notes = data.notes?.trim();
+  if (notes || showEmpty) {
+    fields.push({
+      label: "Ghi chú",
+      value: notes || "—",
+      icon: customerFormIcons.notes,
+    });
+  }
+
+  return fields;
 }
 
 function formatDateTime(iso: string): string {
@@ -123,19 +221,6 @@ function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: s
   return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
 }
 
-function auditSummary(event: ApiAuditEvent): string {
-  if (event.action) return event.action;
-  const parts = [event.operation, event.tableName].filter(Boolean);
-  return parts.join(" · ") || "Thay đổi";
-}
-
-function auditValue(data: Record<string, unknown> | null | undefined, key: string): string {
-  if (!data || data[key] == null) return "—";
-  const value = data[key];
-  if (typeof value === "boolean") return value ? "Có" : "Không";
-  return String(value);
-}
-
 function userDisplayName(account: ApiUser | undefined, username: string): string {
   if (account?.name) return account.name;
   return username;
@@ -150,76 +235,59 @@ function CustomerLayout() {
   const { user } = useAuth();
   const isAdmin = Boolean(user?.groups.includes("ADMIN"));
   const [customer, setCustomer] = useState<ApiCustomer | null>(null);
-  const [tabCounts, setTabCounts] = useState<CustomerTabCounts>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reloadTabCounts = useCallback(async () => {
-    const [contacts, sales, quotes] = await Promise.all([
-      listContacts(code).catch(() => ({ contacts: [] as ApiContact[] })),
-      listSalesRelations(code).catch(() => ({ sales: [] as ApiSalesRelation[] })),
-      listCustomerQuotations(code, { pageSize: 1 }).catch(() => ({ total: 0, quotations: [] as Quotation[], page: 1, pageSize: 1 })),
-    ]);
-    setTabCounts({
-      contacts: contacts.contacts.filter((c) => c.status === "active").length,
-      sales: sales.sales.filter((s) => s.status === "active").length,
-      quotes: quotes.total,
-    });
-  }, [code]);
-
-  const reloadCustomer = useCallback(async () => {
-    const detail = await getCustomer(code);
-    setCustomer(detail.customer);
-  }, [code]);
-
   const reload = useCallback(async () => {
-    await Promise.all([reloadCustomer(), reloadTabCounts()]);
-  }, [reloadCustomer, reloadTabCounts]);
-
-  useEffect(() => {
-    let active = true;
     setLoading(true);
     setError(null);
-    reloadCustomer()
-      .then(() => {
-        if (active) setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(customersErrorMessage(loadError));
-        setLoading(false);
-      });
-    void reloadTabCounts().catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [code, reloadCustomer, reloadTabCounts]);
+    try {
+      const detail = await getCustomer(code);
+      setCustomer(detail.customer);
+    } catch (loadError: unknown) {
+      setError(customersErrorMessage(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, [code]);
+
+  const canCreateQuotation = customer?.status === 1;
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
 
   if (loading) {
-    return <CustomerLayoutSkeleton />;
+    return <CustomerLayoutSkeleton code={code} />;
   }
   if (error || !customer) {
     return <Notice tone="error">{error || "Không tìm thấy khách hàng."}</Notice>;
   }
 
   return (
-    <CustomerContext.Provider value={{ customer, tabCounts, reload, refreshTabCounts: reloadTabCounts, isAdmin }}>
+    <CustomerContext.Provider value={{ customer, reload, isAdmin }}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-5">
         <div>
           <p className="text-xs text-[var(--color-text-muted)]">
             {customer.code} · {customerTypeLabel(customer.customerType)}
           </p>
           <h1 className="font-[family-name:var(--font-serif)] text-2xl font-bold text-[var(--color-brand-primary)]">{customer.name}</h1>
-          <Badge tone={statusTone(entityStatusLabel(customer.status))}>{entityStatusLabel(customer.status)}</Badge>
+          <Badge tone={statusTone(customerStatusLabel(customer.status))}>{customerStatusLabel(customer.status)}</Badge>
         </div>
         <div className="flex gap-2">
           <Button to={customerHref(code, "edit")} variant="secondary">
             Sửa thông tin
           </Button>
-          <Button to="/quotations/new">Tạo báo giá</Button>
+          {canCreateQuotation ? (
+            <Button to={`/quotations/new?customer=${encodeURIComponent(customer.code)}`}>Tạo báo giá</Button>
+          ) : (
+            <Button disabled title="Khách hàng không ở trạng thái hoạt động.">
+              Tạo báo giá
+            </Button>
+          )}
         </div>
       </div>
-      <TabRow tabs={customerTabs(code, tabCounts)} />
+      <TabRow tabs={customerTabs(code)} />
       <div className="pt-6">
         <Outlet />
       </div>
@@ -232,61 +300,100 @@ export function CustomerShellRoute() {
 }
 
 export function CustomerListPage() {
+  const { user } = useAuth();
+  const isSalesListStatusActions = Boolean(
+    user?.groups.includes("SALES") || user?.groups.includes("ADMIN"),
+  );
   const [rows, setRows] = useState<ApiCustomer[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [statusActionError, setStatusActionError] = useState<string | null>(null);
+  const [statusActionCode, setStatusActionCode] = useState<string | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<ApiCustomer | null>(null);
   const [draft, setDraft] = useState<ListDraft>(emptyListDraft);
   const [applied, setApplied] = useState<ListDraft>(emptyListDraft);
   const [provincePool, setProvincePool] = useState<ApiCustomer[]>([]);
 
   const distinctProvinces = useMemo(() => distinctProvincesFrom(provincePool), [provincePool]);
 
+  const replaceCustomerRow = (customer: ApiCustomer) => {
+    setRows((prev) => (prev ? prev.map((row) => (row.code === customer.code ? customer : row)) : prev));
+  };
+
+  const activateRow = async (row: ApiCustomer) => {
+    setStatusActionError(null);
+    setStatusActionCode(row.code);
+    try {
+      const { customer } = await activateCustomer(row.code);
+      replaceCustomerRow(customer);
+    } catch (actionError: unknown) {
+      setStatusActionError(customersErrorMessage(actionError));
+    } finally {
+      setStatusActionCode(null);
+    }
+  };
+
+  const confirmDeactivateOnList = async () => {
+    if (!deactivateTarget) return;
+    setStatusActionError(null);
+    setStatusActionCode(deactivateTarget.code);
+    try {
+      const { customer } = await deactivateCustomer(deactivateTarget.code);
+      replaceCustomerRow(customer);
+      setDeactivateTarget(null);
+    } catch (actionError: unknown) {
+      setStatusActionError(customersErrorMessage(actionError));
+    } finally {
+      setStatusActionCode(null);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     setLoading(true);
-    listCustomers({
-      q: applied.q || undefined,
-      customerType: (applied.customerType as CustomerType) || undefined,
-      province: applied.province || undefined,
-      status: (applied.status as EntityStatus) || undefined,
-      pageSize: 100,
-    })
-      .then((result) => {
+    setError(null);
+    (async () => {
+      try {
+        const result = await listCustomers({
+          q: applied.q || undefined,
+          customerType: (applied.customerType as CustomerType) || undefined,
+          province: applied.province || undefined,
+          status: applied.status === "1" ? 1 : applied.status === "0" ? 0 : undefined,
+          pageSize: 100,
+        });
         if (!active) return;
         setRows(result.customers);
-        setProvincePool((prev) => mergeProvinceCustomers(prev, result.customers));
+        let mergedPool = mergeProvinceCustomers([], result.customers);
+        let provinces = distinctProvincesFrom(mergedPool);
+        if (provinces.length < 3 && result.total > result.customers.length) {
+          for (let page = 2; page <= Math.ceil(result.total / 20); page++) {
+            if (provinces.length >= 3) break;
+            const more = await listCustomers({ page, pageSize: 20 });
+            if (!active) return;
+            mergedPool = mergeProvinceCustomers(mergedPool, more.customers);
+            provinces = distinctProvincesFrom(mergedPool);
+            if (page * more.pageSize >= more.total) break;
+          }
+        }
+        if (!active) return;
+        setProvincePool(mergedPool);
         setLoading(false);
-      })
-      .catch((loadError: unknown) => {
+      } catch (loadError: unknown) {
         if (!active) return;
         setError(customersErrorMessage(loadError));
         setLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
   }, [applied]);
 
-  useEffect(() => {
-    if (distinctProvinces.length >= 3) return;
-    let cancelled = false;
-    (async () => {
-      for (let page = 1; page <= 2; page++) {
-        const result = await listCustomers({ page, pageSize: 20 });
-        if (cancelled) return;
-        setProvincePool((prev) => mergeProvinceCustomers(prev, result.customers));
-        if (page * result.pageSize >= result.total) break;
-      }
-    })().catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [distinctProvinces.length]);
-
   return (
     <>
       <PageTitle title="Quản lý khách hàng" aside={<Button to="/customers/new">+ Tạo khách hàng</Button>} />
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {statusActionError ? <Notice tone="error">{statusActionError}</Notice> : null}
       <Card className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[min(100%,16rem)] flex-1">
@@ -330,8 +437,8 @@ export function CustomerListPage() {
               as="select"
               allowEmpty
               options={[
-                { value: "active", label: "Hoạt động" },
-                { value: "inactive", label: "Ngừng hoạt động" },
+                { value: "1", label: "Hoạt động" },
+                { value: "0", label: "Ngừng hoạt động" },
               ]}
               placeholder="Tất cả"
               value={draft.status}
@@ -368,12 +475,72 @@ export function CustomerListPage() {
           </Link>,
           customerTypeLabel(row.customerType),
           row.taxId,
-          formatPhoneDisplay(row.phone),
-          row.email,
+          nullableField(row.phone),
+          nullableField(row.email),
           row.province,
-          <EntityStatusIcon key={`${row.code}-status`} status={row.status} />,
+          isSalesListStatusActions ? (
+            <button
+              key={`${row.code}-status`}
+              type="button"
+              disabled={statusActionCode === row.code}
+              className="inline-flex cursor-pointer items-center justify-center rounded-[4px] disabled:cursor-wait disabled:opacity-60"
+              title={
+                row.status === 1
+                  ? "Ngừng hoạt động khách hàng"
+                  : statusActionCode === row.code
+                    ? "Đang xử lý…"
+                    : "Kích hoạt khách hàng"
+              }
+              aria-label={row.status === 1 ? "Ngừng hoạt động khách hàng" : "Kích hoạt khách hàng"}
+              onClick={() => {
+                if (statusActionCode) return;
+                if (row.status === 0) void activateRow(row);
+                else setDeactivateTarget(row);
+              }}
+            >
+              <EntityStatusIcon status={row.status} />
+            </button>
+          ) : (
+            <EntityStatusIcon key={`${row.code}-status`} status={row.status} />
+          ),
         ])}
       />
+      {deactivateTarget ? (
+        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+          <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
+            <header className="border-b border-[var(--color-border)] px-6 py-4">
+              <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
+                Xác nhận ngừng hoạt động
+              </h2>
+            </header>
+            <div className="px-6 py-5">
+              <p className="text-sm">
+                Khách hàng <span className="font-semibold">{deactivateTarget.name}</span> ({deactivateTarget.code}) sẽ
+                chuyển sang trạng thái Ngừng hoạt động và không được chọn khi tạo báo giá mới.
+              </p>
+              <div className="mt-6 flex justify-end gap-3">
+                <Button
+                  variant="text"
+                  disabled={Boolean(statusActionCode)}
+                  onClick={() => {
+                    setDeactivateTarget(null);
+                    setStatusActionError(null);
+                  }}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  variant="error"
+                  loading={statusActionCode === deactivateTarget.code}
+                  onClick={() => void confirmDeactivateOnList()}
+                >
+                  Ngừng hoạt động
+                </Button>
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -381,7 +548,9 @@ export function CustomerListPage() {
 function CustomerFormBody({ code }: { code: string }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const isAdmin = Boolean(useAuth().user?.groups.includes("ADMIN"));
+  const { user } = useAuth();
+  const isAdmin = Boolean(user?.groups.includes("ADMIN"));
+  const isSalesStatusEditor = Boolean(user?.groups.includes("SALES") || isAdmin);
   const [form, setForm] = useState<CustomerFormState>(emptyCustomerForm);
   const [inlineContacts, setInlineContacts] = useState<InlineContactRow[]>([newInlineContactRow(true)]);
   const [inlineContactErrors, setInlineContactErrors] = useState<
@@ -398,7 +567,10 @@ function CustomerFormBody({ code }: { code: string }) {
   const [salesUsers, setSalesUsers] = useState<ApiUser[]>([]);
   const [selectedSales, setSelectedSales] = useState<Set<string>>(new Set());
   const [initialSales, setInitialSales] = useState<Set<string>>(new Set());
-  const [customerStatus, setCustomerStatus] = useState<EntityStatus>("active");
+  const [customerStatus, setCustomerStatus] = useState<CustomerEntityStatus>(1);
+  const [initialCustomerStatus, setInitialCustomerStatus] = useState<CustomerEntityStatus>(1);
+  const [statusDeactivateConfirmOpen, setStatusDeactivateConfirmOpen] = useState(false);
+  const [salesAssignConfirmOpen, setSalesAssignConfirmOpen] = useState(false);
   const [initialContactIds, setInitialContactIds] = useState<string[]>([]);
   const [formProvinceSeed, setFormProvinceSeed] = useState<ApiCustomer[] | null>(null);
   const formDistinctProvinces = useDistinctProvinces(formProvinceSeed);
@@ -428,13 +600,14 @@ function CustomerFormBody({ code }: { code: string }) {
         if (!active) return;
         setForm(formFromCustomer(detail.customer));
         setCustomerStatus(detail.customer.status);
+        setInitialCustomerStatus(detail.customer.status);
         const activeSales = new Set(
           relations.sales.filter((item) => item.status === "active").map((item) => item.salesUsername.toLowerCase()),
         );
         setSelectedSales(activeSales);
         setInitialSales(new Set(activeSales));
         setSalesUsers(users.users.filter((account) => account.role === "SALES" && account.enabled));
-        const activeContacts = contactList.contacts.filter((item) => item.status === "active");
+        const activeContacts = contactList.contacts.filter((item) => item.status === 1);
         setInitialContactIds(activeContacts.map((item) => item.id));
         if (detail.customer.customerType === "business") {
           setInlineContacts(
@@ -505,38 +678,30 @@ function CustomerFormBody({ code }: { code: string }) {
     });
   };
 
-  const toggleSales = (username: string) => {
-    const key = username.toLowerCase();
+  const toggleSales = (account: ApiUser) => {
     setSelectedSales((prev) => {
+      if (isSalesAccountSelected(prev, account)) {
+        return selectedSalesWithoutAccount(prev, account);
+      }
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      next.add(account.username.toLowerCase());
       return next;
     });
   };
 
-  const save = async () => {
-    const nextErrors = validateCustomerForm(form);
-    setErrors(nextErrors);
-    const contactErrorsById: Record<string, Partial<Record<ContactFormFieldKey, string>>> = {};
-    if (form.customerType === "business") {
-      for (const row of inlineContacts) {
-        const rowErrors = validateContactForm(row, { requireAll: true });
-        if (Object.keys(rowErrors).length > 0) contactErrorsById[row.id] = rowErrors;
-      }
-      setInlineContactErrors(contactErrorsById);
-    }
-    if (Object.keys(nextErrors).length > 0 || Object.keys(contactErrorsById).length > 0) return;
-    if (form.customerType === "business" && inlineContacts.length < 1) {
-      setNotice("Doanh nghiệp phải có ít nhất một người liên hệ đang hoạt động.");
-      return;
-    }
-
+  const persistCustomer = async () => {
     setSaving(true);
     setNotice(null);
     const payload = buildCustomerPayload(form);
     try {
       const { customer } = await updateCustomer(code, payload);
+      if (customerStatus !== initialCustomerStatus) {
+        if (customerStatus === 1) {
+          await activateCustomer(code);
+        } else {
+          await deactivateCustomer(code);
+        }
+      }
       if (isAdmin) {
         const toAdd = [...selectedSales].filter((username) => !initialSales.has(username));
         const toRemove = [...initialSales].filter((username) => !selectedSales.has(username));
@@ -583,6 +748,31 @@ function CustomerFormBody({ code }: { code: string }) {
     }
   };
 
+  const saveCustomerChanges = async () => {
+    const nextErrors = validateCustomerForm(form);
+    setErrors(nextErrors);
+    const contactErrorsById: Record<string, Partial<Record<ContactFormFieldKey, string>>> = {};
+    if (form.customerType === "business") {
+      for (const row of inlineContacts) {
+        const rowErrors = validateContactForm(row, { requireAll: true });
+        if (Object.keys(rowErrors).length > 0) contactErrorsById[row.id] = rowErrors;
+      }
+      setInlineContactErrors(contactErrorsById);
+    }
+    if (Object.keys(nextErrors).length > 0 || Object.keys(contactErrorsById).length > 0) return;
+    if (form.customerType === "business" && inlineContacts.length < 1) {
+      setNotice("Doanh nghiệp phải có ít nhất một người liên hệ đang hoạt động.");
+      return;
+    }
+
+    if (isAdmin && selectedSales.size === 0) {
+      setSalesAssignConfirmOpen(true);
+      return;
+    }
+
+    await persistCustomer();
+  };
+
   if (loading) {
     return <p className="text-sm text-[var(--color-text-muted)]">Đang tải…</p>;
   }
@@ -594,42 +784,62 @@ function CustomerFormBody({ code }: { code: string }) {
       </Link>
       <PageTitle
         title="Cập nhật khách hàng"
-        aside={<Badge tone={statusTone(entityStatusLabel(customerStatus))}>{`${code} · ${entityStatusLabel(customerStatus)}`}</Badge>}
+        aside={<Badge tone={statusTone(customerStatusLabel(customerStatus))}>{`${code} · ${customerStatusLabel(customerStatus)}`}</Badge>}
       />
       {notice ? <Notice tone="error">{notice}</Notice> : null}
-      <Card className="space-y-4">
-        <div className="flex gap-4 text-sm">
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="type"
-              checked={form.customerType === "business"}
-              onChange={() => {
-                setField("customerType", "business");
-              }}
-            />{" "}
-            Doanh nghiệp
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="type"
-              checked={form.customerType === "individual"}
-              onChange={() => {
-                setField("customerType", "individual");
-                setInlineContacts([newInlineContactRow(true)]);
-                setInlineContactErrors({});
-              }}
-            />{" "}
-            Cá nhân
-          </label>
+      <Card className="form-stack">
+        <div className="flex flex-wrap items-center justify-between gap-4 text-sm">
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="type"
+                checked={form.customerType === "business"}
+                onChange={() => {
+                  setField("customerType", "business");
+                }}
+              />{" "}
+              Doanh nghiệp
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="type"
+                checked={form.customerType === "individual"}
+                onChange={() => {
+                  setField("customerType", "individual");
+                  setInlineContacts([newInlineContactRow(true)]);
+                  setInlineContactErrors({});
+                }}
+              />{" "}
+              Cá nhân
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            {isSalesStatusEditor ? (
+              <button
+                type="button"
+                className="inline-flex cursor-pointer items-center justify-center rounded-[4px]"
+                aria-label={customerStatus === 1 ? "Ngừng hoạt động khách hàng" : "Kích hoạt khách hàng"}
+                title={customerStatus === 1 ? "Ngừng hoạt động khách hàng" : "Kích hoạt khách hàng"}
+                onClick={() => {
+                  if (customerStatus === 1) setStatusDeactivateConfirmOpen(true);
+                  else setCustomerStatus(1);
+                }}
+              >
+                <EntityStatusIcon status={customerStatus} />
+              </button>
+            ) : (
+              <EntityStatusIcon status={customerStatus} />
+            )}
+          </div>
         </div>
         <CollapsibleSection
           title="Thông tin khách hàng"
           open={customerInfoOpen}
           onToggle={() => setCustomerInfoOpen((value) => !value)}
         >
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="form-grid form-grid--2">
           <Field
             label="Tên khách hàng"
             labelOnHover
@@ -639,7 +849,7 @@ function CustomerFormBody({ code }: { code: string }) {
             value={form.name}
             error={errors.name}
             placeholder="Nhập tên khách hàng"
-            onChange={(value) => setField("name", value)}
+            onChange={(value) => setField("name", value.slice(0, CUSTOMER_NAME_MAX))}
           />
           <Field
             label="Tên viết tắt"
@@ -647,7 +857,7 @@ function CustomerFormBody({ code }: { code: string }) {
             icon={customerFormIcons.shortName}
             value={form.shortName ?? ""}
             placeholder="Nhập tên viết tắt"
-            onChange={(value) => setField("shortName", value)}
+            onChange={(value) => setField("shortName", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Field
             label="Mã số thuế"
@@ -667,22 +877,16 @@ function CustomerFormBody({ code }: { code: string }) {
             value={form.website ?? ""}
             error={errors.website}
             placeholder="https://"
-            onChange={(value) => setField("website", value)}
+            onChange={(value) => setField("website", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Field
             label="Số điện thoại"
             labelOnHover
-            required
-            requiredInside
             icon={customerFormIcons.phone}
             value={form.phone}
             error={errors.phone}
             placeholder="Nhập số điện thoại"
-            onChange={(value) => setField("phone", value)}
-            onBlur={() => {
-              const normalized = phoneForForm(normalizePhoneInput(form.phone.trim()));
-              if (normalized !== form.phone) setField("phone", normalized);
-            }}
+            onChange={(value) => setField("phone", value.replace(/\D/g, "").slice(0, 16))}
           />
           <Field
             label="Email công ty"
@@ -691,7 +895,7 @@ function CustomerFormBody({ code }: { code: string }) {
             value={form.email}
             error={errors.email}
             placeholder="Nhập địa chỉ email"
-            onChange={(value) => setField("email", value)}
+            onChange={(value) => setField("email", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Combobox
             label="Tỉnh/Thành phố"
@@ -699,26 +903,24 @@ function CustomerFormBody({ code }: { code: string }) {
             required
             requiredInside
             icon={customerFormIcons.province}
-            allowCustom={false}
+            allowCustom
             placeholder="Nhập Tỉnh/Thành phố"
             ariaLabel="Tỉnh/Thành phố"
             value={form.province}
             error={errors.province}
             options={formProvinceOptions}
-            onChange={(value) => setField("province", value)}
+            onChange={(value) => setField("province", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Field
             label="Địa chỉ"
             labelOnHover
-            required
-            requiredInside
             icon={customerFormIcons.address}
             as="textarea"
             rows={1}
             value={form.addressLine}
             error={errors.addressLine}
             placeholder="Nhập số nhà, tên đường, phường/xã"
-            onChange={(value) => setField("addressLine", value)}
+            onChange={(value) => setField("addressLine", value.slice(0, CUSTOMER_LONG_TEXT_MAX))}
           />
         </div>
         <div className="mt-4">
@@ -730,7 +932,7 @@ function CustomerFormBody({ code }: { code: string }) {
             rows={2}
             value={form.notes ?? ""}
             placeholder="Nhập ghi chú về khách hàng"
-            onChange={(value) => setField("notes", value)}
+            onChange={(value) => setField("notes", value.slice(0, CUSTOMER_LONG_TEXT_MAX))}
           />
         </div>
         </CollapsibleSection>
@@ -745,7 +947,7 @@ function CustomerFormBody({ code }: { code: string }) {
               Báo giá chỉ gửi được khi doanh nghiệp có ít nhất một người liên hệ đang hoạt động. Phải giữ ít nhất
               một người liên hệ trên form.
             </Notice>
-            <div className="mt-4 space-y-6">
+            <div className="form-stack mt-[var(--form-stack-gap)]">
               {inlineContacts.map((row, index) => {
                 const rowErrors = inlineContactErrors[row.id] ?? {};
                 return (
@@ -767,10 +969,6 @@ function CustomerFormBody({ code }: { code: string }) {
                       primaryMode="checkbox"
                       isPrimary={row.isPrimary}
                       onChange={(key, value) => setContactField(row.id, key, value)}
-                      onPhoneBlur={() => {
-                        const normalized = phoneForForm(normalizePhoneInput(row.phone.trim()));
-                        if (normalized !== row.phone) setContactField(row.id, "phone", normalized);
-                      }}
                       onPrimaryChange={(value) => setContactField(row.id, "isPrimary", Boolean(value))}
                     />
                   </div>
@@ -795,8 +993,8 @@ function CustomerFormBody({ code }: { code: string }) {
                   <label key={account.username} className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      checked={selectedSales.has(account.username.toLowerCase())}
-                      onChange={() => toggleSales(account.username)}
+                      checked={isSalesAccountSelected(selectedSales, account)}
+                      onChange={() => toggleSales(account)}
                     />{" "}
                     {account.name}
                   </label>
@@ -806,19 +1004,76 @@ function CustomerFormBody({ code }: { code: string }) {
           </>
         ) : null}
         <div className="mt-6 flex justify-end gap-3">
-          {isAdmin && customerStatus === "active" ? (
-            <Button to={customerHref(code, "deactivate")} variant="error-outline">
-              Ngừng hoạt động
-            </Button>
-          ) : null}
           <Button to="/customers" variant="text">
             Hủy
           </Button>
-          <Button loading={saving} onClick={save}>
+          <Button loading={saving} onClick={saveCustomerChanges}>
             Lưu thay đổi
           </Button>
         </div>
       </Card>
+      {salesAssignConfirmOpen ? (
+        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+          <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
+            <header className="border-b border-[var(--color-border)] px-6 py-4">
+              <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
+                Lưu không gán Sales
+              </h2>
+            </header>
+            <div className="px-6 py-5">
+              <p className="text-sm">
+                Khách hàng chưa có nhân viên Sales phụ trách. Bạn vẫn có thể lưu; báo giá mới có thể bị hạn chế phân
+                quyền theo Sales.
+              </p>
+              <div className="mt-6 flex justify-end gap-3">
+                <Button variant="text" onClick={() => setSalesAssignConfirmOpen(false)}>
+                  Quay lại
+                </Button>
+                <Button
+                  loading={saving}
+                  onClick={() => {
+                    setSalesAssignConfirmOpen(false);
+                    void persistCustomer();
+                  }}
+                >
+                  Tiếp tục lưu
+                </Button>
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : null}
+      {statusDeactivateConfirmOpen ? (
+        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+          <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
+            <header className="border-b border-[var(--color-border)] px-6 py-4">
+              <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
+                Xác nhận ngừng hoạt động
+              </h2>
+            </header>
+            <div className="px-6 py-5">
+              <p className="text-sm">
+                Khách hàng sẽ chuyển sang trạng thái Ngừng hoạt động và không được chọn khi tạo báo giá mới. Thay đổi
+                chỉ được ghi khi bạn chọn Lưu thay đổi.
+              </p>
+              <div className="mt-6 flex justify-end gap-3">
+                <Button variant="text" onClick={() => setStatusDeactivateConfirmOpen(false)}>
+                  Hủy
+                </Button>
+                <Button
+                  variant="error"
+                  onClick={() => {
+                    setCustomerStatus(0);
+                    setStatusDeactivateConfirmOpen(false);
+                  }}
+                >
+                  Ngừng hoạt động
+                </Button>
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -831,7 +1086,7 @@ export function CustomerCreatePage() {
         ← Quay lại danh sách khách hàng
       </Link>
       <PageTitle title="Tạo khách hàng mới" />
-      <Card className="space-y-4">
+      <Card className="form-stack">
         <CustomerCreateForm
           onCancel={() => navigate("/customers")}
           onSuccess={(customer, _primaryContactId, options) =>
@@ -852,52 +1107,8 @@ export function CustomerEditPage() {
 
 export function CustomerDetailPage() {
   const { customer } = useCustomerContext();
-  const [salesInCharge, setSalesInCharge] = useState<string>("—");
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([listSalesRelations(customer.code), listUsers()])
-      .then(([relations, users]) => {
-        if (!active) return;
-        const activeRelations = relations.sales.filter((item) => item.status === "active");
-        const byUsername = new Map(users.users.map((account) => [account.username.toLowerCase(), account]));
-        const labels = activeRelations.map((relation) =>
-          userDisplayName(byUsername.get(relation.salesUsername.toLowerCase()), relation.salesUsername),
-        );
-        setSalesInCharge(labels.length > 0 ? labels.join(", ") : "—");
-      })
-      .catch(() => {
-        if (active) setSalesInCharge("—");
-      });
-    return () => {
-      active = false;
-    };
-  }, [customer.code]);
-
-  const detailFields: { label: string; value: string; icon: ReactNode }[] = [
-    { label: "Tên khách hàng", value: customer.name, icon: customerFormIcons.name },
-  ];
-  if (customer.shortName?.trim()) {
-    detailFields.push({ label: "Tên viết tắt", value: customer.shortName, icon: customerFormIcons.shortName });
-  }
-  detailFields.push(
-    { label: "Mã số thuế", value: customer.taxId, icon: customerFormIcons.taxId },
-    { label: "Số điện thoại", value: formatPhoneDisplay(customer.phone), icon: customerFormIcons.phone },
-    { label: "Email", value: customer.email, icon: customerFormIcons.email },
-    { label: "Tỉnh/Thành phố", value: customer.province, icon: customerFormIcons.province },
-    { label: "Địa chỉ", value: customer.addressLine, icon: customerFormIcons.address },
-  );
-  if (customer.website?.trim()) {
-    detailFields.push({ label: "Website", value: customer.website, icon: customerFormIcons.website });
-  }
-  detailFields.push(
-    { label: "Loại khách hàng", value: customerTypeLabel(customer.customerType), icon: customerFormIcons.customerType },
-    { label: "Sales phụ trách", value: salesInCharge, icon: customerFormIcons.sales },
-    { label: "Trạng thái", value: entityStatusLabel(customer.status), icon: customerFormIcons.status },
-  );
-  if (customer.notes) {
-    detailFields.push({ label: "Ghi chú", value: customer.notes, icon: customerFormIcons.notes });
-  }
+  const detailFields = buildCustomerReadOnlyFields(customer);
 
   const location = useLocation();
   const routeNotice = (location.state as { notice?: string } | null)?.notice;
@@ -906,9 +1117,9 @@ export function CustomerDetailPage() {
     <Card>
       {routeNotice ? <Notice tone="error">{routeNotice}</Notice> : null}
       <h2 className="mb-4 text-base font-semibold">Thông tin khách hàng</h2>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="form-grid form-grid--2">
         {detailFields.map((field) => (
-          <Field key={field.label} label={field.label} labelOnHover icon={field.icon} value={field.value} readOnly />
+          <ViewOnlyField key={field.label} label={field.label} icon={field.icon} value={field.value} />
         ))}
       </div>
     </Card>
@@ -943,8 +1154,8 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
           fullName: contact.fullName,
           jobTitle: contact.jobTitle ?? "",
           department: contact.department ?? "",
-          email: contact.email,
-          phone: phoneForForm(contact.phone),
+          email: contact.email ?? "",
+          phone: contact.phone,
           notes: contact.notes ?? "",
           isPrimary: contact.isPrimary ? "true" : "false",
         });
@@ -977,22 +1188,24 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
 
     setSaving(true);
     setNotice(null);
-    const payload = {
-      fullName: form.fullName.trim(),
-      jobTitle: form.jobTitle.trim() || undefined,
-      department: form.department.trim() || undefined,
-      notes: form.notes.trim() || undefined,
-      email: form.email.trim(),
-      phone: normalizePhoneInput(form.phone.trim()),
+    const payload = contactPayloadFromRow({
+      id: contactId ?? "",
+      contactId,
+      fullName: form.fullName,
+      jobTitle: form.jobTitle,
+      department: form.department,
+      phone: form.phone,
+      email: form.email,
+      notes: form.notes,
       isPrimary: form.isPrimary === "true",
-    };
+    });
     try {
       if (editing && contactId) {
         await updateContact(code, contactId, payload);
       } else {
         await createContact(code, payload);
       }
-      navigate(customerHref(code, "contacts"));
+      navigate(customerHref(code, "contacts"), { state: { refreshContacts: true } });
     } catch (saveError: unknown) {
       setNotice(customersErrorMessage(saveError));
       setSaving(false);
@@ -1025,10 +1238,6 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
               setForm((prev) => ({ ...prev, [key]: value }));
               setErrors((prev) => ({ ...prev, [key]: undefined }));
             }}
-            onPhoneBlur={() => {
-              const normalized = phoneForForm(normalizePhoneInput(form.phone.trim()));
-              if (normalized !== form.phone) setForm((prev) => ({ ...prev, phone: normalized }));
-            }}
             primaryMode="select"
             isPrimary={form.isPrimary}
             onPrimaryChange={(value) => setForm((prev) => ({ ...prev, isPrimary: String(value) }))}
@@ -1050,32 +1259,30 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
 export function CustomerContactsPage({ modal }: { modal?: boolean }) {
   const code = useCustomerCode();
   const { contactId } = useParams();
+  const location = useLocation();
   const [contacts, setContacts] = useState<ApiContact[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    listContacts(code)
-      .then((result) => {
-        if (!active) return;
-        setContacts(result.contacts);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(customersErrorMessage(loadError));
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+  const loadContacts = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await listContacts(code);
+      setContacts(result.contacts);
+    } catch (loadError: unknown) {
+      setError(customersErrorMessage(loadError));
+      setContacts([]);
+    } finally {
+      setLoading(false);
+    }
   }, [code]);
 
-  const activeContacts = useMemo(
-    () => (contacts ?? []).filter((row) => row.status === "active"),
-    [contacts],
-  );
+  useEffect(() => {
+    void loadContacts();
+  }, [loadContacts, location.key, location.state]);
+
+  const activeContacts = useMemo(() => (contacts ?? []).filter((row) => row.status === 1), [contacts]);
   const allowDeactivateContact = activeContacts.length > 1;
 
   return (
@@ -1108,10 +1315,10 @@ export function CustomerContactsPage({ modal }: { modal?: boolean }) {
             </Link>,
             row.jobTitle || "—",
             row.department || "—",
-            formatPhoneDisplay(row.phone),
-            row.email,
+            row.phone,
+            nullableField(row.email),
             row.isPrimary ? "Liên hệ chính" : "Liên hệ phụ",
-            <EntityStatusIcon key={`${row.id}-status`} status={row.status} />,
+            <EntityStatusIcon key={`${row.id}-status`} status={row.status} variant="contact" />,
           ];
           if (allowDeactivateContact) {
             cells.push(
@@ -1142,22 +1349,24 @@ export function CustomerSalesPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [addUsername, setAddUsername] = useState("");
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     setLoading(true);
-    Promise.all([listSalesRelations(code), listUsers()])
-      .then(([sales, users]) => {
-        setRelations(sales.sales.filter((item) => item.status === "active"));
-        setAccounts(users.users);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        setError(customersErrorMessage(loadError));
-        setLoading(false);
-      });
+    setError(null);
+    try {
+      const [sales, users] = await Promise.all([listSalesRelations(code), listUsers()]);
+      setRelations(sales.sales.filter((item) => item.status === "active"));
+      setAccounts(users.users);
+    } catch (loadError: unknown) {
+      setError(customersErrorMessage(loadError));
+      setRelations([]);
+      setAccounts([]);
+    } finally {
+      setLoading(false);
+    }
   }, [code]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const accountByUsername = useMemo(() => {
@@ -1182,7 +1391,7 @@ export function CustomerSalesPage() {
     setError(null);
     try {
       await removeSalesRelation(code, username);
-      load();
+      await load();
     } catch (removeError: unknown) {
       setError(customersErrorMessage(removeError));
     } finally {
@@ -1197,7 +1406,7 @@ export function CustomerSalesPage() {
     try {
       await addSalesRelation(code, addUsername);
       setAddUsername("");
-      load();
+      await load();
     } catch (addError: unknown) {
       setError(customersErrorMessage(addError));
     } finally {
@@ -1313,9 +1522,57 @@ export function CustomerQuotesPage() {
   );
 }
 
+function CustomerHistoryVersionCard({
+  snapshot,
+  defaultExpanded = false,
+}: {
+  snapshot: ApiCustomerHistorySnapshot;
+  defaultExpanded?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultExpanded);
+  const customerFields = buildCustomerReadOnlyFields(snapshot, {
+    includeCustomerCode: true,
+    showEmptyOptionals: true,
+  });
+
+  return (
+    <CollapsibleSection
+      title={`Phiên bản ${snapshot.version}`}
+      open={open}
+      onToggle={() => setOpen((value) => !value)}
+      trailing={
+        <span className="text-sm text-[var(--color-text-muted)]">
+          {formatDateTime(snapshot.snapshotAt)}
+          {snapshot.snapshotBy ? ` · ${snapshot.snapshotBy}` : ""}
+        </span>
+      }
+    >
+      <div className="form-grid form-grid--2 mb-6">
+        {customerFields.map((field) => (
+          <ViewOnlyField key={field.label} label={field.label} value={field.value} icon={field.icon} />
+        ))}
+      </div>
+      <h3 className="mb-3 text-sm font-semibold">Người liên hệ tại phiên bản này</h3>
+      <DataTable
+        emptyHint="Không có người liên hệ trong phiên bản này."
+        columns={["Họ và tên", "Chức vụ", "Phòng ban", "Số điện thoại", "Email", "Vai trò", "Trạng thái"]}
+        rows={snapshot.contacts.map((row) => [
+          row.fullName,
+          nullableField(row.jobTitle),
+          nullableField(row.department),
+          row.phone,
+          nullableField(row.email),
+          row.isPrimary ? "Liên hệ chính" : "Liên hệ phụ",
+          contactStatusLabel(row.status),
+        ])}
+      />
+    </CollapsibleSection>
+  );
+}
+
 export function CustomerHistoryPage() {
   const code = useCustomerCode();
-  const [events, setEvents] = useState<ApiAuditEvent[] | null>(null);
+  const [snapshots, setSnapshots] = useState<ApiCustomerHistorySnapshot[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -1324,7 +1581,7 @@ export function CustomerHistoryPage() {
     listCustomerHistory(code, { pageSize: 50 })
       .then((result) => {
         if (!active) return;
-        setEvents(result.events);
+        setSnapshots(result.snapshots);
         setLoading(false);
       })
       .catch((loadError: unknown) => {
@@ -1340,22 +1597,23 @@ export function CustomerHistoryPage() {
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-base font-semibold">Nhật ký thay đổi thông tin khách hàng</h2>
+        <h2 className="text-base font-semibold">Lịch sử thông tin khách hàng</h2>
         <Badge>Chỉ đọc</Badge>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <DataTable
-        loading={loading}
-        skeletonCells={["barNarrow", "bar", "barWide", "barWide", "barWide"]}
-        columns={["Thời gian", "Người thực hiện", "Loại sự kiện / Trường thay đổi", "Giá trị cũ", "Giá trị mới"]}
-        rows={(events ?? []).map((event) => [
-          event.occurredAt ? formatDateTime(event.occurredAt) : "—",
-          event.actorUsername || "—",
-          auditSummary(event),
-          auditValue(event.oldData, "phone") !== "—" ? auditValue(event.oldData, "phone") : JSON.stringify(event.oldData ?? "—"),
-          auditValue(event.newData, "phone") !== "—" ? auditValue(event.newData, "phone") : JSON.stringify(event.newData ?? "—"),
-        ])}
-      />
+      {loading ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Đang tải…</p>
+      ) : (snapshots ?? []).length === 0 ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Chưa có phiên bản lịch sử.</p>
+      ) : (
+        <div className="space-y-4">
+          {(snapshots ?? []).map((snapshot, index) => (
+            <Card key={snapshot.version} className="p-0">
+              <CustomerHistoryVersionCard snapshot={snapshot} defaultExpanded={index === 0} />
+            </Card>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -1413,7 +1671,7 @@ export function ContactDeactivatePage() {
     setError(null);
     try {
       await deactivateContact(code, contactId);
-      navigate(customerHref(code, "contacts"));
+      navigate(customerHref(code, "contacts"), { state: { refreshContacts: true } });
     } catch (deactivateError: unknown) {
       setError(customersErrorMessage(deactivateError));
       setPending(false);

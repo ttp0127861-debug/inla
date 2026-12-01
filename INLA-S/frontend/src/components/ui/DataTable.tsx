@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { DataTableSkeleton } from "./DataTableSkeleton";
-import type { SkeletonPreset } from "./Skeleton";
+import { SkeletonBar, skeletonCell, type SkeletonPreset } from "./Skeleton";
 import { DEFAULT_TABLE_EMPTY_MESSAGE, TableEmptyRow } from "./TableEmptyState";
 import { tableShellClass, TableHead } from "./tableShell";
 
@@ -12,6 +11,9 @@ export function DataTable({
   skeletonCells,
   emptyMessage = DEFAULT_TABLE_EMPTY_MESSAGE,
   emptyHint,
+  errorMessage,
+  wrapCells = true,
+  columnWidths,
 }: {
   columns: string[];
   rows: ReactNode[][];
@@ -20,23 +22,47 @@ export function DataTable({
   skeletonCells?: SkeletonPreset[];
   emptyMessage?: string;
   emptyHint?: string;
+  /** Khi set (và không loading), ưu tiên hiển thị thay cho trạng thái empty. */
+  errorMessage?: string | null;
+  wrapCells?: boolean;
+  columnWidths?: string[];
 }) {
-  if (loading) {
-    return <DataTableSkeleton columns={columns} rowCount={skeletonRows} cellLayout={skeletonCells} />;
-  }
+  const layout = skeletonCells ?? columns.map(() => "bar" as SkeletonPreset);
+  const tdClass = wrapCells
+    ? "px-6 py-4 align-top text-sm leading-5 text-[var(--color-text-strong)] whitespace-normal break-words [overflow-wrap:anywhere]"
+    : "px-6 py-4 align-middle text-sm leading-5 text-[var(--color-text-strong)]";
 
   return (
-    <div className={tableShellClass()}>
-      <table className="w-full min-w-[760px] border-collapse text-left">
-        <TableHead columns={columns} />
+    <div className={tableShellClass()} aria-busy={loading || undefined}>
+      <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
+        {columnWidths?.length ? (
+          <colgroup>
+            {columnWidths.map((width, index) => (
+              <col key={`${columns[index] ?? index}-col`} style={{ width }} />
+            ))}
+          </colgroup>
+        ) : null}
+        <TableHead columns={columns} wrapCells={wrapCells} />
         <tbody>
-          {rows.length === 0 ? (
+          {loading ? (
+            Array.from({ length: skeletonRows }, (_, rowIndex) => (
+              <tr key={rowIndex} className="border-t border-[var(--color-border)]">
+                {columns.map((column, cellIndex) => (
+                  <td key={column} className={tdClass}>
+                    {skeletonCell(layout[cellIndex] ?? "bar")}
+                  </td>
+                ))}
+              </tr>
+            ))
+          ) : errorMessage ? (
+            <TableEmptyRow colSpan={columns.length} message={errorMessage} />
+          ) : rows.length === 0 ? (
             <TableEmptyRow colSpan={columns.length} message={emptyMessage} hint={emptyHint} />
           ) : (
             rows.map((row, index) => (
               <tr key={index} className="border-t border-[var(--color-border)] text-sm">
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-6 py-4 align-middle text-sm leading-5 text-[var(--color-text-strong)]">
+                  <td key={cellIndex} className={tdClass}>
                     {cell}
                   </td>
                 ))}
@@ -87,17 +113,26 @@ export function Stat({
   label,
   value,
   hint,
+  loading = false,
 }: {
   label: string;
   value: string;
   hint?: string;
+  /** Chỉ shimmer đúng số đang chờ API. Nhãn và hint luôn hiện. */
+  loading?: boolean;
 }) {
   return (
     <article className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-5 shadow-[var(--shadow-card)]">
       <p className="text-sm leading-5 text-[var(--color-text-muted)]">{label}</p>
-      <p className="mt-2 font-[family-name:var(--font-serif)] text-[32px] leading-none font-bold text-[var(--color-text-strong)]">
-        {value}
-      </p>
+      {loading ? (
+        <span className="mt-2 block h-8" role="status" aria-label={`${label}: đang tải`}>
+          <SkeletonBar preset="bar" className="h-8 w-14" />
+        </span>
+      ) : (
+        <p className="mt-2 font-[family-name:var(--font-serif)] text-[32px] leading-none font-bold text-[var(--color-text-strong)]">
+          {value}
+        </p>
+      )}
       {hint ? <p className="mt-2 text-sm text-[var(--color-text-body)]">{hint}</p> : null}
     </article>
   );

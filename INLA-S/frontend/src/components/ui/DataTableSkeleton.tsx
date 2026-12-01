@@ -14,7 +14,7 @@ export function DataTableSkeleton({
 
   return (
     <div className={tableShellClass()} aria-busy="true" aria-label="Đang tải bảng">
-      <table className="w-full min-w-[760px] border-collapse text-left">
+      <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
         <TableHead columns={columns} />
         <tbody>
           {Array.from({ length: rowCount }, (_, rowIndex) => (

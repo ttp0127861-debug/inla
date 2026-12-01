@@ -1,0 +1,57 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { mapLineItemSummaryRow, mapQuotation } = require("../src/services/mappers");
+
+test("mapLineItemSummaryRow: DB code -> fgCode, no id", () => {
+  const mapped = mapLineItemSummaryRow({
+    line_number: 2,
+    code: "FG-100",
+    item_name: "Thùng A",
+    quantity: 500,
+    flute_type: "BC",
+    inner_length_mm: "100.00",
+    inner_width_mm: null,
+    inner_height_mm: "50.5",
+    outer_length_mm: null,
+    outer_width_mm: null,
+    outer_height_mm: null,
+    layer_count: 3,
+    quantity_unit: "/tháng",
+    production_volume: 1200,
+    production_volume_unit: "/năm",
+  });
+  assert.equal(mapped.lineNumber, 2);
+  assert.equal(mapped.fgCode, "FG-100");
+  assert.equal(mapped.itemName, "Thùng A");
+  assert.equal(mapped.quantity, 500);
+  assert.equal(mapped.fluteType, "BC");
+  assert.equal(mapped.innerLengthMm, 100);
+  assert.equal(mapped.innerWidthMm, null);
+  assert.equal(mapped.innerHeightMm, 50.5);
+  assert.equal(mapped.layerCount, 3);
+  assert.equal(mapped.quantityUnit, "/tháng");
+  assert.equal(mapped.productionVolume, 1200);
+  assert.equal(mapped.productionVolumeUnit, "/năm");
+  assert.equal(mapped.id, undefined);
+  assert.equal(mapped.code, undefined);
+});
+
+test("mapQuotation: denormalized header columns only (no cycle join fields)", () => {
+  const q = mapQuotation({
+    quotation_code: "QUO-251122-001",
+    sales_owner_username: "sales1",
+    customer_code: "KH-01",
+    customer_name: "Acme",
+    contact_full_name: "Nguyen Van A",
+    workflow_status: "draft",
+    business_outcome: "not_updated",
+    current_cycle_id: "00000000-0000-4000-8000-000000000001",
+    created_at: "2025-01-01T00:00:00.000Z",
+  });
+  assert.equal(q.code, "QUO-251122-001");
+  assert.equal(q.customerName, "Acme");
+  assert.equal(q.customerCode, "KH-01");
+  assert.equal(q.contactFullName, "Nguyen Van A");
+  assert.equal(q.currentCycleNumber, undefined);
+  assert.equal(q.finalQuotationValue, undefined);
+});

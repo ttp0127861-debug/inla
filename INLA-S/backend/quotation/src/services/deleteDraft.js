@@ -1,0 +1,71 @@
+const { runWithRequestContext } = require("inla-s-db");
+const { fail } = require("../lib/http");
+const { quotationCode } = require("../lib/quotationKey");
+
+const LINE_CHILD_TABLES = [
+  "quotation_line_items_rnd_print_plates",
+  "quotation_line_items_qa",
+  "quotation_line_items_rnd",
+  "quotation_line_items_sales",
+  "quotation_line_director",
+  "quotation_line_sales_product_spec",
+  "quotation_line_sales_technical_spec",
+  "quotation_line_sales_manufactural_spec",
+  "quotation_line_sales_package_spec",
+  "quotation_line_execution",
+];
+
+const CYCLE_PAYLOAD_TABLES = [
+  "quotation_customer_snapshots",
+  "quotation_sales_data",
+  "quotation_development_minutes",
+  "quotation_executor_intake",
+  "quotation_executor_consolidation",
+  "quotation_accounting_data",
+];
+
+function deleteDraftQuotationTxStmts(txn, code) {
+  const stmts = [];
+  for (const table of LINE_CHILD_TABLES) {
+    stmts.push(txn.query(`DELETE FROM ${table} WHERE quotation_code = $1`, [code]));
+  }
+  stmts.push(txn.query(`DELETE FROM quotation_line_items WHERE quotation_code = $1`, [code]));
+  for (const table of CYCLE_PAYLOAD_TABLES) {
+    stmts.push(txn.query(`DELETE FROM ${table} WHERE quotation_code = $1`, [code]));
+  }
+  stmts.push(
+    txn.query(`DELETE FROM quotation_tasks WHERE quotation_code = $1`, [code]),
+    txn.query(`DELETE FROM quotation_attachments WHERE quotation_code = $1`, [code]),
+    txn.query(`DELETE FROM quotation_revisions WHERE quotation_code = $1`, [code]),
+    txn.query(`DELETE FROM quotation_workflow_events WHERE quotation_code = $1`, [code]),
+    txn.query(
+      `UPDATE quotations SET current_cycle_id = NULL
+       WHERE quotation_code = $1 AND workflow_status = 'draft'::workflow_status_enum`,
+      [code]
+    ),
+    txn.query(`DELETE FROM workflow_cycles WHERE quotation_code = $1`, [code]),
+    txn.query(
+      `DELETE FROM quotations
+       WHERE quotation_code = $1 AND workflow_status = 'draft'::workflow_status_enum
+       RETURNING quotation_code`,
+      [code]
+    )
+  );
+  return stmts;
+}
+
+async function hardDeleteDraftQuotation(event, row) {
+  if (row.workflow_status !== "draft") {
+    return fail(409, "CONFLICT", "Only draft quotations can be deleted.");
+  }
+
+  const code = quotationCode(row);
+  const results = await runWithRequestContext(event, (txn) => deleteDraftQuotationTxStmts(txn, code));
+  const deleted = results[results.length - 1];
+  if (!deleted?.rows?.[0]) {
+    return fail(409, "CONFLICT", "Only draft quotations can be deleted.");
+  }
+  return null;
+}
+
+module.exports = { hardDeleteDraftQuotation, deleteDraftQuotationTxStmts };

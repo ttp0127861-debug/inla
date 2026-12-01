@@ -54,42 +54,42 @@ SALES
 Nhân viên Sales
 Nhiều
 Customer liên quan; tạo/submit/clone/re-submit quotation; cập nhật outcome.
-Chỉ quotation do chính account sở hữu.
+Chỉ quotation do chính account sở hữu, mọi trạng thái.
 EXECUTOR
 Trưởng phòng Kế hoạch
 Chính xác 1
-Tiếp nhận, điều phối QA/R&D, tổng hợp đơn giá.
-Toàn bộ.
+Tiếp nhận đã bỏ. Tổng hợp đơn giá.
+Mọi trạng thái trừ draft.
 QA
 QA
 Theo cấu hình vận hành
 Đánh giá chất lượng và yêu cầu chất lượng.
-Toàn bộ.
+Mọi trạng thái trừ draft.
 RND
 R&D
 Theo cấu hình vận hành
 Cung cấp chi phí bản in/khuôn và ngày dự kiến.
-Toàn bộ.
+Mọi trạng thái trừ draft.
 ACCOUNTING
 Kế toán
 Theo cấu hình vận hành
 Nhập thông tin tài chính và giá trị cuối cùng.
-Toàn bộ.
+Mọi trạng thái trừ draft.
 DIRECTOR
 Giám đốc
 Theo cấu hình vận hành
-Phê duyệt hoặc từ chối.
-Toàn bộ.
+Phê duyệt hoặc từ chối khi director_review.
+Mọi trạng thái trừ draft.
 ADMIN
 Quản trị hệ thống
 Theo cấu hình vận hành
-Quản lý account, SLA; xem dữ liệu để hỗ trợ vận hành.
-Toàn bộ, nhưng không xử lý nghiệp vụ thay role.
+Quản lý account, SLA. Xem mọi báo giá kể cả nháp. Hủy báo giá ở mọi trạng thái trừ đã hủy. Không sửa và không xóa báo giá.
+Mọi trạng thái, kể cả draft.
 
 Mỗi account thuộc đúng một business role/Cognito group.
 Không có permission editor động trong MVP.
 EXECUTOR là thuật ngữ thực tế đã chốt; không đổi thành PLANNING.
-Admin không mặc nhiên có quyền Complete, Approve, Reject hoặc cập nhật outcome.
+Admin không sửa form, không Complete, không Approve, không Reject, không cập nhật outcome và không xóa báo giá. Chỉ Admin được hủy báo giá.
 3. Data Scope Matrix
 Đối tượng dữ liệu
 SALES
@@ -100,13 +100,13 @@ Kế toán
 Giám đốc
 ADMIN
 Quotation
-Chỉ Owner
-Toàn bộ
-Toàn bộ
-Toàn bộ
-Toàn bộ
-Toàn bộ
-Toàn bộ RO
+Chỉ Owner, mọi trạng thái
+Mọi trạng thái trừ draft
+Mọi trạng thái trừ draft
+Mọi trạng thái trừ draft
+Mọi trạng thái trừ draft
+Mọi trạng thái trừ draft
+Mọi trạng thái, kể cả draft, chỉ xem; được hủy
 Customer
 Có quan hệ
 Toàn bộ
@@ -187,13 +187,13 @@ Mỗi quotation có đúng một Sales Owner là account Sales tạo quotation.
 Chỉ đúng Sales Owner được xem và thao tác quotation đó.
 Không có chức năng chuyển quotation từ Sales A sang Sales B.
 Admin không được đổi Sales Owner trên ứng dụng.
-Các role phòng ban xem toàn bộ quotation nhưng chỉ sửa phần dữ liệu của task thuộc role.
+Các role phòng ban xem mọi báo giá trừ draft và chỉ sửa form của task thuộc role khi đúng workflow_status. Admin xem cả draft, không sửa.
 3.2 Quy tắc Customer–Sales
 Customer và Sales có quan hệ nhiều-nhiều.
 Sales chỉ xem Customer có quan hệ với account Sales đó.
 Các role khác và Admin xem toàn bộ Customer.
 Mọi role được tạo và sửa Customer trong phạm vi xem của mình, theo quyết định baseline.
-Customer ngừng hoạt động vẫn được xem trong lịch sử nhưng không được chọn cho quotation mới.
+Khách `status = 0`, hoặc chưa có contact `is_primary = true` và `status = 1`, vẫn xem trong hồ sơ. Dropdown tạo báo giá chỉ gọi `GET /customers?status=1&hasPrimaryContact=true`.
 4. Quyền truy cập module và màn hình
 Module/Màn hình
 SALES
@@ -220,13 +220,13 @@ V toàn bộ
 V toàn bộ
 V toàn bộ
 Danh sách quotation
-V Owner
-V
-V
-V
-V
-V
-V RO
+V Owner, mọi trạng thái
+V trừ draft
+V trừ draft
+V trừ draft
+V trừ draft
+V trừ draft
+V mọi trạng thái, kể cả draft
 Tạo quotation
 C
 -
@@ -236,13 +236,13 @@ C
 -
 -
 Chi tiết quotation
-V Owner
-V
-V
-V
-V
-V
-V RO
+V Owner, mọi trạng thái
+V trừ draft
+V trừ draft
+V trừ draft
+V trừ draft
+V trừ draft
+V mọi trạng thái, kể cả draft
 Customer list/detail
 V scope
 V
@@ -457,7 +457,16 @@ A Owner
 -
 -
 Pass validation.
-Hủy Draft
+Hủy báo giá
+-
+-
+-
+-
+-
+-
+A
+Mọi trạng thái trừ cancelled.
+Xóa nháp
 A Owner
 -
 -
@@ -465,7 +474,7 @@ A Owner
 -
 -
 -
-Chỉ trước Submit.
+Chỉ draft của đúng owner. Xóa hẳn dòng.
 Clone quotation
 A Owner
 -
@@ -559,12 +568,13 @@ Giám đốc
 ADMIN
 EXECUTOR Intake - Start/Complete
 -
-A Task
 -
 -
 -
 -
 -
+-
+Đã bỏ. Submit tạo task QA và R&D.
 QA Review - Start/Complete
 -
 -
@@ -759,7 +769,7 @@ A Owner
 Không copy mặc định.
 
 QA, R&D và EXECUTOR tổng hợp bắt buộc có ít nhất một attachment do chính role/task cung cấp trước Complete.
-Kế toán và Sales attachment tùy chọn; EXECUTOR intake chưa có yêu cầu attachment bắt buộc.
+Kế toán và Sales attachment tùy chọn. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
 Frontend và backend cùng validate; backend là lớp kiểm soát cuối.
 10. History, Dashboard và Reporting Permissions
 Chức năng
@@ -870,7 +880,7 @@ Action có yêu cầu Sales Owner?
 Submit, clone, outcome, re-submit.
 Workflow status
 Action có hợp lệ ở trạng thái hiện tại?
-Cancel chỉ DRAFT; outcome chỉ APPROVED.
+Hủy chỉ Admin và mọi trạng thái trừ cancelled. Outcome chỉ APPROVED và đúng Sales Owner. Xóa chỉ Sales Owner và chỉ draft.
 Task assignment
 Task có active và thuộc role?
 QA chỉ complete QA task hiện tại.
@@ -942,8 +952,11 @@ SubmitQuotation
 SALES
 Owner + DRAFT + validation.
 CancelQuotation
+ADMIN
+Mọi trạng thái trừ cancelled.
+DeleteDraftQuotation
 SALES
-Owner + DRAFT.
+Owner + DRAFT. Xóa hẳn dòng.
 CloneQuotation
 SALES
 Source quotation thuộc Owner.
@@ -970,7 +983,7 @@ SALES
 Owner + RE_SUBMIT DRAFT + lý do/validation.
 ViewQuotationHistory
 Theo quotation scope
-Sales Owner; role khác/Admin toàn bộ.
+Sales Owner mọi trạng thái; phòng ban và Giám đốc trừ draft; Admin kể cả draft.
 ManageUsers
 ADMIN
 Không cấp workflow action.
@@ -980,11 +993,14 @@ Không hồi tố active task.
 
 15. Các trường hợp bắt buộc từ chối
 Sales truy cập quotation không thuộc mình, kể cả cùng Customer.
-Sales truy cập Customer không có quan hệ.
+QA, R&D, EXECUTOR, Kế toán hoặc Giám đốc xem hoặc sửa draft.
+Admin sửa, xóa, Complete, Approve, Reject hoặc cập nhật outcome.
+Role khác Admin gọi hủy.
+Sales hoặc Admin xóa báo giá không còn draft, hoặc Sales xóa nháp của người khác.
 Role phòng ban sửa dữ liệu Sales hoặc dữ liệu phòng ban khác.
-Admin Complete/Approve/Reject hoặc cập nhật outcome.
+Sales truy cập Customer không có quan hệ.
 QA/R&D/Kế toán/EXECUTOR Reject quotation.
-Sales sửa/cancel sau Submit.
+Sales sửa quotation sau Submit, trừ cập nhật outcome khi APPROVED và re-submit khi REJECTED hoặc LOST.
 Role task Complete task đã hoàn thành hoặc task không active.
 Sales re-submit quotation không ở REJECTED hoặc LOST.
 Cập nhật Sent/Won/Lost trước APPROVED hoặc bởi Sales không phải Owner.

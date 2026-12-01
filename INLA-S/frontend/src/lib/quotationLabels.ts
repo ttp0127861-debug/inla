@@ -6,7 +6,6 @@ export function workflowStatusLabel(status: WorkflowStatus): string {
   const map: Record<WorkflowStatus, string> = {
     draft: "Bản nháp",
     cancelled: "Đã hủy",
-    executor_intake: "Chờ phòng điều phối tiếp nhận",
     qa_rnd_review: "QA / R&D đánh giá",
     executor_consolidation: "Tổng hợp báo giá",
     accounting_review: "Kế toán xử lý",
@@ -85,7 +84,6 @@ export function workflowStatusVariantClass(status: WorkflowStatus): string {
 
 export function taskTypeLabel(taskType: TaskType): string {
   const map: Record<TaskType, string> = {
-    executor_intake: "Phòng điều phối tiếp nhận",
     qa_review: "QA đánh giá",
     rnd_review: "R&D đánh giá",
     executor_consolidation: "Tổng hợp báo giá",

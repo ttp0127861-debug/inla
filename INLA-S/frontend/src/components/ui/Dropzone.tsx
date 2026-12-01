@@ -1,15 +1,21 @@
 import { useState, type DragEvent } from "react";
+import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { fieldIcons } from "./fieldIcons";
+
+const DEFAULT_LABEL = "Đính kèm tệp";
 
 export function Dropzone({
   state = "empty",
   fileName,
   hint,
+  label = DEFAULT_LABEL,
   onSelect,
   disabled,
 }: {
   state?: "empty" | "uploading" | "done" | "error";
   fileName?: string;
   hint?: string;
+  label?: string;
   onSelect?: (file: File) => void;
   disabled?: boolean;
 }) {
@@ -50,7 +56,11 @@ export function Dropzone({
     event.stopPropagation();
   };
 
-  const pick = onSelect ? (
+  const zoneBody = (
+    <p className="text-sm font-semibold">{dragOver ? "Thả tệp để tải lên" : "Kéo thả tệp vào đây hoặc nhấn để chọn"}</p>
+  );
+
+  const dropArea = onSelect ? (
     <label
       className={`grid h-[120px] place-items-center rounded-[var(--radius-md)] border-[1.5px] border-dashed text-center ${
         disabled ? "pointer-events-none border-[#9ca3af] bg-[#f8f6f3] opacity-50" : dragOver ? "cursor-copy border-[var(--color-action-primary)] bg-[#eff6ff]" : "cursor-pointer border-[#9ca3af] bg-[#f8f6f3]"
@@ -75,6 +85,7 @@ export function Dropzone({
         type="file"
         className="sr-only"
         disabled={disabled}
+        aria-label={label}
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) onSelect(file);
@@ -82,7 +93,7 @@ export function Dropzone({
         }}
       />
       <div>
-        <p className="text-sm font-semibold">{dragOver ? "Thả tệp để tải lên" : "Kéo thả tệp vào đây hoặc nhấn để chọn"}</p>
+        {zoneBody}
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">
           {hint ?? "PDF, DOCX, XLSX, JPG hoặc PNG · Tối đa 10MB/tệp"}
         </p>
@@ -91,7 +102,7 @@ export function Dropzone({
   ) : (
     <div className="grid h-[120px] place-items-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[#9ca3af] bg-[#f8f6f3] text-center">
       <div>
-        <p className="text-sm font-semibold">Kéo thả tệp vào đây hoặc nhấn để chọn</p>
+        {zoneBody}
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">
           {hint ?? "PDF, DOCX, XLSX, JPG hoặc PNG · Tối đa 10MB/tệp"}
         </p>
@@ -99,5 +110,17 @@ export function Dropzone({
     </div>
   );
 
-  return pick;
+  return (
+    <div className="w-full">
+      <PrintOnlyFieldLabel label={label} />
+      <div className="flex items-stretch gap-2">
+        <span className="flex shrink-0 items-center text-[#6b7280]" aria-hidden>
+          {fieldIcons.file}
+        </span>
+        <ControlWithHoverLabel label={label} className="min-w-0 flex-1">
+          {dropArea}
+        </ControlWithHoverLabel>
+      </div>
+    </div>
+  );
 }

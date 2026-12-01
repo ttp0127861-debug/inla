@@ -54,7 +54,7 @@ Text/RO
 Có
 System
 System
-Format mã còn OPEN; duy nhất.
+`BG-yymmdd-NNN`, tối đa 999 trong ngày. Chi tiết: spec delta 2026-11-16-quotation-header.
 SYS-02
 Sales phụ trách
 salesOwner
@@ -62,7 +62,7 @@ User/RO
 Có
 Creator
 System
-Đúng một Sales Owner; không chuyển owner.
+Đúng một Sales Owner; không chuyển owner. `varchar(256)`, viết thường.
 SYS-03
 Trạng thái quy trình
 workflowStatus
@@ -107,18 +107,18 @@ SYS-08
 Người tạo
 createdBy
 User/RO
-Có
+Không
 System
 System
-Audit.
+`varchar(256)`, được trống. Ứng dụng ghi lúc tạo. Không đổi.
 SYS-09
 Ngày cập nhật
 updatedAt
 DateTime/RO
-Có
+Không
 System
 System
-Audit.
+Bỏ khỏi header báo giá. Lịch sử là `quotations_snapshot`. Spec delta 2026-11-16-quotation-header.
 SYS-10
 Sao chép từ báo giá
 clonedFromQuotation
@@ -126,7 +126,7 @@ Link/RO
 Không
 Trống
 System
-Chỉ có khi Clone.
+Chỉ có khi clone. `clonedFromSnapshotId` trỏ ảnh nguồn, không trỏ id báo giá sống. Nguồn đang draft thì database từ chối clone.
 SYS-11
 Mã revision
 revisionId
@@ -547,7 +547,8 @@ R&D không nhập Đặc tính kỹ thuật đề xuất, Vật liệu/cấu tr�
 Chi phí 0 VNĐ vẫn là giá trị hợp lệ.
 Sau Complete, field R&D chuyển read-only; EXECUTOR chỉ xem chi phí này.
 6. Dữ liệu EXECUTOR nhập
-6.1 Bước Tiếp nhận
+6.1 Bước Tiếp nhận đã bỏ
+Không tạo task tiếp nhận, không hiển thị form, không nhận API cho các field EXI dưới đây.
 ID
 Label UI
 Tên logic
@@ -605,7 +606,7 @@ Không
 EXECUTOR
 Nếu hỗ trợ; không được tính cho attachment bắt buộc của bước tổng hợp.
 
-Baseline không yêu cầu field chuyên môn bắt buộc tại bước Tiếp nhận. EXI-05 và EXI-06 là field hỗ trợ tùy chọn; nếu cần giữ MVP tối giản, UI có thể không hiển thị hai field này mà không làm thay đổi workflow.
+Baseline không còn bước Tiếp nhận. EXI-01 đến EXI-06 không dùng.
 
 6.2 Bước Tổng hợp
 ID
@@ -950,70 +951,8 @@ Có
 Trống
 Role có CRUD
 Bắt buộc cả hai loại; uniqueness OPEN.
-CUS-05
-Số điện thoại
-phone
-Text
-Có
-Trống
-Role có CRUD
-Thông tin liên lạc bắt buộc.
-CUS-06
-Email
-email
-Email
-Có
-Trống
-Role có CRUD
-Email hợp lệ.
-CUS-07
-Địa chỉ
-address
-Textarea
-Có
-Trống
-Role có CRUD
-Không chỉ whitespace.
-CUS-08
-Tỉnh/Thành phố
-provinceCity
-Select/Text
-Có
-Trống
-Role có CRUD
-Danh mục địa lý có thể dùng master data.
-CUS-09
-Website
-website
-URL
-Không
-Trống
-Role có CRUD
-URL hợp lệ nếu nhập.
-CUS-10
-Ghi chú
-customerNote
-Textarea
-Không
-Trống
-Role có CRUD
-Tùy chọn.
-CUS-11
-Trạng thái
-customerStatus
-Select
-Có
-Hoạt động
-Role có CRUD
-Hoạt động/Ngừng hoạt động.
-CUS-12
-Sales liên quan
-relatedSalesIds
-Multi-select Users
-Có
-Creator Sales nếu phù hợp
-Theo quyền UI
-Quan hệ N-N; actor cụ thể còn OPEN.
+CUS-05 đến CUS-14 của khách hàng: xem [spec-deltas/2026-11-15-customer-history.md](spec-deltas/2026-11-15-customer-history.md). Điện thoại không còn bắt buộc và không dùng +84. Email, địa chỉ, website không kiểm tra định dạng. Không có ngày cập nhật.
+CUS-12 Sales liên quan giữ quan hệ N-N, không đổi trong delta này.
 
 9.2 Người liên hệ
 ID
@@ -1024,70 +963,21 @@ Bắt buộc
 Mặc định
 Quyền nhập/sửa
 Validation / Ghi chú
-CON-01
-Họ và tên
-fullName
-Text
-Có
-Trống
-Role có CRUD
-Không chỉ whitespace.
-CON-02
-Chức vụ
-jobTitle
-Text
-Không
-Trống
-Role có CRUD
-Tùy chọn.
-CON-03
-Phòng ban
-department
-Text
-Không
-Trống
-Role có CRUD
-Tùy chọn.
-CON-04
-Email
-email
-Email
-Có
-Trống
-Role có CRUD
-Email hợp lệ.
-CON-05
-Số điện thoại
-phone
-Text
-Có
-Trống
-Role có CRUD
-Thông tin liên lạc.
-CON-06
-Ghi chú
-contactNote
-Textarea
-Không
-Trống
-Role có CRUD
-Tùy chọn.
-CON-07
-Liên hệ chính
-isPrimary
-Checkbox
-Không
-False
-Role có CRUD
-Nên chỉ có một liên hệ chính/Customer.
-CON-08
-Trạng thái
-contactStatus
-Select
-Có
-Hoạt động
-Role có CRUD
-Ngừng hoạt động không chọn cho quotation mới.
+Quy tắc đầy đủ: [spec-deltas/2026-11-15-customer-contact-history.md](spec-deltas/2026-11-15-customer-contact-history.md).
+
+| ID | Label UI | Tên logic | Bắt buộc | Ghi chú |
+|---|---|---|---|---|
+| CON-01 | Họ và tên | `fullName` | Có | Tối đa 256 ký tự. |
+| CON-02 | Chức vụ | `jobTitle` | Không | Tối đa 256. Trống = `null`. |
+| CON-03 | Phòng ban | `department` | Không | Tối đa 256. Trống = `null`. |
+| CON-04 | Email | `email` | Không | Không kiểm tra định dạng. Trống = `null`. |
+| CON-05 | Số điện thoại | `phone` | Có | 1–16 chữ số. |
+| CON-06 | Ghi chú | `notes` | Không | Trống = `null`. |
+| CON-07 | Liên hệ chính | `isPrimary` | Có | Mỗi khách một `true`. |
+| CON-08 | Trạng thái | `status` | Có | `0` ngưng dùng, `1` đang dùng. API dùng số. |
+| CON-10 | Ngày tạo | `createdAt` | Có, chỉ đọc | Có trong response. Không có trong request ghi. |
+
+Request tạo không có `id`, `createdAt`, `createdBy`. Không có `updatedAt` ở request hay response. `createdBy` có trong response, do ứng dụng ghi lúc tạo.
 
 10. Metadata Attachment
 ID
@@ -1356,8 +1246,8 @@ R&D sửa task R&D
 RO
 RO
 EXECUTOR intake
-Chưa có
-EXECUTOR thao tác
+Không còn
+Không
 RO
 RO
 EXECUTOR consolidation

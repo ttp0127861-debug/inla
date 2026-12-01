@@ -1,16 +1,30 @@
-import type { CustomerInput } from "../../api/customers";
-import { normalizePhoneInput } from "../../lib/phoneVN";
+import type { ContactInput, CreateCustomerInput, CustomerInput, CustomerType } from "../../api/customers";
 import {
-  validateEmailField,
-  validatePhoneField,
-  validateProvinceField,
+  CUSTOMER_LONG_TEXT_MAX,
+  CUSTOMER_NAME_MAX,
+  CUSTOMER_OPTIONAL_TEXT_MAX,
+  validateCustomerPhoneField,
   validateTaxIdField,
-  validateWebsiteField,
 } from "./customerValidation";
-import { phoneForForm, type ContactFormFieldKey } from "./customerContactForm";
+import type { ContactFormFieldKey } from "./customerContactForm";
 import type { ApiContact } from "../../api/customers";
 
-export type CustomerFormState = CustomerInput;
+function customerOptionalEmptyToNull(value: string): string | null {
+  return value === "" ? null : value;
+}
+
+export type CustomerFormState = {
+  customerType: CustomerType;
+  name: string;
+  taxId: string;
+  phone: string;
+  email: string;
+  addressLine: string;
+  province: string;
+  shortName: string;
+  website: string;
+  notes: string;
+};
 
 export const emptyCustomerForm: CustomerFormState = {
   customerType: "business",
@@ -58,32 +72,32 @@ export function contactRowFromApi(contact: ApiContact): InlineContactRow {
     fullName: contact.fullName,
     jobTitle: contact.jobTitle ?? "",
     department: contact.department ?? "",
-    phone: phoneForForm(contact.phone),
-    email: contact.email,
+    phone: contact.phone,
+    email: contact.email ?? "",
     notes: contact.notes ?? "",
     isPrimary: contact.isPrimary,
   };
 }
 
-export function contactPayloadFromRow(row: InlineContactRow) {
+export function contactPayloadFromRow(row: InlineContactRow): ContactInput {
   return {
     fullName: row.fullName.trim(),
-    jobTitle: row.jobTitle.trim() || undefined,
-    department: row.department.trim() || undefined,
-    notes: row.notes.trim() || undefined,
-    email: row.email.trim(),
-    phone: normalizePhoneInput(row.phone.trim()),
+    jobTitle: customerOptionalEmptyToNull(row.jobTitle),
+    department: customerOptionalEmptyToNull(row.department),
+    notes: customerOptionalEmptyToNull(row.notes),
+    email: customerOptionalEmptyToNull(row.email),
+    phone: row.phone.trim(),
     isPrimary: row.isPrimary,
   };
 }
 
 export function formFromCustomer(customer: {
-  customerType: CustomerInput["customerType"];
+  customerType: CustomerType;
   name: string;
   taxId: string;
-  phone: string;
-  email: string;
-  addressLine: string;
+  phone: string | null;
+  email: string | null;
+  addressLine: string | null;
   province: string;
   shortName?: string | null;
   website?: string | null;
@@ -93,9 +107,9 @@ export function formFromCustomer(customer: {
     customerType: customer.customerType,
     name: customer.name,
     taxId: customer.taxId,
-    phone: phoneForForm(customer.phone),
-    email: customer.email,
-    addressLine: customer.addressLine,
+    phone: customer.phone ?? "",
+    email: customer.email ?? "",
+    addressLine: customer.addressLine ?? "",
     province: customer.province,
     shortName: customer.shortName ?? "",
     website: customer.website ?? "",
@@ -105,37 +119,42 @@ export function formFromCustomer(customer: {
 
 export function validateCustomerForm(form: CustomerFormState): Partial<Record<keyof CustomerFormState, string>> {
   const errors: Partial<Record<keyof CustomerFormState, string>> = {};
-  if (!form.name.trim()) errors.name = "Nhập tên khách hàng.";
+  const name = form.name.trim();
+  if (!name) errors.name = "Nhập tên khách hàng.";
+  else if (form.name.length > CUSTOMER_NAME_MAX) errors.name = "Tối đa 256 ký tự.";
   const taxErr = validateTaxIdField(form.taxId);
   if (taxErr) errors.taxId = taxErr;
-  const phoneErr = validatePhoneField(form.phone);
+  const phoneErr = validateCustomerPhoneField(form.phone);
   if (phoneErr) errors.phone = phoneErr;
-  if (form.email.trim()) {
-    const emailErr = validateEmailField(form.email);
-    if (emailErr) errors.email = emailErr;
-  }
-  const provinceErr = validateProvinceField(form.province);
-  if (provinceErr) errors.province = provinceErr;
-  if (!form.addressLine.trim()) errors.addressLine = "Nhập địa chỉ.";
-  const websiteErr = validateWebsiteField(form.website);
-  if (websiteErr) errors.website = websiteErr;
+  if (!form.province.trim()) errors.province = "Nhập Tỉnh/Thành phố.";
+  else if (form.province.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.province = "Tối đa 256 ký tự.";
+  if (form.shortName.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.shortName = "Tối đa 256 ký tự.";
+  if (form.email.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.email = "Tối đa 256 ký tự.";
+  if (form.website.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.website = "Tối đa 256 ký tự.";
+  if (form.addressLine.length > CUSTOMER_LONG_TEXT_MAX) errors.addressLine = "Tối đa 4000 ký tự.";
+  if (form.notes.length > CUSTOMER_LONG_TEXT_MAX) errors.notes = "Tối đa 4000 ký tự.";
   return errors;
 }
 
 export function buildCustomerPayload(form: CustomerFormState): CustomerInput {
-  const shortName = form.shortName?.trim();
-  const website = form.website?.trim();
   return {
     customerType: form.customerType,
     name: form.name.trim(),
     taxId: form.taxId.trim(),
-    phone: normalizePhoneInput(form.phone.trim()),
-    email: form.email.trim(),
-    addressLine: form.addressLine.trim(),
     province: form.province.trim(),
-    notes: form.notes?.trim() || undefined,
-    shortName: shortName || undefined,
-    website: website || undefined,
+    phone: customerOptionalEmptyToNull(form.phone),
+    email: customerOptionalEmptyToNull(form.email),
+    addressLine: customerOptionalEmptyToNull(form.addressLine),
+    shortName: customerOptionalEmptyToNull(form.shortName),
+    website: customerOptionalEmptyToNull(form.website),
+    notes: customerOptionalEmptyToNull(form.notes),
+  };
+}
+
+export function buildCreateCustomerPayload(form: CustomerFormState, contacts?: ContactInput[]): CreateCustomerInput {
+  return {
+    ...buildCustomerPayload(form),
+    contacts,
   };
 }
 

@@ -1,10 +1,12 @@
-import { apiJsonRequest, HttpRequestError } from "./http";
+import { apiJsonRequest, HttpRequestError, type ApiJsonRequestOptions } from "./http";
 
 export type ApiUser = {
   username: string;
   email: string;
   name: string;
   phoneNumber: string;
+  /** Mã sale 3 chữ số cho Số YCBG (QUO-…); Users API trả camelCase `userId` (thường là integer). */
+  userId?: number | string | null;
   level: string;
   role: string | null;
   enabled: boolean;
@@ -37,7 +39,7 @@ export class UsersApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: ApiJsonRequestOptions): Promise<T> {
   try {
     return await apiJsonRequest<T>(path, init);
   } catch (error) {
@@ -81,8 +83,8 @@ export function listUsers(params: ListUsersParams = {}): Promise<{
   return request(`/users${queryString(params)}`);
 }
 
-export function getUser(username: string): Promise<{ user: ApiUser }> {
-  return request(userPath(username));
+export function getUser(username: string, init?: ApiJsonRequestOptions): Promise<{ user: ApiUser }> {
+  return request(userPath(username), init);
 }
 
 export function createUser(input: UserInput): Promise<{ user: ApiUser }> {

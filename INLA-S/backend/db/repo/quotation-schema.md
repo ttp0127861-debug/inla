@@ -15,7 +15,7 @@
 | **cycleNumber (SYS-06)** | `workflow_cycles.cycle_number` int ≥ 1, unique per quotation. |
 | **Sales owner (QUO-002/003)** | `sales_owner_username text NOT NULL` — app sets from JWT; client must not set owner. |
 | **Customer / contact (SAL-01/02)** | FK `customer_id` NOT NULL, `contact_id` NULL (individual rules in app). **Snapshot** row per cycle at Submit (customer spec: history unchanged when master edits). |
-| **Line items (QUO-008)** | **`quotation_line_items` per cycle** (PRICE-FORMAT; migration `015`). SKU: `item_code`, `item_name`, `flute_type`, dimensions, `quantity`, Executor `unit_price`, optional `line_remark`. `quotation_sales_data` keeps one set per cycle of material, printing, load, and `dimension_type`, plus note and delivery fields. |
+| **Line items (QUO-008)** | **`quotation_line_items` header** (`item_name`, `flute_type`, `line_number`) plus 1:1 **`quotation_line_sales_*`** (product / technical / manufactural / package) and **`quotation_line_execution`** (`025`). API `salesData.*` maps to the four sales tables; `itemName` / `fluteType` in `productSpec` come from the header in the mapper. `quotation_sales_data` keeps one set per cycle of material, printing, load, and `dimension_type`, plus note and delivery fields. |
 | **Per-line QA, R&D, director** | **`quotation_line_qa`**, **`quotation_line_rnd`**, **`quotation_line_director`** (`017`), 1:1 with each line. Cycle tables `quotation_qa_data`, `quotation_rnd_data`, `quotation_director_data` are dropped. Accounting stays one row per cycle. Director status rollup is an application rule (`../SCHEMA.md` §6), not a trigger. |
 | **Workflow vs cycle** | `quotations.workflow_status` = current gate; `workflow_cycles` = each NEW / RE_SUBMIT run (VER §6.1). |
 | **Hard delete** | No quotation hard delete in MVP. `quotations.customer_id` → **ON DELETE RESTRICT**. Enable CUS-012 / QUO reference checks. |
@@ -38,6 +38,11 @@ erDiagram
   workflow_cycles ||--|| quotation_customer_snapshots : snapshot
   workflow_cycles ||--|| quotation_sales_data : sales
   workflow_cycles ||--o{ quotation_line_items : lines
+  quotation_line_items ||--|| quotation_line_sales_product_spec : sales_product
+  quotation_line_items ||--|| quotation_line_sales_technical_spec : sales_technical
+  quotation_line_items ||--|| quotation_line_sales_manufactural_spec : sales_manufactural
+  quotation_line_items ||--|| quotation_line_sales_package_spec : sales_package
+  quotation_line_items ||--|| quotation_line_execution : execution
   quotation_line_items ||--|| quotation_line_qa : qa
   quotation_line_items ||--|| quotation_line_rnd : rnd
   quotation_line_items ||--o{ quotation_line_rnd_print_plates : print_plates
@@ -52,7 +57,7 @@ erDiagram
   quotations ||--o{ quotation_workflow_events : timeline
 ```
 
-**Denormalize `quotation_id`** on every child table listed above (including `workflow_cycles`) for audit triggers.
+**Denormalize `quotation_code`** on every child table listed above (including `workflow_cycles`) for audit triggers. Natural/composite keys (`032`): see **`../SCHEMA.md`** §4.5, §4.13.2, §4.15.
 
 ---
 
@@ -83,8 +88,7 @@ Use `snake_case` enum labels in Postgres; map to camelCase in API.
 
 | Column | Type | Constraints | Spec ref |
 |--------|------|-------------|----------|
-| `id` | uuid | PK, default `gen_random_uuid()` | |
-| `code` | text | NOT NULL, UNIQUE | SYS-01 |
+| `quotation_code` | text | PK; default `next_quotation_code()` | SYS-01 (`032`) |
 | `sales_owner_username` | text | NOT NULL | SYS-02 |
 | `customer_id` | uuid | NOT NULL, FK → `customers(id)` ON DELETE RESTRICT | SAL-01 |
 | `contact_id` | uuid | NULL, FK → `customer_contacts(id)` ON DELETE RESTRICT | SAL-02 |
@@ -111,8 +115,8 @@ Use `snake_case` enum labels in Postgres; map to camelCase in API.
 | Column | Type | Constraints |
 |--------|------|-------------|
 | `id` | uuid | PK |
-| `quotation_id` | uuid | NOT NULL, FK RESTRICT |
-| `cycle_number` | integer | NOT NULL, UNIQUE `(quotation_id, cycle_number)` |
+| `quotation_code` | text | NOT NULL, FK → `quotations(quotation_code)` |
+| `cycle_number` | integer | NOT NULL, UNIQUE `(quotation_code, cycle_number)` |
 | `cycle_type` | cycle_type_enum | NOT NULL |
 | `resubmit_reason` | text | NULL — app required when `re_submit` (SAL-04, RES-005) |
 | `submitted_at` | timestamptz | NULL |
@@ -128,7 +132,7 @@ QUO-019: first submit creates cycle type `new`. RES-007/008: re-submit creates n
 
 One row per `workflow_cycle_id` (PK or UNIQUE on `workflow_cycle_id`). Filled at Submit. Columns (all NOT NULL where master is NOT NULL):
 
-- `workflow_cycle_id`, `quotation_id`
+- `workflow_cycle_id`, `quotation_code`
 - `customer_type`, `customer_code`, `customer_name`, `tax_id`, `phone`, `email`, `address_line`, `province`
 - `contact_id` (uuid snapshot reference), `contact_full_name`, `contact_email`, `contact_phone`, `contact_job_title` (nullable fields as needed)
 - `created_at`
@@ -143,19 +147,15 @@ One row per `workflow_cycle_id`. SKU fields live on **`quotation_line_items`**. 
 
 ---
 
-### 4.4.1 `quotation_line_items`
+### 4.4.1 `quotation_line_items` and BM02 sales regions (`025`)
 
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | uuid PK | |
-| `workflow_cycle_id`, `quotation_id` | uuid | |
-| `line_number` | int | UNIQUE per cycle |
-| `item_code`, `item_name`, `flute_type` | text | LIN-01…03 |
-| `length_mm`, `width_mm`, `height_mm` | numeric | LIN-04…06 |
-| `quantity` | int | LIN-08 |
-| `unit_price`, `line_remark` | numeric / text | LIN-07 / LIN-09. Executor writes only `unit_price` on the line. |
+See **`../SCHEMA.md` §4.13.2–4.13.2.5** for the line header (PK `(quotation_code, line_number)`), four `quotation_line_sales_*` tables, and `quotation_line_execution`.
 
-`017` adds `UNIQUE (id, workflow_cycle_id, quotation_id)` so child rows can use a composite FK. Annex: `Annex_PRICE-FORMAT_LineItems_MVP.md`.
+**Handoff (quotation agent):** Replace wide-table SELECTs with JOINs (or query `quotation_line_items_flat_v` temporarily). Mapper builds `salesData.productSpec` with `itemName` / `fluteType` from `quotation_line_items` plus other `productSpec` fields from `quotation_line_sales_product_spec`. `executionData` from `quotation_line_execution`.
+
+**Dev data:** `024` backfill on the wide table; `025` splits storage. Dev seed uses nested BM02 builder → header + five child INSERTs; `assertBm02LineSeed` on flattened row.
+
+`017` composite FK on line header. Annex: `Annex_PRICE-FORMAT_LineItems_MVP.md`, `document/annex/BM02-field-map.md`.
 
 ---
 
@@ -275,7 +275,7 @@ No CHECK that would fail a historical row with a decision and a null `rejection_
 | Column | Type |
 |--------|------|
 | `id` | uuid PK |
-| `quotation_id`, `cycle_id` | uuid FK |
+| `quotation_code`, `cycle_id` | text / uuid FK |
 | `task_type` | task_type_enum |
 | `task_status` | task_status_enum |
 | `started_at`, `completed_at` | timestamptz |
@@ -287,22 +287,19 @@ UNIQUE `(cycle_id, task_type)`.
 
 ---
 
-### 4.12 `quotation_attachments`
+### 4.12 `quotation_attachments` (`032`)
 
 | Column | Type | Notes |
 |--------|------|-------|
-| `id` | uuid PK | |
-| `quotation_id`, `cycle_id` | uuid | |
-| `section` | attachment_section_enum | ATT-09 |
-| `file_name`, `file_extension`, `mime_type` | text | ATT-01–03 |
+| `quotation_code`, `line_number`, `section`, `attachment` | text / int / enum / text | PK `quotation_line_number_attachment_pkey` |
+| `object_key` | text NOT NULL | S3 path without bucket |
+| `mime_type` | text | |
 | `file_size_bytes` | bigint | ATT-04 |
-| `storage_key` | text NOT NULL | OQ-ATT-01 |
-| `uploaded_by`, `uploaded_by_role` | text | ATT-05–06 |
+| `uploaded_by` | text | ATT-05 |
 | `uploaded_at` | timestamptz | ATT-07 |
-| `source_attachment_id` | uuid NULL | ATT-10, CLN-008 |
 | `deleted_at` | timestamptz NULL | soft delete ATT-013 |
 
-Index `(cycle_id, section, uploaded_by_role)`.
+No `cycle_id`, clone lineage, or per-role index. See **`../SCHEMA.md` §4.15** for soft-delete vs PK rules.
 
 ---
 
@@ -311,8 +308,8 @@ Index `(cycle_id, section, uploaded_by_role)`.
 | Column | Type |
 |--------|------|
 | `id` | uuid PK |
-| `quotation_id`, `cycle_id` | uuid |
-| `revision_number` | int UNIQUE `(quotation_id, revision_number)` |
+| `quotation_code`, `cycle_id` | text / uuid |
+| `revision_number` | int UNIQUE `(quotation_code, revision_number)` |
 | `revision_code` | text |
 | `snapshot_jsonb` | jsonb NOT NULL |
 | `created_at`, `created_by` | |

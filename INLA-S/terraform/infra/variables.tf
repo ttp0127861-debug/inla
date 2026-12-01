@@ -32,6 +32,13 @@ variable "environment" {
   }
 }
 
+variable "executor_password" {
+  description = "Permanent password for executor@inla.vn. Pass TF_VAR_executor_password on the apply that creates the user. Later plans may omit it; the user resource ignores later changes."
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
 variable "bucket_name" {
   description = "Globally unique private bucket for the static frontend. Must start with inla-s- so the inla-admin policy allows it."
   type        = string

@@ -1,0 +1,387 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Bm02LineItemsEditor } from "./Bm02LineItemsEditor";
+import { Bm02LineItemsView } from "./Bm02LineItemsView";
+import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
+import type { Bm02LineItemDraft } from "../../lib/bm02LineItems";
+import { TEST_QUOTATION_CODE, mockLineItemSales, summaryReadyBm02Row, validBm02Row } from "../../test/bm02Fixtures";
+
+const { listSalesLineAttachments, getQuotationLineItemSales } = vi.hoisted(() => ({
+  listSalesLineAttachments: vi.fn(),
+  getQuotationLineItemSales: vi.fn(),
+}));
+
+vi.mock("../../api/quotations", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/quotations")>();
+  return {
+    ...actual,
+    listSalesLineAttachments,
+    getQuotationLineItemSales,
+  };
+});
+
+vi.mock("../../lib/quotationLineSalesCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/quotationLineSalesCache")>();
+  return {
+    ...actual,
+    fetchQuotationLineSalesCached: (code: string, lineNumber: number) =>
+      getQuotationLineItemSales(code, lineNumber),
+  };
+});
+
+type Surface = "view" | "draft";
+
+function EditorHarness({
+  surface,
+  initialRows,
+  onChangeSpy,
+  children,
+}: {
+  surface: Surface;
+  initialRows?: Bm02LineItemDraft[];
+  onChangeSpy?: (rows: Bm02LineItemDraft[]) => void;
+  children?: ReactNode;
+}) {
+  const [rows, setRows] = useState(() => initialRows ?? [summaryReadyBm02Row(1)]);
+  const view = surface === "view";
+  return (
+    <>
+      {view ? (
+        <Bm02LineItemsView
+          rows={rows}
+          quotationCode={TEST_QUOTATION_CODE}
+          attachmentCycleId="cycle-test-1"
+        />
+      ) : (
+        <Bm02LineItemsEditor
+          rows={rows}
+          onChange={(next) => {
+            onChangeSpy?.(next);
+            setRows(next);
+          }}
+          quotationCode={null}
+          attachmentCycleId="cycle-test-1"
+        />
+      )}
+      {children}
+    </>
+  );
+}
+
+function lineExpandButtons(open: boolean) {
+  const label = open ? "Mở rộng dòng" : "Thu gọn dòng";
+  return screen.getAllByRole("button", { name: label });
+}
+
+async function toggleLineExpand(user: ReturnType<typeof userEvent.setup>, open: boolean) {
+  const buttons = lineExpandButtons(open);
+  await user.click(buttons[buttons.length - 1]!);
+}
+
+describe("Bm02LineItemsEditor surfaces", () => {
+  beforeEach(() => {
+    cleanup();
+    listSalesLineAttachments.mockReset();
+    getQuotationLineItemSales.mockReset();
+    clearQuotationLineSalesCache();
+    listSalesLineAttachments.mockResolvedValue({ attachments: [], page: 1, pageSize: 20, total: 0 });
+    getQuotationLineItemSales.mockImplementation((_code: string, lineNumber: number) =>
+      Promise.resolve(mockLineItemSales(lineNumber)),
+    );
+  });
+
+  it("draft: thêm dòng không thu gọn hết các dòng đang mở", async () => {
+    const user = userEvent.setup();
+    render(<EditorHarness surface="draft" />);
+    await toggleLineExpand(user, true);
+    expect(lineExpandButtons(false).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+    await waitFor(() => {
+      expect(lineExpandButtons(false).length).toBeGreaterThan(0);
+    });
+  });
+
+  it("draft/create surface: sửa field gọi onChange", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<EditorHarness surface="draft" onChangeSpy={onChange} />);
+
+    const inputs = screen.getAllByDisplayValue("Thùng carton A");
+    const nameInput = inputs[inputs.length - 1]!;
+    await user.clear(nameInput);
+    await user.type(nameInput, "Z");
+
+    await waitFor(() => {
+      expect(onChange).toHaveBeenCalled();
+      const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[] | undefined;
+      expect(last?.[0]?.itemName).toContain("Z");
+    });
+  });
+
+  it("view: expand/collapse 3 lần — list sales attachments một lần cho mỗi dòng", async () => {
+    const user = userEvent.setup();
+    render(<EditorHarness surface="view" />);
+
+    for (let i = 0; i < 3; i++) {
+      await toggleLineExpand(user, true);
+      await waitFor(() => expect(listSalesLineAttachments).toHaveBeenCalled());
+      if (i < 2) {
+        await toggleLineExpand(user, false);
+      }
+    }
+
+    expect(listSalesLineAttachments).toHaveBeenCalledTimes(1);
+    expect(listSalesLineAttachments).toHaveBeenCalledWith(TEST_QUOTATION_CODE, 1);
+  });
+
+  it("view: lazy sales hiển thị không gọi onChange", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    const row = { ...summaryReadyBm02Row(1), boxStyle: "" };
+    getQuotationLineItemSales.mockResolvedValue(mockLineItemSales(1, { boxStyle: "Kiểu từ API" }));
+
+    render(<EditorHarness surface="view" initialRows={[row]} onChangeSpy={onChange} />);
+    await toggleLineExpand(user, true);
+
+    await waitFor(() => {
+      expect(getQuotationLineItemSales).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText("Kiểu từ API").length).toBeGreaterThan(0);
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("view: Kết cấu giấy gộp đúng số cột theo layerCount", async () => {
+    const user = userEvent.setup();
+    getQuotationLineItemSales.mockResolvedValue(
+      mockLineItemSales(1, {
+        paperStructure1: "Kraft mặt",
+        paperStructure2: "Sóng giữa",
+        paperStructure3: "Không hiện",
+      }),
+    );
+    render(
+      <EditorHarness
+        surface="view"
+        initialRows={[
+          {
+            ...summaryReadyBm02Row(1),
+            layerCount: "2",
+            paperStructureNote: "chuỗi một ô",
+            burstWithDriverNote: "12.5",
+            compressionStrengthNote: "4000",
+            productWeightG: "12150",
+          },
+        ]}
+      />,
+    );
+    await toggleLineExpand(user, true);
+    await waitFor(() => {
+      expect(screen.getByRole("columnheader", { name: "Kết cấu giấy" })).toHaveAttribute("colspan", "2");
+    });
+    expect(screen.getByText("Kraft mặt")).toBeInTheDocument();
+    expect(screen.getByText("Sóng giữa")).toBeInTheDocument();
+    expect(screen.getByText("12.5 (kgf/cm²)")).toBeInTheDocument();
+    expect(screen.getByText("4000 (kgf)")).toBeInTheDocument();
+    expect(screen.getByText("12150 (g)")).toBeInTheDocument();
+    expect(screen.queryByText("Không hiện")).not.toBeInTheDocument();
+    expect(screen.queryByText("chuỗi một ô")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Bục" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Nén" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Trọng lượng" })).toBeInTheDocument();
+  });
+
+  it("view: layerCount lỗi hiện NA và chỉ giữ header Kết cấu giấy", async () => {
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="view"
+        initialRows={[{ ...summaryReadyBm02Row(1), layerCount: "1" }]}
+      />,
+    );
+    expect(screen.getByText("NA")).toBeInTheDocument();
+    await toggleLineExpand(user, true);
+    await waitFor(() => {
+      expect(screen.queryByRole("columnheader", { name: "Bục" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("columnheader", { name: "Kết cấu giấy" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Nén" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Trọng lượng" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Kết cấu giấy" })).not.toHaveAttribute("colspan", "2");
+  });
+
+  it("draft: Kết cấu giấy gộp đúng số cột theo số lớp và vẫn lưu một chuỗi", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[{ ...validBm02Row(1), layerCount: "2", paperStructureNote: "Kraft\nMedium\nẩn" }]}
+      />,
+    );
+    await toggleLineExpand(user, true);
+    const header = screen.getByRole("columnheader", { name: /^Kết cấu giấy/ });
+    expect(header).toHaveAttribute("colspan", "2");
+    expect(header).toHaveTextContent("Kết cấu giấy");
+    expect(screen.getByRole("textbox", { name: "Kết cấu giấy 1" })).toHaveValue("Kraft");
+    expect(screen.getByRole("textbox", { name: "Kết cấu giấy 2" })).toHaveValue("Medium");
+    expect(screen.queryByRole("textbox", { name: "Kết cấu giấy 3" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Bục/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Nén/ })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Trọng lượng/ })).toBeInTheDocument();
+
+    await user.clear(screen.getByRole("textbox", { name: "Kết cấu giấy 2" }));
+    await user.type(screen.getByRole("textbox", { name: "Kết cấu giấy 2" }), "Sóng");
+    await waitFor(() => {
+      const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[] | undefined;
+      expect(last?.[0]?.paperStructureNote).toBe("Kraft\nSóng");
+    });
+  });
+
+  it("draft: số lớp 5 gộp 5 cột kết cấu giấy", async () => {
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="draft"
+        initialRows={[{ ...validBm02Row(1), layerCount: "5", fluteType: "BT" }]}
+      />,
+    );
+    await toggleLineExpand(user, true);
+    expect(screen.getByRole("columnheader", { name: /^Kết cấu giấy/ })).toHaveAttribute("colspan", "5");
+    expect(screen.getByRole("textbox", { name: "Kết cấu giấy 5" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Kết cấu giấy 6" })).not.toBeInTheDocument();
+  });
+
+  it("draft: expand render paperStructure1..N từ GET sales", async () => {
+    const user = userEvent.setup();
+    getQuotationLineItemSales.mockResolvedValue(
+      mockLineItemSales(1, {
+        paperStructure1: "Hộp Duplex 150 g",
+        paperStructure2: "Sóng T 115 g/m²",
+        paperStructure3: null,
+        paperStructure4: null,
+        paperStructure5: null,
+        paperStructure6: null,
+        paperStructure7: null,
+      }),
+    );
+    function DraftWithSales() {
+      const [rows, setRows] = useState<Bm02LineItemDraft[]>([
+        { ...summaryReadyBm02Row(1), layerCount: "2", paperStructureNote: "" },
+      ]);
+      return (
+        <Bm02LineItemsEditor
+          rows={rows}
+          onChange={setRows}
+          quotationCode={TEST_QUOTATION_CODE}
+          attachmentCycleId="cycle-test-1"
+        />
+      );
+    }
+    render(<DraftWithSales />);
+    await toggleLineExpand(user, true);
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Kết cấu giấy 1" })).toHaveValue("Hộp Duplex 150 g");
+    });
+    expect(screen.getByRole("textbox", { name: "Kết cấu giấy 2" })).toHaveValue("Sóng T 115 g/m²");
+    expect(screen.queryByRole("textbox", { name: "Kết cấu giấy 3" })).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Kết cấu giấy/ })).toHaveAttribute("colspan", "2");
+  });
+
+  it("draft: lớp 3 hiện ô trống khi paperStructure3 null và bỏ cột sau N", async () => {
+    const user = userEvent.setup();
+    getQuotationLineItemSales.mockResolvedValue(
+      mockLineItemSales(1, {
+        paperStructure1: "Mặt",
+        paperStructure2: "   ",
+        paperStructure3: null,
+        paperStructure4: "không hiện",
+      }),
+    );
+    function DraftThreeLayers() {
+      const [rows, setRows] = useState<Bm02LineItemDraft[]>([
+        { ...summaryReadyBm02Row(1), layerCount: "3", paperStructureNote: "note cũ" },
+      ]);
+      return (
+        <Bm02LineItemsEditor
+          rows={rows}
+          onChange={setRows}
+          quotationCode={TEST_QUOTATION_CODE}
+          attachmentCycleId="cycle-test-1"
+        />
+      );
+    }
+    render(<DraftThreeLayers />);
+    await toggleLineExpand(user, true);
+    await waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Kết cấu giấy 1" })).toHaveValue("Mặt");
+    });
+    expect(screen.getByRole("textbox", { name: "Kết cấu giấy 2" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Kết cấu giấy 3" })).toHaveValue("");
+    expect(screen.queryByDisplayValue("không hiện")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("note cũ")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^Kết cấu giấy/ })).toHaveAttribute("colspan", "3");
+  });
+
+  it("draft: ô thiếu Sản lượng và TC lớp phủ ngoài có viền nền lỗi, ô đủ thì không", async () => {
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="draft"
+        initialRows={[
+          {
+            ...validBm02Row(2),
+            productionVolume: "",
+            outerCoating: "Phủ ngoài L2",
+            outerCoatingTc: "",
+          },
+        ]}
+      />,
+    );
+
+    const volume = screen.getByRole("textbox", { name: "Sản lượng" });
+    expect(volume).toHaveAttribute("aria-invalid", "true");
+    expect(volume.parentElement?.className ?? "").toContain("border-[#ef4444]");
+    expect(volume.parentElement?.className ?? "").toContain("bg-[#fef2f2]");
+
+    const quantity = screen.getByRole("textbox", { name: "Số lượng" });
+    expect(quantity).not.toHaveAttribute("aria-invalid");
+    expect(quantity.parentElement?.className ?? "").not.toContain("border-[#ef4444]");
+
+    await toggleLineExpand(user, true);
+    const coatingTc = screen.getByRole("textbox", { name: "TC lớp phủ ngoài" });
+    expect(coatingTc).toHaveAttribute("aria-invalid", "true");
+    expect(coatingTc.className).toContain("border-[#ef4444]");
+    expect(coatingTc.className).toContain("bg-[#fef2f2]");
+    const coating = screen.getByRole("textbox", { name: "Lớp phủ ngoài" });
+    expect(coating).not.toHaveAttribute("aria-invalid");
+    expect(coating.className).not.toContain("border-[#ef4444]");
+  });
+
+  it("view: không phát sinh Maximum update depth khi render", async () => {
+    const depthErrors: string[] = [];
+    const errorSpy = vi.spyOn(console, "error").mockImplementation((...args) => {
+      const msg = args.map(String).join(" ");
+      if (/maximum update depth/i.test(msg)) depthErrors.push(msg);
+    });
+
+    render(
+      <EditorHarness
+        surface="view"
+        initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2)]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: "Mở rộng dòng" }).length).toBeGreaterThan(0);
+    });
+
+    expect(depthErrors).toHaveLength(0);
+    errorSpy.mockRestore();
+  });
+});

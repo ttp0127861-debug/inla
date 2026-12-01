@@ -2,7 +2,7 @@ function salesInsertQuery(txn, cycleId, quotationId, sales) {
   const { sets, params } = salesUpdateSets(sales);
   if (!sets.length) {
     return txn.query(
-      `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_id) VALUES ($1, $2)`,
+      `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
       [cycleId, quotationId]
     );
   }
@@ -14,7 +14,7 @@ function salesInsertQuery(txn, cycleId, quotationId, sales) {
     })
     .join(", ");
   return txn.query(
-    `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_id, ${columns})
+    `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code, ${columns})
      VALUES ($1, $2, ${placeholders})`,
     [cycleId, quotationId, ...params]
   );
@@ -52,10 +52,36 @@ function salesUpdateSets(sales) {
   return { sets, params };
 }
 
-function versionWhere(version, params) {
-  if (version === undefined) return "";
-  params.push(version);
-  return ` AND version = $${params.length}`;
+/** Columns copied on clone/resubmit (`quotation_sales_data` INSERT…SELECT). */
+const SALES_DATA_COPY_COLUMNS = [
+  "sales_note",
+  "box_type",
+  "length_mm",
+  "width_mm",
+  "height_mm",
+  "dimension_type",
+  "material",
+  "layer_count",
+  "flute_type",
+  "product_load_kg",
+  "printing_description",
+  "print_color_count",
+  "print_side_count",
+  "quantity_pieces",
+  "delivery_location",
+  "desired_delivery_time",
+  "additional_requirements",
+];
+
+const SALES_DATA_COPY_COLUMN_LIST = SALES_DATA_COPY_COLUMNS.join(", ");
+
+function salesDataCopySelectList(alias = "s") {
+  return SALES_DATA_COPY_COLUMNS.map((col) => `${alias}.${col}`).join(", ");
 }
 
-module.exports = { salesUpdateSets, salesInsertQuery, versionWhere };
+module.exports = {
+  salesUpdateSets,
+  salesInsertQuery,
+  SALES_DATA_COPY_COLUMN_LIST,
+  salesDataCopySelectList,
+};

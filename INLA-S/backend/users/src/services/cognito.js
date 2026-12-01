@@ -24,6 +24,58 @@ function attributesOf(user) {
   return Object.fromEntries(source.map((attribute) => [attribute.Name, attribute.Value]));
 }
 
+const DEFAULT_USER_ID = 999;
+const MAX_USER_ID = 999;
+
+function parseStoredUserId(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return null;
+  }
+  const parsed = Number.parseInt(String(raw).trim(), 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function userIdFrom(attributes) {
+  const parsed = parseStoredUserId(attributes["custom:userid"]);
+  return parsed === null ? DEFAULT_USER_ID : parsed;
+}
+
+function userIdForMax(attributes) {
+  return parseStoredUserId(attributes["custom:userid"]) ?? 0;
+}
+
+async function maxUserIdInGroup(role) {
+  let max = 0;
+  let nextToken;
+  do {
+    const page = await client.send(new ListUsersInGroupCommand({
+      UserPoolId: USER_POOL_ID,
+      GroupName: role,
+      NextToken: nextToken,
+      Limit: 60,
+    }));
+    for (const user of page.Users || []) {
+      max = Math.max(max, userIdForMax(attributesOf(user)));
+    }
+    nextToken = page.NextToken;
+  } while (nextToken);
+  return max;
+}
+
+async function nextUserIdForRole(role) {
+  const next = (await maxUserIdInGroup(role)) + 1;
+  if (next > MAX_USER_ID) {
+    const error = new Error("User id limit reached for this role.");
+    error.name = "ValidationError";
+    throw error;
+  }
+  return next;
+}
+
+function formatUserIdForCognito(userId) {
+  return String(userId).padStart(3, "0");
+}
+
 function present(user, groupNames) {
   const attributes = attributesOf(user);
   const roles = ROLES.filter((role) => groupNames.includes(role));
@@ -33,6 +85,7 @@ function present(user, groupNames) {
     name: attributes.name || "",
     phoneNumber: attributes.phone_number || "",
     level: attributes["custom:level"] || "",
+    userId: userIdFrom(attributes),
     role: roles[0] || null,
     enabled: Boolean(user.Enabled),
     status: user.UserStatus,
@@ -117,6 +170,7 @@ async function assertExecutorAvailable(exceptUsername) {
 
 async function createUser(input) {
   if (input.role === "EXECUTOR") await assertExecutorAvailable();
+  const userId = await nextUserIdForRole(input.role);
   await client.send(new AdminCreateUserCommand({
     UserPoolId: USER_POOL_ID,
     Username: input.email,
@@ -127,6 +181,7 @@ async function createUser(input) {
       { Name: "name", Value: input.name },
       { Name: "phone_number", Value: input.phoneNumber },
       { Name: "custom:level", Value: input.level },
+      { Name: "custom:userid", Value: formatUserIdForCognito(userId) },
     ],
   }));
   try {

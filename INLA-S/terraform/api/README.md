@@ -1,6 +1,6 @@
-# Users, customer, and quotation API stack
+# Users, customer, quotation, and storage API stack
 
-Creates the users, customer, and quotation Lambdas, one HTTP API, a Cognito JWT authorizer, and IAM roles (Cognito management for users; CloudWatch logs only for DB-backed Lambdas).
+Creates the users, customer, quotation, and S3 presign Lambdas, one HTTP API, a Cognito JWT authorizer, and IAM roles (Cognito management for users; CloudWatch logs only for DB-backed Lambdas; S3 object access for the storage Lambda).
 
 The pool is `ap-southeast-1_2d8iwcBko` and the app client is `34g1h5s3oji7qjnj6695s21759`. The provider uses the `inla-admin` profile and region `ap-southeast-1`.
 
@@ -12,9 +12,11 @@ From `backend/`, double-click or run:
 deploy-api.bat
 ```
 
-The script packages `backend/customer`, `backend/quotation`, and `backend/users` (not `db`), then runs `terraform init` and `terraform apply -auto-approve` once, and prints `api_url`.
+The script should package `backend/customer`, `backend/quotation`, `backend/users`, and `backend/s3` (not `db`), then runs `terraform init` and `terraform apply -auto-approve` once, and prints `api_url`. Until `backend/deploy-api.bat` also calls `s3\deploy-s3-api.bat package`, run that step manually before apply so `s3.zip` is not stale.
 
-Each module also has its own script: `backend/customer/deploy-customer-api.bat`, `backend/quotation/deploy-quotation-api.bat`, `backend/users/deploy-user-api.bat`. Set **`DATABASE_URL`** in the environment before `terraform plan` or `apply` (customer and quotation Lambdas). Optional override: `-var="database_url=..."` or `TF_VAR_database_url`.
+Each module also has its own script: `backend/customer/deploy-customer-api.bat`, `backend/quotation/deploy-quotation-api.bat`, `backend/users/deploy-user-api.bat`, `backend/s3/deploy-s3-api.bat`. Set **`DATABASE_URL`** in the environment before `terraform plan` or `apply` (customer and quotation Lambdas). Optional override: `-var="database_url=..."` or `TF_VAR_database_url`.
+
+`s3.zip` must exist at `backend/s3/dist/s3.zip` before plan/apply (run `backend/s3/deploy-s3-api.bat package` or the full deploy script).
 
 `inla-admin` must be allowed to create Lambda functions, HTTP APIs, IAM roles, and log groups. Do not attach `AdministratorAccess`.
 
@@ -26,18 +28,23 @@ Users routes: `GET/POST /users`, `GET/PUT /users/{username}`, enable/disable/res
 
 Customer routes (15): `/customers`, `/customers/{code}`, contacts, sales, and history under `/customers/{code}/…`.
 
-Quotation routes (**29**, PR2): task inbox (`GET /tasks`), PR1 workflow/history/similar, plus attachment APIs:
+Quotation routes: task inbox (`GET /tasks`), PR1 workflow/history/similar, plus attachment APIs (metadata only on quotation Lambda):
 
 - `GET /quotations/{code}/attachments`
-- `POST /quotations/{code}/attachments/presign`
 - `POST /quotations/{code}/attachments/confirm`
 - `DELETE /quotations/{code}/attachments/{attachmentId}`
 
-See `backend/quotation/README.md` routeKey table.
+Storage route (S3 presign Lambda, JWT-protected):
 
-**Quotation Lambda env (PR2):** `DATABASE_URL`, `ATTACHMENTS_BUCKET`, `ATTACHMENTS_ENABLED=true`. Do not set `AWS_REGION` on Lambda (AWS reserved); runtime provides region for the S3 SDK.
+- `POST /storage/presign` — presigned PUT/GET/DELETE for objects under `quotations/*` in the attachments bucket
 
-**Upload flow:** Browser calls API presign → uploads **directly to S3** with the presigned PUT URL. The private bucket uses CORS (`PUT`, `HEAD`, `GET`) for the same origins as the HTTP API (`cors_allowed_origins`). Output `quotation_attachments_bucket_name` is the bucket id.
+See `backend/quotation/README.md` and `backend/s3/README.md` for route and env details.
+
+**Quotation Lambda env:** `DATABASE_URL`, `ATTACHMENTS_ENABLED=true` (no `ATTACHMENTS_BUCKET`; presign moved to the S3 Lambda).
+
+**S3 Lambda env:** `ATTACHMENTS_BUCKET` (quotation attachments bucket id), `ALLOWED_KEY_PREFIXES` (Terraform variable `s3_allowed_key_prefixes`, default `quotations/`). Optional `PRESIGN_EXPIRES_SECONDS` in application config.
+
+**Upload flow:** Browser calls `POST /storage/presign` → uploads **directly to S3** with the presigned URL. The private bucket uses CORS (`PUT`, `HEAD`, `GET`) for the same origins as the HTTP API (`cors_allowed_origins`). Output `quotation_attachments_bucket_name` is the bucket id.
 
 Routes hang off `api_url` with no stage name. Send a Cognito access token:
 

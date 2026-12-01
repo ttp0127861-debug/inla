@@ -229,7 +229,7 @@ Sales/Admin hoặc flow được cấp
 MUST
 CUS-08
 Thêm Người liên hệ
-Doanh nghiệp bắt buộc ít nhất một người liên hệ; Cá nhân là tùy chọn.
+Doanh nghiệp bắt buộc ít nhất một người liên hệ để quản lý hồ sơ; Cá nhân là tùy chọn khi lưu khách. Tạo báo giá thì cả hai loại đều cần khách đang hoạt động và một người liên hệ chính đang dùng.
 Tất cả
 MUST
 CUS-09
@@ -238,8 +238,8 @@ Cập nhật họ tên, chức vụ, phòng ban, email, điện thoại, ghi ch�
 Tất cả
 MUST
 CUS-10
-Liên hệ mặc định cho Cá nhân
-Nếu Cá nhân không có Người liên hệ, tự dùng thông tin Customer làm đầu mối liên hệ.
+Liên hệ khi tạo báo giá
+Khách đang hoạt động và có người liên hệ chính đang dùng mới tạo được báo giá. Không lấy thông tin khách thay cho người liên hệ.
 Hệ thống
 MUST
 CUS-11
@@ -254,7 +254,7 @@ Tất cả trong data scope
 SHOULD
 CUS-13
 Ẩn Customer ngừng hoạt động
-Không cho chọn Customer ngừng hoạt động khi tạo quotation mới; vẫn xem được lịch sử.
+Dropdown tạo báo giá chỉ nhận khách `status = 1` và `hasPrimaryContact=true`. Khách ngừng hoạt động vẫn xem được trong danh sách quản lý và lịch sử.
 Hệ thống
 MUST
 
@@ -276,7 +276,7 @@ Sales
 MUST
 QUO-03
 Chọn Customer/Contact
-Chỉ chọn Customer liên quan đến Sales; hỗ trợ Người liên hệ theo quy tắc Customer type.
+Dropdown `GET /customers?status=1&hasPrimaryContact=true` trong scope Sales. Contact được chọn có `status = 1` và thuộc khách đó. Không bắt buộc là người liên hệ chính.
 Sales
 MUST
 QUO-04
@@ -291,7 +291,7 @@ Sales Owner
 MUST
 QUO-06
 Submit quotation
-Validate dữ liệu bắt buộc, tạo workflow cycle New và task EXECUTOR_INTAKE.
+Validate dữ liệu bắt buộc, tạo workflow cycle New, chuyển qa_rnd_review, tạo task QA và R&D.
 Sales Owner
 MUST
 QUO-07
@@ -300,9 +300,9 @@ Hiển thị tổng quan, dữ liệu đầu vào, kết quả từng phòng ban
 Theo data scope
 MUST
 QUO-08
-Hủy Draft
-Chỉ Sales Owner; sau submit không role nào được cancel.
-Sales Owner
+Hủy báo giá
+Sales Owner xóa hẳn nháp của mình. Hủy là action riêng của Admin.
+ADMIN
 MUST
 QUO-09
 Clone quotation
@@ -589,7 +589,7 @@ Sales Owner
 MUST
 RES-04
 Tạo cycle Re-submit
-Giữ quotation identity; tạo revision/task/SLA cycle mới từ EXECUTOR_INTAKE.
+Giữ quotation identity; tạo revision/task/SLA cycle mới từ QA_RND_REVIEW sau Submit.
 Hệ thống
 MUST
 RES-05
@@ -895,26 +895,26 @@ Role
 Nhóm chức năng chính
 Data scope
 Sales
-Customer liên quan; tạo/sửa Draft; submit; clone; cancel Draft; Sent/Won/Lost; re-submit; xem history.
-Quotation của chính mình; Customer có quan hệ.
+Customer liên quan; tạo/sửa Draft của mình; submit; clone; xóa nháp của mình; Sent/Won/Lost; re-submit; xem history của mình.
+Quotation của chính mình, mọi trạng thái; Customer có quan hệ.
 EXECUTOR
-Tiếp nhận; tổng hợp; upload; xem báo giá tương tự; xem toàn bộ history.
-Toàn bộ quotation/Customer.
+Tổng hợp khi executor_consolidation; upload; xem báo giá tương tự; xem history trừ draft.
+Mọi quotation trừ draft; Customer toàn bộ.
 QA
-Xử lý task QA; nhập dữ liệu; upload; complete.
-Toàn bộ quotation/Customer; chỉ sửa task QA hiện tại.
+Xử lý task QA khi qa_rnd_review; nhập dữ liệu; upload; complete.
+Mọi quotation trừ draft; chỉ sửa task QA hiện tại.
 R&D
-Xử lý task R&D; nhập chi phí/ngày; upload; complete.
-Toàn bộ quotation/Customer; chỉ sửa task R&D hiện tại.
+Xử lý task R&D khi qa_rnd_review; nhập chi phí/ngày; upload; complete.
+Mọi quotation trừ draft; chỉ sửa task R&D hiện tại.
 Kế toán
-Nhập tài chính, giá trị cuối cùng; complete.
-Toàn bộ quotation/Customer; chỉ sửa task Kế toán hiện tại.
+Nhập tài chính khi accounting_review; complete.
+Mọi quotation trừ draft; chỉ sửa task Kế toán hiện tại.
 Giám đốc
-Xem toàn bộ; approve/reject; dashboard/report toàn cục.
-Toàn bộ.
+Xem trừ draft; approve/reject khi director_review; dashboard/report trừ draft.
+Mọi quotation trừ draft.
 Admin
-User/SLA admin; xem toàn bộ; không thao tác nghiệp vụ thay role.
-Toàn bộ dữ liệu đọc; admin modules ghi.
+User/SLA admin; xem mọi báo giá kể cả nháp; hủy mọi trạng thái trừ đã hủy; không sửa, không xóa báo giá.
+Mọi quotation kể cả draft, chỉ xem ngoài lệnh hủy.
 
 18. Dependencies và thứ tự triển khai đề xuất
 Giai đoạn

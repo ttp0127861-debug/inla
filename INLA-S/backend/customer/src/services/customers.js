@@ -1,9 +1,15 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { getPrincipal, isAdmin } = require("../middleware/auth");
+const { createdByFromEvent } = require("../lib/actor");
 const { mapCustomer } = require("./mappers");
 const { phoneSearchPatterns } = require("./validation");
 
-function insertParams(data, actor) {
+const CUSTOMER_INSERT_COLUMNS = `
+  customer_type, name, short_name, tax_id, phone, email,
+  address_line, province, website, notes, created_by
+`;
+
+function customerInsertParams(data, createdBy) {
   return [
     data.customerType,
     data.name,
@@ -15,50 +21,88 @@ function insertParams(data, actor) {
     data.province,
     data.website,
     data.notes,
-    actor,
+    createdBy,
   ];
 }
 
-async function createCustomer(event, data) {
-  const { username, role } = getPrincipal(event);
-  const actor = username || null;
-  const baseParams = insertParams(data, actor);
+function buildContactValuesClause(contacts, params) {
+  const rows = [];
+  for (const contact of contacts) {
+    const start = params.length + 1;
+    params.push(
+      contact.fullName,
+      contact.jobTitle,
+      contact.department,
+      contact.email,
+      contact.phone,
+      contact.notes,
+      contact.isPrimary
+    );
+    rows.push(
+      `($${start}::varchar(256), $${start + 1}, $${start + 2}, $${start + 3}, $${start + 4}::varchar(16), $${start + 5}, $${start + 6}::boolean)`
+    );
+  }
+  return rows.join(", ");
+}
 
+function buildCreateCustomerQuery(data, createdBy, role, username) {
+  const params = customerInsertParams(data, createdBy);
+  let salesUsernameIdx = null;
   if (role === "SALES") {
-    const results = await runWithRequestContext(event, (txn) => [
-      txn.query(
-        `WITH ins AS (
-           INSERT INTO customers (
-             customer_type, name, short_name, tax_id, phone, email,
-             address_line, province, website, notes, created_by, updated_by
-           ) VALUES (
-             $1::customer_type_enum, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11
-           )
-           RETURNING *
-         ),
-         rel AS (
-           INSERT INTO customer_sales_relations (customer_id, sales_username, created_by)
-           SELECT id, $12, $11 FROM ins
-         )
-         SELECT * FROM ins`,
-        [...baseParams, username]
-      ),
-    ]);
-    return mapCustomer(results[0].rows[0]);
+    params.push(username);
+    salesUsernameIdx = params.length;
   }
 
-  const results = await runWithRequestContext(event, (txn) => [
-    txn.query(
-      `INSERT INTO customers (
-         customer_type, name, short_name, tax_id, phone, email,
-         address_line, province, website, notes, created_by, updated_by
-       ) VALUES (
-         $1::customer_type_enum, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11
-       )
-       RETURNING *`,
-      baseParams
-    ),
-  ]);
+  let sql = `WITH ins AS (
+    INSERT INTO customers (${CUSTOMER_INSERT_COLUMNS})
+    VALUES ($1::customer_type_enum, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    RETURNING *
+  )`;
+
+  if (role === "SALES") {
+    sql += `,
+    rel AS (
+      INSERT INTO customer_sales_relations (customer_id, sales_username, created_by)
+      SELECT id, $${salesUsernameIdx}, $11 FROM ins
+    )`;
+  }
+
+  if (data.contacts.length > 0) {
+    const valueRows = buildContactValuesClause(data.contacts, params);
+    params.push(createdBy);
+    const createdByIdx = params.length;
+    sql += `,
+    contact_rows AS (
+      INSERT INTO customer_contacts (
+        customer_id, full_name, job_title, department, email, phone, notes, is_primary, status, created_by
+      )
+      SELECT
+        ins.id,
+        v.full_name,
+        v.job_title,
+        v.department,
+        v.email,
+        v.phone,
+        v.notes,
+        v.is_primary,
+        1,
+        $${createdByIdx}
+      FROM ins
+      CROSS JOIN (VALUES ${valueRows}) AS v(
+        full_name, job_title, department, email, phone, notes, is_primary
+      )
+    )`;
+  }
+
+  sql += ` SELECT * FROM ins`;
+  return { sql, params };
+}
+
+async function createCustomer(event, data) {
+  const createdBy = createdByFromEvent(event);
+  const { username, role } = getPrincipal(event);
+  const { sql, params } = buildCreateCustomerQuery(data, createdBy, role, username);
+  const results = await runWithRequestContext(event, (txn) => [txn.query(sql, params)]);
   return mapCustomer(results[0].rows[0]);
 }
 
@@ -80,13 +124,21 @@ async function listCustomers(event, filters, pagination) {
     params.push(filters.customerType);
     where.push(`c.customer_type = $${params.length}::customer_type_enum`);
   }
-  if (filters.status) {
+  if (filters.status !== null && filters.status !== undefined) {
     params.push(filters.status);
-    where.push(`c.status = $${params.length}::entity_status_enum`);
+    where.push(`c.status = $${params.length}`);
   }
   if (filters.province) {
     params.push(filters.province);
     where.push(`c.province = $${params.length}`);
+  }
+  if (filters.hasPrimaryContact) {
+    where.push(
+      `EXISTS (
+         SELECT 1 FROM customer_contacts cc
+         WHERE cc.customer_id = c.id AND cc.is_primary = true AND cc.status = 1
+       )`
+    );
   }
   if (filters.q) {
     const textIdx = params.length + 1;
@@ -116,7 +168,7 @@ async function listCustomers(event, filters, pagination) {
   const rows = await query(
     `SELECT c.* FROM customers c
      WHERE ${whereSql}
-     ORDER BY c.updated_at DESC
+     ORDER BY c.created_at DESC
      LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
     params
   );
@@ -132,7 +184,6 @@ async function listCustomers(event, filters, pagination) {
 async function updateCustomer(event, customerId, data) {
   const sets = [];
   const params = [];
-  const actor = getPrincipal(event).username || null;
 
   const fields = [
     ["customerType", "customer_type", "customer_type_enum"],
@@ -155,8 +206,6 @@ async function updateCustomer(event, customerId, data) {
     }
   }
 
-  params.push(actor);
-  sets.push(`updated_by = $${params.length}`);
   params.push(customerId);
 
   const results = await runWithRequestContext(event, (txn) => [
@@ -169,15 +218,8 @@ async function updateCustomer(event, customerId, data) {
 }
 
 async function setCustomerStatus(event, customerId, status) {
-  const actor = getPrincipal(event).username || null;
   const results = await runWithRequestContext(event, (txn) => [
-    txn.query(
-      `UPDATE customers
-       SET status = $1::entity_status_enum, updated_by = $2
-       WHERE id = $3
-       RETURNING *`,
-      [status, actor, customerId]
-    ),
+    txn.query(`UPDATE customers SET status = $1 WHERE id = $2 RETURNING *`, [status, customerId]),
   ]);
   return mapCustomer(results[0].rows[0]);
 }

@@ -2,6 +2,8 @@ const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 
+const ACTIVE_STATUS = 1;
+
 async function hasActiveSalesRelation(customerId, salesUsername) {
   const result = await query(
     `SELECT 1 FROM customer_sales_relations
@@ -24,12 +26,39 @@ async function loadContactForCustomer(contactId, customerId) {
   return row;
 }
 
-async function countActiveContacts(customerId) {
+async function hasPrimaryActiveContact(customerId) {
   const result = await query(
-    `SELECT count(*)::int AS n FROM customer_contacts WHERE customer_id = $1 AND status = 'active'`,
-    [customerId]
+    `SELECT 1 FROM customer_contacts
+     WHERE customer_id = $1 AND is_primary = true AND status = $2
+     LIMIT 1`,
+    [customerId, ACTIVE_STATUS]
   );
-  return result.rows[0].n;
+  return result.rows.length > 0;
+}
+
+function isActiveNumericStatus(status) {
+  return Number(status) === ACTIVE_STATUS;
+}
+
+async function validateCustomerContactEligibility(customerId, contactId) {
+  const customer = await loadCustomerById(customerId);
+  if (!customer) return fail(400, "VALIDATION_ERROR", "Customer not found.");
+  if (!isActiveNumericStatus(customer.status)) {
+    return fail(400, "VALIDATION_ERROR", "Customer must be active.");
+  }
+  if (!(await hasPrimaryActiveContact(customerId))) {
+    return fail(400, "VALIDATION_ERROR", "Customer must have an active primary contact.");
+  }
+  if (contactId) {
+    const contact = await loadContactForCustomer(contactId, customerId);
+    if (!contact) {
+      return fail(400, "VALIDATION_ERROR", "Contact not found for this customer.");
+    }
+    if (!isActiveNumericStatus(contact.status)) {
+      return fail(400, "VALIDATION_ERROR", "Contact must be active.");
+    }
+  }
+  return null;
 }
 
 async function assertCustomerAndContactForSales(event, customerId, contactId) {
@@ -42,40 +71,13 @@ async function assertCustomerAndContactForSales(event, customerId, contactId) {
   if (!allowed) {
     return { response: fail(400, "VALIDATION_ERROR", "Customer not found or not assigned to you.") };
   }
-  if (contactId) {
-    const contact = await loadContactForCustomer(contactId, customerId);
-    if (!contact) {
-      return { response: fail(400, "VALIDATION_ERROR", "Contact not found for this customer.") };
-    }
-  }
+  const eligibility = await validateCustomerContactEligibility(customerId, contactId);
+  if (eligibility) return { response: eligibility };
   return { customer };
 }
 
 async function validateSubmitCustomerContact(customerId, contactId) {
-  const customer = await loadCustomerById(customerId);
-  if (!customer) return fail(400, "VALIDATION_ERROR", "Customer not found.");
-  if (customer.status !== "active") {
-    return fail(400, "VALIDATION_ERROR", "Customer must be active to submit.");
-  }
-  if (customer.customer_type === "business") {
-    const activeCount = await countActiveContacts(customerId);
-    if (activeCount < 1) {
-      return fail(400, "VALIDATION_ERROR", "Business customer must have at least one active contact.");
-    }
-    if (!contactId) {
-      return fail(400, "VALIDATION_ERROR", "Contact is required for business customers.");
-    }
-    const contact = await loadContactForCustomer(contactId, customerId);
-    if (!contact || contact.status !== "active") {
-      return fail(400, "VALIDATION_ERROR", "Contact must be active.");
-    }
-  } else if (contactId) {
-    const contact = await loadContactForCustomer(contactId, customerId);
-    if (!contact || contact.status !== "active") {
-      return fail(400, "VALIDATION_ERROR", "Contact must be active.");
-    }
-  }
-  return null;
+  return validateCustomerContactEligibility(customerId, contactId);
 }
 
 module.exports = {
@@ -84,5 +86,5 @@ module.exports = {
   loadCustomerById,
   loadContactForCustomer,
   hasActiveSalesRelation,
-  countActiveContacts,
+  hasPrimaryActiveContact,
 };

@@ -1,7 +1,6 @@
 const WORKFLOW_STATUSES = [
   "draft",
   "cancelled",
-  "executor_intake",
   "qa_rnd_review",
   "executor_consolidation",
   "accounting_review",
@@ -12,7 +11,6 @@ const WORKFLOW_STATUSES = [
 const BUSINESS_OUTCOMES = ["not_updated", "sent_to_customer", "won", "lost"];
 const CYCLE_TYPES = ["new", "re_submit"];
 const TASK_TYPES = [
-  "executor_intake",
   "qa_review",
   "rnd_review",
   "executor_consolidation",
@@ -28,13 +26,26 @@ const ATTACHMENT_SECTIONS = [
   "accounting",
 ];
 const DIMENSION_TYPES = ["inner", "outer"];
-const INK_COVERAGE_BANDS = ["le_30", "le_50", "le_70", "le_100"];
+const {
+  INK_COVERAGE_BANDS,
+  cleanMoistureResistance,
+  cleanLaminationKind,
+  MOISTURE_RESISTANCE_NONE,
+  LAMINATION_KIND_NONE,
+} = require("./bm02LineLiterals");
+const {
+  dimensionTripletFull,
+  dimensionTripletPartial,
+  outerAtLeastTwo,
+  legacyMirrorForDb,
+} = require("./bm02Dimensions");
+const { parseLineItemQuantityFields } = require("../lib/lineItemQuantity");
 const DIRECTOR_DECISIONS = ["approved", "rejected"];
 const SLA_ALERT_STATES = ["normal", "warning", "overdue"];
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const QUOTATION_CODE_RE = /^BG-\d{6,}$/;
+const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2}$/;
 const CUSTOMER_CODE_RE = /^KH-\d{6,}$/;
 
 const ATT_MIME = {
@@ -108,14 +119,14 @@ function cleanBool(value) {
   return null;
 }
 
-function tripletFull(l, w, h) {
-  return l != null && w != null && h != null && l > 0 && w > 0 && h > 0;
-}
-
-function tripletPartial(l, w, h) {
-  const set = [l, w, h].filter((v) => v != null);
-  if (!set.length) return false;
-  return !tripletFull(l, w, h);
+function cleanDecimalNoteString(value, maxLen = 2000) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  if (text.length > maxLen) return null;
+  return text;
 }
 
 function resolveLineItemDimensions(item, index) {
@@ -132,33 +143,34 @@ function resolveLineItemDimensions(item, index) {
     if (innerH == null && item.heightMm !== undefined) innerH = cleanDecimal(item.heightMm, 0.0001);
   }
 
-  if (tripletPartial(innerL, innerW, innerH)) {
+  if (dimensionTripletPartial(innerL, innerW, innerH)) {
     throw invalid(`lineItems[${index}].innerLengthMm`);
   }
-  if (tripletPartial(outerL, outerW, outerH)) {
+  if (dimensionTripletPartial(outerL, outerW, outerH) && !outerAtLeastTwo(outerL, outerW, outerH)) {
     throw invalid(`lineItems[${index}].outerLengthMm`);
   }
 
-  const innerFull = tripletFull(innerL, innerW, innerH);
-  const outerFull = tripletFull(outerL, outerW, outerH);
-  if (!innerFull && !outerFull) {
+  const innerFull = dimensionTripletFull(innerL, innerW, innerH);
+  const outerTwo = outerAtLeastTwo(outerL, outerW, outerH);
+  if (!innerFull && !outerTwo) {
     throw invalid(`lineItems[${index}]`);
   }
 
-  const lengthMm = innerFull ? innerL : outerL;
-  const widthMm = innerFull ? innerW : outerW;
-  const heightMm = innerFull ? innerH : outerH;
+  const legacy = legacyMirrorForDb(innerFull, innerL, innerW, innerH, outerL, outerW, outerH);
+  if (legacy.lengthMm == null || legacy.widthMm == null || legacy.heightMm == null) {
+    throw invalid(`lineItems[${index}]`);
+  }
 
   return {
-    lengthMm,
-    widthMm,
-    heightMm,
+    lengthMm: legacy.lengthMm,
+    widthMm: legacy.widthMm,
+    heightMm: legacy.heightMm,
     innerLengthMm: innerFull ? innerL : null,
     innerWidthMm: innerFull ? innerW : null,
     innerHeightMm: innerFull ? innerH : null,
-    outerLengthMm: outerFull ? outerL : null,
-    outerWidthMm: outerFull ? outerW : null,
-    outerHeightMm: outerFull ? outerH : null,
+    outerLengthMm: outerL != null && outerL > 0 ? outerL : null,
+    outerWidthMm: outerW != null && outerW > 0 ? outerW : null,
+    outerHeightMm: outerH != null && outerH > 0 ? outerH : null,
   };
 }
 
@@ -190,7 +202,6 @@ function parseSalesFields(body, { required = false } = {}) {
     deliveryLocation: cleanText(body.deliveryLocation, 500),
     desiredDeliveryTime: cleanText(body.desiredDeliveryTime, 200),
     additionalRequirements: cleanOptionalText(body.additionalRequirements, 4000),
-    customerRequestNo: cleanOptionalText(body.customerRequestNo, 200),
   };
   if (required) {
     const req = [
@@ -228,6 +239,19 @@ function parseSalesLineItemInput(item, index, { required = false } = {}) {
   const fluteType = cleanText(item.fluteType, 100);
   const layerCount = cleanInt(item.layerCount, 1);
   const quantity = cleanInt(item.quantity, 1);
+  let quantityUnit;
+  let productionVolume;
+  let productionVolumeUnit;
+  try {
+    ({ quantityUnit, productionVolume, productionVolumeUnit } = parseLineItemQuantityFields(item, index, {
+      cleanInt,
+    }));
+  } catch (e) {
+    if (e.message?.startsWith("INVALID:")) {
+      throw invalid(e.message.slice(8).replace(/:/g, "."));
+    }
+    throw e;
+  }
   const dims = resolveLineItemDimensions(item, index);
 
   const palletStackStrapped = item.palletStackStrapped !== undefined ? cleanBool(item.palletStackStrapped) : undefined;
@@ -249,13 +273,16 @@ function parseSalesLineItemInput(item, index, { required = false } = {}) {
   if (item.productWeightG !== undefined && item.productWeightG !== null && item.productWeightG !== "" && productWeightG === null) {
     throw invalid(`lineItems[${index}].productWeightG`);
   }
-  const printColorCount = item.printColorCount !== undefined ? cleanInt(item.printColorCount, 0) : undefined;
+  let printColorCount = item.printColorCount !== undefined ? cleanInt(item.printColorCount, 0) : undefined;
   if (
     item.printColorCount !== undefined &&
     item.printColorCount !== null &&
     item.printColorCount !== "" &&
     printColorCount === null
   ) {
+    throw invalid(`lineItems[${index}].printColorCount`);
+  }
+  if (printColorCount != null && printColorCount > 7) {
     throw invalid(`lineItems[${index}].printColorCount`);
   }
   const unitsPerBundle = item.unitsPerBundle !== undefined ? cleanInt(item.unitsPerBundle, 1) : undefined;
@@ -272,6 +299,115 @@ function parseSalesLineItemInput(item, index, { required = false } = {}) {
     throw invalid(`lineItems[${index}].bundlesPerPallet`);
   }
 
+  const boxCategory = item.boxCategory !== undefined ? cleanText(item.boxCategory, 200) : undefined;
+  if (item.boxCategory !== undefined && item.boxCategory !== null && item.boxCategory !== "" && boxCategory === null) {
+    throw invalid(`lineItems[${index}].boxCategory`);
+  }
+  const boxStyle = item.boxStyle !== undefined ? cleanText(item.boxStyle, 200) : undefined;
+  if (item.boxStyle !== undefined && item.boxStyle !== null && item.boxStyle !== "" && boxStyle === null) {
+    throw invalid(`lineItems[${index}].boxStyle`);
+  }
+
+  const moistureResistanceRaw =
+    item.moistureResistance !== undefined ? cleanMoistureResistance(item.moistureResistance) : undefined;
+  if (
+    item.moistureResistance !== undefined &&
+    item.moistureResistance !== null &&
+    item.moistureResistance !== "" &&
+    moistureResistanceRaw === null
+  ) {
+    throw invalid(`lineItems[${index}].moistureResistance`);
+  }
+
+  let moistureResistanceTc =
+    item.moistureResistanceTc !== undefined ? cleanInt(item.moistureResistanceTc, 1) : undefined;
+  if (
+    item.moistureResistanceTc !== undefined &&
+    item.moistureResistanceTc !== null &&
+    item.moistureResistanceTc !== "" &&
+    moistureResistanceTc === null
+  ) {
+    throw invalid(`lineItems[${index}].moistureResistanceTc`);
+  }
+
+  const laminationInput = item.laminationKind ?? item.lamination;
+  const laminationKindRaw =
+    laminationInput !== undefined ? cleanLaminationKind(laminationInput) : undefined;
+  if (
+    laminationInput !== undefined &&
+    laminationInput !== null &&
+    String(laminationInput).trim() !== "" &&
+    laminationKindRaw === null
+  ) {
+    throw invalid(`lineItems[${index}].laminationKind`);
+  }
+
+  const laminationSpecInput = item.laminationSpec ?? item.laminationTc;
+  let laminationSpec = laminationSpecInput !== undefined ? cleanOptionalText(laminationSpecInput, 500) : undefined;
+  if (
+    laminationSpecInput !== undefined &&
+    laminationSpecInput !== null &&
+    String(laminationSpecInput).trim() !== "" &&
+    laminationSpec === null
+  ) {
+    throw invalid(`lineItems[${index}].laminationSpec`);
+  }
+
+  const outerCoating = item.outerCoating !== undefined ? cleanText(item.outerCoating, 500) : undefined;
+  if (
+    item.outerCoating !== undefined &&
+    item.outerCoating !== null &&
+    item.outerCoating !== "" &&
+    outerCoating === null
+  ) {
+    throw invalid(`lineItems[${index}].outerCoating`);
+  }
+
+  let burstWithDriverNote =
+    item.burstWithDriverNote !== undefined ? cleanDecimalNoteString(item.burstWithDriverNote) : undefined;
+  if (
+    item.burstWithDriverNote !== undefined &&
+    item.burstWithDriverNote !== null &&
+    item.burstWithDriverNote !== "" &&
+    burstWithDriverNote === null
+  ) {
+    throw invalid(`lineItems[${index}].burstWithDriverNote`);
+  }
+  let compressionStrengthNote =
+    item.compressionStrengthNote !== undefined ? cleanDecimalNoteString(item.compressionStrengthNote) : undefined;
+  if (
+    item.compressionStrengthNote !== undefined &&
+    item.compressionStrengthNote !== null &&
+    item.compressionStrengthNote !== "" &&
+    compressionStrengthNote === null
+  ) {
+    throw invalid(`lineItems[${index}].compressionStrengthNote`);
+  }
+
+  const moistureResistance =
+    moistureResistanceRaw !== undefined ? moistureResistanceRaw : null;
+  if (moistureResistance === MOISTURE_RESISTANCE_NONE || moistureResistance === null) {
+    moistureResistanceTc = null;
+  }
+
+  const laminationKind = laminationKindRaw !== undefined ? laminationKindRaw : null;
+  if (laminationKind === LAMINATION_KIND_NONE || laminationKind === null) {
+    laminationSpec = null;
+  }
+
+  let resolvedInk = inkCoverageBand ?? null;
+  const colorCount = printColorCount ?? 0;
+  if (colorCount === 0) {
+    resolvedInk = null;
+  }
+
+  let salesLineNote = cleanOptionalText(item.salesLineNote, 4000);
+  if ((salesLineNote === undefined || salesLineNote === null) && item.lineRemark !== undefined) {
+    salesLineNote = cleanOptionalText(item.lineRemark, 4000);
+  }
+  const lineRemarkOnly =
+    item.salesLineNote !== undefined ? cleanOptionalText(item.lineRemark, 4000) : null;
+
   const draft = {
     lineNumber,
     itemCode: cleanOptionalText(item.itemCode, 100),
@@ -284,11 +420,14 @@ function parseSalesLineItemInput(item, index, { required = false } = {}) {
     productWeightG: productWeightG ?? null,
     printColorCount: printColorCount ?? null,
     quantity,
+    quantityUnit,
+    productionVolume,
+    productionVolumeUnit,
     deliveryLocation: cleanOptionalText(item.deliveryLocation, 500),
-    salesLineNote: cleanOptionalText(item.salesLineNote, 4000),
-    burstWithDriverNote: cleanOptionalText(item.burstWithDriverNote, 2000),
+    salesLineNote: salesLineNote ?? null,
+    burstWithDriverNote: burstWithDriverNote ?? null,
     burstWithoutDriverNote: cleanOptionalText(item.burstWithoutDriverNote, 2000),
-    compressionStrengthNote: cleanOptionalText(item.compressionStrengthNote, 2000),
+    compressionStrengthNote: compressionStrengthNote ?? null,
     paperStructureNote: cleanOptionalText(item.paperStructureNote, 4000),
     unitsPerBundle: unitsPerBundle ?? null,
     bundlesPerPallet: bundlesPerPallet ?? null,
@@ -296,8 +435,15 @@ function parseSalesLineItemInput(item, index, { required = false } = {}) {
     palletStackUnstrapped: palletStackUnstrapped ?? null,
     shrinkWrap: shrinkWrap ?? null,
     noShrinkWrap: noShrinkWrap ?? null,
-    inkCoverageBand: inkCoverageBand ?? null,
-    lineRemark: cleanOptionalText(item.lineRemark, 4000),
+    inkCoverageBand: resolvedInk,
+    boxCategory: boxCategory ?? null,
+    boxStyle: boxStyle ?? null,
+    moistureResistance,
+    moistureResistanceTc: moistureResistanceTc ?? null,
+    laminationKind,
+    laminationSpec: laminationSpec ?? null,
+    outerCoating: outerCoating ?? null,
+    lineRemark: lineRemarkOnly,
   };
 
   validatePackagingFlags(
@@ -357,19 +503,6 @@ function parseConsolidationLineItemPatch(item, index) {
   };
 }
 
-function parseCreateQuotation(body) {
-  const customerId = cleanUuid(body.customerId);
-  if (!customerId) throw invalid("customerId");
-  let contactId = null;
-  if (body.contactId !== undefined && body.contactId !== null) {
-    contactId = cleanUuid(body.contactId);
-    if (!contactId) throw invalid("contactId");
-  }
-  const sales = parseSalesFields(body, { required: false });
-  const lineItems = body.lineItems !== undefined ? parseLineItemsForDraft(body.lineItems) : undefined;
-  return { customerId, contactId, sales, lineItems };
-}
-
 function parseUpdateQuotationDraft(body) {
   const customerId = body.customerId !== undefined ? cleanUuid(body.customerId) : undefined;
   let contactId;
@@ -380,23 +513,20 @@ function parseUpdateQuotationDraft(body) {
       if (!contactId) throw invalid("contactId");
     }
   }
-  const version = cleanInt(body.version, 1);
   const sales = parseSalesFields(body, { required: false });
   const lineItems = body.lineItems !== undefined ? parseLineItemsForDraft(body.lineItems) : undefined;
   const hasSales = Object.values(sales).some((v) => v !== undefined);
   const hasLineItems = lineItems !== undefined;
   if (body.customerId !== undefined && !customerId) throw invalid("customerId");
-  if (body.version !== undefined && version === null) throw invalid("version");
   if (
     customerId === undefined &&
     contactId === undefined &&
-    version === undefined &&
     !hasSales &&
     !hasLineItems
   ) {
     throw invalid("body");
   }
-  return { customerId, contactId, version, sales, lineItems };
+  return { customerId, contactId, sales, lineItems };
 }
 
 function parseTaskInboxFilters(query) {
@@ -409,11 +539,10 @@ function parseListFilters(query) {
   const q = query?.q ? String(query.q).trim().slice(0, 200) : undefined;
   const workflowStatus = cleanEnum(query?.workflowStatus, WORKFLOW_STATUSES);
   const businessOutcome = cleanEnum(query?.businessOutcome, BUSINESS_OUTCOMES);
-  const cycleType = cleanEnum(query?.cycleType, CYCLE_TYPES);
   if (query?.workflowStatus && !workflowStatus) throw invalid("workflowStatus");
   if (query?.businessOutcome && !businessOutcome) throw invalid("businessOutcome");
-  if (query?.cycleType && !cycleType) throw invalid("cycleType");
-  return { q: q || undefined, workflowStatus, businessOutcome, cycleType };
+  if (query?.cycleType) throw invalid("cycleType");
+  return { q: q || undefined, workflowStatus, businessOutcome };
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -460,6 +589,12 @@ function parseQuotationCodeParam(code) {
   return cleaned;
 }
 
+function parseLineNumberPathParam(raw) {
+  const n = cleanInt(raw, 1);
+  if (n === null) throw invalid("lineNumber");
+  return n;
+}
+
 function parseCustomerCodeParam(code) {
   const cleaned = String(code).trim();
   if (!CUSTOMER_CODE_RE.test(cleaned)) throw invalid("customerCode");
@@ -475,9 +610,7 @@ function parseTaskTypeParam(taskType) {
 function parseResubmitSubmit(body) {
   const resubmitReason = cleanText(body.resubmitReason, 2000);
   if (!resubmitReason) throw invalid("resubmitReason");
-  const version = cleanInt(body.version, 1);
-  if (body.version !== undefined && version === null) throw invalid("version");
-  return { resubmitReason, version };
+  return { resubmitReason };
 }
 
 function parseClone(body) {
@@ -496,10 +629,8 @@ function parseClone(body) {
 
 function parseBusinessOutcome(body) {
   const businessOutcome = cleanEnum(body.businessOutcome, BUSINESS_OUTCOMES);
-  const version = cleanInt(body.version, 1);
   if (!businessOutcome) throw invalid("businessOutcome");
-  if (body.version !== undefined && version === null) throw invalid("version");
-  return { businessOutcome, version };
+  return { businessOutcome };
 }
 
 function parseDirectorLineDecision(item, index) {
@@ -517,31 +648,32 @@ function parseDirectorLineDecision(item, index) {
 }
 
 function parseDirectorDecision(body) {
-  const version = cleanInt(body.version, 1);
   if (!Array.isArray(body.lines) || body.lines.length === 0) throw invalid("lines");
   const lines = body.lines.map((item, index) => parseDirectorLineDecision(item, index));
-  if (body.version !== undefined && version === null) throw invalid("version");
-  return { lines, version };
+  return { lines };
 }
 
-function parsePresignAttachment(body) {
+function parseAttachmentUploadFields(body) {
   const fileName = cleanText(body.fileName, 255);
   const mimeType = cleanText(body.mimeType, 100);
   const section = cleanEnum(body.section, ATTACHMENT_SECTIONS);
+  const lineNumber = cleanInt(body.lineNumber, 1);
   const size = cleanInt(body.size, 1);
   if (!fileName) throw invalid("fileName");
+  if (fileName.includes("/") || fileName.includes("\\")) throw invalid("fileName");
   if (!mimeType) throw invalid("mimeType");
   if (!section) throw invalid("section");
+  if (!lineNumber) throw invalid("lineNumber");
   if (!size) throw invalid("size");
   validateAttachmentFile(fileName, mimeType, size);
-  return { fileName, mimeType, section, size };
+  return { fileName, mimeType, section, lineNumber, size };
 }
 
 function parseConfirmAttachment(body) {
-  const presign = parsePresignAttachment(body);
+  const fields = parseAttachmentUploadFields(body);
   const storageKey = cleanText(body.storageKey, 500);
   if (!storageKey) throw invalid("storageKey");
-  return { ...presign, storageKey };
+  return { ...fields, storageKey };
 }
 
 function validateAttachmentFile(fileName, mimeType, sizeBytes) {
@@ -669,6 +801,18 @@ function parseRndPayload(body) {
   return { rndLineData: body.rndLineData };
 }
 
+function parseQaLineItemBody(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
+  if (body.lineNumber === undefined) throw invalid("lineNumber");
+  return body;
+}
+
+function parseRndLineItemBody(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
+  if (body.lineNumber === undefined) throw invalid("lineNumber");
+  return body;
+}
+
 function parseExecutorIntake(body) {
   return { intakeNote: cleanOptionalText(body.intakeNote, 4000) };
 }
@@ -697,28 +841,31 @@ function parseAccounting(body) {
 }
 
 module.exports = {
-  parseCreateQuotation,
   parseUpdateQuotationDraft,
   parseListFilters,
   parseReportFilters,
   parseTaskInboxFilters,
   parseQuotationCodeParam,
+  parseLineNumberPathParam,
   parseCustomerCodeParam,
   parseTaskTypeParam,
   parseResubmitSubmit,
   parseClone,
   parseBusinessOutcome,
   parseDirectorDecision,
-  parsePresignAttachment,
+  parseAttachmentUploadFields,
   parseConfirmAttachment,
   parseQaPayload,
   parseRndPayload,
+  parseQaLineItemBody,
+  parseRndLineItemBody,
   parseDevelopmentMinutesPayload,
   parseExecutorIntake,
   parseExecutorConsolidation,
   parseAccounting,
   parseSalesFields,
   parseLineItemsForDraft,
+  parseSalesLineItemInput,
   TASK_TYPES,
   ATTACHMENT_SECTIONS,
 };

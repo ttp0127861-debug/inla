@@ -1,0 +1,226 @@
+import { describe, expect, it } from "vitest";
+import type { QuotationDetailLineItem, QuotationDetailResponse } from "../api/quotations";
+import { mapQuotationLineItemSalesFromApi } from "./quotationMappers";
+import {
+  bm02LineItemFromApi,
+  bm02ViewLayerCount,
+  emptyBm02LineItemDraft,
+  firstInvalidBm02SummaryStep,
+  fluteAfterLayerChange,
+  fluteOptionsForLayer,
+  invalidFieldsForBm02Row,
+  lineItemsFromDetail,
+  lineItemsToInput,
+  mergeLineSalesDetailIntoRow,
+  paperStructureLayersComplete,
+  paperStructureLayersFromNote,
+  paperStructureNoteFromLayers,
+  paperStructureNoteFromSales,
+  paperStructureValuesForLayer,
+  bm02DraftSaveBlockedMessage,
+  validateBm02LineItemDrafts,
+} from "./bm02LineItems";
+import { mockLineItemSales, validBm02Row } from "../test/bm02Fixtures";
+
+describe("mergeLineSalesDetailIntoRow", () => {
+  it("merges lazy GET sales fields into draft row", () => {
+    const row = emptyBm02LineItemDraft(1);
+    const merged = mergeLineSalesDetailIntoRow(row, mockLineItemSales(1, { boxStyle: "Hộp nắp gài", deliveryLocation: "Hà Nội" }));
+    expect(merged.boxStyle).toBe("Hộp nắp gài");
+    expect(merged.deliveryLocation).toBe("Hà Nội");
+  });
+
+  it("fills draft paper columns from GET sales paperStructure1..N and ignores a note on that payload", () => {
+    const row = { ...emptyBm02LineItemDraft(1), layerCount: "2", paperStructureNote: "chuỗi technical spec" };
+    const sales = mapQuotationLineItemSalesFromApi({
+      lineNumber: 1,
+      paperStructure1: "Hộp Duplex 150 g",
+      paperStructure2: "  Sóng T 115 g/m²  ",
+      paperStructure3: "không hiện vì chỉ 2 lớp",
+      paperStructureNote: "không đọc field này",
+    });
+    const merged = mergeLineSalesDetailIntoRow(row, sales);
+    expect(merged.paperStructureNote).toBe("Hộp Duplex 150 g\nSóng T 115 g/m²");
+    expect(paperStructureLayersFromNote(merged.paperStructureNote, "2")).toEqual([
+      "Hộp Duplex 150 g",
+      "Sóng T 115 g/m²",
+    ]);
+    expect(merged).not.toHaveProperty("paperStructure1");
+  });
+
+  it("keeps one empty cell per null or blank sales layer, and leaves the note when the layer count is not 2, 3, 5, or 7", () => {
+    const three = mergeLineSalesDetailIntoRow(
+      { ...emptyBm02LineItemDraft(1), layerCount: "3", paperStructureNote: "cũ" },
+      mockLineItemSales(1, {
+        paperStructure1: "L1",
+        paperStructure2: "   ",
+        paperStructure3: null,
+        paperStructure4: "L4",
+      }),
+    );
+    expect(paperStructureLayersFromNote(three.paperStructureNote, "3")).toEqual(["L1", "", ""]);
+    expect(paperStructureNoteFromSales(mockLineItemSales(1, {
+      paperStructure1: "L1",
+      paperStructure2: "L2",
+      paperStructure3: "L3",
+      paperStructure4: "L4",
+      paperStructure5: "L5",
+      paperStructure6: "L6",
+      paperStructure7: "L7",
+    }), "5")).toBe("L1\nL2\nL3\nL4\nL5");
+    expect(paperStructureNoteFromSales(mockLineItemSales(1, {
+      paperStructure1: "L1",
+      paperStructure2: "L2",
+      paperStructure3: "L3",
+      paperStructure4: "L4",
+      paperStructure5: "L5",
+      paperStructure6: "L6",
+      paperStructure7: "L7",
+    }), "7")).toBe("L1\nL2\nL3\nL4\nL5\nL6\nL7");
+    const invalid = mergeLineSalesDetailIntoRow(
+      { ...emptyBm02LineItemDraft(1), layerCount: "4", paperStructureNote: "giữ nguyên" },
+      mockLineItemSales(1, { paperStructure1: "L1" }),
+    );
+    expect(invalid.paperStructureNote).toBe("giữ nguyên");
+    expect(paperStructureNoteFromSales(mockLineItemSales(1), "6")).toBeNull();
+  });
+});
+
+describe("paper structure columns for the sales view", () => {
+  it("maps GET sales paperStructure1..7 and treats blank text as null", () => {
+    const sales = mapQuotationLineItemSalesFromApi({
+      lineNumber: 1,
+      paperStructure1: "  Kraft  ",
+      paperStructure2: "   ",
+      paperStructure3: null,
+      paperStructureNote: "không đọc field này",
+    });
+    expect(sales.paperStructure1).toBe("Kraft");
+    expect(sales.paperStructure2).toBeNull();
+    expect(sales.paperStructure3).toBeNull();
+    expect(sales).not.toHaveProperty("paperStructureNote");
+  });
+
+  it("returns one column per valid layer and null for every other count", () => {
+    const sales = mockLineItemSales(1, {
+      paperStructure1: "L1",
+      paperStructure2: "L2",
+      paperStructure3: " ",
+      paperStructure4: "L4",
+      paperStructure5: "L5",
+      paperStructure6: "L6",
+      paperStructure7: "L7",
+    });
+    expect(paperStructureValuesForLayer(sales, "2")).toEqual(["L1", "L2"]);
+    expect(paperStructureValuesForLayer(sales, "3")).toEqual(["L1", "L2", "—"]);
+    expect(paperStructureValuesForLayer(sales, "5")).toEqual(["L1", "L2", "—", "L4", "L5"]);
+    expect(paperStructureValuesForLayer(sales, "7")).toEqual(["L1", "L2", "—", "L4", "L5", "L6", "L7"]);
+    expect(bm02ViewLayerCount("3")).toBe(3);
+    for (const layerCount of ["", "1", "4", "6", "8", "3.0", "abc", "null"]) {
+      expect(paperStructureValuesForLayer(sales, layerCount)).toBeNull();
+      expect(bm02ViewLayerCount(layerCount)).toBeNull();
+    }
+  });
+});
+
+describe("draft paper structure and flute", () => {
+  it("starts a new row at 3 layers and flute T", () => {
+    const row = emptyBm02LineItemDraft(1);
+    expect(row.layerCount).toBe("3");
+    expect(row.fluteType).toBe("T");
+    expect(fluteOptionsForLayer("3")).toEqual(["T", "E", "B", "C", "A"]);
+  });
+
+  it("lists flute codes without the word sóng and resets to the first option", () => {
+    expect(fluteOptionsForLayer("2")).toEqual(["T", "E", "B", "C", "A"]);
+    expect(fluteOptionsForLayer("5")).toEqual(["BT", "BE", "BC", "AB"]);
+    expect(fluteOptionsForLayer("7")).toEqual(["CTE", "CBE", "ATE", "ABE"]);
+    expect(fluteAfterLayerChange("E", "2")).toBe("E");
+    expect(fluteAfterLayerChange("E", "5")).toBe("BT");
+    expect(fluteAfterLayerChange("BT", "7")).toBe("CTE");
+    expect(fluteAfterLayerChange("CTE", "3")).toBe("T");
+  });
+
+  it("splits the technical-spec note into one layer per column and joins it back", () => {
+    expect(paperStructureLayersFromNote("Kraft\nMedium\nLót", "3")).toEqual(["Kraft", "Medium", "Lót"]);
+    expect(paperStructureLayersFromNote("Kraft", "2")).toEqual(["Kraft", ""]);
+    expect(paperStructureLayersFromNote("Kraft\n \nLót", "3")?.[1]).toBe(" ");
+    expect(paperStructureLayersComplete("Kraft\n \nLót", "3")).toBe(false);
+    expect(paperStructureLayersComplete("Kraft\nMedium\nLót", "3")).toBe(true);
+    expect(paperStructureLayersFromNote("Kraft", "4")).toBeNull();
+    expect(paperStructureNoteFromLayers(["Kraft", "Medium"])).toBe("Kraft\nMedium");
+  });
+});
+
+describe("bm02 validation", () => {
+  it("flags missing required summary fields", () => {
+    const row = emptyBm02LineItemDraft(1);
+    expect(firstInvalidBm02SummaryStep(row)).toBe("itemName");
+    expect(invalidFieldsForBm02Row(row)).toContain("itemName");
+  });
+
+  it("banner lưu nháp nêu SKU và mọi field thiếu, không chỉ field đầu", () => {
+    const row = {
+      ...validBm02Row(2),
+      productionVolume: "",
+      outerCoating: "Phủ ngoài L2",
+      outerCoatingTc: "",
+    };
+    expect(bm02DraftSaveBlockedMessage(validateBm02LineItemDrafts([row]))).toBe(
+      "SKU dòng 2: thiếu/sai Sản lượng, TC lớp phủ ngoài.",
+    );
+    expect(bm02DraftSaveBlockedMessage([{ lineNumber: 2, fields: [] }])).toBe(
+      "Sửa lỗi BM02 trước khi lưu nháp.",
+    );
+  });
+
+  it("validateBm02LineItemDrafts reports only invalid lines", () => {
+    const valid = validBm02Row(1);
+    const invalid = emptyBm02LineItemDraft(2);
+    const errors = validateBm02LineItemDrafts([valid, invalid]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.lineNumber).toBe(2);
+  });
+});
+
+describe("bm02LineItemFromApi", () => {
+  it("maps flat line item summary", () => {
+    const item: QuotationDetailLineItem = {
+      lineNumber: 1,
+      itemName: "Thùng X",
+      fluteType: "eb",
+      quantity: 500,
+      quantityUnit: "cai",
+      productionVolume: 500,
+      productionVolumeUnit: "cai",
+      layerCount: 3,
+    };
+    const draft = bm02LineItemFromApi(item);
+    expect(draft.itemName).toBe("Thùng X");
+    expect(draft.fluteType).toBe("eb");
+    expect(draft.quantity).toBe("500");
+  });
+});
+
+describe("lineItemsFromDetail", () => {
+  it("falls back to legacy salesData single row", () => {
+    const detail = {
+      lineItems: [],
+      salesData: { boxType: "Legacy box", fluteType: "BC", quantityPieces: 10 },
+    } as unknown as QuotationDetailResponse;
+    const rows = lineItemsFromDetail(detail);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.itemName).toBe("Legacy box");
+  });
+});
+
+describe("lineItemsToInput", () => {
+  it("maps valid draft to API input shape", () => {
+    const row = validBm02Row(1);
+    const inputs = lineItemsToInput([row]);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]?.itemName).toBe("Thùng carton A");
+    expect(inputs[0]?.quantity).toBe(1000);
+    expect(inputs[0]?.paperStructureNote).toBe("Kraft\nMedium\nLót");
+  });
+});

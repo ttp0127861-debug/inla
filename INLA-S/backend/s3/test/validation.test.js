@@ -1,0 +1,134 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { parsePresignRequest } = require("../src/services/validation");
+const { assertSafeObjectKey } = require("../src/services/storagePolicy");
+
+const saved = {
+  ALLOWED_BUCKETS: process.env.ALLOWED_BUCKETS,
+  ATTACHMENTS_BUCKET: process.env.ATTACHMENTS_BUCKET,
+  ALLOWED_KEY_PREFIXES: process.env.ALLOWED_KEY_PREFIXES,
+};
+
+test.afterEach(() => {
+  if (saved.ALLOWED_BUCKETS === undefined) delete process.env.ALLOWED_BUCKETS;
+  else process.env.ALLOWED_BUCKETS = saved.ALLOWED_BUCKETS;
+  if (saved.ATTACHMENTS_BUCKET === undefined) delete process.env.ATTACHMENTS_BUCKET;
+  else process.env.ATTACHMENTS_BUCKET = saved.ATTACHMENTS_BUCKET;
+  if (saved.ALLOWED_KEY_PREFIXES === undefined) delete process.env.ALLOWED_KEY_PREFIXES;
+  else process.env.ALLOWED_KEY_PREFIXES = saved.ALLOWED_KEY_PREFIXES;
+});
+
+function withPolicy(fn) {
+  process.env.ALLOWED_BUCKETS = "bucket-a,bucket-b";
+  process.env.ALLOWED_KEY_PREFIXES = "quotations/,uploads/";
+  return fn();
+}
+
+test("parsePresignRequest accepts get", () => {
+  withPolicy(() => {
+    const out = parsePresignRequest({
+      action: "get",
+      bucket: "bucket-a",
+      objectKey: "quotations/q1/file.pdf",
+    });
+    assert.equal(out.action, "get");
+    assert.equal(out.bucket, "bucket-a");
+    assert.equal(out.objectKey, "quotations/q1/file.pdf");
+  });
+});
+
+test("parsePresignRequest requires put fields", () => {
+  withPolicy(() => {
+    assert.throws(
+      () =>
+        parsePresignRequest({
+          action: "put",
+          bucket: "bucket-a",
+          objectKey: "quotations/x",
+          contentType: "application/pdf",
+        }),
+      (err) => err.name === "ValidationError" && err.message.includes("contentLength")
+    );
+  });
+});
+
+test("parsePresignRequest rejects disallowed bucket", () => {
+  withPolicy(() => {
+    assert.throws(
+      () =>
+        parsePresignRequest({
+          action: "get",
+          bucket: "other",
+          objectKey: "quotations/x",
+        }),
+      (err) => err.name === "ValidationError" && err.message.includes("bucket")
+    );
+  });
+});
+
+test("parsePresignRequest rejects key prefix", () => {
+  withPolicy(() => {
+    assert.throws(
+      () =>
+        parsePresignRequest({
+          action: "get",
+          bucket: "bucket-a",
+          objectKey: "secret/file.pdf",
+        }),
+      (err) => err.name === "ValidationError" && err.message.includes("prefix")
+    );
+  });
+});
+
+test("parsePresignRequest rejects invalid action", () => {
+  withPolicy(() => {
+    assert.throws(
+      () =>
+        parsePresignRequest({
+          action: "copy",
+          bucket: "bucket-a",
+          objectKey: "quotations/x",
+        }),
+      (err) => err.name === "ValidationError"
+    );
+  });
+});
+
+const QUOTATION_KEY = "quotations/BG-2024-001/3/sales/bao-gia.pdf";
+
+test("assertSafeObjectKey accepts quotation-style path", () => {
+  assert.equal(assertSafeObjectKey(QUOTATION_KEY), true);
+  assert.equal(assertSafeObjectKey("quotations/BG-99/12/executor_intake/line item (2).pdf"), true);
+});
+
+test("assertSafeObjectKey rejects traversal and bad separators", () => {
+  assert.equal(assertSafeObjectKey("../quotations/x"), false);
+  assert.equal(assertSafeObjectKey("quotations/../secret"), false);
+  assert.equal(assertSafeObjectKey("/quotations/x"), false);
+  assert.equal(assertSafeObjectKey("quotations\\BG-1\\x.pdf"), false);
+});
+
+test("parsePresignRequest accepts quotation-style objectKey", () => {
+  withPolicy(() => {
+    const out = parsePresignRequest({
+      action: "put",
+      bucket: "bucket-a",
+      objectKey: QUOTATION_KEY,
+      contentType: "application/pdf",
+      contentLength: 1024,
+    });
+    assert.equal(out.objectKey, QUOTATION_KEY);
+  });
+});
+
+test("ATTACHMENTS_BUCKET fallback when ALLOWED_BUCKETS unset", () => {
+  delete process.env.ALLOWED_BUCKETS;
+  process.env.ATTACHMENTS_BUCKET = "only-bucket";
+  process.env.ALLOWED_KEY_PREFIXES = "quotations/";
+  const out = parsePresignRequest({
+    action: "delete",
+    bucket: "only-bucket",
+    objectKey: "quotations/a/b",
+  });
+  assert.equal(out.action, "delete");
+});

@@ -1,0 +1,236 @@
+import { describe, expect, it } from "vitest";
+import type { AuthUser } from "../auth/cognito";
+import type { WorkflowStatus } from "../api/quotations";
+import {
+  canCloneQuotationFromList,
+  canDeleteQuotationDraft,
+  canViewQuotationDetail,
+  quotationDetailLinkForViewer,
+  viewerIsAdmin,
+  viewerIsSales,
+} from "./quotationAccess";
+
+function userWith(groups: string[]): AuthUser {
+  return {
+    email: "sales@example.com",
+    username: "sales.user",
+    name: "Sales",
+    initials: "S",
+    groups,
+    role: groups[0] ?? "USER",
+    level: "",
+  };
+}
+
+describe("viewerIsSales", () => {
+  it("returns false when user is null", () => {
+    expect(viewerIsSales(null)).toBe(false);
+  });
+
+  it("returns false when user is undefined", () => {
+    expect(viewerIsSales(undefined)).toBe(false);
+  });
+
+  it("returns false when groups is empty", () => {
+    expect(viewerIsSales(userWith([]))).toBe(false);
+  });
+
+  it("returns false when groups contain only ADMIN", () => {
+    expect(viewerIsSales(userWith(["ADMIN"]))).toBe(false);
+  });
+
+  it("returns false when the sales group is not the exact string SALES", () => {
+    expect(viewerIsSales(userWith(["sales"]))).toBe(false);
+  });
+
+  it("returns true when groups contain only SALES", () => {
+    expect(viewerIsSales(userWith(["SALES"]))).toBe(true);
+  });
+
+  it("returns true when groups contain both SALES and ADMIN", () => {
+    expect(viewerIsSales(userWith(["ADMIN", "SALES"]))).toBe(true);
+  });
+
+  it("returns true when groups contain SALES and another role", () => {
+    expect(viewerIsSales(userWith(["SALES", "QA"]))).toBe(true);
+  });
+});
+
+function quote(status: WorkflowStatus, salesOwnerUsername: string) {
+  return { workflowStatus: status, salesOwnerUsername };
+}
+
+const ownDraft = quote("draft", "sales@example.com");
+const otherDraft = quote("draft", "other@example.com");
+const otherReview = quote("qa_rnd_review", "other@example.com");
+
+describe("viewerIsAdmin", () => {
+  it("returns false when user is missing or has no groups", () => {
+    expect(viewerIsAdmin(null)).toBe(false);
+    expect(viewerIsAdmin(undefined)).toBe(false);
+    expect(viewerIsAdmin(userWith([]))).toBe(false);
+  });
+
+  it("returns false when the admin group is not the exact string ADMIN", () => {
+    expect(viewerIsAdmin(userWith(["admin"]))).toBe(false);
+    expect(viewerIsAdmin(userWith(["SALES"]))).toBe(false);
+  });
+
+  it("returns true when groups contain ADMIN, alone or with other groups", () => {
+    expect(viewerIsAdmin(userWith(["ADMIN"]))).toBe(true);
+    expect(viewerIsAdmin(userWith(["SALES", "ADMIN"]))).toBe(true);
+    expect(viewerIsAdmin(userWith(["ADMIN", "QA"]))).toBe(true);
+  });
+});
+
+describe("canCloneQuotationFromList", () => {
+  const submitted = quote("approved", "other@example.com");
+
+  it("hides clone on a draft for SALES and ADMIN", () => {
+    expect(canCloneQuotationFromList(ownDraft, userWith(["SALES"]))).toBe(false);
+    expect(canCloneQuotationFromList(ownDraft, userWith(["ADMIN"]))).toBe(false);
+    expect(canCloneQuotationFromList(ownDraft, userWith(["ADMIN", "SALES"]))).toBe(false);
+  });
+
+  it("shows clone on a non-draft when the user has SALES or ADMIN", () => {
+    expect(canCloneQuotationFromList(submitted, userWith(["SALES"]))).toBe(true);
+    expect(canCloneQuotationFromList(submitted, userWith(["ADMIN"]))).toBe(true);
+    expect(canCloneQuotationFromList(submitted, userWith(["QA", "SALES"]))).toBe(true);
+    expect(canCloneQuotationFromList(quote("cancelled", "other@example.com"), userWith(["ADMIN"]))).toBe(true);
+  });
+
+  it("hides clone when the user is missing or has neither SALES nor ADMIN", () => {
+    expect(canCloneQuotationFromList(submitted, null)).toBe(false);
+    expect(canCloneQuotationFromList(submitted, userWith(["QA"]))).toBe(false);
+    expect(canCloneQuotationFromList(submitted, userWith(["sales"]))).toBe(false);
+    expect(canCloneQuotationFromList(submitted, userWith(["admin"]))).toBe(false);
+  });
+});
+
+describe("canDeleteQuotationDraft", () => {
+  it("allows delete only for the SALES owner of a draft", () => {
+    expect(canDeleteQuotationDraft(ownDraft, userWith(["SALES"]))).toBe(true);
+    expect(canDeleteQuotationDraft(quote("draft", "SALES@example.com"), userWith(["SALES"]))).toBe(true);
+    expect(canDeleteQuotationDraft(ownDraft, userWith(["QA", "SALES"]))).toBe(true);
+    expect(canDeleteQuotationDraft(ownDraft, userWith(["ADMIN", "SALES"]))).toBe(true);
+  });
+
+  it("hides delete for ADMIN without SALES, even when the owner email matches", () => {
+    const admin = userWith(["ADMIN"]);
+    expect(canDeleteQuotationDraft(quote("draft", admin.email), admin)).toBe(false);
+  });
+
+  it("hides delete when the draft belongs to someone else or the group is not exactly SALES", () => {
+    expect(canDeleteQuotationDraft(otherDraft, userWith(["SALES"]))).toBe(false);
+    expect(canDeleteQuotationDraft(quote("draft", ""), userWith(["SALES"]))).toBe(false);
+    expect(canDeleteQuotationDraft(ownDraft, userWith(["sales"]))).toBe(false);
+    expect(canDeleteQuotationDraft(ownDraft, null)).toBe(false);
+  });
+
+  it("hides delete once the quotation leaves draft", () => {
+    for (const status of ["qa_rnd_review", "executor_consolidation", "accounting_review", "director_review", "approved", "rejected", "cancelled"] as const) {
+      expect(canDeleteQuotationDraft(quote(status, "sales@example.com"), userWith(["SALES"]))).toBe(false);
+      expect(canDeleteQuotationDraft(quote(status, "sales@example.com"), userWith(["ADMIN", "SALES"]))).toBe(false);
+    }
+  });
+});
+
+const nonDraftStatuses = [
+  "cancelled",
+  "qa_rnd_review",
+  "executor_consolidation",
+  "accounting_review",
+  "director_review",
+  "approved",
+  "rejected",
+] as const;
+
+const otherViewGroups = ["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR", "ADMIN"] as const;
+
+describe("canViewQuotationDetail", () => {
+  it("returns false when user is missing", () => {
+    expect(canViewQuotationDetail(ownDraft, null)).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, undefined)).toBe(false);
+    expect(canViewQuotationDetail(otherReview, null)).toBe(false);
+  });
+
+  it("rejects every draft on the view shell, including the sales owner and ADMIN", () => {
+    expect(canViewQuotationDetail(ownDraft, userWith(["SALES"]))).toBe(false);
+    expect(canViewQuotationDetail(otherDraft, userWith(["SALES"]))).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, userWith(["ADMIN"]))).toBe(false);
+    expect(canViewQuotationDetail(otherDraft, userWith(["ADMIN"]))).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, userWith(["SALES", "ADMIN"]))).toBe(false);
+    expect(canViewQuotationDetail(otherDraft, userWith(["SALES", "ADMIN"]))).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, userWith(["SALES", "QA"]))).toBe(false);
+    expect(canViewQuotationDetail(otherDraft, userWith(["QA"]))).toBe(false);
+  });
+
+  it.each(nonDraftStatuses)("lets the sales owner open their own %s quotation", (status) => {
+    expect(canViewQuotationDetail(quote(status, "sales@example.com"), userWith(["SALES"]))).toBe(true);
+  });
+
+  it.each(nonDraftStatuses)("blocks sales from another sales user's %s quotation", (status) => {
+    expect(canViewQuotationDetail(quote(status, "other@example.com"), userWith(["SALES"]))).toBe(false);
+  });
+
+  it.each(otherViewGroups)("lets %s open a non-draft of any sales user and still blocks a draft", (group) => {
+    const user = userWith([group]);
+    for (const status of nonDraftStatuses) {
+      expect(canViewQuotationDetail(quote(status, "other@example.com"), user)).toBe(true);
+      expect(canViewQuotationDetail(quote(status, "sales@example.com"), user)).toBe(true);
+    }
+    expect(canViewQuotationDetail(otherDraft, user)).toBe(false);
+  });
+
+  it("unions SALES with another viewing group on non-drafts and still rejects drafts", () => {
+    const user = userWith(["SALES", "QA"]);
+    expect(canViewQuotationDetail(quote("approved", "sales@example.com"), user)).toBe(true);
+    expect(canViewQuotationDetail(otherReview, user)).toBe(true);
+    expect(canViewQuotationDetail(ownDraft, user)).toBe(false);
+    expect(canViewQuotationDetail(otherDraft, user)).toBe(false);
+  });
+
+  it("returns false when the user has no viewing group", () => {
+    expect(canViewQuotationDetail(otherReview, userWith([]))).toBe(false);
+    expect(canViewQuotationDetail(quote("approved", "sales@example.com"), userWith([]))).toBe(false);
+  });
+});
+
+describe("quotationDetailLinkForViewer", () => {
+  const code = "BG-202601-001";
+
+  it("returns the view path when user is missing", () => {
+    expect(quotationDetailLinkForViewer(code, otherReview, null)).toBe("/quotations/BG-202601-001");
+  });
+
+  it("sends QA and R&D on qa_rnd_review to the qa tab", () => {
+    expect(quotationDetailLinkForViewer(code, otherReview, userWith(["QA"]))).toBe("/quotations/BG-202601-001/qa");
+    expect(quotationDetailLinkForViewer(code, otherReview, userWith(["R&D"]))).toBe("/quotations/BG-202601-001/qa");
+  });
+
+  it("sends EXECUTOR on executor_consolidation to consolidation", () => {
+    expect(
+      quotationDetailLinkForViewer(code, quote("executor_consolidation", "other@example.com"), userWith(["EXECUTOR"])),
+    ).toBe("/quotations/BG-202601-001/consolidation");
+  });
+
+  it("sends DIRECTOR on director_review to approval", () => {
+    expect(
+      quotationDetailLinkForViewer(code, quote("director_review", "other@example.com"), userWith(["DIRECTOR"])),
+    ).toBe("/quotations/BG-202601-001/approval");
+  });
+
+  it("sends ACCOUNTING on accounting_review to the view path, not /accounting", () => {
+    const href = quotationDetailLinkForViewer(
+      code,
+      quote("accounting_review", "other@example.com"),
+      userWith(["ACCOUNTING"]),
+    );
+    expect(href).toBe("/quotations/BG-202601-001");
+    expect(href).not.toContain("/accounting");
+  });
+
+  it("sends the sales owner of a draft to edit", () => {
+    expect(quotationDetailLinkForViewer(code, ownDraft, userWith(["SALES"]))).toBe("/quotations/BG-202601-001/edit");
+  });
+});

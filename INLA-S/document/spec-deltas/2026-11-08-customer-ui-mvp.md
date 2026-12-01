@@ -31,7 +31,7 @@ Cập nhật baseline `Customer_Management_Specification_Quotation_Management_MV
 ### §9.1 / §11 Tạo & Chi tiết
 
 - Form **CollapsibleSection**: *Thông tin khách hàng*; *Người liên hệ* (chỉ **Tạo** + **Doanh nghiệp**).
-- **Tạo Doanh nghiệp:** contact inline tùy chọn tại save; chỉ validate dòng đã nhập; thông báo info: báo giá cần ≥1 contact active.
+- **Tạo Doanh nghiệp:** contact inline tùy chọn tại save; chỉ validate dòng đã nhập; thông báo info: tạo báo giá cần khách `status = 1` và một người liên hệ chính `status = 1`.
 - **SALES tạo KH:** hiển thị read-only *Sales phụ trách*; backend auto-relation.
 - **ADMIN:** checkbox *Nhân viên Sales liên quan* (create + edit).
 - **Chi tiết:** header (mã · loại, tên, badge trạng thái), **Sửa thông tin**, **Tạo báo giá**; tabs có count: Thông tin, Người liên hệ, Sales liên quan, Báo giá, Lịch sử thay đổi.

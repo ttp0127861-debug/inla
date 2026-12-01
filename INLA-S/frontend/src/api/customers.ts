@@ -1,7 +1,8 @@
 import { apiJsonRequest, HttpRequestError } from "./http";
 
 export type CustomerType = "business" | "individual";
-export type EntityStatus = "active" | "inactive";
+export type CustomerEntityStatus = 0 | 1;
+export type ContactEntityStatus = 0 | 1;
 
 export type ApiCustomer = {
   id: string;
@@ -10,17 +11,15 @@ export type ApiCustomer = {
   name: string;
   shortName: string | null;
   taxId: string;
-  phone: string;
-  email: string;
-  addressLine: string;
+  phone: string | null;
+  email: string | null;
+  addressLine: string | null;
   province: string;
   website: string | null;
   notes: string | null;
-  status: EntityStatus;
+  status: CustomerEntityStatus;
   createdAt: string;
-  updatedAt: string;
   createdBy: string | null;
-  updatedBy: string | null;
 };
 
 export type ApiContact = {
@@ -29,13 +28,35 @@ export type ApiContact = {
   fullName: string;
   jobTitle: string | null;
   department: string | null;
-  email: string;
+  email: string | null;
   phone: string;
   notes: string | null;
   isPrimary: boolean;
-  status: EntityStatus;
+  status: ContactEntityStatus;
   createdAt: string;
-  updatedAt: string;
+  createdBy: string | null;
+};
+
+export type ApiCustomerHistorySnapshot = {
+  version: number;
+  snapshotAt: string;
+  snapshotBy: string | null;
+  id: string;
+  code: string;
+  customerType: CustomerType;
+  name: string;
+  shortName: string | null;
+  taxId: string;
+  phone: string | null;
+  email: string | null;
+  addressLine: string | null;
+  province: string;
+  website: string | null;
+  notes: string | null;
+  status: CustomerEntityStatus;
+  createdAt: string;
+  createdBy: string | null;
+  contacts: ApiContact[];
 };
 
 export type ApiSalesRelation = {
@@ -49,42 +70,30 @@ export type ApiSalesRelation = {
   endedBy: string | null;
 };
 
-export type ApiAuditEvent = {
-  id?: number;
-  occurredAt?: string;
-  actorUsername?: string | null;
-  actorRole?: string | null;
-  requestId?: string | null;
-  schemaName?: string;
-  tableName?: string;
-  operation?: string;
-  entityId?: string;
-  customerId?: string | null;
-  action?: string;
-  oldData?: Record<string, unknown> | null;
-  newData?: Record<string, unknown> | null;
-};
-
 export type CustomerInput = {
   customerType: CustomerType;
   name: string;
   taxId: string;
-  phone: string;
-  email: string;
-  addressLine: string;
+  phone: string | null;
+  email: string | null;
+  addressLine: string | null;
   province: string;
-  shortName?: string;
-  website?: string;
-  notes?: string;
+  shortName?: string | null;
+  website?: string | null;
+  notes?: string | null;
+};
+
+export type CreateCustomerInput = CustomerInput & {
+  contacts?: ContactInput[];
 };
 
 export type ContactInput = {
   fullName: string;
-  email: string;
+  email: string | null;
   phone: string;
-  jobTitle?: string;
-  department?: string;
-  notes?: string;
+  jobTitle?: string | null;
+  department?: string | null;
+  notes?: string | null;
   isPrimary?: boolean;
 };
 
@@ -92,7 +101,8 @@ export type ListCustomersParams = {
   q?: string;
   customerType?: CustomerType;
   province?: string;
-  status?: EntityStatus;
+  status?: CustomerEntityStatus;
+  hasPrimaryContact?: boolean;
   page?: number;
   pageSize?: number;
 };
@@ -126,10 +136,15 @@ function customerPath(code: string): string {
   return `/customers/${encodeURIComponent(code)}`;
 }
 
-function queryString(params: Record<string, string | number | undefined>): string {
+function queryString(params: Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") search.set(key, String(value));
+    if (value === undefined || value === "") continue;
+    if (typeof value === "boolean") {
+      if (value) search.set(key, "true");
+      continue;
+    }
+    search.set(key, String(value));
   }
   const qs = search.toString();
   return qs ? `?${qs}` : "";
@@ -143,7 +158,7 @@ export function getCustomer(code: string): Promise<{ customer: ApiCustomer }> {
   return request(customerPath(code));
 }
 
-export function createCustomer(input: CustomerInput): Promise<{ customer: ApiCustomer }> {
+export function createCustomer(input: CreateCustomerInput): Promise<{ customer: ApiCustomer }> {
   return request("/customers", { method: "POST", body: JSON.stringify(input) });
 }
 
@@ -194,7 +209,7 @@ export function removeSalesRelation(code: string, salesUsername: string): Promis
 export function listCustomerHistory(
   code: string,
   params: { page?: number; pageSize?: number } = {},
-): Promise<{ events: ApiAuditEvent[]; page: number; pageSize: number; total: number }> {
+): Promise<{ snapshots: ApiCustomerHistorySnapshot[]; page: number; pageSize: number; total: number }> {
   return request(`${customerPath(code)}/history${queryString(params)}`);
 }
 

@@ -83,9 +83,9 @@ Customer có trạng thái Hoạt động hoặc Ngừng hoạt động.
 MUST
 Không dùng hard delete cho dữ liệu đã sử dụng.
 CUS-007
-Customer Ngừng hoạt động không được chọn cho quotation mới.
+Chỉ tạo báo giá cho khách đang hoạt động và có ít nhất một người liên hệ chính đang dùng.
 MUST
-Vẫn xem được lịch sử.
+Hai điều kiện cột: `customers.status = 1`, và tồn tại `customer_contacts` với `is_primary = true` và `status = 1`. Dropdown gọi `GET /customers?status=1&hasPrimaryContact=true`. `status` lọc cột khách. `hasPrimaryContact=true` là EXISTS contact đúng hai cột đó. Không gửi `hasPrimaryContact` thì danh sách không lọc theo người liên hệ. Nút trên màn xem, lưu báo giá mới, đổi khách trên nháp và gửi xử lý kiểm tra cùng hai điều kiện cột. Không có cờ theo màn hình.
 CUS-008
 Một Customer có thể liên quan đến nhiều Sales và một Sales có thể liên quan nhiều Customer.
 MUST
@@ -105,29 +105,45 @@ Quy tắc
 Mức độ
 Ghi chú/Validation
 CON-001
-Customer Doanh nghiệp phải có ít nhất một Người liên hệ.
+Lưu hồ sơ doanh nghiệp không bắt buộc người liên hệ.
 MUST
-Validation trước khi sử dụng cho quotation.
+Tạo báo giá theo CUS-007: `customers.status = 1` và contact `is_primary = true`, `status = 1`.
 CON-002
 Người liên hệ của Customer Cá nhân là tùy chọn.
 MUST
 Có thể không tạo contact riêng.
 CON-003
-Nếu Customer Cá nhân không có Người liên hệ, hệ thống dùng thông tin chính Customer làm đầu mối liên hệ.
+Nếu Customer Cá nhân không có Người liên hệ, hồ sơ khách vẫn lưu được. Không dùng thông tin khách để thay người liên hệ khi tạo báo giá.
 MUST
-Không tạo record giả nếu không cần.
+Tạo báo giá vẫn cần một người liên hệ chính đang dùng, theo CUS-007.
 CON-004
-Người liên hệ phải thuộc đúng một Customer.
+Một người liên hệ thuộc một Customer tại một thời điểm và được chuyển sang Customer khác.
 MUST
-Không dùng chung contact giữa Customer.
+Khóa ngoại `customer_id`. Chuyển người chính sang khách đã có người chính thì lỗi nếu chưa bỏ cờ.
 CON-005
-Có thể đánh dấu một Người liên hệ là liên hệ chính.
+Mỗi Customer có tối đa một người liên hệ chính.
 MUST
-Cardinality liên hệ chính cần enforce trong service.
+`is_primary = true` chỉ khi `status = 1`. Sang `0` thì cùng lệnh xóa cờ. Không tự gán người chính khác.
 CON-006
-Người liên hệ ngừng hoạt động không được chọn cho quotation mới.
-SHOULD
-Vẫn giữ trong quotation/history cũ.
+Người liên hệ ngưng dùng không được chọn cho quotation mới.
+MUST
+`status = 0`. Hồ sơ và snapshot vẫn đọc được.
+CON-007
+Sửa người liên hệ thì database chụp dòng hiện tại trước khi ghi đè, khi chưa có snapshot hoặc snapshot mới nhất khác dòng hiện tại.
+MUST
+Bảng `customer_contacts_snapshot`. So đủ cột nghiệp vụ, `NULL` bằng `NULL`.
+CON-008
+Tạo người liên hệ ghi snapshot version 1 trùng dòng vừa tạo.
+MUST
+`id` và `created_at` do database sinh.
+CON-009
+Gửi xử lý báo giá chụp người liên hệ đang được chọn trên màn hình.
+MUST
+Chỉ bước so và chụp. Không sửa hồ sơ contact. Không lưu lịch sử này vào bảng quotation.
+CON-010
+Mỗi version khách hàng tự chứa bản sao những người liên hệ đang thuộc khách lúc chụp.
+MUST
+Mở version cũ không đọc danh sách contact đang sống. Sửa nội dung contact không tạo version khách. Thêm, gỡ hoặc chuyển contact thì có. Chi tiết: spec delta 2026-11-15-customer-history.
 
 3.3 CRUD, deactivate và delete
 Rule ID
@@ -178,13 +194,13 @@ Sales tạo quotation tự động trở thành Sales Owner.
 MUST
 Không cho client tự chọn owner khác.
 QUO-004
-Chỉ Sales Owner được xem và thao tác quotation của Sales.
+Sales chỉ xem và thao tác quotation mình sở hữu. Role khác xem theo mục quyền ở spec delta 2026-11-16-quotation-access.
 MUST
 Sales khác không được xem dù cùng Customer.
 QUO-005
-EXECUTOR, QA, R&D, Kế toán, Giám đốc và Admin được xem toàn bộ quotation.
+QA, R&D, EXECUTOR, Kế toán và Giám đốc xem mọi báo giá trừ draft. Admin xem mọi báo giá kể cả draft, chỉ đọc ngoài lệnh hủy.
 MUST
-Admin chỉ đọc nghiệp vụ.
+Sales khác không xem báo giá ngoài owner. Phòng ban không xem draft.
 QUO-006
 Không có chức năng chuyển quotation từ Sales A sang Sales B.
 MUST
@@ -250,17 +266,17 @@ Submit chỉ hợp lệ khi field bắt buộc, Customer và Contact rule đều
 MUST
 Frontend + backend.
 QUO-019
-Submit lần đầu tạo workflow cycle loại NEW.
+Submit lần đầu tạo workflow cycle loại NEW và chuyển thẳng sang QA_RND_REVIEW.
 MUST
-Tạo task EXECUTOR_INTAKE.
+Tạo đồng thời task QA và R&D. Không tạo task tiếp nhận.
 QUO-020
 Sau Submit, dữ liệu đầu vào Sales bị khóa trong cycle đang chạy.
 MUST
 Chỉ read-only.
 QUO-021
-Sales chỉ được Cancel khi quotation/current cycle còn DRAFT.
+Chỉ Admin được Cancel, từ mọi trạng thái trừ CANCELLED.
 MUST
-Sau Submit không role nào Cancel.
+Sales không hủy. Đã hủy thì không hủy lại.
 QUO-022
 CANCELLED là trạng thái kết thúc và không được re-submit trong MVP.
 MUST
@@ -405,9 +421,9 @@ Frontend + backend.
 ATT-011
 EXECUTOR tổng hợp phải có ít nhất một tệp do chính EXECUTOR upload trong task tổng hợp.
 MUST
-File intake không được tính.
+File của bước tiếp nhận cũ không được tính.
 ATT-012
-Sales, EXECUTOR intake, Kế toán và Giám đốc không có attachment bắt buộc trong baseline.
+Sales, Kế toán và Giám đốc không có attachment bắt buộc trong baseline.
 MUST
 Giám đốc không upload MVP.
 ATT-013
@@ -503,7 +519,7 @@ Ghi chú/Validation
 CLN-001
 Clone tạo một quotation mới độc lập ở trạng thái DRAFT.
 MUST
-Không phải revision hay re-submit.
+Không phải revision hay re-submit. Nguồn đang `draft` thì database từ chối, kể cả lúc re-submit.
 CLN-002
 Sales thực hiện clone trở thành Sales Owner của quotation mới.
 MUST
@@ -535,7 +551,7 @@ Lưu source reference nếu cần audit.
 CLN-009
 Quotation đích lưu tham chiếu “Sao chép từ báo giá”.
 MUST
-Source quotation ID.
+`cloned_from_snapshot_id` trỏ `quotation_source_images`. Xóa báo giá nguồn không xóa ảnh này. Spec delta 2026-11-16-quotation-header.
 CLN-010
 Clone không làm thay đổi quotation nguồn.
 MUST
@@ -626,19 +642,19 @@ Cycle trước giữ nguyên.
 RES-008
 Cycle mới bắt đầu ở DRAFT để Sales chỉnh dữ liệu trước Submit.
 MUST
-Sau Submit chuyển EXECUTOR_INTAKE.
+Sau Submit chuyển QA_RND_REVIEW.
 RES-009
 Sales được chỉnh dữ liệu đầu vào trong Re-submit Draft.
 MUST
 Khóa lại sau Submit.
 RES-010
-Re-submit chạy lại toàn bộ workflow từ EXECUTOR intake đến Giám đốc.
+Re-submit chạy lại workflow từ QA và R&D đến Giám đốc.
 MUST
-Không bỏ qua bước.
+Không có bước tiếp nhận.
 RES-011
-Re-submit áp dụng SLA riêng: 1h intake và 2h cho các công đoạn còn lại theo baseline.
+Re-submit áp dụng SLA riêng: 2 giờ cho QA, R&D, tổng hợp, kế toán và giám đốc.
 MUST
-Theo SLA config snapshot.
+Không có SLA tiếp nhận.
 RES-012
 Không kế thừa task status hoặc completion của cycle cũ.
 MUST
@@ -767,7 +783,7 @@ Lỗi phải trả message tiếng Việt rõ field/action.
 MUST
 Không lộ thông tin nhạy cảm.
 VAL-003
-Action lặp hoặc stale state phải bị chặn bằng state check/optimistic locking.
+Action lặp hoặc stale state phải bị chặn bằng kiểm tra `workflow_status`. Header báo giá không có cột `version`. Hai lần lưu nháp ghi đè theo lệnh tới sau.
 MUST
 Tránh double submit/complete.
 VAL-004
@@ -837,11 +853,11 @@ BR-T01
 Sales A/B cùng Customer X
 Cả hai xem Customer; mỗi Sales chỉ xem quotation của mình.
 BR-T02
-Doanh nghiệp không có contact
-Không được dùng để Submit quotation.
+Doanh nghiệp không có người liên hệ chính đang dùng
+Không xuất hiện trong dropdown tạo báo giá. Lưu báo giá và gửi xử lý bị từ chối.
 BR-T03
-Cá nhân không có contact
-Dùng thông tin Customer làm đầu mối.
+Cá nhân không có người liên hệ chính
+Không tạo được báo giá. Hồ sơ khách vẫn lưu được.
 BR-T04
 Xóa Customer đã có quotation
 Bị chặn; cho Ngừng hoạt động.

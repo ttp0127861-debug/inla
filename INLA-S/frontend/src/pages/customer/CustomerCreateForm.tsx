@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   addSalesRelation,
-  createContact,
   createCustomer,
   CustomersApiError,
   customersErrorMessage,
@@ -13,20 +12,19 @@ import { useAuth } from "../../auth/AuthContext";
 import { Button } from "../../components/ui/Button";
 import { Combobox } from "../../components/ui/Combobox";
 import { Field } from "../../components/ui/Field";
-import { normalizePhoneInput } from "../../lib/phoneVN";
 import { provinceComboboxOptions, useDistinctProvinces } from "../../lib/useDistinctProvinces";
 import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
+import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
 import {
   ContactFormFields,
   contactFormTouched,
-  phoneForForm,
   validateContactForm,
   type ContactFormFieldKey,
 } from "./customerContactForm";
 import { customerFormIcons } from "./customerFormIcons";
 import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
 import {
-  buildCustomerPayload,
+  buildCreateCustomerPayload,
   emptyCustomerForm,
   newInlineContactRow,
   contactPayloadFromRow,
@@ -69,7 +67,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
   const [formProvinceSeed, setFormProvinceSeed] = useState<ApiCustomer[] | null>(null);
   const formDistinctProvinces = useDistinctProvinces(formProvinceSeed);
   const formProvinceOptions = useMemo(
-    () => provinceComboboxOptions(formDistinctProvinces, form.province, PROVINCE_OPTIONS, false),
+    () => provinceComboboxOptions(formDistinctProvinces, form.province, PROVINCE_OPTIONS, true),
     [formDistinctProvinces, form.province],
   );
 
@@ -162,29 +160,18 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
 
     setSaving(true);
     setNotice(null);
-    const payload = buildCustomerPayload(form);
+    const contactsToCreate =
+      form.customerType === "business"
+        ? inlineContacts.filter((row) => contactFormTouched(row)).map((row) => contactPayloadFromRow(row))
+        : undefined;
+    const payload = buildCreateCustomerPayload(form, contactsToCreate);
     try {
       const { customer } = await createCustomer(payload);
       if (isAdmin && selectedSales.size > 0) {
         await Promise.all([...selectedSales].map((username) => addSalesRelation(customer.code, username)));
       }
-      let primaryContactId: string | undefined;
-      const contactsToCreate = inlineContacts.filter((row) => contactFormTouched(row));
-      if (form.customerType === "business" && contactsToCreate.length > 0) {
-        try {
-          for (const row of contactsToCreate) {
-            const { contact } = await createContact(customer.code, contactPayloadFromRow(row));
-            if (contact.isPrimary) primaryContactId = contact.id;
-            else if (!primaryContactId && row.isPrimary) primaryContactId = contact.id;
-          }
-        } catch (contactError: unknown) {
-          setSaving(false);
-          onSuccess(customer, primaryContactId, { notice: customersErrorMessage(contactError) });
-          return;
-        }
-      }
       setSaving(false);
-      onSuccess(customer, primaryContactId);
+      onSuccess(customer);
     } catch (saveError: unknown) {
       const message = customersErrorMessage(saveError);
       if (
@@ -231,7 +218,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
         open={customerInfoOpen}
         onToggle={() => setCustomerInfoOpen((value) => !value)}
       >
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="form-grid form-grid--2">
           <Field
             label="Tên khách hàng"
             labelOnHover
@@ -241,7 +228,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             value={form.name}
             error={errors.name}
             placeholder="Nhập tên khách hàng"
-            onChange={(value) => setField("name", value)}
+            onChange={(value) => setField("name", value.slice(0, CUSTOMER_NAME_MAX))}
           />
           <Field
             label="Tên viết tắt"
@@ -249,7 +236,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             icon={customerFormIcons.shortName}
             value={form.shortName ?? ""}
             placeholder="Nhập tên viết tắt"
-            onChange={(value) => setField("shortName", value)}
+            onChange={(value) => setField("shortName", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Field
             label="Mã số thuế"
@@ -269,22 +256,16 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             value={form.website ?? ""}
             error={errors.website}
             placeholder="https://"
-            onChange={(value) => setField("website", value)}
+            onChange={(value) => setField("website", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Field
             label="Số điện thoại"
             labelOnHover
-            required
-            requiredInside
             icon={customerFormIcons.phone}
             value={form.phone}
             error={errors.phone}
             placeholder="Nhập số điện thoại"
-            onChange={(value) => setField("phone", value)}
-            onBlur={() => {
-              const normalized = phoneForForm(normalizePhoneInput(form.phone.trim()));
-              if (normalized !== form.phone) setField("phone", normalized);
-            }}
+            onChange={(value) => setField("phone", value.replace(/\D/g, "").slice(0, 16))}
           />
           <Field
             label="Email công ty"
@@ -293,7 +274,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             value={form.email}
             error={errors.email}
             placeholder="Nhập địa chỉ email"
-            onChange={(value) => setField("email", value)}
+            onChange={(value) => setField("email", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Combobox
             label="Tỉnh/Thành phố"
@@ -301,26 +282,24 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             required
             requiredInside
             icon={customerFormIcons.province}
-            allowCustom={false}
+            allowCustom
             placeholder="Nhập Tỉnh/Thành phố"
             ariaLabel="Tỉnh/Thành phố"
             value={form.province}
             error={errors.province}
             options={formProvinceOptions}
-            onChange={(value) => setField("province", value)}
+            onChange={(value) => setField("province", value.slice(0, CUSTOMER_OPTIONAL_TEXT_MAX))}
           />
           <Field
             label="Địa chỉ"
             labelOnHover
-            required
-            requiredInside
             icon={customerFormIcons.address}
             as="textarea"
             rows={1}
             value={form.addressLine}
             error={errors.addressLine}
             placeholder="Nhập số nhà, tên đường, phường/xã"
-            onChange={(value) => setField("addressLine", value)}
+            onChange={(value) => setField("addressLine", value.slice(0, CUSTOMER_LONG_TEXT_MAX))}
           />
         </div>
         <div className="mt-4">
@@ -332,7 +311,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             rows={2}
             value={form.notes ?? ""}
             placeholder="Nhập ghi chú về khách hàng"
-            onChange={(value) => setField("notes", value)}
+            onChange={(value) => setField("notes", value.slice(0, CUSTOMER_LONG_TEXT_MAX))}
           />
         </div>
         {isSales && user?.name ? (
@@ -352,7 +331,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
             Báo giá chỉ gửi được khi doanh nghiệp có ít nhất một người liên hệ đang hoạt động. Phải giữ ít nhất một
             người liên hệ trên form.
           </Notice>
-          <div className="mt-4 space-y-6">
+          <div className="form-stack mt-[var(--form-stack-gap)]">
             {inlineContacts.map((row, index) => {
               const touched = contactFormTouched(row);
               const rowErrors = inlineContactErrors[row.id] ?? {};
@@ -375,10 +354,6 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
                     primaryMode="checkbox"
                     isPrimary={row.isPrimary}
                     onChange={(key, value) => setContactField(row.id, key, value)}
-                    onPhoneBlur={() => {
-                      const normalized = phoneForForm(normalizePhoneInput(row.phone.trim()));
-                      if (normalized !== row.phone) setContactField(row.id, "phone", normalized);
-                    }}
                     onPrimaryChange={(value) => setContactField(row.id, "isPrimary", Boolean(value))}
                   />
                 </div>
@@ -425,7 +400,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
   );
 
   if (embedded) {
-    return <div className="space-y-4">{formBody}</div>;
+    return <div className="form-stack">{formBody}</div>;
   }
   return formBody;
 }

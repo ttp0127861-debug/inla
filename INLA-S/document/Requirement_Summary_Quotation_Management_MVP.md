@@ -65,7 +65,7 @@ Nhân viên Sales
 Quản lý Customer liên quan; tạo, clone, re-submit quotation; cập nhật outcome.
 EXECUTOR
 Trưởng phòng Kế hoạch
-Tiếp nhận, điều phối QA/R&D và tổng hợp báo giá.
+Tổng hợp báo giá. Không còn tiếp nhận.
 QA
 QA
 Nhập kết quả đánh giá và yêu cầu chất lượng.
@@ -88,7 +88,6 @@ Admin xem toàn bộ nhưng không mặc nhiên được thao tác nghiệp vụ
 5. Workflow tổng thể
 Sales tạo Draft
   → Sales Submit
-  → EXECUTOR tiếp nhận
   → QA và R&D xử lý song song
   → Chờ cả QA và R&D hoàn thành
   → EXECUTOR tổng hợp
@@ -105,9 +104,6 @@ Label UI
 DRAFT
 Bản nháp
 Sales chuẩn bị quotation.
-EXECUTOR_INTAKE
-Trưởng phòng Kế hoạch tiếp nhận
-EXECUTOR kiểm tra và tiếp nhận.
 QA_RND_REVIEW
 QA và R&D đang xử lý
 Hai task xử lý song song.
@@ -128,7 +124,7 @@ REJECTED
 Giám đốc không phê duyệt.
 CANCELLED
 Đã hủy
-Sales hủy khi còn Draft.
+Admin hủy từ mọi trạng thái trừ đã hủy.
 
 6.2 Task Status
 Status
@@ -166,7 +162,7 @@ REJECTED là kết quả workflow nội bộ; LOST là kết quả kinh doanh sa
 Chỉ áp dụng cho quotation REJECTED hoặc outcome LOST.
 Không tạo quotation mới; giữ identity hiện tại.
 Sales bắt buộc nhập lý do và được sửa dữ liệu đầu vào trước khi submit.
-Tạo revision và workflow cycle mới, bắt đầu lại từ EXECUTOR_INTAKE.
+Tạo revision và workflow cycle mới, bắt đầu lại từ QA_RND_REVIEW sau khi Sales gửi.
 Áp dụng SLA loại Re-submit; không ghi đè task/SLA/lịch sử cũ.
 Sales không được sửa quotation khi workflow đang chạy.
 8. Approve, Reject và Cancel
@@ -180,16 +176,13 @@ Từ chối
 DIRECTOR
 Lý do bắt buộc; chuyển tự động sang REJECTED.
 Hủy
-Sales Owner
-Chỉ khi DRAFT; không role nào được hủy sau khi submit.
+ADMIN
+Mọi trạng thái trừ cancelled. Không xóa dòng.
 
 9. SLA và Cảnh báo SLA
 Công đoạn
 Báo giá mới
 Re-submit
-EXECUTOR tiếp nhận
-2 giờ
-1 giờ
 QA
 4 giờ
 2 giờ
@@ -233,12 +226,11 @@ Data scope: Sales chỉ xem dữ liệu của chính mình; EXECUTOR, QA, R&D, K
 11. Customer Management
 11.1 Mô hình và dữ liệu
 Một entity Customer với loại Doanh nghiệp hoặc Cá nhân.
-Mã số thuế và thông tin liên lạc bắt buộc cho cả hai loại.
-Trường cơ bản: tên, tên viết tắt, mã số thuế, điện thoại, email, địa chỉ, tỉnh/thành phố, website, ghi chú, trạng thái hoạt động, Sales liên quan.
+Mã số thuế bắt buộc cho cả hai loại. Điện thoại, email và địa chỉ được trống.
+Trường: tên, tên viết tắt, mã số thuế, điện thoại 1–16 chữ số, email, địa chỉ, tỉnh/thành, website, ghi chú, trạng thái `1`/`0`. Không có ngày cập nhật. Mỗi version lịch sử tự chứa bản sao người liên hệ. Chi tiết: spec delta 2026-11-15-customer-history.
 11.2 Người liên hệ
-Doanh nghiệp bắt buộc có ít nhất một người liên hệ.
-Cá nhân có thể không có người liên hệ; khi đó dùng chính thông tin cá nhân làm đầu mối liên hệ.
-Trường cơ bản: họ tên, chức vụ, phòng ban, email, điện thoại, ghi chú, liên hệ chính.
+Lưu hồ sơ, cả doanh nghiệp và cá nhân, không bắt buộc người liên hệ. Tạo báo giá chỉ khi khách `status = 1` và có contact `is_primary = true`, `status = 1`. Dropdown gọi `GET /customers?status=1&hasPrimaryContact=true`. Không gửi `hasPrimaryContact` thì không lọc theo người liên hệ.
+Trường: họ tên, chức vụ, phòng ban, email (không bắt buộc, không kiểm tra định dạng), điện thoại 1–16 chữ số, ghi chú, liên hệ chính, trạng thái `1` đang dùng / `0` ngưng dùng. Không có ngày cập nhật. Lịch sử từng phiên bản nằm ở snapshot riêng. Chi tiết: spec delta 2026-11-15.
 11.3 Quan hệ và quyền
 Customer N ↔ N Sales
 Quotation N → 1 Sales Owner
@@ -369,9 +361,10 @@ Tạo quotation độc lập ở DRAFT; Sales thực hiện clone là Sales Owne
 Copy Customer, Contact và thông tin carton.
 Không copy kết quả phòng ban, approval, outcome, workflow/SLA history.
 Không copy attachment mặc định; Sales chọn từng tệp muốn dùng lại.
-Lưu tham chiếu “Sao chép từ báo giá”.
+Lưu tham chiếu “Sao chép từ báo giá” bằng `clonedFromSnapshotId`. Nguồn đang draft thì không clone được.
 Clone không phải revision của quotation nguồn.
 16. Versioning và lịch sử
+Header báo giá không có cột `version` hay `updatedAt`. Lịch sử header là `quotations_snapshot`. Chi tiết: spec delta 2026-11-16-quotation-header.
 Thuộc MVP; dùng Hibernate Envers, không xây version engine riêng.
 Truy xuất dữ liệu trước/sau thay đổi, người và thời điểm thay đổi, workflow cycle, status, task, SLA, approve/reject, outcome và re-submit.
 Lưu toàn bộ lịch sử bất kể trạng thái hiện tại.
@@ -398,7 +391,7 @@ React + Amplify Auth
 Một account → một Cognito group → một business role.
 Backend phải kiểm tra cả role và data scope.
 Sales có role phù hợp vẫn không được truy cập quotation của Sales khác.
-Admin xem toàn bộ nhưng không được gọi API nghiệp vụ thay role.
+Admin xem mọi báo giá kể cả nháp, không sửa và không xóa. Chỉ Admin hủy.
 20. Kiến trúc kỹ thuật định hướng
 React Application
   → CloudFront
@@ -414,10 +407,10 @@ EXECUTOR/QA/R&D/Kế toán
 Giám đốc
 Admin
 Quotation
-Chỉ của mình
-Toàn bộ
-Toàn bộ
-Toàn bộ
+Chỉ của mình, mọi trạng thái
+Mọi trạng thái trừ draft
+Mọi trạng thái trừ draft
+Mọi trạng thái, kể cả draft, chỉ xem và được hủy
 Customer
 Có quan hệ
 Toàn bộ

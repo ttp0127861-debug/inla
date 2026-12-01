@@ -8,6 +8,7 @@ import { DataTable } from "../../components/ui/DataTable";
 import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { OpsDetailRow } from "./reportMappers";
+import { SkeletonBar } from "../../components/ui/Skeleton";
 import { TabRow } from "../../components/ui/Tabs";
 import { REPORT_NAV } from "./reportConstants";
 
@@ -47,13 +48,13 @@ export function ReportTableFooter({ summary, page = 1, totalPages = 4 }: { summa
 
 export function ReportLoadingBlock() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-live="polite">
-      <div className="h-48 animate-pulse rounded-[var(--radius-md)] bg-[#efe7e0]" />
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="h-40 animate-pulse rounded-[var(--radius-md)] bg-[#efe7e0]" />
-        <div className="h-40 animate-pulse rounded-[var(--radius-md)] bg-[#efe7e0]" />
+    <div className="form-stack" aria-busy="true" aria-live="polite">
+      <p className="text-sm font-semibold tracking-wide text-[var(--color-text-muted)]">Đang tải dữ liệu báo cáo</p>
+      <SkeletonBar preset="barWide" className="h-48 w-full max-w-none rounded-[var(--radius-md)]" />
+      <div className="form-grid form-grid--2">
+        <SkeletonBar preset="barWide" className="h-40 w-full max-w-none rounded-[var(--radius-md)]" />
+        <SkeletonBar preset="barWide" className="h-40 w-full max-w-none rounded-[var(--radius-md)]" />
       </div>
-      <p className="text-sm font-semibold tracking-wide text-[var(--color-text-muted)]">ĐANG TẢI DỮ LIỆU</p>
     </div>
   );
 }

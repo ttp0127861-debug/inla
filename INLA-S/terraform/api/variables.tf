@@ -53,6 +53,12 @@ variable "cors_allowed_origins" {
   ]
 }
 
+variable "s3_allowed_key_prefixes" {
+  description = "Comma-separated S3 key prefixes the storage Lambda may presign (ALLOWED_KEY_PREFIXES)."
+  type        = string
+  default     = "quotations/"
+}
+
 variable "quotation_attachments_bucket_name" {
   description = "Private S3 bucket for quotation attachments. Must start with inla-s- (inla-admin IAM). Defaults to inla-s-{environment}-quotation-attachments."
   type        = string

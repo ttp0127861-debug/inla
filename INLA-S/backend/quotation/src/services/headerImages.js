@@ -1,0 +1,132 @@
+const { query } = require("inla-s-db");
+const { fail } = require("../lib/http");
+
+const QUOTATION_LIST_CUSTOMER_NAME_JOINS = `
+  LEFT JOIN customers c ON c.id = q.customer_id
+  LEFT JOIN quotation_customer_images qci ON qci.id = q.customer_snapshot_id
+`;
+
+const QUOTATION_LIST_CUSTOMER_NAME_SQL = `COALESCE(c.name, qci.name) AS customer_name`;
+
+const QUOTATION_HEADER_JOINS = `
+  ${QUOTATION_LIST_CUSTOMER_NAME_JOINS}
+  LEFT JOIN customer_contacts cc ON cc.id = q.contact_id
+  LEFT JOIN quotation_contact_images qco ON qco.id = q.contact_snapshot_id
+`;
+
+const QUOTATION_HEADER_DISPLAY_COLUMNS = `
+  COALESCE(c.code, qci.code) AS customer_code,
+  COALESCE(c.name, qci.name) AS customer_name,
+  COALESCE(c.customer_type::text, qci.customer_type::text) AS customer_type,
+  COALESCE(c.status, qci.status) AS customer_status,
+  COALESCE(cc.full_name, qco.full_name) AS contact_full_name,
+  COALESCE(cc.status, qco.status) AS contact_status
+`;
+
+function captureUsername(username) {
+  if (username == null) return null;
+  const trimmed = String(username).trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, 256);
+}
+
+function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capturedBy) {
+  return txn.query(
+    `WITH cust_img AS (
+       INSERT INTO quotation_customer_images (
+         source_customer_id, code, customer_type, name, short_name, tax_id, phone, email,
+         address_line, province, website, notes, status, created_at, created_by, captured_by
+       )
+       SELECT id, code, customer_type, name, short_name, tax_id, phone, email,
+         address_line, province, website, notes, status, created_at, created_by, $4
+       FROM customers WHERE id = $2
+       RETURNING id
+     ),
+     cont_img AS (
+       INSERT INTO quotation_contact_images (
+         source_contact_id, source_customer_id, full_name, job_title, department, email, phone,
+         notes, is_primary, status, created_at, created_by, captured_by
+       )
+       SELECT id, customer_id, full_name, job_title, department, email, phone,
+         notes, is_primary, status, created_at, created_by, $4
+       FROM customer_contacts WHERE id = $3 AND customer_id = $2
+       RETURNING id
+     ),
+     snap AS (
+       UPDATE quotations q SET
+         customer_snapshot_id = cust_img.id,
+         contact_snapshot_id = cont_img.id,
+         customer_id = NULL,
+         contact_id = NULL
+       FROM cust_img, cont_img
+       WHERE q.quotation_code = $1 AND q.workflow_status = 'draft'::workflow_status_enum
+       RETURNING q.quotation_code
+     )
+     SELECT quotation_code FROM snap`,
+  [quotationId, customerId, contactId, capturedBy]
+  );
+}
+
+async function loadSnapshotSourceIds(row) {
+  let customerId = row.customer_id;
+  let contactId = row.contact_id;
+  if (!customerId && row.customer_snapshot_id) {
+    const custImg = await query(
+      `SELECT source_customer_id FROM quotation_customer_images WHERE id = $1`,
+      [row.customer_snapshot_id]
+    );
+    customerId = custImg.rows[0]?.source_customer_id ?? null;
+  }
+  if (!contactId && row.contact_snapshot_id) {
+    const contImg = await query(
+      `SELECT source_contact_id FROM quotation_contact_images WHERE id = $1`,
+      [row.contact_snapshot_id]
+    );
+    contactId = contImg.rows[0]?.source_contact_id ?? null;
+  }
+  return { customerId, contactId };
+}
+
+async function assertLivingCustomerAndContact(customerId, contactId) {
+  if (!customerId || !contactId) {
+    return fail(400, "VALIDATION_ERROR", "Customer or contact no longer exists.");
+  }
+  const [cust, cont] = await Promise.all([
+    query(`SELECT id FROM customers WHERE id = $1`, [customerId]),
+    query(
+      `SELECT id FROM customer_contacts WHERE id = $1 AND customer_id = $2`,
+      [contactId, customerId]
+    ),
+  ]);
+  if (!cust.rows[0] || !cont.rows[0]) {
+    return fail(400, "VALIDATION_ERROR", "Customer or contact no longer exists.");
+  }
+  return null;
+}
+
+async function resolveLivingIdsForResubmit(row) {
+  const { customerId, contactId } = await loadSnapshotSourceIds(row);
+  const err = await assertLivingCustomerAndContact(customerId, contactId);
+  if (err) return err;
+  return { customerId, contactId };
+}
+
+async function resolveLivingIdsForClone(row) {
+  const { customerId, contactId } = await loadSnapshotSourceIds(row);
+  const err = await assertLivingCustomerAndContact(customerId, contactId);
+  if (err) return err;
+  return { customerId, contactId };
+}
+
+module.exports = {
+  QUOTATION_LIST_CUSTOMER_NAME_JOINS,
+  QUOTATION_LIST_CUSTOMER_NAME_SQL,
+  QUOTATION_HEADER_JOINS,
+  QUOTATION_HEADER_DISPLAY_COLUMNS,
+  captureUsername,
+  captureHeaderSnapshotsTxn,
+  loadSnapshotSourceIds,
+  assertLivingCustomerAndContact,
+  resolveLivingIdsForResubmit,
+  resolveLivingIdsForClone,
+};

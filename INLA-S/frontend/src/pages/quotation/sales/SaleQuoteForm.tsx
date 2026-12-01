@@ -1,0 +1,623 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  getCustomer,
+  customersErrorMessage,
+  listContacts,
+  listCustomers,
+  type ApiContact,
+  type ApiCustomer,
+} from "../../../api/customers";
+import {
+  createQuotation,
+  getQuotation,
+  QuotationsApiError,
+  quotationsErrorMessage,
+  submitQuotation,
+  updateQuotationDraft,
+} from "../../../api/quotations";
+import { useAuth } from "../../../auth/AuthContext";
+import { homeFor } from "../../../auth/cognito";
+import { Button } from "../../../components/ui/Button";
+import { Card, PageTitle } from "../../../components/ui/DataTable";
+import { Combobox } from "../../../components/ui/Combobox";
+import { CircleIconButton, CollapsibleSection } from "../../../components/ui/CollapsibleSection";
+import { Field } from "../../../components/ui/Field";
+import { ViewOnlyField, ViewOnlyFieldValueLoading } from "../../../components/ui/ViewOnlyField";
+import { fieldIcons } from "../../../components/ui/fieldIcons";
+import { HoverTooltip } from "../../../components/ui/HoverTooltip";
+import { bm02DraftSaveBlockedMessage } from "../../../lib/bm02LineItems";
+import { lineItemsFromDetail, validateLineItemDrafts } from "../../../lib/lineItems";
+import {
+  canSalesEditDraft,
+  quotationOwnerMatches,
+  viewerIsSales,
+} from "../../../lib/quotationAccess";
+import { Bm02LineItemsSkeleton } from "../Bm02LineItemsEditor";
+import { LineItemsEditor } from "../LineItemsEditor";
+import { QuoteInlineCustomerDrawer } from "../QuoteInlineCustomerDrawer";
+import { QuoteInlineContactDrawer } from "../QuoteInlineContactDrawer";
+import { quoteHref, useQuotationCode } from "../quotationContext";
+import { useQuotationApiNavigation } from "../quotationListUi";
+import {
+  customerComboboxLabel,
+  emptySalesForm,
+  salesBodyFromForm,
+  salesFormCanonical,
+  type SalesFormState,
+} from "./salesDraftFormModel";
+
+function SalesFormNotice({ tone, children }: { tone: "error" | "info" | "ok"; children: string }) {
+  const toneClass =
+    tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
+  return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
+}
+
+export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | "edit"; initialCustomerCode?: string }) {
+  const navigate = useNavigate();
+  const editCode = useQuotationCode();
+  const { user } = useAuth();
+  const [form, setForm] = useState<SalesFormState>(() => ({ ...emptySalesForm }));
+  const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
+  const [customerDrawerFormKey, setCustomerDrawerFormKey] = useState(0);
+  const [contactDrawerOpen, setContactDrawerOpen] = useState(false);
+  const [contactDrawerFormKey, setContactDrawerFormKey] = useState(0);
+  const [clonedFromSnapshotId, setClonedFromSnapshotId] = useState<string | null>(null);
+  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
+  const [contacts, setContacts] = useState<ApiContact[]>([]);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState<ApiCustomer | null>(null);
+  const [loading, setLoading] = useState(mode === "edit");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saveOk, setSaveOk] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
+  const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
+  const [draftCycleId, setDraftCycleId] = useState<string | undefined>();
+  /** Set after first save on create (stays on form until navigate) so sales images can upload without leaving new. */
+  const [createDraftCode, setCreateDraftCode] = useState<string | null>(null);
+  const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
+
+  const canMutate = canSalesEditDraft(user);
+  const navigateApiError = useQuotationApiNavigation();
+  const quoteFormCancelTo = viewerIsSales(user) ? homeFor(user?.groups ?? []) : "/quotations";
+  const customerReady = Boolean(form.customerId && selectedCustomer);
+  const formHydrating = mode === "edit" && loading;
+  const showSalesSections = mode === "edit" || customerReady;
+
+  useEffect(() => {
+    if (mode !== "create") return;
+    setBaselineSignature(null);
+  }, [mode, initialCustomerCode]);
+
+  useEffect(() => {
+    if (mode !== "create" || baselineSignature !== null) return;
+    if (!user?.username) return;
+    setBaselineSignature(salesFormCanonical(form));
+  }, [mode, baselineSignature, user?.username, form]);
+
+  const formSignature = useMemo(() => salesFormCanonical(form), [form]);
+  const formDirty = baselineSignature !== null && formSignature !== baselineSignature;
+
+  useEffect(() => {
+    if (formDirty) setSaveOk(null);
+  }, [formDirty]);
+
+  useEffect(() => {
+    if (mode === "edit") setBaselineSignature(null);
+  }, [mode, editCode]);
+
+  useEffect(() => {
+    if (mode !== "edit" || !editCode) return;
+    let active = true;
+    getQuotation(editCode)
+      .then(async (detail) => {
+        if (!active) return;
+        if (detail.quotation.workflowStatus !== "draft") {
+          navigate(quoteHref(editCode), { replace: true });
+          return;
+        }
+        if (!quotationOwnerMatches(detail.quotation, user)) {
+          navigate("/shared/forbidden", { replace: true });
+          return;
+        }
+        const loadedForm: SalesFormState = {
+          ...emptySalesForm,
+          customerId: detail.quotation.customerId ?? "",
+          contactId: detail.quotation.contactId ?? "",
+          lineItems: lineItemsFromDetail(detail),
+          printingDescription: detail.salesData?.printingDescription ?? "",
+          deliveryLocation: detail.salesData?.deliveryLocation ?? "",
+          desiredDeliveryTime: detail.salesData?.desiredDeliveryTime ?? "",
+          salesNote: detail.salesData?.salesNote ?? "",
+          additionalRequirements: detail.salesData?.additionalRequirements ?? "",
+        };
+        setForm(loadedForm);
+        setBaselineSignature(salesFormCanonical(loadedForm));
+        setClonedFromSnapshotId(detail.quotation.clonedFromSnapshotId);
+        setDraftCycleId(detail.quotation.currentCycleId ?? undefined);
+        const customerCode = detail.quotation.customerCode?.trim();
+        if (customerCode) {
+          try {
+            const { customer } = await getCustomer(customerCode);
+            if (!active) return;
+            setSelectedCustomer(customer);
+            setCustomerQuery(customerComboboxLabel(customer));
+          } catch {
+            if (!active) return;
+            setError(customersErrorMessage(new Error("Không tải được khách hàng.")));
+          }
+        }
+        setLoading(false);
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        if (navigateApiError(loadError)) return;
+        setError(quotationsErrorMessage(loadError));
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, editCode]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      listCustomers({ q: customerQuery || undefined, status: 1, hasPrimaryContact: true, pageSize: 20 })
+        .then((result) => {
+          if (active) setCustomers(result.customers);
+        })
+        .catch(() => {
+          if (active) setCustomers([]);
+        });
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [customerQuery]);
+
+  useEffect(() => {
+    if (!form.customerId || !selectedCustomer?.code) {
+      setContacts([]);
+      return;
+    }
+    let active = true;
+    listContacts(selectedCustomer.code)
+      .then((result) => {
+        if (!active) return;
+        const activeContacts = result.contacts.filter((c) => c.status === 1);
+        setContacts(activeContacts);
+        setForm((f) => {
+          if (f.contactId && activeContacts.some((c) => c.id === f.contactId)) return f;
+          if (activeContacts.length === 1) return { ...f, contactId: activeContacts[0]!.id };
+          return { ...f, contactId: "" };
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setContacts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [form.customerId, selectedCustomer?.code]);
+
+  const pickCustomer = (customer: ApiCustomer) => {
+    setSelectedCustomer(customer);
+    setForm((f) => ({ ...f, customerId: customer.id, contactId: "" }));
+    setCustomerQuery(customerComboboxLabel(customer));
+    setBm02SectionOpen(true);
+  };
+
+  useEffect(() => {
+    const code = initialCustomerCode?.trim();
+    if (mode !== "create" || !code) return;
+    let active = true;
+    getCustomer(code)
+      .then(async ({ customer }) => {
+        if (!active) return;
+        if (customer.status !== 1) return;
+        let contactList: { contacts: ApiContact[] };
+        try {
+          contactList = await listContacts(customer.code);
+        } catch {
+          return;
+        }
+        if (!active) return;
+        const hasActivePrimary = contactList.contacts.some((c) => c.isPrimary && c.status === 1);
+        if (!hasActivePrimary) return;
+        pickCustomer(customer);
+        setCustomers((prev) => (prev.some((row) => row.id === customer.id) ? prev : [customer, ...prev]));
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setError(customersErrorMessage(loadError));
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, initialCustomerCode]);
+
+  const customerOptions = useMemo(() => customers.map(customerComboboxLabel), [customers]);
+  const selectedCustomerLabel = selectedCustomer ? customerComboboxLabel(selectedCustomer) : "";
+  const soleContact = contacts.length === 1 ? contacts[0] : undefined;
+  const openContactDrawer = () => {
+    setContactDrawerFormKey((k) => k + 1);
+    setContactDrawerOpen(true);
+  };
+  const contactAddButton =
+    canMutate && selectedCustomer ? (
+      <CircleIconButton
+        label="Thêm người liên hệ"
+        variant="add"
+        size="inField"
+        onClick={openContactDrawer}
+      />
+    ) : undefined;
+  const lineErrors = useMemo(() => validateLineItemDrafts(form.lineItems), [form.lineItems]);
+  const salesFormValidForUpload = useMemo(
+    () => form.lineItems.length >= 1 && lineErrors.length === 0,
+    [form.lineItems.length, lineErrors.length],
+  );
+  const contactRuleOk = Boolean(form.contactId.trim());
+  const ensureQuotationForUpload = useCallback(async (): Promise<string | null> => {
+    if (mode === "edit" && editCode) return editCode;
+    if (createDraftCode) return createDraftCode;
+    if (!canMutate || !form.customerId || !contactRuleOk || lineErrors.length > 0) {
+      return null;
+    }
+    try {
+      const created = await createQuotation(salesBodyFromForm(form));
+      setCreateDraftCode(created.quotation.code);
+      setDraftCycleId(created.quotation.currentCycleId ?? undefined);
+      setClonedFromSnapshotId(created.quotation.clonedFromSnapshotId);
+      return created.quotation.code;
+    } catch (saveError: unknown) {
+      setError(quotationsErrorMessage(saveError));
+      return null;
+    }
+  }, [mode, editCode, createDraftCode, canMutate, form, contactRuleOk, lineErrors.length]);
+  const canSaveDraft = Boolean(
+    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && formDirty,
+  );
+  const canSubmitSales = Boolean(
+    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0,
+  );
+  const salesSubmitBlockedTooltip = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
+
+  const saveDraft = async () => {
+    if (!canSalesEditDraft(user)) {
+      setError("Chỉ nhân viên Sales được lưu nháp báo giá.");
+      return;
+    }
+    if (!formDirty) return;
+    if (!form.customerId || !form.contactId.trim()) {
+      setError("Chọn khách hàng và người liên hệ.");
+      return;
+    }
+    if (form.lineItems.length < 1) {
+      setError("Thêm ít nhất một dòng sản phẩm BM02.");
+      return;
+    }
+    if (lineErrors.length) {
+      setError(bm02DraftSaveBlockedMessage(lineErrors));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    setSaveOk(null);
+    setConflict(false);
+    const body = salesBodyFromForm(form);
+    try {
+      if (mode === "create") {
+        const created = await createQuotation(body);
+        setCreateDraftCode(created.quotation.code);
+        setDraftCycleId(created.quotation.currentCycleId ?? undefined);
+        setClonedFromSnapshotId(created.quotation.clonedFromSnapshotId);
+        navigate(quoteHref(created.quotation.code, "edit"));
+        return;
+      }
+      if (editCode) {
+        const updated = await updateQuotationDraft(editCode, body);
+        setClonedFromSnapshotId(updated.quotation.clonedFromSnapshotId);
+        setDraftCycleId(updated.quotation.currentCycleId ?? undefined);
+        setBaselineSignature(salesFormCanonical(form));
+        setSaveOk("Đã lưu nháp.");
+      }
+    } catch (saveError: unknown) {
+      const message = quotationsErrorMessage(saveError);
+      setError(message);
+      if (saveError instanceof QuotationsApiError && saveError.code === "CONFLICT") {
+        setConflict(true);
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const sendSubmit = async () => {
+    if (!canMutate) return;
+    if (form.lineItems.length < 1) {
+      setError("Thêm ít nhất một dòng sản phẩm BM02.");
+      return;
+    }
+    if (!contactRuleOk) {
+      setError("Chọn người liên hệ.");
+      return;
+    }
+    if (lineErrors.length) return;
+    setPending(true);
+    setError(null);
+    try {
+      let code = editCode;
+      if (mode === "create") {
+        const created = await createQuotation(salesBodyFromForm(form));
+        code = created.quotation.code;
+      } else if (editCode) {
+        await updateQuotationDraft(editCode, salesBodyFromForm(form));
+      }
+      if (!code) return;
+      const submitted = await submitQuotation(code);
+      navigate(quoteHref(submitted.quotation.code));
+    } catch (submitError: unknown) {
+      setError(quotationsErrorMessage(submitError));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (mode === "edit" && !editCode) {
+    return null;
+  }
+
+  return (
+    <>
+      <PageTitle
+        title={mode === "edit" ? "" : "Tạo báo giá mới"}
+        kicker={mode === "edit" && editCode ? `${editCode} · Bản nháp` : undefined}
+      />
+      {error ? <SalesFormNotice tone="error">{error}</SalesFormNotice> : null}
+      {saveOk ? <SalesFormNotice tone="ok">{saveOk}</SalesFormNotice> : null}
+      {conflict ? (
+        <SalesFormNotice tone="info">Phiên bản đã thay đổi. Nhấn tải lại hoặc lưu lại sau khi làm mới trang.</SalesFormNotice>
+      ) : null}
+      <div
+        className="form-stack min-w-0 max-w-full"
+        aria-busy={formHydrating || undefined}
+        aria-label={formHydrating ? "Đang tải báo giá" : undefined}
+      >
+        <Card>
+          <CollapsibleSection
+            title="Thông tin khách hàng"
+            open={customerSectionOpen}
+            onToggle={() => setCustomerSectionOpen((v) => !v)}
+          >
+            <div className="form-grid form-grid--2 items-center">
+              {clonedFromSnapshotId ? (
+                <ViewOnlyField label="Sao chép từ" iconKind="note" value={clonedFromSnapshotId} alignWithControl />
+              ) : null}
+              {formHydrating ? (
+                <>
+                  <ViewOnlyFieldValueLoading label="Tìm khách hàng" iconKind="customer" />
+                  <ViewOnlyFieldValueLoading label="Người liên hệ" iconKind="contact" />
+                  <ViewOnlyFieldValueLoading label="Mã số thuế" iconKind="tax" />
+                  <ViewOnlyFieldValueLoading label="Số điện thoại" iconKind="phone" />
+                  <ViewOnlyFieldValueLoading label="Địa chỉ" iconKind="address" />
+                </>
+              ) : null}
+              {!formHydrating ? (
+              <>
+              <Combobox
+                label="Tìm khách hàng"
+                icon={fieldIcons.customer}
+                required
+                requiredInside
+                allowCustom={false}
+                placeholder="Nhập tên hoặc mã KH"
+                value={selectedCustomerLabel}
+                onChange={(label) => {
+                  const match = customers.find((customer) => customerComboboxLabel(customer) === label);
+                  if (match) pickCustomer(match);
+                }}
+                onDraftChange={(draft) => {
+                  setCustomerQuery(draft);
+                  if (selectedCustomer && draft !== customerComboboxLabel(selectedCustomer)) {
+                    setSelectedCustomer(null);
+                    setForm((f) => ({ ...f, customerId: "", contactId: "" }));
+                  }
+                }}
+                options={customerOptions}
+                disabled={!canMutate}
+                trailing={
+                  canMutate ? (
+                    <CircleIconButton
+                      label="Tạo khách hàng mới"
+                      variant="add"
+                      size="inField"
+                      onClick={() => {
+                        setCustomerDrawerFormKey((k) => k + 1);
+                        setCustomerDrawerOpen(true);
+                      }}
+                    />
+                  ) : undefined
+                }
+              />
+              {showSalesSections ? (
+                <>
+                  {soleContact ? (
+                    <div className="relative w-full">
+                      <ViewOnlyField
+                        label="Người liên hệ"
+                        iconKind="contact"
+                        value={soleContact.fullName}
+                        alignWithControl
+                      />
+                      {contactAddButton ? (
+                        <span
+                          className="absolute top-1/2 right-0 z-[2] -translate-y-1/2"
+                          onMouseDown={(event) => event.preventDefault()}
+                        >
+                          {contactAddButton}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <Field
+                      label="Người liên hệ"
+                      iconKind="contact"
+                      required
+                      requiredInside
+                      allowEmpty
+                      as="select"
+                      placeholder="Chọn người liên hệ"
+                      options={contacts.map((c) => ({ value: c.id, label: c.fullName }))}
+                      value={form.contactId}
+                      onChange={(value) => setForm((f) => ({ ...f, contactId: value }))}
+                      disabled={!canMutate || !form.customerId}
+                      trailing={contactAddButton}
+                    />
+                  )}
+                  <ViewOnlyField
+                    label="Mã số thuế"
+                    iconKind="tax"
+                    value={selectedCustomer?.taxId ?? ""}
+                    alignWithControl
+                  />
+                  <ViewOnlyField
+                    label="Số điện thoại"
+                    iconKind="phone"
+                    value={selectedCustomer?.phone ?? ""}
+                    alignWithControl
+                  />
+                  <ViewOnlyField
+                    label="Địa chỉ"
+                    iconKind="address"
+                    value={selectedCustomer?.addressLine ?? ""}
+                    alignWithControl
+                  />
+                </>
+              ) : null}
+              </>
+              ) : null}
+            </div>
+            {mode === "create" && !showSalesSections ? (
+              <p className="mt-3 text-sm text-[var(--color-text-muted)]">Chọn khách hàng để nhập yêu cầu báo giá.</p>
+            ) : null}
+          </CollapsibleSection>
+        </Card>
+        {showSalesSections ? (
+          <>
+            <Card className="min-w-0 max-w-full">
+              <CollapsibleSection
+                title="Yêu cầu báo giá"
+                open={bm02SectionOpen}
+                onToggle={() => setBm02SectionOpen((v) => !v)}
+              >
+                <div className="min-w-0 max-w-full">
+                  {formHydrating ? (
+                    <Bm02LineItemsSkeleton />
+                  ) : (
+                    <LineItemsEditor
+                      rows={form.lineItems}
+                      disabled={!canMutate}
+                      onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
+                      quotationCode={mode === "edit" ? editCode : createDraftCode}
+                      attachmentCycleId={draftCycleId}
+                      canUploadImages={Boolean(canMutate)}
+                      formValidForUpload={salesFormValidForUpload}
+                      ensureQuotationForUpload={ensureQuotationForUpload}
+                    />
+                  )}
+                </div>
+              </CollapsibleSection>
+            </Card>
+            <div className="relative z-10 mt-4 flex flex-wrap justify-end gap-3 border-t border-[var(--color-border)] pt-4">
+              {pending || formHydrating ? (
+                <Button type="button" variant="text" disabled>
+                  Hủy
+                </Button>
+              ) : (
+                <Button variant="text" to={quoteFormCancelTo}>
+                  Hủy
+                </Button>
+              )}
+              {canMutate ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={formHydrating || pending || !canSaveDraft}
+                    loading={pending}
+                    onClick={() => void saveDraft()}
+                  >
+                    Lưu nháp
+                  </Button>
+                  {!canSubmitSales ? (
+                    <HoverTooltip title={salesSubmitBlockedTooltip} placement="above">
+                      <span className="inline-flex">
+                        <Button disabled={formHydrating || pending || !canSubmitSales} onClick={() => void sendSubmit()}>
+                          Lưu & xử lý
+                        </Button>
+                      </span>
+                    </HoverTooltip>
+                  ) : (
+                    <Button disabled={formHydrating || pending} onClick={() => void sendSubmit()}>
+                      Lưu & xử lý
+                    </Button>
+                  )}
+                </>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <div className="relative z-10 mt-4 flex flex-wrap justify-end gap-3 border-t border-[var(--color-border)] pt-4">
+            {pending || formHydrating ? (
+              <Button type="button" variant="text" disabled>
+                Hủy
+              </Button>
+            ) : (
+              <Button variant="text" to={quoteFormCancelTo}>
+                Hủy
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      <QuoteInlineCustomerDrawer
+        open={customerDrawerOpen}
+        formKey={customerDrawerFormKey}
+        onClose={() => setCustomerDrawerOpen(false)}
+        onCreated={(customer, primaryContactId) => {
+          if (!primaryContactId) return;
+          setCustomers((prev) => (prev.some((c) => c.id === customer.id) ? prev : [customer, ...prev]));
+          pickCustomer(customer);
+          setForm((f) => ({ ...f, contactId: primaryContactId }));
+        }}
+      />
+      {selectedCustomer?.code ? (
+        <QuoteInlineContactDrawer
+          open={contactDrawerOpen}
+          formKey={contactDrawerFormKey}
+          customerCode={selectedCustomer.code}
+          customerName={selectedCustomer.name}
+          existingContacts={contacts}
+          existingContactCount={contacts.length}
+          onClose={() => setContactDrawerOpen(false)}
+          onCreated={(contact) => {
+            listContacts(selectedCustomer.code)
+              .then((result) => {
+                const activeContacts = result.contacts.filter((c) => c.status === 1);
+                setContacts(activeContacts);
+                setForm((f) => ({ ...f, contactId: contact.id }));
+              })
+              .catch((loadError: unknown) => {
+                setError(customersErrorMessage(loadError));
+              });
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

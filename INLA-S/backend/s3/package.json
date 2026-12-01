@@ -1,0 +1,17 @@
+{
+  "name": "inla-s-s3",
+  "private": true,
+  "description": "INLA-S S3 presign Lambda.",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "deploy-s3-api.bat package"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.750.0",
+    "@aws-sdk/s3-request-presigner": "^3.750.0"
+  }
+}

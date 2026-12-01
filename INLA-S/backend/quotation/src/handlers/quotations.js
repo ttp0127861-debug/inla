@@ -1,11 +1,16 @@
-const { json } = require("../lib/http");
+const { json, noContent } = require("../lib/http");
 const { readBody, pathParam, parsePagination } = require("../lib/request");
-const { requireSales } = require("../middleware/auth");
-const { loadQuotationForRead, loadQuotationForSalesOwner } = require("../services/access");
+const { requireSales, requireAdmin } = require("../middleware/auth");
+const { hardDeleteDraftQuotation } = require("../services/deleteDraft");
+const {
+  loadQuotationForRead,
+  loadQuotationLandingForRead,
+  loadQuotationForSalesOwner,
+} = require("../services/access");
+const { loadQuotationLanding } = require("../services/quotationLanding");
 const quotationService = require("../services/quotations");
 const { submitQuotation } = require("../services/submit");
 const {
-  parseCreateQuotation,
   parseUpdateQuotationDraft,
   parseListFilters,
   parseQuotationCodeParam,
@@ -20,19 +25,23 @@ async function list(event) {
   return json(200, await quotationService.listQuotations(event, filters, pagination));
 }
 
-async function create(event) {
-  const denied = requireSales(event);
-  if (denied) return denied;
-  const created = await quotationService.createQuotation(event, parseCreateQuotation(readBody(event)));
-  if (created.statusCode) return created;
-  return json(201, created);
-}
-
 async function get(event) {
   const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const loaded = await loadQuotationForRead(event, code);
+  const loaded = await loadQuotationLandingForRead(event, code);
   if (loaded.response) return loaded.response;
-  return json(200, await quotationService.buildQuotationDetail(loaded.row));
+  return json(200, await loadQuotationLanding(loaded.row));
+}
+
+async function removeDraft(event) {
+  const denied = requireSales(event);
+  if (denied) return denied;
+  const code = parseQuotationCodeParam(pathParam(event, "code"));
+  const loaded = await loadQuotationForSalesOwner(event, code);
+  if (loaded.response) return loaded.response;
+
+  const result = await hardDeleteDraftQuotation(event, loaded.row);
+  if (result?.statusCode) return result;
+  return noContent();
 }
 
 async function updateDraft(event) {
@@ -51,12 +60,12 @@ async function updateDraft(event) {
 }
 
 async function cancelDraft(event) {
-  const denied = requireSales(event);
+  const denied = requireAdmin(event);
   if (denied) return denied;
   const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const loaded = await loadQuotationForSalesOwner(event, code);
+  const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
-  const cancelled = await quotationService.cancelDraftQuotation(event, loaded.row);
+  const cancelled = await quotationService.cancelQuotation(event, loaded.row);
   if (cancelled.statusCode) return cancelled;
   return json(200, cancelled);
 }
@@ -68,10 +77,8 @@ async function submit(event) {
   const loaded = await loadQuotationForSalesOwner(event, code);
   if (loaded.response) return loaded.response;
   const body = readBody(event);
-  const version = body.version;
   const result = await submitQuotation(event, loaded.row, {
     resubmitReason: body.resubmitReason,
-    version,
   });
   if (result.statusCode) return result;
   return json(200, result);
@@ -128,8 +135,8 @@ async function patchOutcome(event) {
 
 module.exports = {
   list,
-  create,
   get,
+  removeDraft,
   updateDraft,
   cancelDraft,
   submit,

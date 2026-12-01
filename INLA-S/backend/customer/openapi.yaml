@@ -3,13 +3,16 @@ info:
   title: INLA-S Customer
   version: "1.0.0"
   description: |
-    Customer management MVP (customers, contacts, sales relations, audit history).
+    Customer management MVP (customers, contacts, sales relations, customer snapshot history).
     HTTP API v2 invokes the customer Lambda (`src/index.handler`) using `event.routeKey`.
     Path `{code}` is the display customer code (`KH-######`). JSON bodies and fields use camelCase.
 
     **Authorization:** Cognito JWT required. Only **ADMIN** (full) or **SALES** (scoped via active
-    `customer_sales_relations`) may call these routes. Customer activate/deactivate and assign/remove
-    sales relations are **ADMIN**-only. SALES `POST /customers` auto-creates an active sales relation for the caller.
+    `customer_sales_relations`) may call these routes. **ADMIN** may access any customer; **SALES** only
+    customers where the caller has an active sales relation (`status = active`, username match).
+    **POST** customer activate/deactivate use the same customer scope as **GET** (SALES with active relation
+    allowed; otherwise **404**). Assign/remove sales relations remain **ADMIN**-only. SALES `POST /customers`
+    auto-creates an active sales relation for the caller.
 
     Writes use `runWithRequestContext` so DB audit triggers populate `audit_events`; the Lambda does not insert audit rows.
 servers:
@@ -35,6 +38,7 @@ paths:
         - $ref: "#/components/parameters/CustomerType"
         - $ref: "#/components/parameters/Province"
         - $ref: "#/components/parameters/Status"
+        - $ref: "#/components/parameters/HasPrimaryContact"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -136,8 +140,8 @@ paths:
     post:
       operationId: deactivateCustomer
       tags: [Customers]
-      summary: Deactivate customer (ADMIN)
-      description: Sets customer `status` to `inactive`. Only callers in the **ADMIN** Cognito group may use this route.
+      summary: Deactivate customer
+      description: Sets customer `status` to `0`. **ADMIN** or **SALES** with an active sales relation on this customer (same scope as GET). Otherwise **404** for SALES without relation.
       responses:
         "200":
           description: Customer marked inactive
@@ -159,8 +163,8 @@ paths:
     post:
       operationId: activateCustomer
       tags: [Customers]
-      summary: Activate customer (ADMIN)
-      description: Sets customer `status` to `active`. Only callers in the **ADMIN** Cognito group may use this route.
+      summary: Activate customer
+      description: Sets customer `status` to `1`. **ADMIN** or **SALES** with an active sales relation on this customer (same scope as GET). Otherwise **404** for SALES without relation.
       responses:
         "200":
           description: Customer marked active
@@ -276,6 +280,37 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /customers/{code}/contacts/{contactId}/history:
+    parameters:
+      - $ref: "#/components/parameters/CustomerCode"
+      - $ref: "#/components/parameters/ContactId"
+    get:
+      operationId: listContactHistory
+      tags: [Contacts]
+      summary: List contact snapshot history
+      description: |
+        Read-only versions from `customer_contacts_snapshot`, newest `version` first.
+        Same customer scope as get contact.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Snapshot versions for the contact
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactHistoryListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
   /customers/{code}/contacts/{contactId}/deactivate:
@@ -286,6 +321,7 @@ paths:
       operationId: deactivateContact
       tags: [Contacts]
       summary: Deactivate contact
+      description: Sets `status` to `0`. Database clears `isPrimary`.
       responses:
         "200":
           description: Contact marked inactive
@@ -386,14 +422,17 @@ paths:
     get:
       operationId: listCustomerHistory
       tags: [History]
-      summary: Paginated audit history
+      summary: Paginated customer snapshot history
+      description: |
+        Versions from `customers_snapshot` (newest first), each with `contacts` copied from
+        `customers_snapshot_contacts` for that version. Same scope as get customer.
       responses:
         "200":
-          description: Audit events for the customer
+          description: Customer snapshot versions
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HistoryListResponse"
+                $ref: "#/components/schemas/CustomerHistoryListResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -451,7 +490,16 @@ components:
       name: status
       in: query
       schema:
-        $ref: "#/components/schemas/EntityStatus"
+        $ref: "#/components/schemas/CustomerStatus"
+    HasPrimaryContact:
+      name: hasPrimaryContact
+      in: query
+      description: |
+        When omitted, no extra filter. When `true`, return only customers that have at least one
+        `customer_contacts` row with `is_primary = true` and `status = 1` for that customer.
+        SALES scope (active sales relation) still applies. Any other value returns **400**.
+      schema:
+        type: boolean
     Page:
       name: page
       in: query
@@ -475,6 +523,14 @@ components:
     EntityStatus:
       type: string
       enum: [active, inactive]
+    CustomerStatus:
+      type: integer
+      enum: [0, 1]
+      description: "`0` inactive, `1` active."
+    ContactStatus:
+      type: integer
+      enum: [0, 1]
+      description: "`0` deactivated, `1` active."
     RelationStatus:
       type: string
       enum: [active, inactive]
@@ -486,12 +542,10 @@ components:
         - customerType
         - name
         - taxId
-        - phone
-        - addressLine
         - province
         - status
         - createdAt
-        - updatedAt
+        - createdBy
       properties:
         id:
           type: string
@@ -502,52 +556,135 @@ components:
           $ref: "#/components/schemas/CustomerType"
         name:
           type: string
+          maxLength: 256
         shortName:
           type: string
           nullable: true
+          maxLength: 256
         taxId:
           type: string
         phone:
           type: string
+          nullable: true
+          pattern: "^[0-9]{1,16}$"
         email:
           type: string
           nullable: true
+          maxLength: 256
         addressLine:
           type: string
+          nullable: true
+          maxLength: 4000
         province:
           type: string
+          maxLength: 256
         website:
           type: string
           nullable: true
+          maxLength: 256
         notes:
           type: string
           nullable: true
+          maxLength: 4000
         status:
-          $ref: "#/components/schemas/EntityStatus"
+          $ref: "#/components/schemas/CustomerStatus"
         createdAt:
-          type: string
-          format: date-time
-        updatedAt:
           type: string
           format: date-time
         createdBy:
           type: string
           nullable: true
-        updatedBy:
+          maxLength: 256
+    CustomerSnapshot:
+      type: object
+      description: |
+        One customer version with contact copies at capture time (`customers_snapshot_contacts`).
+      required:
+        - version
+        - snapshotAt
+        - snapshotBy
+        - id
+        - code
+        - customerType
+        - name
+        - taxId
+        - province
+        - status
+        - createdAt
+        - createdBy
+        - contacts
+      properties:
+        version:
+          type: integer
+        snapshotAt:
+          type: string
+          format: date-time
+        snapshotBy:
           type: string
           nullable: true
-    Contact:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        customerType:
+          $ref: "#/components/schemas/CustomerType"
+        name:
+          type: string
+          maxLength: 256
+        shortName:
+          type: string
+          nullable: true
+          maxLength: 256
+        taxId:
+          type: string
+        phone:
+          type: string
+          nullable: true
+          pattern: "^[0-9]{1,16}$"
+        email:
+          type: string
+          nullable: true
+          maxLength: 256
+        addressLine:
+          type: string
+          nullable: true
+          maxLength: 4000
+        province:
+          type: string
+          maxLength: 256
+        website:
+          type: string
+          nullable: true
+          maxLength: 256
+        notes:
+          type: string
+          nullable: true
+          maxLength: 4000
+        status:
+          $ref: "#/components/schemas/CustomerStatus"
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          nullable: true
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerSnapshotContact"
+    CustomerSnapshotContact:
       type: object
+      description: Contact copy embedded in a customer snapshot version.
       required:
         - id
         - customerId
         - fullName
-        - email
         - phone
         - isPrimary
         - status
         - createdAt
-        - updatedAt
+        - createdBy
       properties:
         id:
           type: string
@@ -557,29 +694,144 @@ components:
           format: uuid
         fullName:
           type: string
+          maxLength: 256
         jobTitle:
           type: string
           nullable: true
+          maxLength: 256
         department:
           type: string
           nullable: true
+          maxLength: 256
         email:
           type: string
+          nullable: true
         phone:
           type: string
+          pattern: "^[0-9]{1,16}$"
         notes:
           type: string
           nullable: true
         isPrimary:
           type: boolean
         status:
-          $ref: "#/components/schemas/EntityStatus"
+          $ref: "#/components/schemas/ContactStatus"
         createdAt:
           type: string
           format: date-time
-        updatedAt:
+        createdBy:
+          type: string
+          nullable: true
+    Contact:
+      type: object
+      required:
+        - id
+        - customerId
+        - fullName
+        - phone
+        - isPrimary
+        - status
+        - createdAt
+        - createdBy
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          maxLength: 256
+        jobTitle:
+          type: string
+          nullable: true
+          maxLength: 256
+        department:
+          type: string
+          nullable: true
+          maxLength: 256
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          pattern: "^[0-9]{1,16}$"
+        notes:
+          type: string
+          nullable: true
+        isPrimary:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/ContactStatus"
+        createdAt:
           type: string
           format: date-time
+        createdBy:
+          type: string
+          nullable: true
+          description: Username recorded at contact creation; immutable thereafter.
+    ContactSnapshot:
+      type: object
+      description: One historical version; includes `version`, `snapshotAt`, `snapshotBy`, plus contact read fields.
+      required:
+        - version
+        - snapshotAt
+        - id
+        - customerId
+        - fullName
+        - phone
+        - isPrimary
+        - status
+        - createdAt
+        - createdBy
+      properties:
+        version:
+          type: integer
+        snapshotAt:
+          type: string
+          format: date-time
+        snapshotBy:
+          type: string
+          nullable: true
+          description: Actor username when the snapshot was taken; null when not recorded.
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          maxLength: 256
+        jobTitle:
+          type: string
+          nullable: true
+          maxLength: 256
+        department:
+          type: string
+          nullable: true
+          maxLength: 256
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          pattern: "^[0-9]{1,16}$"
+        notes:
+          type: string
+          nullable: true
+        isPrimary:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/ContactStatus"
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          nullable: true
+          description: Username recorded when the contact was originally created (copied into each snapshot row).
     SalesRelation:
       type: object
       required:
@@ -655,73 +907,101 @@ components:
         - customerType
         - name
         - taxId
-        - phone
-        - addressLine
         - province
+      description: Must not include read-only `id`, `code`, `createdAt`, `createdBy`, `updatedAt`, or `updatedBy`.
       properties:
         customerType:
           $ref: "#/components/schemas/CustomerType"
         name:
           type: string
+          maxLength: 256
         shortName:
           type: string
+          maxLength: 256
         taxId:
           type: string
         phone:
           type: string
+          pattern: "^[0-9]{1,16}$"
         email:
           type: string
-          nullable: true
+          maxLength: 256
         addressLine:
           type: string
+          maxLength: 4000
         province:
           type: string
+          maxLength: 256
         website:
           type: string
-          description: Optional; when set, must use `http://` or `https://`.
+          maxLength: 256
         notes:
           type: string
+          maxLength: 4000
+        contacts:
+          type: array
+          description: Optional contacts created in the same transaction as the customer.
+          items:
+            $ref: "#/components/schemas/CreateContactRequest"
     UpdateCustomerRequest:
       type: object
-      description: At least one field required; same validation as create per field.
+      description: |
+        At least one field required; same validation as create per field.
+        Must not include read-only `id`, `code`, `createdAt`, `createdBy`, `updatedAt`, or `updatedBy`.
       properties:
         customerType:
           $ref: "#/components/schemas/CustomerType"
         name:
           type: string
+          maxLength: 256
         shortName:
           type: string
           nullable: true
+          maxLength: 256
         taxId:
           type: string
         phone:
           type: string
+          nullable: true
+          pattern: "^[0-9]{1,16}$"
         email:
           type: string
+          nullable: true
+          maxLength: 256
         addressLine:
           type: string
+          nullable: true
+          maxLength: 4000
         province:
           type: string
+          maxLength: 256
         website:
           type: string
           nullable: true
+          maxLength: 256
         notes:
           type: string
           nullable: true
+          maxLength: 4000
     CreateContactRequest:
       type: object
-      required: [fullName, email, phone]
+      required: [fullName, phone]
+      description: Must not include read-only `id`, `createdAt`, `updatedAt`, `createdBy`, or `snapshotBy`.
       properties:
         fullName:
           type: string
+          maxLength: 256
         jobTitle:
           type: string
+          maxLength: 256
         department:
           type: string
+          maxLength: 256
         email:
           type: string
         phone:
           type: string
+          pattern: "^[0-9]{1,16}$"
         notes:
           type: string
         isPrimary:
@@ -729,19 +1009,29 @@ components:
           default: false
     UpdateContactRequest:
       type: object
+      description: At least one writable field; must not include read-only `id`, `createdAt`, `updatedAt`, `createdBy`, or `snapshotBy`.
       properties:
+        customerId:
+          type: string
+          format: uuid
+          description: Move contact to another customer; caller must have scope on source and target.
         fullName:
           type: string
+          maxLength: 256
         jobTitle:
           type: string
           nullable: true
+          maxLength: 256
         department:
           type: string
           nullable: true
+          maxLength: 256
         email:
           type: string
+          nullable: true
         phone:
           type: string
+          pattern: "^[0-9]{1,16}$"
         notes:
           type: string
           nullable: true
@@ -798,6 +1088,22 @@ components:
           default: 20
         total:
           type: integer
+    ContactHistoryListResponse:
+      type: object
+      required: [snapshots, page, pageSize, total]
+      properties:
+        snapshots:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContactSnapshot"
+        page:
+          type: integer
+          default: 1
+        pageSize:
+          type: integer
+          default: 20
+        total:
+          type: integer
     SalesRelationResponse:
       type: object
       required: [relation]
@@ -820,14 +1126,14 @@ components:
           default: 20
         total:
           type: integer
-    HistoryListResponse:
+    CustomerHistoryListResponse:
       type: object
-      required: [events, page, pageSize, total]
+      required: [snapshots, page, pageSize, total]
       properties:
-        events:
+        snapshots:
           type: array
           items:
-            $ref: "#/components/schemas/AuditEvent"
+            $ref: "#/components/schemas/CustomerSnapshot"
         page:
           type: integer
           default: 1

@@ -1,5 +1,5 @@
 const { fail, mapError } = require("./lib/http");
-const { requireAdmin, requireUserDirectory } = require("./middleware/auth");
+const { requireAdmin, requireSignedIn, requireUserDirectory } = require("./middleware/auth");
 const users = require("./handlers/users");
 const roles = require("./handlers/roles");
 
@@ -11,26 +11,26 @@ exports.handler = async (event) => {
     if (key === "GET /roles") {
       const denied = requireAdmin(event);
       if (denied) return denied;
-      return roles.list();
+      return await roles.list();
     }
     if (key === "GET /users") {
       const denied = requireUserDirectory(event);
       if (denied) return denied;
-      return users.list(event);
+      return await users.list(event);
     }
     if (key === "GET /users/{username}") {
-      const denied = requireUserDirectory(event);
+      const denied = requireSignedIn(event);
       if (denied) return denied;
-      return users.get(event);
+      return await users.get(event);
     }
 
     const denied = requireAdmin(event);
     if (denied) return denied;
-    if (key === "POST /users") return users.create(event);
-    if (key === "PUT /users/{username}") return users.update(event);
-    if (key === "POST /users/{username}/disable") return users.disable(event);
-    if (key === "POST /users/{username}/enable") return users.enable(event);
-    if (key === "POST /users/{username}/reset-password") return users.resetPassword(event);
+    if (key === "POST /users") return await users.create(event);
+    if (key === "PUT /users/{username}") return await users.update(event);
+    if (key === "POST /users/{username}/disable") return await users.disable(event);
+    if (key === "POST /users/{username}/enable") return await users.enable(event);
+    if (key === "POST /users/{username}/reset-password") return await users.resetPassword(event);
     return fail(404, "NOT_FOUND", "Route not found.");
   } catch (error) {
     if (error.name === "ValidationError") return fail(400, "VALIDATION_ERROR", error.message);

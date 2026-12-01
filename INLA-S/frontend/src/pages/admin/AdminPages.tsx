@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   createUser,
@@ -20,6 +20,7 @@ import { IconAction } from "../../components/ui/IconAction";
 import { Button } from "../../components/ui/Button";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { Field } from "../../components/ui/Field";
+import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { Modal } from "../../components/ui/Modal";
 import { FILTER_EMPTY_HINT } from "../../components/ui/Skeleton";
 import { roleDisplayLabel } from "../../lib/roleLabels";
@@ -34,6 +35,8 @@ const enabledOptions = [
   { value: "true", label: "Hoạt động" },
   { value: "false", label: "Khóa" },
 ];
+
+const ADMIN_PHONE_MIN_DIGITS = 10;
 
 const cognitoStatus: Record<string, string> = {
   CONFIRMED: "Đã xác nhận",
@@ -61,7 +64,7 @@ const emptyForm: AccountForm = {
   email: "",
   phoneNumber: "",
   role: "",
-  level: "",
+  level: "staff",
   enabled: "true",
 };
 
@@ -115,11 +118,32 @@ function formFromUser(account: ApiUser): AccountForm {
   };
 }
 
+function phoneNumberFieldError(phone: string): string | undefined {
+  const digits = phone.trim();
+  if (!digits) return "Nhập số điện thoại.";
+  if (digits.length < ADMIN_PHONE_MIN_DIGITS) return "Nhập đủ 10 chữ số.";
+  return undefined;
+}
+
+function reconcilePhoneFieldError(
+  patch: Partial<AccountForm>,
+  setErrors: Dispatch<SetStateAction<FieldErrors>>,
+) {
+  if (patch.phoneNumber === undefined) return;
+  const fieldError = phoneNumberFieldError(patch.phoneNumber);
+  setErrors((prev) => {
+    if (fieldError === undefined) return { ...prev, phoneNumber: undefined };
+    if (prev.phoneNumber !== undefined) return { ...prev, phoneNumber: fieldError };
+    return prev;
+  });
+}
+
 function validate(form: AccountForm, emailRequired: boolean): FieldErrors {
   const errors: FieldErrors = {};
   if (!form.name.trim()) errors.name = "Nhập họ và tên.";
   if (emailRequired && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = "Nhập email hợp lệ.";
-  if (!form.phoneNumber.trim()) errors.phoneNumber = "Nhập số điện thoại.";
+  const phoneError = phoneNumberFieldError(form.phoneNumber);
+  if (phoneError) errors.phoneNumber = phoneError;
   if (!form.role) errors.role = "Chọn vai trò.";
   if (!form.level) errors.level = "Chọn cấp độ.";
   if (form.enabled !== "true" && form.enabled !== "false") errors.enabled = "Chọn trạng thái.";
@@ -286,10 +310,29 @@ function AccountFields({
 }) {
   const roleOptions = roles.map((role) => ({ value: role.name, label: roleDisplayLabel(role.name) }));
   return (
-    <div className="grid gap-4">
+    <div className="form-stack">
       <Field label="Họ và tên" required placeholder="Nhập họ và tên" value={form.name} error={errors.name} onChange={(name) => onChange({ name })} />
-      <Field label="Email đăng nhập" required placeholder="Nhập email đăng nhập" value={form.email} error={errors.email} readOnly={emailReadOnly} disabled={emailReadOnly} onChange={(email) => onChange({ email })} />
-      <Field label="Số điện thoại" required placeholder="Nhập số điện thoại" value={form.phoneNumber} error={errors.phoneNumber} onChange={(phoneNumber) => onChange({ phoneNumber })} />
+      {emailReadOnly ? (
+        <ViewOnlyField label="Email đăng nhập" iconKind="email" value={form.email} />
+      ) : (
+        <Field
+          label="Email đăng nhập"
+          required
+          placeholder="Nhập email đăng nhập"
+          value={form.email}
+          error={errors.email}
+          onChange={(email) => onChange({ email })}
+        />
+      )}
+      <Field
+        label="Số điện thoại"
+        required
+        type="tel"
+        placeholder="Nhập số điện thoại"
+        value={form.phoneNumber}
+        error={errors.phoneNumber}
+        onChange={(phoneNumber) => onChange({ phoneNumber: phoneNumber.replace(/\D/g, "").slice(0, 16) })}
+      />
       <Field label="Vai trò" required as="select" placeholder="Chọn vai trò" options={roleOptions} value={form.role} error={errors.role} onChange={(role) => onChange({ role })} />
       <Field label="Cấp độ" required as="select" placeholder="Chọn cấp độ" options={levels} value={form.level} error={errors.level} onChange={(level) => onChange({ level })} />
       <Field label="Trạng thái" required as="select" placeholder="Chọn trạng thái" options={enabledOptions} value={form.enabled} error={errors.enabled} onChange={(enabled) => onChange({ enabled })} />
@@ -356,7 +399,15 @@ export function CreateUserPage() {
         {rolesError ? <Notice tone="error">{rolesError}</Notice> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {roles ? (
-          <AccountFields form={form} errors={errors} roles={roles} onChange={(patch) => setForm((current) => ({ ...current, ...patch }))} />
+          <AccountFields
+            form={form}
+            errors={errors}
+            roles={roles}
+            onChange={(patch) => {
+              setForm((current) => ({ ...current, ...patch }));
+              reconcilePhoneFieldError(patch, setErrors);
+            }}
+          />
         ) : rolesError ? null : (
           <p className="text-sm text-[var(--color-text-muted)]">Đang tải vai trò...</p>
         )}
@@ -430,7 +481,16 @@ export function EditUserPage() {
         {error ? <Notice tone="error">{error}</Notice> : null}
         {form && roles ? (
           <>
-            <AccountFields form={form} errors={errors} roles={roles} emailReadOnly onChange={(patch) => setForm((current) => current ? { ...current, ...patch } : current)} />
+            <AccountFields
+              form={form}
+              errors={errors}
+              roles={roles}
+              emailReadOnly
+              onChange={(patch) => {
+                setForm((current) => (current ? { ...current, ...patch } : current));
+                reconcilePhoneFieldError(patch, setErrors);
+              }}
+            />
             <p className="mt-3 text-xs text-[var(--color-text-muted)]">Trạng thái Cognito: {cognitoState}. Email không thể đổi.</p>
           </>
         ) : error || rolesError ? null : (
@@ -584,7 +644,15 @@ export function ReplaceUserPage() {
         {rolesError ? <Notice tone="error">{rolesError}</Notice> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {current && roles ? (
-          <AccountFields form={form} errors={errors} roles={roles} onChange={(patch) => setForm((existing) => ({ ...existing, ...patch }))} />
+          <AccountFields
+            form={form}
+            errors={errors}
+            roles={roles}
+            onChange={(patch) => {
+              setForm((existing) => ({ ...existing, ...patch }));
+              reconcilePhoneFieldError(patch, setErrors);
+            }}
+          />
         ) : error || rolesError ? null : (
           <p className="text-sm text-[var(--color-text-muted)]">Đang tải người dùng...</p>
         )}
@@ -624,7 +692,7 @@ export function SlaConfigPage({ modal }: { modal?: "edit" | "history" }) {
       {modal === "edit" ? (
         <Modal title="Sửa cấu hình SLA — Đánh giá chất lượng (QA)" closeTo="/admin/sla">
           <p className="mb-4 text-sm">Cấu hình mới chỉ áp dụng cho các task/báo giá được tạo sau thời điểm lưu.</p>
-          <div className="grid gap-4">
+          <div className="form-stack">
             <Field label="Thời gian luồng Mới (giờ)" required value="4.0" />
             <Field label="Thời gian luồng Re-submit (giờ)" required value="2.0" />
           </div>

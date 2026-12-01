@@ -5,7 +5,13 @@ export const apiBase = (import.meta.env.VITE_USERS_API_URL || "https://0awsflv60
 
 type ErrorBody = { error?: { code?: string; message?: string } };
 
-export async function apiJsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export type ApiJsonRequestOptions = RequestInit & {
+  /** Mặc định true — 403 điều hướng `/shared/forbidden`. Đặt false cho list/read có fallback. */
+  redirectOnForbidden?: boolean;
+};
+
+export async function apiJsonRequest<T>(path: string, init?: ApiJsonRequestOptions): Promise<T> {
+  const { redirectOnForbidden = true, ...fetchInit } = init ?? {};
   let token: string;
   try {
     token = await accessToken();
@@ -19,7 +25,7 @@ export async function apiJsonRequest<T>(path: string, init?: RequestInit): Promi
 
   let response: Response;
   try {
-    response = await fetch(`${apiBase}${path}`, { ...init, headers });
+    response = await fetch(`${apiBase}${path}`, { ...fetchInit, headers });
   } catch {
     throw new HttpRequestError(0, "NETWORK", "Không kết nối được máy chủ.");
   }
@@ -40,7 +46,7 @@ export async function apiJsonRequest<T>(path: string, init?: RequestInit): Promi
     throw new HttpRequestError(response.status || 401, code || "UNAUTHORIZED", payload.error?.message || "Unauthorized.");
   }
   if (response.status === 403 || code === "FORBIDDEN") {
-    triggerForbidden();
+    if (redirectOnForbidden) triggerForbidden();
     throw new HttpRequestError(response.status || 403, code || "FORBIDDEN", payload.error?.message || "Forbidden.");
   }
 

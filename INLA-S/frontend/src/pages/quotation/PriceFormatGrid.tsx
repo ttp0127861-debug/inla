@@ -1,7 +1,5 @@
 import type { LineItem } from "../../api/quotations";
-
-const inputClass =
-  "h-9 w-full min-w-0 rounded border border-[#d1d5db] px-2 text-sm disabled:bg-[#f9fafb]";
+import { CompactFormField } from "../../components/ui/CompactFormField";
 
 type LinePriceState = { unitPrice: string; lineRemark: string };
 
@@ -54,12 +52,13 @@ export function PriceFormatGrid({
                   {item.lengthMm}×{item.widthMm}×{item.heightMm}
                 </td>
                 <td className="p-1">
-                  <input
+                  <CompactFormField
+                    label="Price (VNĐ)"
+                    iconKind="money"
                     type="number"
-                    className={inputClass}
                     value={state.unitPrice}
                     disabled={!editable}
-                    onChange={(e) => onPriceChange(item.lineNumber, { unitPrice: e.target.value })}
+                    onChange={(v) => onPriceChange(item.lineNumber, { unitPrice: v })}
                   />
                 </td>
                 <td className="px-2 py-2 text-[var(--color-text-muted)]">
@@ -70,11 +69,12 @@ export function PriceFormatGrid({
                 </td>
                 <td className="px-2 py-2">{item.quantity.toLocaleString("vi-VN")}</td>
                 <td className="p-1">
-                  <input
-                    className={inputClass}
+                  <CompactFormField
+                    label="Remark"
+                    iconKind="note"
                     value={state.lineRemark}
                     disabled={!editable}
-                    onChange={(e) => onPriceChange(item.lineNumber, { lineRemark: e.target.value })}
+                    onChange={(v) => onPriceChange(item.lineNumber, { lineRemark: v })}
                   />
                 </td>
               </tr>
@@ -103,6 +103,7 @@ export function consolidationLinePayload(
   prices: Record<number, { unitPrice: string; lineRemark: string }>,
 ) {
   return items.map((item) => ({
+    ...(item.id ? { id: item.id } : {}),
     lineNumber: item.lineNumber,
     unitPrice: Number(prices[item.lineNumber]?.unitPrice ?? item.unitPrice ?? 0),
     lineRemark: prices[item.lineNumber]?.lineRemark?.trim() || null,

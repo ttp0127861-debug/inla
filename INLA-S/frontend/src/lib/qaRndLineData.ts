@@ -1,5 +1,92 @@
-import type { QaData, QaRunPaperStructure, QuotationDetailResponse, RndData, QaLineDataRow, RndLineDataRow } from "../api/quotations";
+import type {
+  LineItem,
+  QuotationDetailResponse,
+  QaData,
+  QaLineDataRow,
+  QaRunPaperStructure,
+  RndData,
+  RndLineDataRow,
+} from "../api/quotations";
+import { isPalletCartonsPerLayer, isPalletLayerCount, isPalletWrapRounds } from "./palletDiagram";
 import { resolvedLineItems } from "./lineItems";
+import { shouldAttemptPerLineQaFetch } from "./quotationLineQaCache";
+import { shouldAttemptPerLineRndFetch } from "./quotationLineRndCache";
+
+/** QA fields that may show a “từ Sales” hint when pre-filled from BM02 line notes. */
+export type QaSalesHintKey = "burstStandard" | "compressionStandard" | "runBurstStandard" | "runCompressionStandard" | "qaNote" | "runQaNote";
+
+function burstHintFromSales(line: LineItem): string {
+  const parts = [line.burstWithDriverNote, line.burstWithoutDriverNote]
+    .map((value) => value?.trim())
+    .filter(Boolean);
+  return parts.join(" / ");
+}
+
+function applySalesBm02QaHints(row: QaLinePayload, line: LineItem): { row: QaLinePayload; hints: Set<QaSalesHintKey> } {
+  const hints = new Set<QaSalesHintKey>();
+  const next = { ...row };
+  const burst = burstHintFromSales(line);
+  const compression = line.compressionStrengthNote?.trim() ?? "";
+  const paper = line.paperStructureNote?.trim() ?? "";
+
+  if (burst) {
+    if (!next.burstStandard.trim()) {
+      next.burstStandard = burst;
+      hints.add("burstStandard");
+    }
+    if (!next.runBurstStandard.trim()) {
+      next.runBurstStandard = burst;
+      hints.add("runBurstStandard");
+    }
+  }
+  if (compression) {
+    if (!next.compressionStandard.trim()) {
+      next.compressionStandard = compression;
+      hints.add("compressionStandard");
+    }
+    if (!next.runCompressionStandard.trim()) {
+      next.runCompressionStandard = compression;
+      hints.add("runCompressionStandard");
+    }
+  }
+  if (paper) {
+    if (!next.qaNote.trim()) {
+      next.qaNote = paper;
+      hints.add("qaNote");
+    }
+    if (!next.runQaNote.trim()) {
+      next.runQaNote = paper;
+      hints.add("runQaNote");
+    }
+  }
+  const weight =
+    line.productWeightG != null && Number.isFinite(line.productWeightG) ? String(line.productWeightG) : "";
+  if (weight) {
+    if (!next.weightLimitStandard.trim()) next.weightLimitStandard = weight;
+    if (!next.runWeightLimitStandard.trim()) next.runWeightLimitStandard = weight;
+  }
+  return { row: next, hints };
+}
+
+export function qaSalesHintKeysForLine(line: LineItem, row: QaLinePayload): Set<QaSalesHintKey> {
+  const hints = new Set<QaSalesHintKey>();
+  const burst = burstHintFromSales(line);
+  const compression = line.compressionStrengthNote?.trim() ?? "";
+  const paper = line.paperStructureNote?.trim() ?? "";
+  if (burst) {
+    if (!row.burstStandard.trim()) hints.add("burstStandard");
+    if (!row.runBurstStandard.trim()) hints.add("runBurstStandard");
+  }
+  if (compression) {
+    if (!row.compressionStandard.trim()) hints.add("compressionStandard");
+    if (!row.runCompressionStandard.trim()) hints.add("runCompressionStandard");
+  }
+  if (paper) {
+    if (!row.qaNote.trim()) hints.add("qaNote");
+    if (!row.runQaNote.trim()) hints.add("runQaNote");
+  }
+  return hints;
+}
 
 export type QaLinePayload = {
   lineNumber: number;
@@ -100,6 +187,9 @@ export type RndLinePayload = {
   dieQuoteCode: string;
   productionPlan: string;
   rndNote: string;
+  palletCartonsPerLayer: number | null;
+  palletLayers: number | null;
+  palletWrapRounds: number;
 };
 
 export function emptyQaLinePayload(lineNumber: number): QaLinePayload {
@@ -170,6 +260,9 @@ export function emptyRndLinePayload(lineNumber: number): RndLinePayload {
     dieQuoteCode: "",
     productionPlan: "",
     rndNote: "",
+    palletCartonsPerLayer: null,
+    palletLayers: null,
+    palletWrapRounds: 0,
   };
 }
 
@@ -285,24 +378,45 @@ function qaRowFromApi(row: QaLineDataRow): Partial<QaLinePayload> {
   };
 }
 
-/** One QA editor row per line; legacy cycle `qaData` fills defaults until `qaLineData` exists per line. */
-export function buildQaLineState(detail: QuotationDetailResponse): QaLinePayload[] {
-  const lines = resolvedLineItems(detail);
+function buildQaLinePayloadForLineItem(detail: QuotationDetailResponse, li: LineItem): QaLinePayload {
   const qa = detail.qaData;
   const legacy = qa ? legacyQaFields(qa) : ({} as Omit<QaLinePayload, "lineNumber">);
   const perLine = new Map((qa?.qaLineData ?? []).map((row) => [row.lineNumber, row]));
+  const n = li.lineNumber;
+  const fromApi = perLine.get(n);
+  const merged: QaLinePayload = {
+    ...emptyQaLinePayload(n),
+    ...legacy,
+    ...(fromApi ? qaRowFromApi(fromApi) : {}),
+    lineNumber: n,
+  };
+  const withSales = applySalesBm02QaHints(merged, li).row;
+  return { ...withSales, runPaperStructures: resolveRunPaperStructures(withSales) };
+}
 
-  return lines.map((li) => {
-    const n = li.lineNumber;
-    const fromApi = perLine.get(n);
-    const merged: QaLinePayload = {
-      ...emptyQaLinePayload(n),
-      ...legacy,
-      ...(fromApi ? qaRowFromApi(fromApi) : {}),
-      lineNumber: n,
-    };
-    return { ...merged, runPaperStructures: resolveRunPaperStructures(merged) };
-  });
+/** One QA editor row per line; legacy cycle `qaData` fills defaults until `qaLineData` exists per line. */
+export function buildQaLineState(detail: QuotationDetailResponse): QaLinePayload[] {
+  return resolvedLineItems(detail).map((li) => buildQaLinePayloadForLineItem(detail, li));
+}
+
+export function buildQaLinePayloadForLine(
+  detail: QuotationDetailResponse,
+  lineNumber: number,
+  lineOverride?: LineItem,
+): QaLinePayload | null {
+  const lines = resolvedLineItems(detail);
+  const li = lineOverride ?? lines.find((row) => row.lineNumber === lineNumber);
+  if (!li) return null;
+  return buildQaLinePayloadForLineItem(detail, li);
+}
+
+/** Landing `lineItems` thiếu BM02 — cần GET `.../line-items/{n}/sales` để prefill QA từ Sales. */
+export function qaLineItemNeedsSalesEnrichment(line: LineItem): boolean {
+  const hasPaper = Boolean(line.paperStructureNote?.trim());
+  const hasBurst = Boolean(line.burstWithDriverNote?.trim() || line.burstWithoutDriverNote?.trim());
+  const hasCompression = Boolean(line.compressionStrengthNote?.trim());
+  const hasWeight = line.productWeightG != null && Number.isFinite(line.productWeightG);
+  return !(hasPaper || hasBurst || hasCompression || hasWeight);
 }
 
 function legacyRndFields(rnd: RndData | null | undefined): Omit<RndLinePayload, "lineNumber"> {
@@ -315,6 +429,9 @@ function legacyRndFields(rnd: RndData | null | undefined): Omit<RndLinePayload, 
     dieQuoteCode: rnd?.dieQuoteCode ?? "",
     productionPlan: rnd?.productionPlan ?? "",
     rndNote: rnd?.rndNote ?? "",
+    palletCartonsPerLayer: rnd?.palletCartonsPerLayer ?? null,
+    palletLayers: rnd?.palletLayers ?? null,
+    palletWrapRounds: rnd?.palletWrapRounds ?? 0,
   };
 }
 
@@ -328,6 +445,9 @@ function rndRowFromApi(row: RndLineDataRow): Partial<RndLinePayload> {
     dieQuoteCode: row.dieQuoteCode ?? "",
     productionPlan: row.productionPlan ?? "",
     rndNote: row.rndNote ?? "",
+    palletCartonsPerLayer: row.palletCartonsPerLayer ?? null,
+    palletLayers: row.palletLayers ?? null,
+    palletWrapRounds: row.palletWrapRounds ?? 0,
   };
 }
 
@@ -369,6 +489,15 @@ export function validateRndLines(rows: RndLinePayload[]): string[] {
   for (const row of rows) {
     const n = row.lineNumber;
     if (!row.productionPlan.trim()) errors.push(`Dòng ${n} — Phương án sản xuất (RND-11)`);
+    if (!isPalletCartonsPerLayer(row.palletCartonsPerLayer)) {
+      errors.push(`Dòng ${n} — Chọn số thùng/lớp pallet (10–16)`);
+    }
+    if (!isPalletLayerCount(row.palletLayers)) {
+      errors.push(`Dòng ${n} — Chọn số lớp pallet (4–7)`);
+    }
+    if (!isPalletWrapRounds(row.palletWrapRounds)) {
+      errors.push(`Dòng ${n} — Số vòng màng phim không hợp lệ (0–10)`);
+    }
   }
   return errors;
 }
@@ -382,6 +511,28 @@ export function serverSupportsQaLinePersist(detail: QuotationDetailResponse): bo
 export function serverSupportsRndLinePersist(detail: QuotationDetailResponse): boolean {
   const r = detail.rndData;
   return r != null && "rndLineData" in r;
+}
+
+/** Cho phép nhập form QA khi role được edit — bulk hoặc per-line GET chưa bị 404. */
+export function qaLineFormEditable(detail: QuotationDetailResponse, canEditRole: boolean): boolean {
+  if (!canEditRole) return false;
+  return serverSupportsQaLinePersist(detail) || shouldAttemptPerLineQaFetch();
+}
+
+/** Cho phép nhập form R&D khi role được edit — bulk hoặc per-line GET chưa bị 404. */
+export function rndLineFormEditable(detail: QuotationDetailResponse, canEditRole: boolean): boolean {
+  if (!canEditRole) return false;
+  return serverSupportsRndLinePersist(detail) || shouldAttemptPerLineRndFetch();
+}
+
+/** Merge GET `.../line-items/{n}/qa` over editor row (keeps local lineNumber). */
+export function mergeQaLinePayloadFromPerLineGet(row: QaLinePayload, api: QaLineDataRow): QaLinePayload {
+  const merged = { ...row, ...qaRowFromApi(api), lineNumber: row.lineNumber };
+  return { ...merged, runPaperStructures: resolveRunPaperStructures(merged) };
+}
+
+export function mergeRndLinePayloadFromPerLineGet(row: RndLinePayload, api: RndLineDataRow): RndLinePayload {
+  return { ...row, ...rndRowFromApi(api), lineNumber: row.lineNumber };
 }
 
 export function qaLinePayloadToApiRow(row: QaLinePayload): QaLineDataRow {
@@ -459,6 +610,9 @@ export function rndLinePayloadToApiRow(row: RndLinePayload): RndLineDataRow {
     dieQuoteCode: row.dieQuoteCode.trim() || undefined,
     productionPlan: row.productionPlan.trim() || undefined,
     rndNote: row.rndNote.trim() || undefined,
+    palletCartonsPerLayer: row.palletCartonsPerLayer ?? undefined,
+    palletLayers: row.palletLayers ?? undefined,
+    palletWrapRounds: row.palletWrapRounds,
   };
 }
 

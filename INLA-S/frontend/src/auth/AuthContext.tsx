@@ -4,9 +4,9 @@ import {
   cognitoConfirmPassword,
   cognitoSignIn,
   cognitoSignOut,
-  currentUser,
   type AuthUser,
 } from "./cognito";
+import { establishSession, hydrateAuthUser } from "./sessionUser";
 
 type AuthStatus = "loading" | "authenticated" | "anonymous";
 
@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    currentUser()
+    establishSession()
       .then((next) => {
         if (!active) return;
         setUser(next);
@@ -63,15 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async signInWithPassword(email, password) {
         const result = await cognitoSignIn(email, password);
         if (result.step === "new-password") return { step: "new-password" };
-        setUser(result.user);
+        const hydrated = await hydrateAuthUser(result.user);
+        setUser(hydrated);
         setStatus("authenticated");
-        return { step: "done", groups: result.user.groups };
+        return { step: "done", groups: hydrated.groups };
       },
       async completeNewPassword(password) {
         const next = await cognitoConfirmPassword(password);
-        setUser(next);
+        const hydrated = await hydrateAuthUser(next);
+        setUser(hydrated);
         setStatus("authenticated");
-        return next.groups;
+        return hydrated.groups;
       },
       async signOutUser() {
         await clearSession();

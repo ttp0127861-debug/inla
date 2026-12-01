@@ -5,9 +5,17 @@ import {
   type TaskType,
   type WorkflowStatus,
 } from "../api/quotations";
+import type { AuthUser } from "../auth/cognito";
+import { quotationDisplayCustomerName } from "./quotationMappers";
 import { DEFAULT_PAGE_SIZE } from "./pagination";
 import { cycleTypeLabel, slaAlertLabel, taskTypeLabel } from "./quotationLabels";
 import { quoteHref } from "../pages/quotation/quotationContext";
+import { viewerIsSales } from "./quotationAccess";
+import {
+  fetchAllQuotationsExcludingDraft,
+  isQuotationListForbidden,
+  mapQuotationTableRowToWorkRow,
+} from "./operationalQuotationList";
 
 export type SlaFilter = "all" | "overdue" | "warning" | "normal";
 
@@ -15,6 +23,7 @@ export type TaskInboxRow = {
   quotationCode: string;
   customerName: string;
   cycleLabel: string;
+  workflowStatus?: WorkflowStatus;
   stepLabel: string;
   deadlineLabel: string;
   slaBadge: string;
@@ -28,7 +37,6 @@ export function workflowPhaseLabel(status: WorkflowStatus): string {
   const map: Record<WorkflowStatus, string> = {
     draft: "Bản nháp",
     cancelled: "Đã hủy",
-    executor_intake: "Chờ phòng điều phối tiếp nhận",
     qa_rnd_review: "Vòng QA / R&D",
     executor_consolidation: "Tổng hợp báo giá",
     accounting_review: "Vòng chi phí",
@@ -40,12 +48,10 @@ export function workflowPhaseLabel(status: WorkflowStatus): string {
 }
 
 export function taskTabHref(code: string, taskType: TaskType): string {
-  const segment: Record<TaskType, string> = {
-    executor_intake: "",
+  const segment: Partial<Record<TaskType, string>> = {
     qa_review: "qa",
     rnd_review: "qa",
     executor_consolidation: "consolidation",
-    accounting_review: "accounting",
     director_review: "approval",
   };
   const path = segment[taskType];
@@ -94,8 +100,9 @@ export function mapTaskInboxItem(item: TaskInboxItem): TaskInboxRow {
       : "—";
   return {
     quotationCode: quotation.code,
-    customerName: quotation.customerName ?? "—",
+    customerName: quotationDisplayCustomerName(quotation),
     cycleLabel: `${workflowPhaseLabel(quotation.workflowStatus)} · ${cycleTypeLabel(quotation.currentCycleType)}`,
+    workflowStatus: quotation.workflowStatus,
     stepLabel: taskTypeLabel(task.taskType),
     deadlineLabel: formatDeadline(task.slaDeadlineAt),
     slaBadge: slaBadgeText(task),
@@ -123,7 +130,33 @@ async function fetchAllTaskInboxPages(slaFilter: SlaFilter): Promise<TaskInboxRo
   return rows;
 }
 
-/** Loads all inbox rows for the current user (role-scoped server-side). */
-export async function loadTaskInbox(_groups: string[], slaFilter: SlaFilter = "all"): Promise<TaskInboxRow[]> {
-  return fetchAllTaskInboxPages(slaFilter);
+/**
+ * Sales-only: open tasks từ GET `/tasks`.
+ * Các role khác: mọi báo giá không draft từ GET `/quotations` (toàn công ty).
+ */
+export type LoadTaskInboxResult = {
+  rows: TaskInboxRow[];
+  /** Backend chưa mở GET `/quotations` cho role này — đã fallback `/tasks`. */
+  quotationListForbidden?: boolean;
+};
+
+export const QUOTATION_LIST_FORBIDDEN_HINT =
+  "API chưa cấp quyền liệt kê toàn bộ báo giá (GET /quotations). Đang hiển thị task inbox.";
+
+export async function loadTaskInbox(
+  user: AuthUser | null | undefined,
+  slaFilter: SlaFilter = "all",
+): Promise<LoadTaskInboxResult> {
+  if (viewerIsSales(user)) {
+    return { rows: await fetchAllTaskInboxPages(slaFilter) };
+  }
+  try {
+    const quotations = await fetchAllQuotationsExcludingDraft();
+    const rows = quotations.map((q) => mapQuotationTableRowToWorkRow(q, user));
+    rows.sort((a, b) => b.sortKey - a.sortKey);
+    return { rows };
+  } catch (error) {
+    if (!isQuotationListForbidden(error)) throw error;
+    return { rows: await fetchAllTaskInboxPages("all"), quotationListForbidden: true };
+  }
 }

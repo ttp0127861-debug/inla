@@ -112,7 +112,7 @@ BA/Product
 Trước validation final.
 OQ-CUS-06
 Doanh nghiệp có bắt buộc tạo Contact trong cùng transaction Create Customer?
-Cho lưu Customer trước; chặn Submit quotation nếu chưa có Contact hoạt động.
+Cho lưu Customer trước. Dropdown và lúc lưu, đổi khách, gửi xử lý chỉ khi `customers.status = 1` và có contact `is_primary = true`, `status = 1`. Query dropdown: `status=1&hasPrimaryContact=true`.
 Create flow.
 Business Owner
 Trước Figma form.
@@ -518,7 +518,7 @@ Tech Lead
 Trước schema/API.
 OQ-TECH-05
 Chiến lược optimistic locking/idempotency?
-Bắt buộc về nguyên tắc; chi tiết trong Technical Design.
+Header báo giá đã chốt: không có cột `version`, lần lưu tới sau ghi đè. Lệnh workflow vẫn kiểm tra trạng thái. Spec delta 2026-11-16-quotation-header.
 Consistency.
 Tech Lead
 Trước workflow coding.

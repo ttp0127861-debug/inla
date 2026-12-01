@@ -9,7 +9,6 @@ const GROUP_ORDER = ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "QA", "R&D", "ACC
 const QUOTATION_ROLES = new Set(GROUP_ORDER);
 
 const TASK_ROLE = {
-  executor_intake: "EXECUTOR",
   qa_review: "QA",
   rnd_review: "R&D",
   executor_consolidation: "EXECUTOR",
@@ -181,9 +180,19 @@ function isAdmin(event) {
   return getPrincipal(event).role === "ADMIN";
 }
 
+function requireAdmin(event) {
+  const denied = requireQuotationModule(event);
+  if (denied) return denied;
+  if (!isAdmin(event)) {
+    return fail(403, "FORBIDDEN", "Only ADMIN can perform this action.");
+  }
+  return null;
+}
+
 module.exports = {
   requireQuotationModule,
   requireSales,
+  requireAdmin,
   requireWorkflowMutation,
   requireRole,
   requireTaskRole,

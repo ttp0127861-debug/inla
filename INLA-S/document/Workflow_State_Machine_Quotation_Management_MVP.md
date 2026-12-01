@@ -57,7 +57,6 @@ REJECTED là kết quả nội bộ; LOST là kết quả khách hàng không ch
 Task Status mô tả tiến độ của từng phòng ban, không thay thế Workflow Status.
 3. Workflow tổng thể
 DRAFT
-  → EXECUTOR_INTAKE
   → QA_RND_REVIEW
        ├─ QA task
        └─ R&D task
@@ -79,7 +78,7 @@ REJECTED hoặc LOST
   → Sales khởi tạo re-submit
   → Chuẩn bị dữ liệu trong DRAFT của cycle RE_SUBMIT
   → Sales nhập lý do và submit
-  → EXECUTOR_INTAKE
+  → QA_RND_REVIEW
   → chạy lại toàn bộ workflow với SLA RE_SUBMIT
 4. Workflow Status chính thức
 Code
@@ -91,15 +90,10 @@ DRAFT
 Bản nháp
 Quotation mới hoặc cycle re-submit đang được Sales chuẩn bị.
 Sales Owner
-Submit hoặc Hủy.
-EXECUTOR_INTAKE
-Trưởng phòng Kế hoạch tiếp nhận
-Sales submit hợp lệ.
-EXECUTOR: phạm vi task
-Complete → QA_RND_REVIEW.
+Submit. Chỉ Admin hủy.
 QA_RND_REVIEW
 QA và R&D đang xử lý
-EXECUTOR intake hoàn thành; tạo 2 task song song.
+Sales submit hợp lệ; tạo 2 task song song.
 QA/R&D: phần của role
 Cả hai Complete → EXECUTOR_CONSOLIDATION.
 EXECUTOR_CONSOLIDATION
@@ -129,7 +123,7 @@ Sales Owner: khởi tạo re-submit
 Cycle kết thúc; có thể re-submit.
 CANCELLED
 Đã hủy
-Sales hủy khi DRAFT.
+Admin hủy từ mọi trạng thái khác cancelled.
 Không
 Trạng thái kết thúc.
 
@@ -191,28 +185,16 @@ Sales Owner
 Không yêu cầu form hoàn chỉnh.
 DRAFT
 TR-03
-DRAFT
+Mọi trạng thái trừ CANCELLED
 Hủy
-Sales Owner
-Quotation chưa từng submit trong cycle hiện tại.
+ADMIN
+Không phụ thuộc bước workflow.
 CANCELLED
 TR-04
 DRAFT
 Submit
 Sales Owner
 Pass field validation; nếu RE_SUBMIT phải có lý do.
-EXECUTOR_INTAKE
-TR-05
-EXECUTOR_INTAKE
-Bắt đầu xử lý
-EXECUTOR
-Task PENDING.
-Workflow giữ nguyên; task IN_PROGRESS
-TR-06
-EXECUTOR_INTAKE
-Hoàn thành
-EXECUTOR
-Task active; không có field chuyên môn bắt buộc.
 QA_RND_REVIEW
 TR-07
 QA_RND_REVIEW
@@ -291,15 +273,13 @@ Cycle mới DRAFT/RE_SUBMIT
 7.1 Sales Submit
 Chỉ Sales Owner.
 Quotation/current cycle phải ở DRAFT.
-Customer đang hoạt động và có quan hệ với Sales.
-Contact hợp lệ: Doanh nghiệp bắt buộc có Người liên hệ; Cá nhân có thể dùng chính Customer nếu không có Contact.
+Customer đang hoạt động, có quan hệ với Sales, và có ít nhất một người liên hệ chính đang dùng.
+Contact được chọn phải đang dùng và thuộc khách đó. Cá nhân không dùng thông tin khách thay cho người liên hệ.
 Các trường carton bắt buộc phải hợp lệ.
 Cycle RE_SUBMIT bắt buộc có lý do re-submit.
 Backend tái kiểm tra toàn bộ điều kiện và chống submit lặp.
-7.2 EXECUTOR tiếp nhận
-Có thể PENDING→IN_PROGRESS hoặc PENDING→COMPLETED.
-Không có field chuyên môn bắt buộc ở MVP.
-Khi Complete, hệ thống tạo đồng thời task QA và R&D, mỗi task có SLA cycle riêng bắt đầu cùng thời điểm logic.
+7.2 Bỏ tiếp nhận
+Không có bước EXECUTOR tiếp nhận. Submit tạo đồng thời task QA và R&D, mỗi task có SLA cycle riêng bắt đầu cùng thời điểm gửi.
 7.3 QA Complete
 Validation
 Quy tắc
@@ -418,8 +398,8 @@ Lý do
 Không bắt buộc.
 Bắt buộc.
 Điểm bắt đầu xử lý
-EXECUTOR_INTAKE.
-EXECUTOR_INTAKE.
+QA_RND_REVIEW.
+QA_RND_REVIEW.
 Workflow
 Đầy đủ toàn bộ bước.
 Đầy đủ toàn bộ bước.
@@ -441,7 +421,7 @@ Sales chọn Re-submit từ REJECTED hoặc LOST.
 Hệ thống tạo cycle mới loại RE_SUBMIT ở DRAFT và liên kết cycle trước.
 Sales nhập lý do bắt buộc và có thể sửa dữ liệu đầu vào.
 Sales submit; backend validate và khóa dữ liệu Sales trong khi workflow chạy.
-Hệ thống tạo EXECUTOR_INTAKE task và SLA theo cấu hình Re-submit.
+Hệ thống tạo task QA và R&D cùng SLA Re-submit.
 Toàn bộ workflow chạy lại; lịch sử hiển thị theo cycle.
 10. SLA Specification
 Công đoạn/Task
@@ -449,20 +429,15 @@ NEW
 RE_SUBMIT
 Bắt đầu
 Kết thúc
-EXECUTOR_INTAKE
-2 giờ
-1 giờ
-Sales submit và task được tạo.
-EXECUTOR Complete.
 QA_REVIEW
 4 giờ
 2 giờ
-EXECUTOR intake Complete.
+Sales submit và task được tạo.
 QA Complete.
 RND_REVIEW
 4 giờ
 2 giờ
-EXECUTOR intake Complete.
+Sales submit và task được tạo.
 R&D Complete.
 EXECUTOR_CONSOLIDATION
 4 giờ
@@ -518,10 +493,6 @@ Task được tạo
 Task active song song
 Workflow Status
 Sales Submit
-EXECUTOR_INTAKE
-Không
-EXECUTOR_INTAKE
-EXECUTOR intake Complete
 QA_REVIEW và RND_REVIEW
 Có, 2 task
 QA_RND_REVIEW
@@ -577,9 +548,9 @@ Không
 Không
 Không
 Không
-Start/Complete intake
+Start/Complete intake đã bỏ
 Không
-Có
+Không
 Không
 Không
 Không
@@ -689,11 +660,8 @@ Workflow Status
 Action chính hiển thị
 View mặc định
 DRAFT
-Lưu nháp, Submit, Hủy; nếu clone/re-submit hiển thị nguồn/lý do.
-Form Sales có thể sửa.
-EXECUTOR_INTAKE
-Bắt đầu xử lý, Hoàn thành cho EXECUTOR.
-Dữ liệu Sales read-only + task panel.
+Sales Owner: Lưu nháp, Submit, Xóa. Admin: Hủy. Nếu clone/re-submit hiển thị nguồn/lý do.
+Form Sales có thể sửa khi đúng owner.
 QA_RND_REVIEW
 Action riêng cho QA hoặc R&D; hiển thị tiến độ cả hai task.
 Hai section/tabs; role chỉ sửa section của mình.
@@ -719,7 +687,7 @@ Read-only.
 16. Quy tắc backend và tính nhất quán
 Backend là nguồn quyết định state transition; frontend chỉ hỗ trợ trải nghiệm và validation sớm.
 Mỗi command phải kiểm tra current status, role và data scope tại thời điểm xử lý.
-Dùng optimistic locking/version để chặn cập nhật đồng thời trên quotation/task.
+Header báo giá không có cột `version`. Hai lần lưu nháp ghi đè theo lệnh tới sau. Mọi lệnh đổi trạng thái vẫn kiểm tra `workflow_status` hiện tại. Task không dùng cột `version` của header.
 Complete/Approve/Reject cần idempotency hoặc kiểm tra trạng thái để tránh tạo task tiếp theo hai lần.
 Parallel join QA/R&D phải atomic và chỉ tạo một task EXECUTOR tổng hợp.
 SLA duration được snapshot khi task tạo để lịch sử không đổi khi Admin sửa cấu hình.
@@ -777,7 +745,7 @@ Workflow tuyến tính và parallel join QA/R&D.
 Status, actor, action, validation, outcome và điều kiện re-submit.
 SLA từng công đoạn cho New/Re-submit; 24/7; alert cam/đỏ.
 Không Return/Reopen/Pause; Complete trực tiếp được phép.
-Sales Owner 1-1 với quotation; Admin không thao tác nghiệp vụ thay role.
+Sales Owner 1-1 với quotation. Admin xem mọi báo giá kể cả nháp, không sửa và không xóa; chỉ Admin hủy, mọi trạng thái trừ cancelled.
 18.2 Còn mở nhưng không đổi state machine
 Format mã quotation/cycle/revision.
 Mã lỗi nghiệp vụ/API cụ thể.

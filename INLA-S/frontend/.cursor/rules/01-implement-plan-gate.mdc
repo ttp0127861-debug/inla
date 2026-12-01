@@ -1,0 +1,41 @@
+---
+description: Require an implementation plan and user approval before any code or config writes.
+alwaysApply: true
+---
+
+# Implement plan gate (INLA-S frontend)
+
+Applies to every task that would **change** the repo (create, edit, delete files under `frontend/`, or shell commands that mutate project state).
+
+## Prompt chỉ hỏi «hiểu không» / confirm — chờ approve (ưu tiên)
+
+Nếu user **chủ yếu** hỏi agent có hiểu yêu cầu không («Bạn hiểu không?», «hiểu ý chứ?», …) mà **chưa** ra lệnh làm:
+
+- **Chỉ** reply: tóm tắt lại hiểu biết + hỏi user xác nhận đúng và approve triển khai.
+- **Không** write/edit/delete hay mutate trong **cùng turn đó**.
+- Implement ở turn **sau** khi user approve.
+
+## Default: plan first, code after approval
+
+1. **Do not** use write/edit/delete tools or mutating shell until the user has **approved** an implementation plan for this task.
+2. **You may** read files, search the codebase, and run **read-only** commands to draft an accurate plan. If the plan touches a screen, that read **must** include `../document/ui/{MODULE}/{NN}/` before the plan is posted (`03-read-screen-ui-before-change.mdc`).
+3. Post the plan using skill **`frontend-plan-template`** (template, unclear-requirements handling, what counts as approval). The plan lists the `document/ui` paths read and the rules that constrain the change. Do not implement in the same turn unless an exception below applies.
+
+## Exceptions — no plan gate required
+
+| Situation | Behavior |
+|-----------|----------|
+| Question-only, code review, debugging explanation, "how does X work?" | Answer; no plan unless they ask to fix |
+| User explicitly waives planning | Short acknowledgment, then implement (e.g. "skip plan", "sửa luôn không cần plan") |
+| User only asked to update rules/skills/docs in `.cursor/` for workflow/meta | May edit those items directly when that **is** the whole request |
+| Continuation after prior approval in the **same** chat | Implement; do not re-plan unless scope changed |
+| **Small change** — unambiguous; total diff ≤ 10 lines (added + removed, all files); only under `frontend/`; does **not** change API calls, request/response field names, or validation that mirrors `../backend/<module>/openapi.yaml`; deletes no files | Implement directly, then report files and lines changed. If it grows beyond 10 lines or needs a contract change, stop and post a plan. Does **not** override the «hiểu không?» section above. A small change that touches a screen still requires the `document/ui` read in `03-read-screen-ui-before-change.mdc` before the edit. |
+
+## Forbidden before approval
+
+- `Write`, `StrReplace`, `Delete` on project files
+- `git commit`, installs, or scripts that change generated output — unless the user asked only for that command and scope is explicit
+
+## After implementation
+
+Follow `frontend-specialist.mdc`: minimal diff, `npm test` (when the script exists) and `npm run build` (or `tsc -b`) when logic/UI changed.

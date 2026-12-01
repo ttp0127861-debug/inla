@@ -71,7 +71,7 @@ output "seed_user_temporary_password" {
 # --- api/ ---
 
 output "api_url" {
-  description = "HTTP API base URL (users, customer, quotation routes). No stage prefix."
+  description = "HTTP API base URL (users, customer, quotation, storage routes). No stage prefix."
   value       = data.terraform_remote_state.api.outputs.api_url
 }
 
@@ -88,6 +88,11 @@ output "customer_lambda_function_name" {
 output "quotation_lambda_function_name" {
   description = "Quotation Lambda function name."
   value       = data.terraform_remote_state.api.outputs.quotation_lambda_function_name
+}
+
+output "s3_lambda_function_name" {
+  description = "S3 presign Lambda function name."
+  value       = data.terraform_remote_state.api.outputs.s3_lambda_function_name
 }
 
 output "quotation_attachments_bucket_name" {

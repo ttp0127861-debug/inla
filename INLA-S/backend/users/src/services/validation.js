@@ -40,7 +40,14 @@ function invalid(field) {
   return error;
 }
 
+function rejectClientUserId(body) {
+  if (body.userId !== undefined || body.userid !== undefined) {
+    throw invalid("userId");
+  }
+}
+
 function parseCreate(body) {
+  rejectClientUserId(body);
   const email = cleanEmail(body.email);
   const name = cleanName(body.name);
   const phoneNumber = cleanPhone(body.phoneNumber);
@@ -55,6 +62,7 @@ function parseCreate(body) {
 }
 
 function parseUpdate(body) {
+  rejectClientUserId(body);
   const name = cleanName(body.name);
   const phoneNumber = cleanPhone(body.phoneNumber);
   const role = cleanRole(body.role);

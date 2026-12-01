@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { type FieldIconKind, resolveFieldIcon } from "./fieldIcons";
 
 function foldVietnamese(input: string): string {
   return input
@@ -24,12 +26,16 @@ type ComboboxProps = {
   ariaLabel?: string;
   label?: string;
   labelOnHover?: boolean;
+  showStaticLabel?: boolean;
   required?: boolean;
   requiredInside?: boolean;
   icon?: ReactNode;
+  iconKind?: FieldIconKind;
   allowCustom?: boolean;
   error?: string;
   onDraftChange?: (draft: string) => void;
+  /** Absolutely positioned inside the control (right edge), e.g. add button. */
+  trailing?: ReactNode;
 };
 
 export function Combobox({
@@ -41,13 +47,16 @@ export function Combobox({
   id: idProp,
   ariaLabel,
   label,
-  labelOnHover = false,
+  labelOnHover = true,
+  showStaticLabel = false,
   required,
   requiredInside,
   icon,
+  iconKind,
   allowCustom = true,
   error,
   onDraftChange,
+  trailing,
 }: ComboboxProps) {
   const autoId = useId();
   const inputId = idProp ?? autoId;
@@ -110,18 +119,22 @@ export function Combobox({
 
   const blank = (value ?? "").trim() === "";
   const showAsterisk = Boolean(required && requiredInside && blank);
-  const resolvedLabel = label ?? ariaLabel ?? placeholder ?? "";
+  const resolvedLabel = label ?? ariaLabel ?? placeholder ?? "Chọn";
+  const hoverLabel = labelOnHover && !showStaticLabel;
+  const resolvedIcon = resolveFieldIcon({
+    icon,
+    iconKind: iconKind ?? "search",
+    label: resolvedLabel,
+    as: "input",
+  });
 
-  const inputEl = (
-    <div ref={rootRef} className={`relative min-w-0 flex-1 ${labelOnHover ? "group/field" : ""}`}>
-      {labelOnHover ? (
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 whitespace-nowrap rounded bg-[#111827] px-2 py-1 text-xs font-medium text-white opacity-0 shadow transition-opacity group-hover/field:opacity-100 group-focus-within/field:opacity-100"
-        >
-          {resolvedLabel}
-        </span>
-      ) : null}
+  const padRight = trailing && showAsterisk ? "pr-[4.75rem]" : trailing ? "pr-12" : showAsterisk ? "pr-7" : "pr-3";
+
+  const inputControl = (
+    <div ref={rootRef} className="relative min-w-0 w-full">
+      <span className="pointer-events-none absolute top-1/2 left-2.5 z-[1] -translate-y-1/2 text-[#6b7280]" aria-hidden>
+        {resolvedIcon}
+      </span>
       <input
         id={inputId}
         type="text"
@@ -129,14 +142,14 @@ export function Combobox({
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-label={labelOnHover ? resolvedLabel : ariaLabel ?? placeholder}
+        aria-label={hoverLabel ? resolvedLabel : ariaLabel ?? placeholder}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
         disabled={disabled}
         placeholder={placeholder}
         value={draft}
         autoComplete="off"
-        className={`h-10 w-full rounded-[4px] border-[1.05px] bg-white px-3 text-sm leading-[21px] text-[#111827] outline-none placeholder:text-[#9ca3af] hover:border-[#9ca3af] disabled:cursor-not-allowed disabled:border-[#e5e7eb] disabled:bg-[#f9fafb] disabled:text-[#6b7280] ${showAsterisk ? "pr-7" : ""} ${border}`}
+        className={`h-[var(--form-control-h)] w-full rounded-[4px] border-[1.05px] bg-white pl-9 text-sm leading-[21px] text-[#111827] outline-none placeholder:text-[#9ca3af] hover:border-[#9ca3af] disabled:cursor-not-allowed disabled:border-[#e5e7eb] disabled:bg-[#f9fafb] disabled:text-[#6b7280] ${padRight} ${border}`}
         onFocus={() => {
           if (blurTimer.current) clearTimeout(blurTimer.current);
           setOpen(true);
@@ -153,8 +166,21 @@ export function Combobox({
         onKeyDown={onKeyDown}
       />
       {showAsterisk ? (
-        <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-semibold text-[var(--color-semantic-error)]" aria-hidden>
+        <span
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 font-semibold text-[var(--color-semantic-error)] ${
+            trailing ? "right-11" : "right-2.5"
+          }`}
+          aria-hidden
+        >
           *
+        </span>
+      ) : null}
+      {trailing ? (
+        <span
+          className="absolute top-1/2 right-1 z-[2] -translate-y-1/2"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          {trailing}
         </span>
       ) : null}
       {open && !disabled ? (
@@ -188,19 +214,19 @@ export function Combobox({
           )}
         </ul>
       ) : null}
-      {error ? <p className="mt-1 text-xs text-[var(--color-semantic-error)]">{error}</p> : null}
     </div>
   );
 
   return (
     <div className="w-full">
-      {labelOnHover ? null : label ? (
+      {hoverLabel ? <PrintOnlyFieldLabel label={resolvedLabel} /> : null}
+      {!hoverLabel && label ? (
         <span className="mb-1 block text-sm leading-5 font-semibold text-[var(--color-text-body)]">{label}</span>
       ) : null}
-      <div className={`flex min-w-0 gap-2 ${icon ? "items-center" : ""}`}>
-        {icon ? <span className="text-[#6b7280]" aria-hidden>{icon}</span> : null}
-        {inputEl}
+      <div className="min-w-0 w-full">
+        {hoverLabel ? <ControlWithHoverLabel label={resolvedLabel}>{inputControl}</ControlWithHoverLabel> : inputControl}
       </div>
+      {error ? <p className="mt-1 text-xs text-[var(--color-semantic-error)]">{error}</p> : null}
     </div>
   );
 }

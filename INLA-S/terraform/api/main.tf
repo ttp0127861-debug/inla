@@ -1,8 +1,12 @@
 locals {
-  name_prefix         = "${var.project_name}-${var.environment}"
-  users_lambda_zip    = abspath("${path.module}/../../backend/users/dist/users.zip")
-  customer_lambda_zip   = abspath("${path.module}/../../backend/customer/dist/customer.zip")
-  quotation_lambda_zip  = abspath("${path.module}/../../backend/quotation/dist/quotation.zip")
+  name_prefix          = "${var.project_name}-${var.environment}"
+  users_lambda_zip     = abspath("${path.module}/../../backend/users/dist/users.zip")
+  customer_lambda_zip  = abspath("${path.module}/../../backend/customer/dist/customer.zip")
+  quotation_lambda_zip = abspath("${path.module}/../../backend/quotation/dist/quotation.zip")
+  s3_lambda_zip        = abspath("${path.module}/../../backend/s3/dist/s3.zip")
+  s3_routes = {
+    presign_storage = "POST /storage/presign"
+  }
   users_routes = {
     list_users     = "GET /users"
     get_user       = "GET /users/{username}"
@@ -31,41 +35,44 @@ locals {
     list_history        = "GET /customers/{code}/history"
   }
   quotation_routes = {
-    list_task_inbox              = "GET /tasks"
-    list_quotations              = "GET /quotations"
-    create_quotation             = "POST /quotations"
-    get_quotation                = "GET /quotations/{code}"
-    update_quotation             = "PUT /quotations/{code}"
-    cancel_quotation             = "POST /quotations/{code}/cancel"
-    submit_quotation             = "POST /quotations/{code}/submit"
-    resubmit_prepare             = "POST /quotations/{code}/resubmit/prepare"
-    resubmit_submit              = "POST /quotations/{code}/resubmit/submit"
-    clone_quotation              = "POST /quotations/{code}/clone"
-    patch_business_outcome       = "PATCH /quotations/{code}/business-outcome"
-    task_start                   = "POST /quotations/{code}/tasks/{taskType}/start"
-    task_complete                = "POST /quotations/{code}/tasks/{taskType}/complete"
-    put_qa                       = "PUT /quotations/{code}/qa"
-    put_rnd                      = "PUT /quotations/{code}/rnd"
-    get_development_minutes      = "GET /quotations/{code}/development-minutes"
-    put_development_minutes      = "PUT /quotations/{code}/development-minutes"
-    put_executor_intake          = "PUT /quotations/{code}/executor/intake"
-    put_executor_consolidation   = "PUT /quotations/{code}/executor/consolidation"
-    put_accounting               = "PUT /quotations/{code}/accounting"
-    director_decision            = "POST /quotations/{code}/director/decision"
-    list_history                 = "GET /quotations/{code}/history"
-    list_revisions               = "GET /quotations/{code}/revisions"
-    get_revision                 = "GET /quotations/{code}/revisions/{revisionCode}"
-    similar_by_product           = "GET /quotations/{code}/similar-by-product"
-    similar_by_customer          = "GET /quotations/{code}/similar-by-customer"
-    list_customer_quotations     = "GET /customers/{customerCode}/quotations"
-    list_attachments             = "GET /quotations/{code}/attachments"
-    presign_attachment           = "POST /quotations/{code}/attachments/presign"
-    confirm_attachment           = "POST /quotations/{code}/attachments/confirm"
-    delete_attachment            = "DELETE /quotations/{code}/attachments/{attachmentId}"
-    report_operations            = "GET /reports/operations"
-    report_business              = "GET /reports/business"
-    report_departments           = "GET /reports/departments"
-    report_resubmit              = "GET /reports/resubmit"
+    list_task_inbox            = "GET /tasks"
+    list_quotations            = "GET /quotations"
+    get_quotation              = "GET /quotations/{code}"
+    get_line_item_sales        = "GET /quotations/{code}/line-items/{lineNumber}/sales"
+    get_line_item_qa           = "GET /quotations/{code}/line-items/{lineNumber}/qa"
+    put_line_item_qa           = "PUT /quotations/{code}/line-items/{lineNumber}/qa"
+    get_line_item_rnd          = "GET /quotations/{code}/line-items/{lineNumber}/rnd"
+    put_line_item_rnd          = "PUT /quotations/{code}/line-items/{lineNumber}/rnd"
+    update_quotation           = "PUT /quotations/{code}"
+    cancel_quotation           = "POST /quotations/{code}/cancel"
+    submit_quotation           = "POST /quotations/{code}/submit"
+    resubmit_prepare           = "POST /quotations/{code}/resubmit/prepare"
+    resubmit_submit            = "POST /quotations/{code}/resubmit/submit"
+    clone_quotation            = "POST /quotations/{code}/clone"
+    patch_business_outcome     = "PATCH /quotations/{code}/business-outcome"
+    task_start                 = "POST /quotations/{code}/tasks/{taskType}/start"
+    task_complete              = "POST /quotations/{code}/tasks/{taskType}/complete"
+    put_qa                     = "PUT /quotations/{code}/qa"
+    put_rnd                    = "PUT /quotations/{code}/rnd"
+    get_development_minutes    = "GET /quotations/{code}/development-minutes"
+    put_development_minutes    = "PUT /quotations/{code}/development-minutes"
+    put_executor_intake        = "PUT /quotations/{code}/executor/intake"
+    put_executor_consolidation = "PUT /quotations/{code}/executor/consolidation"
+    put_accounting             = "PUT /quotations/{code}/accounting"
+    director_decision          = "POST /quotations/{code}/director/decision"
+    list_history               = "GET /quotations/{code}/history"
+    list_revisions             = "GET /quotations/{code}/revisions"
+    get_revision               = "GET /quotations/{code}/revisions/{revisionCode}"
+    similar_by_product         = "GET /quotations/{code}/similar-by-product"
+    similar_by_customer        = "GET /quotations/{code}/similar-by-customer"
+    list_customer_quotations   = "GET /customers/{customerCode}/quotations"
+    list_attachments           = "GET /quotations/{code}/line-items/{lineNumber}/attachments/sales"
+    confirm_attachment         = "POST /quotations/{code}/attachments/confirm"
+    delete_attachment          = "DELETE /quotations/{code}/attachments/{attachmentId}"
+    report_operations          = "GET /reports/operations"
+    report_business            = "GET /reports/business"
+    report_departments         = "GET /reports/departments"
+    report_resubmit            = "GET /reports/resubmit"
   }
 }
 
@@ -301,14 +308,12 @@ resource "aws_lambda_function" "quotation" {
   environment {
     variables = {
       DATABASE_URL        = local.database_url
-      ATTACHMENTS_BUCKET  = aws_s3_bucket.quotation_attachments.id
       ATTACHMENTS_ENABLED = "true"
     }
   }
 
   depends_on = [
     aws_iam_role_policy_attachment.quotation_logs,
-    aws_iam_role_policy.quotation_attachments_s3,
     aws_cloudwatch_log_group.quotation,
   ]
 }

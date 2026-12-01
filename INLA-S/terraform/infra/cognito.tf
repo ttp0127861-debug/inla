@@ -238,3 +238,30 @@ resource "aws_cognito_user_in_group" "seed" {
   group_name   = aws_cognito_user_group.this[each.value.group_name].name
   username     = aws_cognito_user.seed[each.value.user_key].username
 }
+
+# Dedicated executor account. Password is permanent and supplied only at apply
+# time, so this user stays outside seed_users (those share one temporary password).
+resource "aws_cognito_user" "executor" {
+  user_pool_id = aws_cognito_user_pool.main.id
+  username     = "executor@inla.vn"
+
+  attributes = {
+    email          = "executor@inla.vn"
+    email_verified = "true"
+    name           = "Executor"
+    "custom:level" = "staff"
+  }
+
+  password       = var.executor_password
+  message_action = "SUPPRESS"
+
+  lifecycle {
+    ignore_changes = all
+  }
+}
+
+resource "aws_cognito_user_in_group" "executor" {
+  user_pool_id = aws_cognito_user_pool.main.id
+  group_name   = aws_cognito_user_group.this["EXECUTOR"].name
+  username     = aws_cognito_user.executor.username
+}

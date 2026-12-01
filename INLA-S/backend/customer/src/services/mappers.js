@@ -1,7 +1,7 @@
-function mapCustomer(row) {
-  if (!row) return null;
+function mapCustomerFields(row) {
+  const customerId = row.customer_id ?? row.id;
   return {
-    id: row.id,
+    id: customerId,
     code: row.code,
     customerType: row.customer_type,
     name: row.name,
@@ -13,18 +13,21 @@ function mapCustomer(row) {
     province: row.province,
     website: row.website,
     notes: row.notes,
-    status: row.status,
+    status: Number(row.status),
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    createdBy: row.created_by,
-    updatedBy: row.updated_by,
+    createdBy: row.created_by ?? null,
   };
 }
 
-function mapContact(row) {
+function mapCustomer(row) {
+  if (!row) return null;
+  return mapCustomerFields(row);
+}
+
+function mapCustomerSnapshotContact(row) {
   if (!row) return null;
   return {
-    id: row.id,
+    id: row.contact_id,
     customerId: row.customer_id,
     fullName: row.full_name,
     jobTitle: row.job_title,
@@ -33,9 +36,53 @@ function mapContact(row) {
     phone: row.phone,
     notes: row.notes,
     isPrimary: row.is_primary,
-    status: row.status,
+    status: Number(row.status),
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdBy: row.created_by ?? null,
+  };
+}
+
+function mapCustomerSnapshot(row, contactRows = []) {
+  if (!row) return null;
+  return {
+    version: Number(row.version),
+    snapshotAt: row.snapshot_at,
+    snapshotBy: row.snapshot_by ?? null,
+    ...mapCustomerFields(row),
+    contacts: contactRows.map(mapCustomerSnapshotContact),
+  };
+}
+
+function mapContactFields(row) {
+  const contactId = row.contact_id ?? row.id;
+  return {
+    id: contactId,
+    customerId: row.customer_id,
+    fullName: row.full_name,
+    jobTitle: row.job_title,
+    department: row.department,
+    email: row.email,
+    phone: row.phone,
+    notes: row.notes,
+    isPrimary: row.is_primary,
+    status: Number(row.status),
+    createdAt: row.created_at,
+    createdBy: row.created_by ?? null,
+  };
+}
+
+function mapContact(row) {
+  if (!row) return null;
+  return mapContactFields(row);
+}
+
+function mapContactSnapshot(row) {
+  if (!row) return null;
+  return {
+    version: Number(row.version),
+    snapshotAt: row.snapshot_at,
+    snapshotBy: row.snapshot_by ?? null,
+    ...mapContactFields(row),
   };
 }
 
@@ -72,4 +119,11 @@ function mapAuditEvent(row) {
   };
 }
 
-module.exports = { mapCustomer, mapContact, mapSalesRelation, mapAuditEvent };
+module.exports = {
+  mapCustomer,
+  mapCustomerSnapshot,
+  mapContact,
+  mapContactSnapshot,
+  mapSalesRelation,
+  mapAuditEvent,
+};

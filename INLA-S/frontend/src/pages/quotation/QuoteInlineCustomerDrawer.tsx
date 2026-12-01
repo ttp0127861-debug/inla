@@ -1,4 +1,5 @@
 import type { ApiCustomer } from "../../api/customers";
+import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
 import { CustomerCreateForm } from "../customer/CustomerCreateForm";
 
 export function QuoteInlineCustomerDrawer({
@@ -15,9 +16,13 @@ export function QuoteInlineCustomerDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/40" role="presentation" onClick={onClose}>
+    <div
+      className={`fixed top-0 right-0 bottom-0 left-[var(--sidebar-width)] ${OVERLAY_BACKDROP_CLASS} bg-black/40`}
+      role="presentation"
+      onClick={onClose}
+    >
       <aside
-        className="absolute top-0 right-0 flex h-full w-[min(100%,40rem)] flex-col bg-white shadow-[var(--shadow-lg)]"
+        className={`absolute top-0 right-0 flex h-full w-[min(100%,40rem)] flex-col bg-white shadow-[var(--shadow-lg)] ${OVERLAY_PANEL_CLASS}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

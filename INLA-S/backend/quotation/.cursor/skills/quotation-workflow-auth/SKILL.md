@@ -1,0 +1,49 @@
+---
+name: quotation-workflow-auth
+description: Workflow statuses, tasks/SLA, role gates, SALES ownership. Use when changing submit, tasks, role payloads or authorization.
+---
+
+# Quotation workflow and auth
+
+## Roles (`src/middleware/auth.js`)
+
+`GROUP_ORDER`: ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING.
+
+`TASK_ROLE` maps task types to roles, e.g. `qa_review` → QA, `executor_consolidation` → EXECUTOR.
+
+Task start/complete and role-specific PUT routes must enforce the matching role (not ADMIN for mutations).
+
+## Workflow core (`src/services/workflow.js`, `submit.js`, `tasks.js`)
+
+- Submit moves quotation into parallel **QA** and **R&D** tasks (`qa_rnd_review`).
+- **`executor_consolidation`** opens only after **both** QA and R&D tasks are completed (TR-09).
+- On task complete, `WORKFLOW_BY_TASK_COMPLETE` advances status (e.g. consolidation → `accounting_review` → `director_review`).
+- Each transition: update `quotations.workflow_status` + insert `quotation_workflow_events` inside the same `runWithRequestContext` transaction.
+
+## SALES ownership
+
+- `sales_owner_username` on the quotation row; non-owner SALES gets **404** on restricted reads/writes (not 403).
+- Draft CRUD, submit, clone, resubmit, business outcome: owner only unless OpenAPI says otherwise.
+
+## Role payloads (handlers → `src/services/payloads.js`)
+
+| Route segment | Stage / role |
+|---------------|----------------|
+| `PUT …/qa` | QA line payloads (`qaLineData` full replace) |
+| `PUT …/rnd` | R&D line payloads |
+| `PUT …/executor/intake` | Executor intake |
+| `PUT …/executor/consolidation` | Unit price / remarks per line |
+| `PUT …/accounting` | Accounting |
+| `POST …/director/decision` | Director |
+
+Match current `lineItems` length for per-line arrays (see OpenAPI `QaDataPut` / `RndDataPut`).
+
+## SLA
+
+Task due dates from `src/services/sla.js` at submit; snapshot on task rows — follow existing insert patterns in `submit.js`.
+
+## When changing workflow rules
+
+1. Update service logic and any SQL enums consistently.
+2. Update `openapi.yaml` status/task descriptions.
+3. Do not change DB migrations from this module — tell the user if a new migration is needed under `backend/db`.

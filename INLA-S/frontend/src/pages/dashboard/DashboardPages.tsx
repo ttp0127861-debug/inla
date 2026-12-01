@@ -1,43 +1,59 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth, useSignOutAction } from "../../auth/AuthContext";
 import { homeFor } from "../../auth/cognito";
-import { listQuotations, quotationsErrorMessage } from "../../api/quotations";
+import {
+  listQuotations,
+  quotationsErrorMessage,
+  type QuotationTableListResponse,
+  type QuotationTableRow,
+} from "../../api/quotations";
+import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import { listCustomers, customersErrorMessage } from "../../api/customers";
-import { listUsers, getUser, usersErrorMessage } from "../../api/users";
-import { fetchBusinessReport, fetchOperationsReport, reportsErrorMessage } from "../../api/reports";
+import { listUsers, usersErrorMessage } from "../../api/users";
+import { fetchBusinessReport, fetchOperationsReport } from "../../api/reports";
 import { Button } from "../../components/ui/Button";
 import { DataTable, Stat } from "../../components/ui/DataTable";
 import { Drawer } from "../../components/ui/Modal";
-import { Field } from "../../components/ui/Field";
+import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
-import { IconAction } from "../../components/ui/IconAction";
 import { roleDisplayLabel } from "../../lib/roleLabels";
-import { businessOutcomeLabel } from "../../lib/quotationLabels";
 import { defaultReportDateRange } from "../reports/reportConstants";
-import type { BusinessOutcome, WorkflowStatus } from "../../api/quotations";
+import type { WorkflowStatus } from "../../api/quotations";
+import {
+  businessOutcomeListCell,
+  QuotationCodeLink,
+  QuotationDeleteDraftDialog,
+  QuotationDraftDeleteCell,
+} from "../quotation/quotationListUi";
 import { levelLabel } from "../admin/AdminPages";
 import {
+  DASHBOARD_DATA_LOAD_ERROR,
   DashboardLayout,
   TaskInboxSection,
-  TaskStatsRow,
   OperationsWorkflowKpiRow,
   SalesKpiRow,
-  SalesQuotationLink,
-  useTaskInboxPreview,
 } from "./dashboardShared";
 
 const ACTIVE_WORKFLOW: WorkflowStatus[] = [
-  "executor_intake",
   "qa_rnd_review",
   "executor_consolidation",
   "accounting_review",
   "director_review",
 ];
 
-function inReportRange(iso: string, fromDate: string, toDate: string): boolean {
-  const day = iso.slice(0, 10);
-  return day >= fromDate && day <= toDate;
+/** OpenAPI `PageSize` default. Sales dashboard list sends this on every page. */
+const SALES_QUOTE_PAGE_SIZE = 20;
+
+function appendQuotationRows(prev: QuotationTableRow[], next: QuotationTableRow[]): QuotationTableRow[] {
+  if (next.length === 0) return prev;
+  const seen = new Set(prev.map((row) => row.code));
+  const extra = next.filter((row) => !seen.has(row.code));
+  return extra.length === 0 ? prev : [...prev, ...extra];
+}
+
+function pageHasMore(listed: QuotationTableListResponse): boolean {
+  return listed.page * listed.pageSize < listed.total;
 }
 
 function countInProgress(byWorkflowStatus: { workflowStatus: WorkflowStatus; count: number }[]): number {
@@ -46,69 +62,54 @@ function countInProgress(byWorkflowStatus: { workflowStatus: WorkflowStatus; cou
     .reduce((sum, row) => sum + row.count, 0);
 }
 
-function IconHandle() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-[18px] w-[18px]" aria-hidden>
-      <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export function DashSalesPage() {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [operationsLoading, setOperationsLoading] = useState(true);
+  const [operationsError, setOperationsError] = useState<string | null>(null);
   const [operationsTotal, setOperationsTotal] = useState(0);
   const [byWorkflowStatus, setByWorkflowStatus] = useState<{ workflowStatus: WorkflowStatus; count: number }[]>([]);
+  const [businessLoading, setBusinessLoading] = useState(true);
+  const [businessError, setBusinessError] = useState<string | null>(null);
   const [inProgress, setInProgress] = useState(0);
   const [sent, setSent] = useState(0);
   const [won, setWon] = useState(0);
   const [lost, setLost] = useState(0);
   const [winRate, setWinRate] = useState<number | null>(null);
-  const [quotationTableRows, setQuotationTableRows] = useState<
-    {
-      code: string;
-      customerName: string;
-      workflowStatus: WorkflowStatus;
-      businessOutcome: string;
-    }[]
-  >([]);
 
   useEffect(() => {
     let active = true;
     const range = defaultReportDateRange();
-    setLoading(true);
-    setError(null);
 
-    Promise.all([
-      fetchBusinessReport(range),
-      fetchOperationsReport({ ...range, department: "all" }),
-      listQuotations({ page: 1, pageSize: 100 }),
-    ])
-      .then(([business, operations, listed]) => {
+    fetchOperationsReport({ ...range, department: "all" })
+      .then((operations) => {
         if (!active) return;
         setOperationsTotal(operations.total);
         setByWorkflowStatus(operations.byWorkflowStatus);
         setInProgress(countInProgress(operations.byWorkflowStatus));
+        setOperationsError(null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOperationsError(DASHBOARD_DATA_LOAD_ERROR);
+      })
+      .finally(() => {
+        if (active) setOperationsLoading(false);
+      });
+
+    fetchBusinessReport(range)
+      .then((business) => {
+        if (!active) return;
         setSent(business.sent);
         setWon(business.won);
         setLost(business.lost);
         setWinRate(business.winRate);
-        setQuotationTableRows(
-          listed.quotations
-            .filter((q) => inReportRange(q.createdAt, range.fromDate, range.toDate))
-            .map((q) => ({
-              code: q.code,
-              customerName: q.customerName ?? "—",
-              workflowStatus: q.workflowStatus,
-              businessOutcome: q.businessOutcome,
-            })),
-        );
-        setLoading(false);
+        setBusinessError(null);
       })
-      .catch((loadError: unknown) => {
+      .catch(() => {
         if (!active) return;
-        setError(reportsErrorMessage(loadError) || quotationsErrorMessage(loadError));
-        setLoading(false);
+        setBusinessError(DASHBOARD_DATA_LOAD_ERROR);
+      })
+      .finally(() => {
+        if (active) setBusinessLoading(false);
       });
 
     return () => {
@@ -119,6 +120,7 @@ export function DashSalesPage() {
   return (
     <DashboardLayout
       title=""
+      progressive
       aside={
         <div className="flex gap-2">
           <Button to="/quotations/new">Tạo báo giá</Button>
@@ -127,14 +129,13 @@ export function DashSalesPage() {
           </Button>
         </div>
       }
-      loading={loading}
-      error={error}
     >
       <section className="mb-10">
         <h2 className="mb-1 text-base font-semibold text-[var(--color-text-strong)]">Tổng quan báo giá</h2>
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">Thống kê toàn bộ công ty (báo cáo 30 ngày)</p>
         <OperationsWorkflowKpiRow
-          loading={loading}
+          loading={operationsLoading}
+          error={operationsError}
           total={operationsTotal}
           byWorkflowStatus={byWorkflowStatus}
         />
@@ -143,21 +144,153 @@ export function DashSalesPage() {
       <section>
         <h2 className="mb-1 text-base font-semibold text-[var(--color-text-strong)]">Thống kê của bạn</h2>
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">Dữ liệu cá nhân · lọc theo Sales phụ trách trên trang danh sách</p>
-        <SalesKpiRow loading={loading} inProgress={inProgress} sent={sent} won={won} lost={lost} winRate={winRate} />
-        <h3 className="mb-1 text-sm font-semibold text-[var(--color-text-strong)]">Danh sách báo giá</h3>
-        <p className="mb-3 text-sm text-[var(--color-text-muted)]">Báo giá bạn phụ trách · 30 ngày gần nhất</p>
-        <DataTable
-          emptyHint="Không có báo giá phù hợp."
-          columns={["Mã BG", "Khách hàng", "Trạng thái", "Kết quả KD"]}
-          rows={quotationTableRows.map((row) => [
-            <SalesQuotationLink key={`self-${row.code}`} code={row.code} />,
-            row.customerName,
-            <WorkflowStatusBadge key={`${row.code}-wf-self`} status={row.workflowStatus} />,
-            businessOutcomeLabel(row.businessOutcome as BusinessOutcome),
-          ])}
+        <SalesKpiRow
+          loading={businessLoading}
+          error={businessError}
+          inProgress={inProgress}
+          sent={sent}
+          won={won}
+          lost={lost}
+          winRate={winRate}
         />
+        <SalesQuotationTable />
       </section>
     </DashboardLayout>
+  );
+}
+
+function SalesQuotationTable() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<QuotationTableRow[]>([]);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ code: string } | null>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef(0);
+  const hasMoreRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    listQuotations({ page: 1, pageSize: SALES_QUOTE_PAGE_SIZE })
+      .then((listed) => {
+        if (!active) return;
+        setRows(listed.quotations);
+        pageRef.current = listed.page;
+        const more = pageHasMore(listed);
+        hasMoreRef.current = more;
+        setHasMore(more);
+        setError(null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setError(DASHBOARD_DATA_LOAD_ERROR);
+      })
+      .finally(() => {
+        if (active) setInitialLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const loadNext = useCallback(() => {
+    if (inFlightRef.current || !hasMoreRef.current) return;
+    const nextPage = pageRef.current + 1;
+    inFlightRef.current = true;
+    setLoadingMore(true);
+    listQuotations({ page: nextPage, pageSize: SALES_QUOTE_PAGE_SIZE })
+      .then((listed) => {
+        if (!mountedRef.current) return;
+        setRows((prev) => appendQuotationRows(prev, listed.quotations));
+        pageRef.current = listed.page;
+        const more = pageHasMore(listed);
+        hasMoreRef.current = more;
+        setHasMore(more);
+        setMoreError(null);
+      })
+      .catch(() => {
+        if (!mountedRef.current) return;
+        setMoreError(DASHBOARD_DATA_LOAD_ERROR);
+      })
+      .finally(() => {
+        inFlightRef.current = false;
+        if (mountedRef.current) setLoadingMore(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || initialLoading) return;
+    const root = node.closest("main");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        loadNext();
+      },
+      { root: root instanceof HTMLElement ? root : null },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, initialLoading, loadNext]);
+
+  return (
+    <>
+      <h3 className="mb-1 text-sm font-semibold text-[var(--color-text-strong)]">Danh sách báo giá</h3>
+      <p className="mb-3 text-sm text-[var(--color-text-muted)]">Báo giá của bạn</p>
+      <DataTable
+        loading={initialLoading}
+        errorMessage={error}
+        skeletonCells={["link", "barWide", "pill", "barNarrow", "barNarrow"]}
+        emptyHint="Không có báo giá."
+        columns={["Mã BG", "Khách hàng", "Trạng thái", "Kết quả KD", ""]}
+        rows={rows.map((row) => [
+          <QuotationCodeLink key={`self-${row.code}`} quotation={row} user={user} />,
+          quotationDisplayCustomerName(row),
+          <WorkflowStatusBadge key={`${row.code}-wf-self`} status={row.workflowStatus} />,
+          <span key={`${row.code}-bo-self`}>{businessOutcomeListCell(row)}</span>,
+          <QuotationDraftDeleteCell
+            key={`${row.code}-del-self`}
+            quotation={row}
+            user={user}
+            onRequestDelete={(code) => setDeleteTarget({ code })}
+          />,
+        ])}
+      />
+      {hasMore || moreError ? (
+        <div
+          ref={sentinelRef}
+          className="flex min-h-8 items-center justify-center text-sm text-[var(--color-text-muted)] [overflow-anchor:none]"
+        >
+          {loadingMore ? (
+            <span role="status">Đang tải thêm</span>
+          ) : moreError ? (
+            <span role="alert" className="inline-flex items-center gap-3 text-[#b91c1c]">
+              {moreError}
+              <button type="button" className="font-semibold text-[var(--color-action-primary)]" onClick={loadNext}>
+                Thử lại
+              </button>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      <QuotationDeleteDraftDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(code) => setRows((prev) => prev.filter((row) => row.code !== code))}
+      />
+    </>
   );
 }
 
@@ -186,42 +319,9 @@ export function DashRndPage() {
 }
 
 export function DashDirectorPage() {
-  const { rows, counts, loading, error } = useTaskInboxPreview(10);
-
   return (
-    <DashboardLayout title="Tổng quan phê duyệt" loading={loading} error={error}>
-        <TaskStatsRow
-          counts={counts}
-          labels={{
-            pending: "Báo giá chờ phê duyệt",
-            warning: "Cảnh báo Gần đến hạn",
-            overdue: "Quá hạn",
-          }}
-        />
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base leading-6 font-semibold text-[var(--color-text-strong)]">Danh sách chờ phê duyệt</h2>
-          {!loading && rows.length > 0 ? (
-            <Link to="/tasks" className="text-sm font-semibold text-[var(--color-action-primary)]">
-              Xem tất cả
-            </Link>
-          ) : null}
-        </div>
-        <DataTable
-          loading={loading}
-          emptyHint="Không có báo giá chờ phê duyệt."
-          skeletonCells={["link", "barWide", "barNarrow", "barWide", "barNarrow", "link"]}
-          columns={["Mã BG", "Khách hàng", "Giá trị", "Công đoạn", "Hạn xử lý", "Hành động"]}
-          rows={rows.map((row) => [
-            <Link key={row.quotationCode} to={row.actionHref} className="font-semibold text-[var(--color-action-primary)]">
-              {row.quotationCode}
-            </Link>,
-            row.customerName,
-            row.valueLabel,
-            row.stepLabel,
-            row.deadlineLabel,
-            <IconAction key={`${row.quotationCode}-act`} label="Xử lý" to={row.actionHref} icon={<IconHandle />} />,
-          ])}
-        />
+    <DashboardLayout title="Tổng quan phê duyệt">
+      <TaskInboxSection />
     </DashboardLayout>
   );
 }
@@ -265,19 +365,18 @@ export function DashAdminPage() {
     <DashboardLayout
       kicker="Chế độ xem toàn cục (Read-Only)"
       title="Tổng quan hệ thống"
-      loading={loading}
       error={error}
     >
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Link to="/admin">
-          <Stat label="Tài khoản đang hoạt động" value={String(enabledUsers)} hint="người dùng" />
+          <Stat label="Tài khoản đang hoạt động" value={String(enabledUsers)} hint="người dùng" loading={loading} />
         </Link>
         <Stat label="Trạng thái hệ thống & SLA" value="Ổn định" hint="Đang vận hành ổn định" />
         <Link to="/quotations">
-          <Stat label="Tổng số báo giá trên hệ thống" value={String(quotationTotal)} hint="báo giá" />
+          <Stat label="Tổng số báo giá trên hệ thống" value={String(quotationTotal)} hint="báo giá" loading={loading} />
         </Link>
         <Link to="/customers">
-          <Stat label="Tổng số khách hàng" value={String(customerTotal)} hint="khách hàng" />
+          <Stat label="Tổng số khách hàng" value={String(customerTotal)} hint="khách hàng" loading={loading} />
         </Link>
       </div>
       <div className="mt-6 flex flex-wrap gap-3">
@@ -302,22 +401,7 @@ export function ProfilePage() {
   const home = homeFor(user?.groups ?? []);
   const role = [roleDisplayLabel(user?.role), user?.level ? levelLabel(user.level) : ""].filter(Boolean).join(" · ");
   const Background = dashboardFor(user?.role);
-  const [phone, setPhone] = useState<string>("");
-
-  useEffect(() => {
-    if (!user?.email) return;
-    let active = true;
-    getUser(user.email)
-      .then((res) => {
-        if (active) setPhone(res.user.phoneNumber?.trim() ?? "");
-      })
-      .catch(() => {
-        if (active) setPhone("");
-      });
-    return () => {
-      active = false;
-    };
-  }, [user?.email]);
+  const phone = user?.phoneNumber?.trim() ?? "";
 
   return (
     <>
@@ -328,11 +412,11 @@ export function ProfilePage() {
             {user?.initials}
           </span>
         </div>
-        <div className="flex flex-col gap-4">
-          <Field label="Họ và tên" value={user?.name ?? ""} readOnly />
-          <Field label="Email" value={user?.email ?? ""} readOnly />
-          <Field label="Số điện thoại" value={phone || "—"} readOnly />
-          <Field label="Vai trò" value={role} readOnly />
+        <div className="form-stack">
+          <ViewOnlyField label="Họ và tên" iconKind="user" value={user?.name ?? ""} />
+          <ViewOnlyField label="Email" iconKind="email" value={user?.email ?? ""} />
+          <ViewOnlyField label="Số điện thoại" iconKind="phone" value={phone || "—"} />
+          <ViewOnlyField label="Vai trò" iconKind="select" value={role} />
         </div>
         <div className="mt-8">
           <Button variant="error" block onClick={signOut}>

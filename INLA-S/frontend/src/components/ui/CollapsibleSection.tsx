@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-function CollapseChevron({ open }: { open: boolean }) {
+export function CollapseChevron({ open }: { open: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -30,7 +30,7 @@ export function CollapsibleSection({
 }) {
   return (
     <fieldset
-      className={`rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 ${open ? "pb-4 pt-1" : "pb-1 pt-1"}`}
+      className={`min-w-0 max-w-full [min-inline-size:0] rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 ${open ? "pb-[var(--form-fieldset-padding-y)] pt-1" : "pb-1 pt-1"}`}
     >
       <legend className="flex w-full items-center justify-between gap-2 px-1 text-sm font-semibold text-[var(--color-text-strong)]">
         <button type="button" className="inline-flex cursor-pointer items-center gap-1.5" onClick={onToggle} aria-expanded={open}>
@@ -39,7 +39,9 @@ export function CollapsibleSection({
         </button>
         {trailing}
       </legend>
-      {open ? <div className="mt-4">{children}</div> : null}
+      {open ? (
+        <div className="mt-[var(--form-stack-gap)] min-w-0 max-w-full">{children}</div>
+      ) : null}
     </fieldset>
   );
 }
@@ -49,16 +51,18 @@ export function CircleIconButton({
   variant,
   onClick,
   disabled,
+  size = "default",
 }: {
   label: string;
   variant: "add" | "remove";
   onClick: () => void;
   disabled?: boolean;
+  size?: "default" | "inField";
 }) {
   const tone =
     variant === "add"
-      ? "border-[var(--color-action-primary)] text-[var(--color-action-primary)] hover:bg-[#eff6ff]"
-      : "border-[var(--color-semantic-error)] text-[var(--color-semantic-error)] hover:bg-[#fef2f2]";
+      ? "text-[var(--color-action-primary)] hover:bg-[#eff6ff] focus-visible:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-action-primary)]/35"
+      : "text-[var(--color-semantic-error)] hover:bg-[#fef2f2] focus-visible:bg-[#fef2f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-semantic-error)]/35";
   return (
     <button
       type="button"
@@ -66,7 +70,9 @@ export function CircleIconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border bg-white text-lg leading-none font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${tone}`}
+      className={`grid shrink-0 place-items-center rounded-[var(--radius-sm)] font-semibold leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+        size === "inField" ? "h-8 w-8 text-base" : "h-9 w-9 text-lg"
+      } ${tone}`}
     >
       {variant === "add" ? "+" : "−"}
     </button>

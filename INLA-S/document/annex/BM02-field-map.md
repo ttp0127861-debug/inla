@@ -34,17 +34,31 @@ API naming: **camelCase**. DB: **snake_case** trên `quotation_line_items` trừ
 | Quy cách phủ bì D×R×C | LIN-04o…06o | `outer_length_mm`, `outer_width_mm`, `outer_height_mm` | numeric | Có * |
 | LỚP | LIN-10 | `layer_count` | int | Có |
 | SÓNG | LIN-03 | `flute_type` | text | Có |
-| Độ bục có driver | SAL-L11a | `burst_with_driver_note` | text | Không |
-| Độ bục không driver | SAL-L11b | `burst_without_driver_note` | text | Không |
-| Độ nén | SAL-L12 | `compression_strength_note` | text | Không |
-| Trọng lượng (gam) | LIN-11 | `product_weight_g` | int | Không |
-| Số màu mực | LIN-12 | `print_color_count` | int | Không |
-| Kết cấu giấy (text) | SAL-L13 | `paper_structure_note` | text | Không |
+| Loại thùng | SAL-L04 | `box_category` | text (label VN) | Có |
+| Kiểu dáng thùng | SAL-L05 | `box_style` | text | Có |
+| Độ bục có driver | SAL-L11a | `burst_with_driver_note` | text (kgf/cm²) | Có |
+| Độ bục không driver | SAL-L11b | `burst_without_driver_note` | text | Không (UI ẩn) |
+| Độ nén | SAL-L12 | `compression_strength_note` | text (kgf/cm²) | Có |
+| Trọng lượng (gam) | LIN-11 | `product_weight_g` | int | Có |
+| Số màu mực | LIN-12 | `print_color_count` | int 0–7 | Có |
+| Kết cấu giấy (text) | SAL-L13 | `paper_structure_note` | text | Có |
 | Số lượng | LIN-08 | `quantity` | int | Có |
-| Địa điểm giao hàng | LIN-14 | `delivery_location` | text | Không |
+| Địa điểm giao hàng | LIN-14 | `delivery_location` | text | Có |
 | Ghi chú dòng | LIN-09s | `sales_line_note` | text | Không |
 
-\* Submit: bắt buộc **đủ một bộ** (inner **hoặc** outer đủ 3 cạnh > 0); nếu có cả hai thì validate cả hai. Legacy `length_mm`/`width_mm`/`height_mm` = **inner** khi migrate.
+\* Submit: **inner đủ 3 cạnh > 0** **hoặc** **outer ≥ 2 cạnh > 0** (không partial inner/outer). Legacy `length_mm`/`width_mm`/`height_mm` mirror inner khi inner đủ; khi chỉ outer thì DB ghi mirror từ outer (`bm02Dimensions.legacyMirrorForDb`).
+
+## Sản xuất / mô tả — per `quotation_line_items` (`023`)
+
+| BM02 | API (camelCase) | Column | Kiểu | Submit |
+|------|-----------------|--------|------|--------|
+| Chống thấm | `moistureResistance` | `moisture_resistance` | text (4 literal UI) | Có |
+| TC chống thấm | `moistureResistanceTc` | `moisture_resistance_tc` | int | Có khi có chống thấm |
+| Cán màng | `laminationKind` (`lamination` alias) | `lamination_kind` | text (4 literal UI) | Có |
+| TC cán màng | `laminationSpec` (`laminationTc` alias) | `lamination_spec` | text | Có khi có cán |
+| Phủ ngoài | `outerCoating` | `outer_coating` | text | Có |
+
+`lamination_kind` — **not** RND `film_lamination`; Sales UI only.
 
 ## Bảng 2 — per line (`quotation_line_packaging` hoặc cột mở rộng line)
 
@@ -56,14 +70,33 @@ API naming: **camelCase**. DB: **snake_case** trên `quotation_line_items` trừ
 | Chất pallet & không cột đai | LIN-22b | `pallet_stack_unstrapped` | bool | Không |
 | Cuốn màng co | LIN-23a | `shrink_wrap` | bool | Không |
 | Không cuốn màng co | LIN-23b | `no_shrink_wrap` | bool | Không |
-| % phủ mực | LIN-24 | `ink_coverage_band` | enum `le_30`\|`le_50`\|`le_70`\|`le_100` | Không |
+| % phủ mực | LIN-24 | `ink_coverage_band` | enum `le_30`\|`le_50`\|`le_70`\|`le_100` | Có khi `print_color_count` > 0 |
 
-Validation: tối đa một trong các cặp mutually exclusive (strapped/unstrapped, shrink/no shrink) được chọn “đúng”.
+Validation: tối đa một trong các cặp mutually exclusive (strapped/unstrapped, shrink/no shrink) được chọn “đúng” (app). DB: `ink_coverage_band` NULL khi `print_color_count` = 0 (`023`).
+
+## GET `QuotationDetailResponse.lineItems[]` (BM02 UI aggregate)
+
+Mỗi phần tử:
+
+| Root | Nội dung |
+|------|----------|
+| `id`, `lineNumber` | Join QA/RND/Executor theo dòng |
+| `salesData.productSpec` | Bảng tóm tắt + mô tả SP + `deliveryLocation`, `salesLineNote` |
+| `salesData.technicalSpec` | Thông số kỹ thuật |
+| `salesData.manufacturalSpec` | Sản xuất (`printColorCount`, `inkCoverageBand`, chống thấm, cán màng, phủ ngoài) |
+| `salesData.packageSpec` | Đóng gói / vận chuyển |
+| `executionData` | PR1 — `unitPrice`, `lineRemark` (flat trước đây trên line) |
+| `qaData` / `rndData` / `approvalData` | PR1 `null`; cycle-level `qaData.qaLineData[]` giữ song song |
+
+Write (POST/PATCH draft): flat `LineItemSalesInput` → DB header + 4 `quotation_line_sales_*` + `quotation_line_execution`.
+
+Read (GET / submit validate): `quotation_line_items_flat_v` (tạm; roadmap explicit JOIN).
 
 ## Deprecated / giữ tương thích
 
 | Cũ | Mới |
 |----|-----|
+| Flat `lineItems[]` trên GET | `QuotationLineItem` + `salesData.*` |
 | `length_mm`, `width_mm`, `height_mm` (inner implicit) | Alias read → `inner_*`; write accepts cả hai |
 | `item_code` auto SKU | Giữ; hiển thị FGCODE ưu tiên `fg_code` |
 | SAL-10…22 single-row trên `quotation_sales_data` | Per-line + header only `sales_note`, `printing_description`, `customer_request_no` |

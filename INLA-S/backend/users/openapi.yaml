@@ -6,8 +6,9 @@ info:
     User administration for one Cognito user pool. API Gateway HTTP API invokes the users Lambda (`src/index.handler`).
     The pool id is the `USER_POOL_ID` environment variable. Routes are served from the API host with no stage prefix.
 
-    API Gateway validates a Cognito access token on every route. `GET /users` and `GET /users/{username}` allow `ADMIN` or `SALES` (read-only directory).
-    All other routes require `ADMIN`.
+    API Gateway validates a Cognito access token on every route. `GET /users` allows `ADMIN` or `SALES` (read-only directory).
+    `GET /users/{username}` allows any authenticated user to read their own profile. Callers in `ADMIN` may read any user.
+    A non-admin read of another user returns 403 and does not call Cognito. All other routes require `ADMIN`.
 
     Users written by this API have exactly one role. At most one enabled user may have the role `EXECUTOR`.
     `level` is stored in the Cognito attribute `custom:level`. Phone numbers are stored as E.164.
@@ -95,6 +96,7 @@ paths:
                     name: Nguyen Van A
                     phoneNumber: "+84901234567"
                     level: staff
+                    userId: 999
                     role: SALES
                     enabled: true
                     status: CONFIRMED
@@ -116,6 +118,9 @@ paths:
       summary: Create a user
       description: |
         Creates a Cognito user with `AdminCreateUser`, using the email as the username, and emails a temporary password.
+        The API assigns `custom:userid` automatically: it scans every user in the target role group (including disabled accounts),
+        takes the highest stored id (missing or invalid attributes count as zero), adds one, and stores a three-digit string
+        (`001` through `999`). Create is rejected when the next id would exceed `999` or when the body includes `userId`.
         The user is then added to the role group with `AdminAddUserToGroup`.
         If assigning the group fails, the new user is deleted with `AdminDeleteUser` and the original error is returned.
         Creating an `EXECUTOR` is rejected when another enabled `EXECUTOR` already exists.
@@ -145,6 +150,7 @@ paths:
                   name: Nguyen Van A
                   phoneNumber: "+84901234567"
                   level: staff
+                  userId: 1
                   role: SALES
                   enabled: true
                   status: FORCE_CHANGE_PASSWORD
@@ -187,8 +193,13 @@ paths:
     get:
       operationId: getUser
       tags: [Users]
-      summary: Get a user
-      description: Loads one Cognito user with `AdminGetUser` and that user's groups with `AdminListGroupsForUser`.
+      summary: Get a user profile
+      description: |
+        Loads one Cognito user with `AdminGetUser` and that user's groups with `AdminListGroupsForUser`.
+        Any authenticated caller may read the profile whose username matches their own `username`, `cognito:username`, or `email` claim.
+        The match is case-insensitive, after URL decoding and trimming the path value.
+        Callers in the `ADMIN` group may read any username.
+        Any other caller receives 403 and Cognito is not called, including when that username does not exist.
       responses:
         "200":
           description: The requested user.
@@ -203,6 +214,7 @@ paths:
                   name: Nguyen Van A
                   phoneNumber: "+84901234567"
                   level: staff
+                  userId: 999
                   role: SALES
                   enabled: true
                   status: CONFIRMED
@@ -211,7 +223,26 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          description: |
+            The caller is authenticated but is not in `ADMIN` and the path username is not their own.
+            Cognito `NotAuthorizedException` uses the same status when the caller was allowed to reach Cognito.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                notSelf:
+                  summary: Non-admin reading another user
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: You can only read your own profile.
+                cognito:
+                  summary: Cognito rejected the operation
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Cognito rejected this operation.
         "404":
           $ref: "#/components/responses/NotFound"
         "429":
@@ -295,6 +326,7 @@ paths:
                   name: Nguyen Van A
                   phoneNumber: "+84901234567"
                   level: staff
+                  userId: 999
                   role: SALES
                   enabled: false
                   status: CONFIRMED
@@ -359,6 +391,7 @@ paths:
                   name: Nguyen Van A
                   phoneNumber: "+84901234567"
                   level: staff
+                  userId: 999
                   role: SALES
                   enabled: true
                   status: CONFIRMED
@@ -426,8 +459,9 @@ components:
       bearerFormat: JWT
       description: |
         Cognito access token sent in the `Authorization` header.
-        API Gateway is the JWT authorizer. The Lambda reads `requestContext.authorizer.jwt.claims`
-        and requires the `ADMIN` group.
+        API Gateway is the JWT authorizer. The Lambda reads `requestContext.authorizer.jwt.claims`.
+        `GET /users/{username}` allows any authenticated user to read their own profile, and `ADMIN` to read any user.
+        `GET /users` allows `ADMIN` or `SALES`. Other routes require `ADMIN`.
   parameters:
     Username:
       name: username
@@ -516,7 +550,7 @@ components:
             $ref: "#/components/schemas/Role"
     User:
       type: object
-      required: [username, email, name, phoneNumber, level, role, enabled, status]
+      required: [username, email, name, phoneNumber, level, userId, role, enabled, status]
       properties:
         username:
           type: string
@@ -535,6 +569,14 @@ components:
           type: string
           description: Cognito `custom:level`. `manager` or `staff` when written by this API. Empty when the attribute is absent.
           example: staff
+        userId:
+          type: integer
+          minimum: 1
+          maximum: 999
+          description: |
+            Cognito `custom:userid` as an integer (`001`–`999` when set on create). Read-only: clients cannot set or change it.
+            When the attribute is absent, empty, or not a valid integer on read, the API returns `999` as a legacy fallback.
+          example: 999
         role:
           type: string
           nullable: true
@@ -575,6 +617,8 @@ components:
     CreateUserRequest:
       type: object
       required: [email, name, phoneNumber, role, level]
+      description: |
+        `userId` is assigned by the server from the target role group. Sending `userId` or `userid` is rejected.
       properties:
         email:
           type: string
@@ -610,7 +654,7 @@ components:
       description: |
         At least one of `name`, `phoneNumber`, `role`, and `level` is required.
         Each supplied field uses the same validation as create.
-        `email` is rejected with `Invalid email.` Properties other than these five are ignored.
+        `email` is rejected with `Invalid email.` Sending `userId` or `userid` is rejected. `userId` is never updated.
       properties:
         name:
           type: string

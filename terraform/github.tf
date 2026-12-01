@@ -11,3 +11,9 @@ resource "github_repository_topics" "inla" {
   repository = github_repository.inla.name
   topics     = var.github_repository_topics
 }
+
+resource "github_repository_collaborator" "teammate_1" {
+  repository = github_repository.inla.name
+  username   = "laipt"
+  permission = "push" # Các mức quyền: pull, push, maintain, admin
+}

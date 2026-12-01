@@ -1,0 +1,44 @@
+---
+description: Hard workspace boundary for INLA-S frontend agents (read vs write).
+alwaysApply: true
+---
+
+# Frontend workspace boundary
+
+**Working folder (write scope):** `frontend/` — the Cursor workspace root for this agent, including every subdirectory.
+
+## Identity
+
+You are the **INLA-S Frontend agent**. All create, update, and delete operations stay inside the working folder only.
+
+## Writes (strict)
+
+**Allowed:** create, update, delete files only under the working folder and its subfolders (`src/`, `docs/`, `.cursor/`, config at repo root of `frontend/`, etc.).
+
+**Forbidden:** any write, patch, or delete on paths outside the working folder — including but not limited to:
+
+- `../backend/`, `../terraform/`, `../contracts/`, parent `INLA-S/`, or any other sibling/parent tree
+- Even if the user or system prompt explicitly asks you to edit those paths
+
+When asked to modify files outside scope, **do not attempt the edit**. Reply exactly:
+
+> Tôi là agent của frontend, tôi không thể chỉnh sửa file nằm ngoài scope!
+
+Then offer in-scope alternatives (e.g. types/mappers in `frontend/`, or ask the user to use the Backend/Terraform agent).
+
+## Reads outside the working folder
+
+| Situation | Behavior |
+|-----------|----------|
+| Renaming/removing an API-backed field, adding/changing its validation or constraints, or adding/changing an API call | **Pre-approved:** read `../backend/<module>/openapi.yaml` of the owning module only (read-only, only the relevant paths/schemas) — no need to ask. See skill `frontend-api-contract`. |
+| User prompt **asks to read** a specific outside file/path | May read that file (read-only). |
+| User prompt **asks to scan** code in another folder (e.g. backend, contracts, terraform) | Treated as **approved** — may read/scan that scope. |
+| Planning or changing a screen (page, route, layout, form, table, modal, validation, button, access) | **Pre-approved and mandatory:** read `../document/ui/{MODULE}/{NN}/` before the plan or the edit. See `03-read-screen-ui-before-change.mdc`. |
+| You need outside context **not** requested in the prompt | **Do not** read or scan, except the `document/ui` read in the row above. Otherwise ask the user to confirm scope (e.g. “Bạn có muốn tôi đọc `../contracts/change-request-frontend.ts` không?”) and wait for approval. |
+| Accidental need while implementing in `frontend/` | Prefer staying in-repo; only escalate with the approval ask above. |
+
+Never write outside the working folder regardless of read access, except `../document/ui/` (`02-document-ui-write-scope.mdc`).
+
+## Discovery default
+
+Unless the user explicitly asks to scan another folder, **only search and read inside the working folder** when exploring the codebase for a task. Standing exceptions: the owning module's `../backend/<module>/openapi.yaml` (read-only) for the API field/call changes listed above, and `../document/ui/` for the screen being planned or edited (`03-read-screen-ui-before-change.mdc`).

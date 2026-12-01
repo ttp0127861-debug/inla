@@ -21,7 +21,8 @@ const ACTOR = { username: "seed:dev", role: "SYSTEM", requestId: "seed-dev" };
 const PROVINCES = ["TP. Hồ Chí Minh", "Hà Nội", "TP. Đà Nẵng"];
 
 const MVP_TAX_ID = /^\d{10}$|^\d{13}$/;
-const MVP_PHONE = /^\+84\d{8,11}$/;
+const CUSTOMER_PHONE_DIGITS = /^[0-9]{1,16}$/;
+const CONTACT_PHONE_DIGITS = /^[0-9]{1,16}$/;
 
 /** VN mobile prefixes after +84 (no leading 0). */
 const VN_MOBILE_PREFIXES = [
@@ -150,8 +151,11 @@ function assertUniqueSeedIds(rows) {
     if (!MVP_TAX_ID.test(row.taxId)) {
       throw new Error(`tax_id must be 10 or 13 digits (${row.name}).`);
     }
-    if (!MVP_PHONE.test(row.phone) || !MVP_PHONE.test(row.contactPhone)) {
-      throw new Error(`Phone must match +84 and 8–11 digits (${row.name}).`);
+    if (row.phone != null && !CUSTOMER_PHONE_DIGITS.test(row.phone)) {
+      throw new Error(`Customer phone must be 1–16 digits or omitted (${row.name}).`);
+    }
+    if (!CONTACT_PHONE_DIGITS.test(row.contactPhone)) {
+      throw new Error(`Contact phone must be 1–16 digits (${row.name}).`);
     }
     if (!PROVINCES.includes(row.province)) {
       throw new Error(`province must be a known UI option (${row.name}: ${row.province}).`);
@@ -217,11 +221,12 @@ function loadRows() {
     if (slugs.has(customerSlug)) throw new Error(`Row ${index} repeats email slug ${customerSlug}.`);
     slugs.add(customerSlug);
     const taxId = vnTaxId(index, customerSlug);
-    const phone = vnPhoneE164(index, customerSlug, "customer");
-    let contactPhone = vnPhoneE164(index, customerSlug, "contact");
-    if (contactPhone === phone) {
-      contactPhone = vnPhoneE164(index, customerSlug, "contact", 1);
+    const phone = vnPhoneE164(index, customerSlug, "customer").replace(/^\+/, "");
+    let contactPhoneE164 = vnPhoneE164(index, customerSlug, "contact");
+    if (contactPhoneE164 === phone) {
+      contactPhoneE164 = vnPhoneE164(index, customerSlug, "contact", 1);
     }
+    let contactPhone = contactPhoneE164.replace(/^\+/, "");
     return {
       index,
       name,
@@ -253,6 +258,46 @@ function tuples(rowCount, columnCount, suffix) {
     rows.push(`(${columns.join(", ")}${suffix || ""})`);
   }
   return rows.join(", ");
+}
+
+const SEED_CUSTOMER_QUOTATION_IDS = `
+  SELECT q.id FROM quotations q
+  INNER JOIN customers c ON c.id = q.customer_id
+  WHERE c.created_by = 'seed:dev'
+`;
+
+function purgeQuotationsForSeedCustomers(txn) {
+  return [
+    txn.query(
+      `ALTER TABLE public.quotation_workflow_events DISABLE TRIGGER quotation_workflow_events_reject_mutation`
+    ),
+    txn.query(`ALTER TABLE public.quotation_revisions DISABLE TRIGGER quotation_revisions_reject_mutation`),
+    txn.query(
+      `DELETE FROM quotation_workflow_events WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`
+    ),
+    txn.query(`DELETE FROM quotation_revisions WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_attachments WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_tasks WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_customer_snapshots WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_line_qa WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_line_rnd_print_plates WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_line_rnd WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_line_director WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_line_execution WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_line_items WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_sales_data WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_development_minutes WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_executor_intake WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_executor_consolidation WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotation_accounting_data WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`UPDATE quotations SET current_cycle_id = NULL WHERE id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM workflow_cycles WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(`DELETE FROM quotations WHERE id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    txn.query(
+      `ALTER TABLE public.quotation_workflow_events ENABLE TRIGGER quotation_workflow_events_reject_mutation`
+    ),
+    txn.query(`ALTER TABLE public.quotation_revisions ENABLE TRIGGER quotation_revisions_reject_mutation`),
+  ];
 }
 
 function assertCounts(expected) {
@@ -302,13 +347,13 @@ async function seed(rows) {
   await runWithRequestContext(ACTOR, (txn) => [
     txn.query(
       `INSERT INTO customers (
-         name, tax_id, phone, email, address_line, province, customer_type, status, created_by, updated_by
-       ) VALUES ${tuples(rows.length, 6, ", 'business', 'active', 'seed:dev', 'seed:dev'")}`,
+         name, tax_id, phone, email, address_line, province, customer_type, status, created_by
+       ) VALUES ${tuples(rows.length, 6, ", 'business', 1::smallint, 'seed:dev'")}`,
       customerParams
     ),
     txn.query(
-      `INSERT INTO customer_contacts (customer_id, full_name, email, phone, is_primary, status)
-       SELECT customer.id, seed.full_name, seed.email, seed.phone, true, 'active'
+      `INSERT INTO customer_contacts (customer_id, full_name, email, phone, is_primary, status, created_by)
+       SELECT customer.id, seed.full_name, seed.email, seed.phone, true, 1::smallint, 'seed:dev'
        FROM customers AS customer
        JOIN (VALUES ${tuples(rows.length, 4)}) AS seed(tax_id, full_name, email, phone)
          ON customer.tax_id = seed.tax_id
@@ -331,6 +376,7 @@ async function seed(rows) {
 }
 
 async function removeSeed() {
+  await runWithRequestContext(ACTOR, (txn) => purgeQuotationsForSeedCustomers(txn));
   const results = await runWithRequestContext(ACTOR, (txn) => [
     txn.query(
       "DELETE FROM customer_sales_relations WHERE customer_id IN (SELECT id FROM customers WHERE created_by = 'seed:dev')"

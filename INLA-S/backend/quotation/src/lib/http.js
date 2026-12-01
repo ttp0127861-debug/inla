@@ -10,6 +10,10 @@ function fail(statusCode, code, message) {
   return json(statusCode, { error: { code, message } });
 }
 
+function noContent() {
+  return { statusCode: 204, headers: {}, body: "" };
+}
+
 function mapError(error) {
   console.error(error.name || "Error", error.message);
   if (error.code === "23505") {
@@ -21,4 +25,4 @@ function mapError(error) {
   return fail(500, "INTERNAL_ERROR", "Unexpected error.");
 }
 
-module.exports = { json, fail, mapError };
+module.exports = { json, fail, noContent, mapError };

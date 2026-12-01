@@ -9,6 +9,7 @@ const attachments = require("./handlers/attachments");
 const customerQuotations = require("./handlers/customerQuotations");
 const reports = require("./handlers/reports");
 const developmentMinutes = require("./handlers/developmentMinutes");
+const lineItems = require("./handlers/lineItems");
 
 exports.handler = async (event) => {
   try {
@@ -22,9 +23,15 @@ exports.handler = async (event) => {
     const key = event.routeKey;
     if (key === "GET /tasks") return tasks.listInbox(event);
     if (key === "GET /quotations") return quotations.list(event);
-    if (key === "POST /quotations") return quotations.create(event);
     if (key === "GET /quotations/{code}") return quotations.get(event);
+    if (key === "GET /quotations/{code}/line-items/{lineNumber}/sales")
+      return lineItems.getSales(event);
+    if (key === "GET /quotations/{code}/line-items/{lineNumber}/qa") return lineItems.getQa(event);
+    if (key === "PUT /quotations/{code}/line-items/{lineNumber}/qa") return lineItems.putQa(event);
+    if (key === "GET /quotations/{code}/line-items/{lineNumber}/rnd") return lineItems.getRnd(event);
+    if (key === "PUT /quotations/{code}/line-items/{lineNumber}/rnd") return lineItems.putRnd(event);
     if (key === "PUT /quotations/{code}") return quotations.updateDraft(event);
+    if (key === "DELETE /quotations/{code}") return quotations.removeDraft(event);
     if (key === "POST /quotations/{code}/cancel") return quotations.cancelDraft(event);
     if (key === "POST /quotations/{code}/submit") return quotations.submit(event);
     if (key === "POST /quotations/{code}/resubmit/prepare") return quotations.resubmitPrepare(event);
@@ -44,8 +51,8 @@ exports.handler = async (event) => {
     if (key === "PUT /quotations/{code}/accounting") return payloads.putAccounting(event);
     if (key === "POST /quotations/{code}/director/decision") return payloads.postDirectorDecision(event);
 
-    if (key === "GET /quotations/{code}/attachments") return attachments.list(event);
-    if (key === "POST /quotations/{code}/attachments/presign") return attachments.presign(event);
+    if (key === "GET /quotations/{code}/line-items/{lineNumber}/attachments/sales")
+      return attachments.list(event);
     if (key === "POST /quotations/{code}/attachments/confirm") return attachments.confirm(event);
     if (key === "DELETE /quotations/{code}/attachments/{attachmentId}") return attachments.remove(event);
 

@@ -1,0 +1,27 @@
+---
+description: Prompt chỉ hỏi xác nhận hiểu — reply confirm, không thực hiện cho đến khi user approve.
+alwaysApply: true
+---
+
+# Confirm trước khi làm (chỉ khi workspace = `INLA/`)
+
+## Khi user hỏi để xác nhận hiểu — không làm ngay
+
+Prompt chủ yếu là **hỏi agent có hiểu không** (hoặc tương đương: «bạn hiểu ý chứ?», «đúng không?», «confirm giúp», «trước khi làm cho tôi biết bạn hiểu thế nào»):
+
+1. **Chỉ** trả lời: diễn giải lại yêu cầu ngắn gọn, điểm agent hiểu / chưa chắc (nếu có), và **hỏi user approve** («Đúng chưa?», «Approve để mình triển khai?»).
+2. **Không** gọi write/edit/delete, **không** tạo/sửa file, **không** chạy lệnh mutate repo, **không** «làm luôn» kèm confirm trong cùng một turn.
+3. **Chờ** user xác nhận hiểu đúng và cho phép làm (vd. «đúng rồi», «ok làm đi», «approve», «confirm») — **turn sau** mới implement hoặc lập plan chi tiết (nếu task lớn).
+
+## Phân biệt với prompt thường
+
+| User nói | Hành vi |
+|----------|---------|
+| Chỉ hỏi hiểu / ý là gì / confirm understanding | Confirm + chờ approve — **không** làm |
+| «Làm đi», «implement», «update rule…» (lệnh rõ) | Theo plan gate / scope như bình thường |
+| Hỏi hiểu **và** «làm luôn» trong cùng câu | Làm được — không chỉ confirm |
+| Lệnh rõ, thay đổi nhỏ (diff ≤ 10 dòng, chỉ trong scope module, không chạm hợp đồng chéo module, không xóa file) | Làm luôn, báo file/dòng đã đổi — theo ngoại lệ **Small change** trong plan gate của agent (`plan-before-implement`, `01-implement-plan-gate.mdc`). Không áp dụng cho terraform |
+
+## Lỗi cần tránh
+
+User: «… Bạn hiểu không?» → agent vừa trả lời «hiểu» vừa sửa file/skills. **Sai** — phải tách: turn 1 confirm; turn 2 (sau approve) mới làm.

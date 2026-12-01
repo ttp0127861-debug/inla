@@ -1,24 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { listContacts, listCustomers, type ApiContact, type ApiCustomer } from "../../api/customers";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
   completeTask,
-  createQuotation,
   directorDecision,
   getQuotation,
   getQuotationHistory,
   QuotationsApiError,
   listAttachments,
   listQuotations,
+  type QuotationTableRow,
   listRevisions,
   quotationsErrorMessage,
-  submitQuotation,
   updateAccountingData,
   updateExecutorConsolidation,
   getDevelopmentMinutes,
   updateDevelopmentMinutes,
   updateQaData,
-  updateQuotationDraft,
   updateRndData,
   uploadAttachmentFile,
   deleteAttachment,
@@ -27,61 +24,128 @@ import {
   type DevelopmentMinutesPrintPlate,
   type BusinessOutcome,
   type CycleType,
-  type Quotation,
   type QuotationAttachment,
   type WorkflowStatus,
   type WorkflowEvent,
 } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
-import { canAccessPath } from "../../auth/cognito";
-import { Badge } from "../../components/ui/Badge";
-import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { Button } from "../../components/ui/Button";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
+import {
+  QuoteAccountingTabLoading,
+  QuoteApprovalTabLoading,
+  QuoteConsolidationTabLoading,
+  QuoteFilesTabLoading,
+  QuoteQaTabLoading,
+} from "./quotationTabLoading";
 import { FILTER_EMPTY_HINT } from "../../components/ui/Skeleton";
-import { Dropzone } from "../../components/ui/Dropzone";
-import { Combobox } from "../../components/ui/Combobox";
-import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
+import {
+  clearQuotationLineSalesCache,
+  fetchQuotationLineSalesCached,
+  peekQuotationLineSales,
+} from "../../lib/quotationLineSalesCache";
+import {
+  clearQuotationLineQaCache,
+  fetchQuotationLineQaCached,
+  serverSupportsPerLineQaFetch,
+  shouldAttemptPerLineQaFetch,
+} from "../../lib/quotationLineQaCache";
+import {
+  clearQuotationLineRndCache,
+  fetchQuotationLineRndCached,
+  serverSupportsPerLineRndFetch,
+  shouldAttemptPerLineRndFetch,
+} from "../../lib/quotationLineRndCache";
+import { QaLineItemsTable } from "./QaLineItemsTable";
+import { QuoteLinePrintMenu } from "./QuoteLinePrintMenu";
+import {
+  QA_BURST_COMPRESSION_UNIT,
+  QA_COMPRESSION_UNIT,
+  QA_EDGE_CRUSH_UNIT,
+  QA_WEIGHT_UNIT,
+  QaMetricSalesField,
+} from "./QaMetricSalesField";
+import { RndFluteKindField } from "./RndFluteKindField";
+import { PalletDiagramBlock } from "./PalletDiagramBlock";
+import {
+  LineCollapseToggle,
+  patchQaLine,
+  patchRndLine,
+  PRINT_TITLES,
+  qaRndAnalysisToggleClass,
+  qaRndFakeLinkLabelClass,
+  qaRndNestedSectionToggleClass,
+} from "./quoteQaShared";
+import {
+  putQuotationLineItemQa,
+  putQuotationLineItemRnd,
+  type QuotationLineItemSales,
+} from "../../api/quotations";
+import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
+import { QUOTATION_ATTACHMENT_MAX_FILES } from "../../lib/quotationAttachmentUpload";
 import { Field } from "../../components/ui/Field";
-import { fieldIcons, qaIcons, type FieldIconKind } from "../../components/ui/fieldIcons";
+import { EditableOrViewField, ViewOnlyField } from "../../components/ui/ViewOnlyField";
+import { qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
+import { businessOutcomeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
 import {
-  businessOutcomeLabel,
-  businessOutcomeTone,
-  workflowStatusLabel,
-} from "../../lib/quotationLabels";
-import {
-  emptyLineItemDraft,
-  lineItemFieldLabel,
-  lineItemsFromDetail,
-  lineItemsToInput,
   resolvedLineItems,
+  isNestedQuotationLineItem,
+  mergeSalesDetailIntoLineItem,
   totalLineItemQuantity,
-  validateLineItemDrafts,
-  type LineItemDraft,
-  type LineItemValidation,
 } from "../../lib/lineItems";
 import {
   type QaLinePayload,
   type RndLinePayload,
   emptyRunPaperStructure,
   buildQaLineState,
+  buildQaLinePayloadForLine,
   buildRndLineState,
+  qaLineItemNeedsSalesEnrichment,
+  mergeQaLinePayloadFromPerLineGet,
+  mergeRndLinePayloadFromPerLineGet,
   qaDataFromLinePayloads,
+  qaLinePayloadToApiRow,
   rndDataFromLinePayloads,
+  rndLinePayloadToApiRow,
+  qaLineFormEditable,
+  rndLineFormEditable,
   serverSupportsQaLinePersist,
   serverSupportsRndLinePersist,
   validateQaLines,
   validateRndLines,
 } from "../../lib/qaRndLineData";
-import { LineItemsEditor } from "./LineItemsEditor";
-import { LineContextHeading } from "./quoteLineReviewUi";
 import { consolidationLinePayload, PriceFormatGrid, pricesFromLineItems } from "./PriceFormatGrid";
-import { newQuoCustomerRequestNo } from "../../lib/generateQuoRef";
-import { QuotationLayout, quoteHref, useQuotationCode, useQuotationContext, useQuotationDetail } from "./quotationContext";
-import { QuoteInlineCustomerDrawer } from "./QuoteInlineCustomerDrawer";
+import {
+  QuotationLayout,
+  quoteHref,
+  useQuotationContext,
+  useQuotationDetail,
+  useQuotationDetailWhenReady,
+} from "./quotationContext";
+import { QuoteRequestViewLoading } from "./QuoteRequestViewLoading";
+import {
+  businessOutcomeListCell,
+  QuotationCloneCell,
+  QuotationCodeLink,
+  QuotationDeleteDraftDialog,
+  QuotationDraftDeleteCell,
+} from "./quotationListUi";
+import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
+import {
+  canDirectorDecide,
+  canEditAccountingForm,
+  canEditConsolidationForm,
+  canEditQaRndForm,
+  canSalesEditDraft,
+  viewerIsAdmin,
+  viewerIsSales,
+} from "../../lib/quotationAccess";
+import { nullIfBlank } from "./sales/salesDraftFormModel";
+import { SaleQuoteForm } from "./sales/SaleQuoteForm";
+import { SaleViewForm } from "./sales/SaleViewForm";
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -93,29 +157,6 @@ function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-function lostReasonFromQuotation(q: Quotation): string | null {
-  const raw = q.businessOutcomeReason ?? q.lostReason;
-  if (typeof raw !== "string") return null;
-  const t = raw.trim();
-  return t.length > 0 ? t : null;
-}
-
-function lostOutcomeCell(q: Quotation): ReactNode {
-  const label = businessOutcomeLabel(q.businessOutcome);
-  if (q.businessOutcome !== "lost") {
-    return label;
-  }
-  const reason = lostReasonFromQuotation(q);
-  const title = reason ?? "Chưa có lý do từ máy chủ (TODO: API businessOutcomeReason / lostReason)";
-  return (
-    <HoverTooltip title={title} lines={reason ? [title] : ["Chưa có lý do từ máy chủ", "TODO backend: businessOutcomeReason / lostReason trên list."]}>
-      <span className="inline-flex cursor-help">
-        <Badge tone={businessOutcomeTone(q.businessOutcome)}>{label}</Badge>
-      </span>
-    </HoverTooltip>
-  );
 }
 
 function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: string }) {
@@ -142,9 +183,13 @@ type ListFilters = {
 const emptyFilters: ListFilters = { q: "", workflowStatus: "", businessOutcome: "", cycleType: "" };
 
 export function QuoteListPage() {
-  const [rows, setRows] = useState<Quotation[] | null>(null);
+  const { user } = useAuth();
+  const showClone = viewerIsAdmin(user);
+  const showCreate = viewerIsSales(user);
+  const [rows, setRows] = useState<QuotationTableRow[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ code: string } | null>(null);
   const [draft, setDraft] = useState<ListFilters>(emptyFilters);
   const [applied, setApplied] = useState<ListFilters>(emptyFilters);
 
@@ -179,12 +224,16 @@ export function QuoteListPage() {
       <PageTitle
         title="Danh sách báo giá"
         aside={
-          <div className="flex gap-2">
-            <Button to="/quotations/clone" variant="secondary">
-              Sao chép (Clone)
-            </Button>
-            <Button to="/quotations/new">+ Tạo báo giá mới</Button>
-          </div>
+          showClone || showCreate ? (
+            <div className="flex gap-2">
+              {showClone ? (
+                <Button to="/quotations/clone" variant="secondary">
+                  Sao chép (Clone)
+                </Button>
+              ) : null}
+              {showCreate ? <Button to="/quotations/new">+ Tạo báo giá mới</Button> : null}
+            </div>
+          ) : undefined
         }
       />
       <Card className="mb-4">
@@ -204,7 +253,6 @@ export function QuoteListPage() {
             {(
               [
                 "draft",
-                "executor_intake",
                 "qa_rnd_review",
                 "executor_consolidation",
                 "accounting_review",
@@ -250,552 +298,78 @@ export function QuoteListPage() {
       <DataTable
         loading={loading}
         emptyHint={FILTER_EMPTY_HINT}
-        skeletonCells={["link", "barWide", "pill", "bar", "barNarrow", "barNarrow", "barNarrow", "link"]}
-        columns={["Mã Báo giá", "Khách hàng", "Trạng thái quy trình", "Kết quả", "Loại vòng", "Sales phụ trách", "Ngày tạo", "Hành động"]}
+        skeletonCells={["link", "barWide", "pill", "barNarrow", "barNarrow", "barNarrow", "bar"]}
+        columns={[
+          "Mã Báo giá",
+          "Khách hàng",
+          "Trạng thái quy trình",
+          "Kết quả",
+          "Sales phụ trách",
+          "Ngày tạo",
+          "",
+        ]}
         rows={(rows ?? []).map((row) => [
-            <Link to={quoteHref(row.code)} className="font-semibold text-[var(--color-action-primary)]">
-              {row.code}
-            </Link>,
-            row.customerName ?? "—",
-            <WorkflowStatusBadge status={row.workflowStatus} />,
-            lostOutcomeCell(row),
-            <CycleTypeBadge cycleType={row.currentCycleType} />,
-            row.salesOwnerUsername,
-            formatDate(row.createdAt),
-            <Link to={quoteHref(row.code)} className="font-semibold text-[var(--color-action-primary)]">
-              Xem
-            </Link>,
-          ])}
+          <QuotationCodeLink key={`${row.code}-code`} quotation={row} user={user} />,
+          quotationDisplayCustomerName(row),
+          <WorkflowStatusBadge key={`${row.code}-wf`} status={row.workflowStatus} />,
+          <span key={`${row.code}-bo`}>{businessOutcomeListCell(row)}</span>,
+          row.salesOwnerUsername,
+          formatDate(row.createdAt),
+          <span key={`${row.code}-actions`} className="inline-flex items-center justify-end gap-1">
+            <QuotationCloneCell quotation={row} user={user} />
+            <QuotationDraftDeleteCell
+              quotation={row}
+              user={user}
+              onRequestDelete={(code) => setDeleteTarget({ code })}
+            />
+          </span>,
+        ])}
       />
-    </>
-  );
-}
-
-type SalesFormState = {
-  customerId: string;
-  contactId: string;
-  customerRequestNo: string;
-  lineItems: LineItemDraft[];
-  printingDescription: string;
-  deliveryLocation: string;
-  desiredDeliveryTime: string;
-  salesNote: string;
-  additionalRequirements: string;
-};
-
-const emptySalesForm: SalesFormState = {
-  customerId: "",
-  contactId: "",
-  customerRequestNo: "",
-  lineItems: [emptyLineItemDraft(1)],
-  printingDescription: "",
-  deliveryLocation: "",
-  desiredDeliveryTime: "",
-  salesNote: "",
-  additionalRequirements: "",
-};
-
-function customerComboboxLabel(customer: ApiCustomer): string {
-  return `${customer.name} (${customer.code})`;
-}
-
-function formatLineValidationErrors(validation: LineItemValidation[]): string {
-  const parts = validation.map((row) => {
-    const labels = row.fields.map(lineItemFieldLabel).join(", ");
-    return `Dòng ${row.lineNumber}: ${labels}`;
-  });
-  return parts.join("; ");
-}
-
-function salesBodyFromForm(form: SalesFormState) {
-  return {
-    customerId: form.customerId,
-    contactId: form.contactId || undefined,
-    customerRequestNo: form.customerRequestNo.trim() || undefined,
-    lineItems: lineItemsToInput(form.lineItems),
-    printingDescription: form.printingDescription || undefined,
-    deliveryLocation: form.deliveryLocation || undefined,
-    desiredDeliveryTime: form.desiredDeliveryTime || undefined,
-    salesNote: form.salesNote || undefined,
-    additionalRequirements: form.additionalRequirements || undefined,
-  };
-}
-
-function QuoteForm({ mode }: { mode: "create" | "edit" }) {
-  const navigate = useNavigate();
-  const editCode = useQuotationCode();
-  const { user } = useAuth();
-  const [form, setForm] = useState<SalesFormState>(() =>
-    mode === "create" ? { ...emptySalesForm, customerRequestNo: newQuoCustomerRequestNo() } : { ...emptySalesForm },
-  );
-  const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
-  const [customerDrawerFormKey, setCustomerDrawerFormKey] = useState(0);
-  const [version, setVersion] = useState<number | undefined>();
-  const [customers, setCustomers] = useState<ApiCustomer[]>([]);
-  const [contacts, setContacts] = useState<ApiContact[]>([]);
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<ApiCustomer | null>(null);
-  const [loading, setLoading] = useState(mode === "edit");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
-  const [lineValidation, setLineValidation] = useState<LineItemValidation[]>([]);
-  const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
-  const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
-  const [generalSectionOpen, setGeneralSectionOpen] = useState(false);
-
-  const canMutate = user && !isAdmin(user.groups) && hasRole(user.groups, "SALES");
-  const customerReady = Boolean(form.customerId && selectedCustomer);
-  const showSalesSections = mode === "edit" || customerReady;
-
-  useEffect(() => {
-    if (mode !== "edit" || !editCode) return;
-    let active = true;
-    getQuotation(editCode)
-      .then((detail) => {
-        if (!active) return;
-        if (detail.quotation.workflowStatus !== "draft") {
-          navigate(quoteHref(editCode), { replace: true });
-          return;
-        }
-        const snap = detail.customerSnapshot;
-        setForm({
-          ...emptySalesForm,
-          customerId: detail.quotation.customerId,
-          contactId: detail.quotation.contactId ?? "",
-          customerRequestNo: detail.salesData?.customerRequestNo ?? "",
-          lineItems: lineItemsFromDetail(detail),
-          printingDescription: detail.salesData?.printingDescription ?? "",
-          deliveryLocation: detail.salesData?.deliveryLocation ?? "",
-          desiredDeliveryTime: detail.salesData?.desiredDeliveryTime ?? "",
-          salesNote: detail.salesData?.salesNote ?? "",
-          additionalRequirements: detail.salesData?.additionalRequirements ?? "",
-        });
-        setVersion(detail.quotation.version);
-        const loadedCustomer = {
-          id: detail.quotation.customerId,
-          code: detail.quotation.customerCode ?? "",
-          name: detail.quotation.customerName ?? snap?.customerName ?? "",
-          customerType: "business",
-          shortName: null,
-          taxId: snap?.taxId ?? "",
-          phone: snap?.phone ?? "",
-          email: snap?.email ?? "",
-          addressLine: snap?.addressLine ?? "",
-          province: snap?.province ?? "",
-          website: null,
-          notes: null,
-          status: "active",
-          createdAt: "",
-          updatedAt: "",
-          createdBy: null,
-          updatedBy: null,
-        };
-        setSelectedCustomer(loadedCustomer as ApiCustomer);
-        if (loadedCustomer.code) {
-          setCustomerQuery(customerComboboxLabel(loadedCustomer as ApiCustomer));
-        }
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [mode, editCode, navigate]);
-
-  useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(() => {
-      listCustomers({ q: customerQuery || undefined, status: "active", pageSize: 20 })
-        .then((result) => {
-          if (active) setCustomers(result.customers);
-        })
-        .catch(() => {
-          if (active) setCustomers([]);
-        });
-    }, 300);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [customerQuery]);
-
-  useEffect(() => {
-    if (!form.customerId || !selectedCustomer?.code) {
-      setContacts([]);
-      return;
-    }
-    let active = true;
-    listContacts(selectedCustomer.code)
-      .then((result) => {
-        if (!active) return;
-        const activeContacts = result.contacts.filter((c) => c.status === "active");
-        setContacts(activeContacts);
-        setForm((f) => {
-          if (f.contactId && activeContacts.some((c) => c.id === f.contactId)) return f;
-          if (activeContacts.length === 1) return { ...f, contactId: activeContacts[0]!.id };
-          return { ...f, contactId: "" };
-        });
-      })
-      .catch(() => {
-        if (!active) return;
-        setContacts([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [form.customerId, selectedCustomer?.code]);
-
-  const pickCustomer = (customer: ApiCustomer) => {
-    setSelectedCustomer(customer);
-    setForm((f) => ({ ...f, customerId: customer.id, contactId: "" }));
-    setCustomerQuery(customerComboboxLabel(customer));
-    setBm02SectionOpen(true);
-  };
-
-  const customerOptions = useMemo(() => customers.map(customerComboboxLabel), [customers]);
-  const selectedCustomerLabel = selectedCustomer ? customerComboboxLabel(selectedCustomer) : "";
-  const lineErrors = useMemo(() => validateLineItemDrafts(form.lineItems), [form.lineItems]);
-  const contactRuleOk = contacts.length === 0 || Boolean(form.contactId.trim());
-  const canSaveDraft = Boolean(canMutate && form.customerId && form.lineItems.length >= 1);
-  const canSubmitSales = Boolean(
-    canMutate && form.customerId && form.lineItems.length >= 1 && lineErrors.length === 0 && contactRuleOk,
-  );
-
-  const saveDraft = async () => {
-    if (!canMutate || !form.customerId) {
-      setError("Chọn khách hàng và đảm bảo bạn có quyền Sales.");
-      return;
-    }
-    if (form.lineItems.length < 1) {
-      setError("Thêm ít nhất một dòng sản phẩm BM02.");
-      return;
-    }
-    const validation = validateLineItemDrafts(form.lineItems);
-    setLineValidation(validation);
-    if (validation.length) {
-      setError(`Kiểm tra dòng sản phẩm BM02: ${formatLineValidationErrors(validation)}`);
-      return;
-    }
-    setPending(true);
-    setError(null);
-    setConflict(false);
-    try {
-      if (mode === "create") {
-        const created = await createQuotation(salesBodyFromForm(form));
-        navigate(quoteHref(created.quotation.code, "edit"));
-      } else if (editCode) {
-        const updated = await updateQuotationDraft(editCode, { ...salesBodyFromForm(form), version });
-        setVersion(updated.quotation.version);
-        setError(null);
-      }
-    } catch (saveError: unknown) {
-      const message = quotationsErrorMessage(saveError);
-      setError(message);
-      if (saveError instanceof QuotationsApiError && saveError.code === "CONFLICT") {
-        setConflict(true);
-      }
-    } finally {
-      setPending(false);
-    }
-  };
-
-  const sendSubmit = async () => {
-    if (!canMutate) return;
-    if (form.lineItems.length < 1) {
-      setError("Thêm ít nhất một dòng sản phẩm BM02.");
-      return;
-    }
-    if (!contactRuleOk) {
-      setError("Chọn người liên hệ.");
-      return;
-    }
-    const validation = validateLineItemDrafts(form.lineItems);
-    setLineValidation(validation);
-    if (validation.length) {
-      setError(`Kiểm tra dòng sản phẩm trước khi gửi: ${formatLineValidationErrors(validation)}`);
-      return;
-    }
-    setPending(true);
-    setError(null);
-    try {
-      let code = editCode;
-      if (mode === "create") {
-        const created = await createQuotation(salesBodyFromForm(form));
-        code = created.quotation.code;
-      } else if (editCode) {
-        await updateQuotationDraft(editCode, { ...salesBodyFromForm(form), version });
-      }
-      if (!code) return;
-      const submitted = await submitQuotation(code, { version: mode === "edit" ? version : undefined });
-      navigate(quoteHref(submitted.quotation.code));
-    } catch (submitError: unknown) {
-      setError(quotationsErrorMessage(submitError));
-    } finally {
-      setPending(false);
-    }
-  };
-
-  if (mode === "edit" && !editCode) {
-    return null;
-  }
-
-  if (loading) {
-    return <p className="text-sm text-[var(--color-text-muted)]">Đang tải báo giá…</p>;
-  }
-
-  return (
-    <>
-      <PageTitle
-        title={mode === "edit" ? "Chỉnh sửa báo giá nháp" : "Tạo báo giá mới"}
-        kicker={mode === "edit" && editCode ? `${editCode} · Bản nháp` : undefined}
-      />
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {conflict ? (
-        <Notice tone="info">Phiên bản đã thay đổi. Nhấn tải lại hoặc lưu lại sau khi làm mới trang.</Notice>
-      ) : null}
-      <div className="flex flex-col gap-4">
-        <Card>
-          <CollapsibleSection
-            title="Thông tin khách hàng"
-            open={customerSectionOpen}
-            onToggle={() => setCustomerSectionOpen((v) => !v)}
-          >
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <p className="mb-1 text-sm font-medium text-[var(--color-text-body)]">Số YCBG</p>
-                <div className="flex items-stretch overflow-hidden rounded border border-[#d1d5db] bg-[#f9fafb] text-sm">
-                  <span className="flex items-center border-r border-[#d1d5db] bg-[#f3f4f6] px-3 font-semibold text-[var(--color-text-muted)]">
-                    QUO-
-                  </span>
-                  <input
-                    className="h-11 min-w-0 flex-1 bg-[#f9fafb] px-3 font-mono tabular-nums text-[var(--color-text-strong)]"
-                    readOnly
-                    value={form.customerRequestNo.replace(/^QUO-/i, "")}
-                    aria-label="Mã số yêu cầu báo giá"
-                  />
-                </div>
-              </div>
-              <div className="flex items-end gap-2">
-                <div className="min-w-0 flex-1">
-                  <Combobox
-                    label="Tìm khách hàng"
-                    icon={fieldIcons.customer}
-                    required
-                    requiredInside
-                    allowCustom={false}
-                    placeholder="Nhập tên hoặc mã KH"
-                    value={selectedCustomerLabel}
-                    onChange={(label) => {
-                      const match = customers.find((customer) => customerComboboxLabel(customer) === label);
-                      if (match) pickCustomer(match);
-                    }}
-                    onDraftChange={(draft) => {
-                      setCustomerQuery(draft);
-                      if (selectedCustomer && draft !== customerComboboxLabel(selectedCustomer)) {
-                        setSelectedCustomer(null);
-                        setForm((f) => ({ ...f, customerId: "", contactId: "" }));
-                      }
-                    }}
-                    options={customerOptions}
-                    disabled={!canMutate}
-                  />
-                </div>
-                {canMutate ? (
-                  <CircleIconButton
-                    label="Tạo khách hàng mới"
-                    variant="add"
-                    onClick={() => {
-                      setCustomerDrawerFormKey((k) => k + 1);
-                      setCustomerDrawerOpen(true);
-                    }}
-                  />
-                ) : null}
-              </div>
-              {showSalesSections ? (
-                <>
-                  <Field
-                    label="Người liên hệ"
-                    iconKind="contact"
-                    as="select"
-                    options={contacts.map((c) => ({ value: c.id, label: c.fullName }))}
-                    value={form.contactId}
-                    onChange={(value) => setForm((f) => ({ ...f, contactId: value }))}
-                    disabled={!canMutate || !form.customerId}
-                  />
-                  <Field label="Mã số thuế" iconKind="tax" value={selectedCustomer?.taxId ?? ""} readOnly />
-                  <Field label="Số điện thoại" iconKind="phone" value={selectedCustomer?.phone ?? ""} readOnly />
-                  <Field label="Địa chỉ" iconKind="address" value={selectedCustomer?.addressLine ?? ""} readOnly />
-                </>
-              ) : null}
-            </div>
-            {mode === "create" && !showSalesSections ? (
-              <p className="mt-3 text-sm text-[var(--color-text-muted)]">Chọn khách hàng để nhập yêu cầu báo giá.</p>
-            ) : null}
-          </CollapsibleSection>
-        </Card>
-        {showSalesSections ? (
-          <>
-            <Card>
-              <CollapsibleSection
-                title="Yêu cầu báo giá (BM02)"
-                open={bm02SectionOpen}
-                onToggle={() => setBm02SectionOpen((v) => !v)}
-              >
-                <LineItemsEditor
-                  rows={form.lineItems}
-                  validation={lineValidation}
-                  disabled={!canMutate}
-                  onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
-                />
-              </CollapsibleSection>
-            </Card>
-            <Card>
-              <CollapsibleSection
-                title="Thông tin chung"
-                open={generalSectionOpen}
-                onToggle={() => setGeneralSectionOpen((v) => !v)}
-              >
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field
-                    label="Mô tả in ấn"
-                    iconKind="note"
-                    as="textarea"
-                    value={form.printingDescription}
-                    onChange={(v) => setForm((f) => ({ ...f, printingDescription: v }))}
-                    disabled={!canMutate}
-                  />
-                  <Field
-                    label="Thời gian giao mong muốn"
-                    iconKind="date"
-                    value={form.desiredDeliveryTime}
-                    onChange={(v) => setForm((f) => ({ ...f, desiredDeliveryTime: v }))}
-                    disabled={!canMutate}
-                  />
-                  <Field
-                    label="Ghi chú Sales"
-                    iconKind="note"
-                    as="textarea"
-                    value={form.salesNote}
-                    onChange={(v) => setForm((f) => ({ ...f, salesNote: v }))}
-                    disabled={!canMutate}
-                  />
-                  <Field
-                    label="Yêu cầu bổ sung"
-                    iconKind="note"
-                    as="textarea"
-                    value={form.additionalRequirements}
-                    onChange={(v) => setForm((f) => ({ ...f, additionalRequirements: v }))}
-                    disabled={!canMutate}
-                  />
-                </div>
-              </CollapsibleSection>
-            </Card>
-            <div className="flex justify-end gap-3">
-              <Button to={user?.role === "SALES" ? "/dashboard" : "/quotations"} variant="text">
-                Hủy
-              </Button>
-              {canMutate ? (
-                <>
-                  <Button variant="secondary" disabled={pending || !canSaveDraft} onClick={() => void saveDraft()}>
-                    Lưu nháp
-                  </Button>
-                  <Button disabled={pending || !canSubmitSales} onClick={() => void sendSubmit()}>
-                    Lưu & xử lý
-                  </Button>
-                </>
-              ) : null}
-            </div>
-          </>
-        ) : (
-          <div className="flex justify-end">
-            <Button to={user?.role === "SALES" ? "/dashboard" : "/quotations"} variant="text">
-              Hủy
-            </Button>
-          </div>
-        )}
-      </div>
-      <QuoteInlineCustomerDrawer
-        open={customerDrawerOpen}
-        formKey={customerDrawerFormKey}
-        onClose={() => setCustomerDrawerOpen(false)}
-        onCreated={(customer, primaryContactId) => {
-          setCustomers((prev) => (prev.some((c) => c.id === customer.id) ? prev : [customer, ...prev]));
-          pickCustomer(customer);
-          if (primaryContactId) {
-            setForm((f) => ({ ...f, contactId: primaryContactId }));
-          }
-        }}
+      <QuotationDeleteDraftDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(code) => setRows((prev) => (prev ? prev.filter((row) => row.code !== code) : prev))}
       />
     </>
   );
 }
 
 export function QuoteCreatePage() {
-  return <QuoteForm mode="create" />;
+  const { user } = useAuth();
+  const [search] = useSearchParams();
+  const initialCustomerCode = search.get("customer")?.trim() || undefined;
+  if (!canSalesEditDraft(user)) {
+    return <Navigate to="/shared/forbidden" replace />;
+  }
+  return <SaleQuoteForm mode="create" initialCustomerCode={initialCustomerCode} />;
 }
 
 export function QuoteEditPage() {
-  return <QuoteForm mode="edit" />;
+  const { user } = useAuth();
+  if (!canSalesEditDraft(user)) {
+    return <Navigate to="/shared/forbidden" replace />;
+  }
+  return <SaleQuoteForm mode="edit" />;
 }
 
 export function QuoteChrome({ children }: { children: ReactNode }) {
   return <QuotationLayout>{children}</QuotationLayout>;
 }
 
-export function QuoteRequestPage() {
-  const { code } = useQuotationContext();
-  const detail = useQuotationDetail();
-  const { user } = useAuth();
-  const snap = detail.customerSnapshot;
-  const sales = detail.salesData;
-  const items = resolvedLineItems(detail);
-  const totalQty = totalLineItemQuantity(items);
-  const canOpenSimilar = Boolean(user && canAccessPath(user.groups, "/quotations/similar-product"));
-  const [infoOpen, setInfoOpen] = useState(true);
-
-  const customerName = detail.quotation.customerName ?? snap?.customerName ?? "—";
-  const infoFields: { label: string; value: string; iconKind: FieldIconKind }[] = [
-    { label: "Số YCBG", value: sales?.customerRequestNo ?? "—", iconKind: "product" },
-    { label: "Người liên hệ", value: detail.quotation.contactFullName ?? snap?.contactFullName ?? "—", iconKind: "contact" },
-    { label: "Tổng số lượng", value: totalQty > 0 ? `${totalQty.toLocaleString("vi-VN")} thùng` : "—", iconKind: "quantity" },
-    { label: "Ngày giao mong muốn", value: sales?.desiredDeliveryTime ?? "—", iconKind: "date" },
-    { label: "Mô tả in ấn", value: sales?.printingDescription ?? "—", iconKind: "note" },
-    { label: "Ghi chú Sales", value: sales?.salesNote ?? "—", iconKind: "note" },
-    { label: "Yêu cầu bổ sung", value: sales?.additionalRequirements ?? "—", iconKind: "note" },
-  ];
-
-  return (
-    <section className="rounded-[var(--radius-md)] border-2 border-[#6b7280] bg-white p-6 shadow-[var(--shadow-card)]">
-      <fieldset className={`mb-6 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 ${infoOpen ? "pb-3" : ""}`}>
-        <SubFormLegend title={customerName} open={infoOpen} onToggle={() => setInfoOpen((value) => !value)} />
-        {infoOpen ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {infoFields.map((field) => (
-              <Field key={field.label} label={field.label} iconKind={field.iconKind} value={field.value} readOnly />
-            ))}
-          </div>
-        ) : null}
-      </fieldset>
-      <h3 className="mb-3 text-sm font-semibold">Chi tiết báo giá</h3>
-      <LineItemsEditor rows={lineItemsFromDetail(detail)} onChange={() => {}} disabled />
-      {canOpenSimilar ? (
-        <div className="mt-6 flex gap-2">
-          <Button to={`/quotations/similar-product?source=${encodeURIComponent(code)}`} variant="secondary">
-            Báo giá tương tự theo sản phẩm
-          </Button>
-          <Button to={`/quotations/similar-customer?source=${encodeURIComponent(code)}`} variant="ghost">
-            Báo giá tương tự theo khách hàng
-          </Button>
-        </div>
-      ) : null}
-    </section>
-  );
+export function QuoteDefaultDetailPage() {
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteRequestViewLoading />;
+  }
+  return <QuoteRequestPage />;
 }
+
+export function QuoteRequestPage() {
+  return <SaleViewForm />;
+}
+
+export { SaleQuoteForm } from "./sales/SaleQuoteForm";
+export { SaleViewForm } from "./sales/SaleViewForm";
 
 function RoleActionBar({
   onSave,
@@ -826,172 +400,6 @@ function RoleActionBar({
   );
 }
 
-function LineCollapseToggle({ open }: { open: boolean }) {
-  const label = open ? "Thu gọn" : "Mở rộng";
-  return (
-    <HoverTooltip title={label}>
-      <span className="grid h-8 w-8 shrink-0 place-items-center text-[var(--color-text-muted)]" aria-hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`h-5 w-5 ${open ? "" : "rotate-180"}`} aria-hidden>
-          <path d="M6 14l6-6 6 6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
-    </HoverTooltip>
-  );
-}
-
-function patchQaLine(rows: QaLinePayload[], lineNumber: number, patch: Partial<QaLinePayload>): QaLinePayload[] {
-  return rows.map((row) => (row.lineNumber === lineNumber ? { ...row, ...patch, lineNumber } : row));
-}
-
-function patchRndLine(rows: RndLinePayload[], lineNumber: number, patch: Partial<RndLinePayload>): RndLinePayload[] {
-  return rows.map((row) => (row.lineNumber === lineNumber ? { ...row, ...patch, lineNumber } : row));
-}
-
-const PRINT_TITLES = {
-  qa: "Tiêu chuẩn kiểm soát chất lượng",
-  rnd: "Phương án sản xuất tiêu chuẩn",
-} as const;
-
-function PrintFormButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className="print-hide inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--color-border)] bg-white px-2 py-1 text-xs font-semibold text-[var(--color-text-strong)]"
-      onClick={onClick}
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4" aria-hidden>
-        <path d="M6 9V4h12v5" strokeLinejoin="round" />
-        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-        <path d="M6 14h12v6H6z" />
-      </svg>
-      {label}
-    </button>
-  );
-}
-
-function SubFormLegend({
-  title,
-  open,
-  onToggle,
-  trailing,
-}: {
-  title: string;
-  open: boolean;
-  onToggle: () => void;
-  trailing?: ReactNode;
-}) {
-  return (
-    <legend className="mb-1 flex w-full items-center gap-2 px-1 text-sm font-semibold text-[var(--color-text-strong)]">
-      <span className="min-w-0 flex-1" aria-hidden />
-      <button type="button" className="inline-flex shrink-0 cursor-pointer items-center gap-1" onClick={onToggle} aria-expanded={open}>
-        {title}
-        <LineCollapseToggle open={open} />
-      </button>
-      <span className="flex min-w-0 flex-1 justify-end">{trailing}</span>
-    </legend>
-  );
-}
-
-type QaTextKey = {
-  [K in keyof QaLinePayload]: QaLinePayload[K] extends string ? K : never;
-}[keyof QaLinePayload];
-
-function qaText(row: QaLinePayload, key: QaTextKey): string {
-  return row[key];
-}
-
-function QaTopicFields({
-  row,
-  disabled,
-  onPatch,
-  layerName,
-  required,
-  paperOnly = false,
-  keys,
-}: {
-  row: QaLinePayload;
-  disabled: boolean;
-  onPatch: (patch: Partial<QaLinePayload>) => void;
-  layerName: (index: number) => string;
-  required: boolean;
-  paperOnly?: boolean;
-  keys: {
-    result: QaTextKey;
-    note: QaTextKey;
-    burst: QaTextKey;
-    compression: QaTextKey;
-    weight: QaTextKey;
-    kcg: QaTextKey;
-    edge: QaTextKey;
-    slip: QaTextKey;
-  water: QaTextKey;
-  proposal?: QaTextKey;
-    paperTypes: readonly QaTextKey[];
-    paperWeights: readonly QaTextKey[];
-  };
-}) {
-  const bind = (key: QaTextKey) => ({
-    value: qaText(row, key),
-    onChange: (value: string) => onPatch({ [key]: value }),
-    disabled,
-  });
-  return (
-    <div className="grid gap-3">
-      {paperOnly ? null : (
-        <>
-          <div className="grid items-center gap-3 md:grid-cols-2">
-            <Field label="Kết quả đánh giá chất lượng" labelOnHover required={required} requiredInside={required} icon={qaIcons.result} as="textarea" rows={2} {...bind(keys.result)} />
-            <Field label="Ghi chú QA" labelOnHover icon={qaIcons.note} as="textarea" rows={2} {...bind(keys.note)} />
-          </div>
-          <div className="grid items-center gap-3 md:grid-cols-4">
-            <Field label="Tiêu chuẩn — Bục" labelOnHover required={required} requiredInside={required} icon={qaIcons.burst} {...bind(keys.burst)} />
-            <Field label="Tiêu chuẩn — Nén" labelOnHover required={required} requiredInside={required} icon={qaIcons.compression} {...bind(keys.compression)} />
-            <Field label="Tiêu chuẩn — TL" labelOnHover required={required} requiredInside={required} icon={qaIcons.weight} {...bind(keys.weight)} />
-            <Field label="Tiêu chuẩn — KCG" labelOnHover icon={qaIcons.kcg} {...bind(keys.kcg)} />
-          </div>
-          <div className="grid items-center gap-3 md:grid-cols-3">
-            <Field label="Nén cạnh (kgf/10cm)" labelOnHover icon={qaIcons.edge} {...bind(keys.edge)} />
-            <Field label="Góc trượt (độ)" labelOnHover icon={qaIcons.angle} {...bind(keys.slip)} />
-            <Field label="Chống thấm (s)" labelOnHover icon={qaIcons.water} {...bind(keys.water)} />
-          </div>
-        </>
-      )}
-      <div>
-        <p className="mb-2 text-left text-sm font-semibold text-[var(--color-text-strong)]">Kết cấu giấy</p>
-        <div className="grid gap-3">
-          <div className="grid grid-cols-7 items-center gap-3">
-            {keys.paperTypes.map((key, index) => (
-              <Field key={key} label={`${layerName(index)} — loại giấy`} labelOnHover icon={qaIcons.paper} {...bind(key)} />
-            ))}
-          </div>
-          <div className="grid grid-cols-7 items-center gap-3">
-            {keys.paperWeights.map((key, index) => (
-              <Field key={key} label={`${layerName(index)} — định lượng`} labelOnHover icon={qaIcons.flute} {...bind(key)} />
-            ))}
-          </div>
-        </div>
-      </div>
-      {!paperOnly && keys.proposal ? (
-        <Field label="KCG QA+SX đề xuất" labelOnHover required={required} requiredInside={required} icon={qaIcons.proposal} as="textarea" rows={2} {...bind(keys.proposal)} />
-      ) : null}
-    </div>
-  );
-}
-
-const sampleQaKeys = {
-  result: "qualityAssessmentResult",
-  note: "qaNote",
-  burst: "burstStandard",
-  compression: "compressionStandard",
-  weight: "weightLimitStandard",
-  kcg: "kcgStandard",
-  edge: "edgeCrushStandard",
-  slip: "slipAngleStandard",
-  water: "waterproofStandard",
-  paperTypes: ["facePaperType", "flutePaperType", "middlePaperType", "flute2PaperType", "middle2PaperType", "flute3PaperType", "bottomPaperType"],
-  paperWeights: ["faceBasisWeight", "fluteBasisWeight", "middleBasisWeight", "flute2BasisWeight", "middle2BasisWeight", "flute3BasisWeight", "bottomBasisWeight"],
-} as const;
-
 function QaRunPaperStructures({
   sets,
   disabled,
@@ -1007,12 +415,12 @@ function QaRunPaperStructures({
     onChange(sets.map((item, index) => (index === setIndex ? { ...item, ...patch } : item)));
   };
   return (
-    <div className="grid gap-4">
+    <div className="form-stack">
       {sets.map((set, setIndex) => (
-        <div key={setIndex} className="grid gap-3">
+        <div key={setIndex} className="form-stack">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-left text-sm font-semibold text-[var(--color-text-strong)]">Kết cấu giấy {setIndex + 1}</p>
-            {sets.length > 1 ? (
+            <p className={`text-left ${qaRndFakeLinkLabelClass}`}>Kết cấu giấy {setIndex + 1}</p>
+            {!disabled && sets.length > 1 ? (
               <button
                 type="button"
                 className="print-hide cursor-pointer text-sm font-semibold text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -1023,28 +431,28 @@ function QaRunPaperStructures({
               </button>
             ) : null}
           </div>
-          <div className="grid grid-cols-7 items-center gap-3">
+          <div className="form-grid form-grid--tight grid-cols-7 items-center">
             {set.paperTypes.map((value, index) => (
-              <Field
+              <EditableOrViewField
                 key={`type-${index}`}
+                viewOnly={disabled}
                 label={`Lớp sóng ${index + 1} — loại giấy`}
-                labelOnHover
+                labelOnHover={false}
                 icon={qaIcons.paper}
                 value={value}
-                disabled={disabled}
                 onChange={(next) => updateSet(setIndex, { paperTypes: set.paperTypes.map((item, layer) => (layer === index ? next : item)) })}
               />
             ))}
           </div>
-          <div className="grid grid-cols-7 items-center gap-3">
+          <div className="form-grid form-grid--tight grid-cols-7 items-center">
             {set.basisWeights.map((value, index) => (
-              <Field
+              <EditableOrViewField
                 key={`weight-${index}`}
+                viewOnly={disabled}
                 label={`Lớp sóng ${index + 1} — định lượng`}
-                labelOnHover
+                labelOnHover={false}
                 icon={qaIcons.flute}
                 value={value}
-                disabled={disabled}
                 onChange={(next) => updateSet(setIndex, { basisWeights: set.basisWeights.map((item, layer) => (layer === index ? next : item)) })}
               />
             ))}
@@ -1070,79 +478,96 @@ function QaRunPaperStructures({
   );
 }
 
-function QaLineFields({
+function QaLineFieldsBody({
   row,
   disabled,
   onPatch,
-  onPrint,
   showPrintTitle,
   forceOpen,
+  sales,
+  line,
 }: {
   row: QaLinePayload;
   disabled: boolean;
   onPatch: (patch: Partial<QaLinePayload>) => void;
-  onPrint: () => void;
   showPrintTitle: boolean;
   forceOpen: boolean;
+  sales?: QuotationLineItemSales | null;
+  line?: import("../../api/quotations").LineItem | null;
 }) {
-  const [open, setOpen] = useState(true);
-  const [sampleOpen, setSampleOpen] = useState(true);
-  const [runOpen, setRunOpen] = useState(true);
-  const shown = forceOpen || open;
-  const sampleShown = forceOpen || sampleOpen;
-  const runShown = forceOpen || runOpen;
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const analysisShown = forceOpen || analysisOpen;
+
   return (
-    <fieldset className={`rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 ${shown ? "pb-3" : ""}`}>
+    <div className="form-stack">
       {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.qa}</h1> : null}
-      <SubFormLegend
-        title="Phân tích QA"
-        open={shown}
-        onToggle={() => setOpen((value) => !value)}
-        trailing={<PrintFormButton label="In" onClick={onPrint} />}
-      />
-      {shown ? (
-        <div className="grid gap-4">
-          <div>
-            <button
-              type="button"
-              className="mb-2 inline-flex cursor-pointer items-center gap-1 text-left text-sm font-semibold text-[var(--color-text-strong)]"
-              onClick={() => setSampleOpen((value) => !value)}
-              aria-expanded={sampleShown}
-            >
-              Phân tích mẫu | yêu cầu khách hàng
-              <LineCollapseToggle open={sampleShown} />
-            </button>
-            {sampleShown ? (
-              <QaTopicFields row={row} disabled={disabled} onPatch={onPatch} required={false} layerName={(index) => `Lớp ${index + 1}`} keys={sampleQaKeys} />
-            ) : null}
+      <div>
+        <button
+          type="button"
+          className={qaRndAnalysisToggleClass}
+          onClick={() => setAnalysisOpen((value) => !value)}
+          aria-expanded={analysisShown}
+        >
+          Phân tích QA
+          <LineCollapseToggle open={analysisShown} />
+        </button>
+        {analysisShown ? (
+          <div className="form-stack">
+            <div className="form-grid form-grid--2 form-grid--tight items-start justify-items-start">
+              <QaMetricSalesField
+                fieldKey="runBurstStandard"
+                sales={sales}
+                line={line}
+                viewOnly={disabled}
+                label="Bục"
+                required
+                requiredInside
+                icon={qaIcons.burst}
+                unitSuffix={QA_BURST_COMPRESSION_UNIT}
+                value={row.runBurstStandard}
+                onChange={(v) => onPatch({ runBurstStandard: v })}
+              />
+              <QaMetricSalesField
+                fieldKey="runCompressionStandard"
+                sales={sales}
+                line={line}
+                viewOnly={disabled}
+                label="Nén"
+                required
+                requiredInside
+                icon={qaIcons.compression}
+                unitSuffix={QA_COMPRESSION_UNIT}
+                value={row.runCompressionStandard}
+                onChange={(v) => onPatch({ runCompressionStandard: v })}
+              />
+              <QaMetricSalesField
+                fieldKey="runWeightLimitStandard"
+                sales={sales}
+                line={line}
+                viewOnly={disabled}
+                label="Trọng lượng"
+                icon={qaIcons.weight}
+                unitSuffix={QA_WEIGHT_UNIT}
+                value={row.runWeightLimitStandard}
+                onChange={(v) => onPatch({ runWeightLimitStandard: v })}
+              />
+              <QaMetricSalesField
+                fieldKey="runEdgeCrushStandard"
+                sales={sales}
+                line={line}
+                viewOnly={disabled}
+                label="Nén cạnh"
+                icon={qaIcons.edge}
+                unitSuffix={QA_EDGE_CRUSH_UNIT}
+                value={row.runEdgeCrushStandard}
+                onChange={(v) => onPatch({ runEdgeCrushStandard: v })}
+              />
+            </div>
+            <QaRunPaperStructures sets={row.runPaperStructures} disabled={disabled} onChange={(next) => onPatch({ runPaperStructures: next })} />
           </div>
-          <div>
-            <button
-              type="button"
-              className="mb-2 inline-flex cursor-pointer items-center gap-1 text-left text-sm font-semibold text-[var(--color-text-strong)]"
-              onClick={() => setRunOpen((value) => !value)}
-              aria-expanded={runShown}
-            >
-              Đề xuất kỹ thuật | chạy thực tế
-              <LineCollapseToggle open={runShown} />
-            </button>
-            {runShown ? (
-              <div className="grid gap-3">
-                <div className="grid items-center gap-3 md:grid-cols-2">
-                  <Field label="Bục" labelOnHover required requiredInside icon={qaIcons.burst} value={row.runBurstStandard} onChange={(v) => onPatch({ runBurstStandard: v })} disabled={disabled} />
-                  <Field label="Nén" labelOnHover required requiredInside icon={qaIcons.compression} value={row.runCompressionStandard} onChange={(v) => onPatch({ runCompressionStandard: v })} disabled={disabled} />
-                </div>
-                <QaRunPaperStructures
-                  sets={row.runPaperStructures}
-                  disabled={disabled}
-                  onChange={(next) => onPatch({ runPaperStructures: next })}
-                />
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-    </fieldset>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -1173,13 +598,19 @@ function FormulaTextarea({
     observer.observe(parent);
     return () => observer.disconnect();
   }, [value]);
+  if (disabled) {
+    return (
+      <span className="block whitespace-pre-wrap break-words px-2 py-1.5 text-sm leading-5 text-[#111827]">
+        {value.trim() || "—"}
+      </span>
+    );
+  }
   return (
     <textarea
       ref={ref}
       rows={1}
       value={value}
-      disabled={disabled}
-      className="box-border block min-h-9 w-full resize-none overflow-hidden rounded border border-[#d1d5db] px-2 py-1.5 text-sm leading-5 break-words whitespace-pre-wrap disabled:bg-[#f9fafb]"
+      className="box-border block min-h-9 w-full resize-none overflow-hidden rounded border border-[#d1d5db] px-2 py-1.5 text-sm leading-5 break-words whitespace-pre-wrap"
       onChange={(event) => onChange(event.target.value)}
     />
   );
@@ -1247,26 +678,30 @@ function RndMinutesFields({
   onPatch,
   onPlate,
   forceOpen = false,
+  sales,
+  line,
 }: {
   minutes: DevelopmentMinutes | null;
   disabled: boolean;
   onPatch: (patch: Partial<DevelopmentMinutes>) => void;
   onPlate: (plateNo: number, field: keyof DevelopmentMinutesPrintPlate, value: string) => void;
   forceOpen?: boolean;
+  sales?: QuotationLineItemSales | null;
+  line?: import("../../api/quotations").LineItem | null;
 }) {
-  const [fluteOpen, setFluteOpen] = useState(true);
-  const [finishedOpen, setFinishedOpen] = useState(true);
-  const [platesOpen, setPlatesOpen] = useState(true);
+  const [fluteOpen, setFluteOpen] = useState(false);
+  const [finishedOpen, setFinishedOpen] = useState(false);
+  const [platesOpen, setPlatesOpen] = useState(false);
   const fluteShown = forceOpen || fluteOpen;
   const platesShown = forceOpen || platesOpen;
   const finishedShown = forceOpen || finishedOpen;
   const trameOptions = Array.from({ length: 11 }, (_, index) => String(50 + index * 5));
   return (
-    <div className="grid gap-3">
+    <div className="form-stack">
       <div>
         <button
           type="button"
-          className="mb-2 inline-flex cursor-pointer items-center gap-1 text-left text-sm font-semibold text-[var(--color-text-strong)]"
+          className={qaRndNestedSectionToggleClass}
           onClick={() => setFluteOpen((value) => !value)}
           aria-expanded={fluteShown}
         >
@@ -1274,20 +709,35 @@ function RndMinutesFields({
           <LineCollapseToggle open={fluteShown} />
         </button>
         {fluteShown ? (
-          <div className="grid gap-3">
-            <div className="grid items-center gap-3 md:grid-cols-3">
-              <Field label="Loại sóng" labelOnHover icon={qaIcons.flute} value={minutes?.fluteKind ?? ""} onChange={(v) => onPatch({ fluteKind: v })} disabled={disabled} />
-              <Field label="Cán lằn" labelOnHover icon={qaIcons.crease} value={minutes?.creasing ?? ""} onChange={(v) => onPatch({ creasing: v })} disabled={disabled} />
-              <Field label="Kích thước tấm" labelOnHover icon={qaIcons.sheet} value={minutes?.sheetSize ?? ""} onChange={(v) => onPatch({ sheetSize: v })} disabled={disabled} />
+          <div className="form-stack">
+            <div className="form-grid form-grid--tight items-center md:grid-cols-3">
+              <RndFluteKindField
+                viewOnly={disabled}
+                icon={qaIcons.flute}
+                value={minutes?.fluteKind ?? ""}
+                sales={sales}
+                line={line}
+                onChange={(v) => onPatch({ fluteKind: v })}
+              />
+              <EditableOrViewField viewOnly={disabled} label="Cán lằn" icon={qaIcons.crease} value={minutes?.creasing ?? ""} onChange={(v) => onPatch({ creasing: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Kích thước tấm" icon={qaIcons.sheet} value={minutes?.sheetSize ?? ""} onChange={(v) => onPatch({ sheetSize: v })} />
             </div>
-            <Field label="Khác" labelOnHover icon={qaIcons.note} as="textarea" rows={2} value={minutes?.fluteOther ?? ""} onChange={(v) => onPatch({ fluteOther: v })} disabled={disabled} />
+            <EditableOrViewField
+              viewOnly={disabled}
+              label="Khác"
+              icon={qaIcons.note}
+              as="textarea"
+              rows={2}
+              value={minutes?.fluteOther ?? ""}
+              onChange={(v) => onPatch({ fluteOther: v })}
+            />
           </div>
         ) : null}
       </div>
       <div>
         <button
           type="button"
-          className="mb-2 inline-flex cursor-pointer items-center gap-1 text-left text-sm font-semibold text-[var(--color-text-strong)]"
+          className={qaRndNestedSectionToggleClass}
           onClick={() => setPlatesOpen((value) => !value)}
           aria-expanded={platesShown}
         >
@@ -1295,7 +745,7 @@ function RndMinutesFields({
           <LineCollapseToggle open={platesShown} />
         </button>
         {platesShown ? (
-          <div className="grid gap-3">
+          <div className="form-stack">
             <div className="overflow-x-auto">
               <table className="w-full table-fixed border-collapse text-sm">
                 <colgroup>
@@ -1324,12 +774,15 @@ function RndMinutesFields({
                       <tr key={plate.plateNo}>
                         <td className="border border-[var(--color-border)] px-2 py-2 font-medium">P{plate.plateNo}</td>
                         <td className="border border-[var(--color-border)] p-1">
-                          <input
-                            className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm disabled:bg-[#f9fafb]"
-                            value={plate.colorSystem ?? ""}
-                            disabled={disabled}
-                            onChange={(e) => onPlate(plate.plateNo, "colorSystem", e.target.value)}
-                          />
+                          {disabled ? (
+                            <span className="block px-2 py-1 text-sm">{plate.colorSystem?.trim() || "—"}</span>
+                          ) : (
+                            <input
+                              className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm"
+                              value={plate.colorSystem ?? ""}
+                              onChange={(e) => onPlate(plate.plateNo, "colorSystem", e.target.value)}
+                            />
+                          )}
                         </td>
                         <td className="border border-[var(--color-border)] p-1 align-top">
                           <FormulaTextarea
@@ -1339,18 +792,23 @@ function RndMinutesFields({
                           />
                         </td>
                         <td className="border border-[var(--color-border)] p-1">
-                          <input
-                            className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm disabled:bg-[#f9fafb]"
-                            value={plate.quota ?? ""}
-                            disabled={disabled}
-                            onChange={(e) => onPlate(plate.plateNo, "quota", e.target.value)}
-                          />
+                          {disabled ? (
+                            <span className="block px-2 py-1 text-sm">{plate.quota?.trim() || "—"}</span>
+                          ) : (
+                            <input
+                              className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm"
+                              value={plate.quota ?? ""}
+                              onChange={(e) => onPlate(plate.plateNo, "quota", e.target.value)}
+                            />
+                          )}
                         </td>
                         <td className="border border-[var(--color-border)] p-1">
+                          {disabled ? (
+                            <span className="block px-2 py-1 text-sm">{trameValue.trim() || "—"}</span>
+                          ) : (
                           <select
-                            className="h-9 w-full rounded border border-[#d1d5db] px-1 text-sm disabled:bg-[#f9fafb]"
+                            className="h-9 w-full rounded border border-[#d1d5db] px-1 text-sm"
                             value={trameValue}
-                            disabled={disabled}
                             onChange={(e) => onPlate(plate.plateNo, "trame", e.target.value)}
                           >
                             <option value="">—</option>
@@ -1360,16 +818,20 @@ function RndMinutesFields({
                               </option>
                             ))}
                           </select>
+                          )}
                         </td>
                         <td className="border border-[var(--color-border)] p-1">
-                          <input
-                            className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm disabled:bg-[#f9fafb]"
-                            inputMode="numeric"
-                            maxLength={4}
-                            value={plate.anilox ?? ""}
-                            disabled={disabled}
-                            onChange={(e) => onPlate(plate.plateNo, "anilox", e.target.value.replace(/\D/g, "").slice(0, 4))}
-                          />
+                          {disabled ? (
+                            <span className="block px-2 py-1 text-sm">{plate.anilox?.trim() || "—"}</span>
+                          ) : (
+                            <input
+                              className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm"
+                              inputMode="numeric"
+                              maxLength={4}
+                              value={plate.anilox ?? ""}
+                              onChange={(e) => onPlate(plate.plateNo, "anilox", e.target.value.replace(/\D/g, "").slice(0, 4))}
+                            />
+                          )}
                         </td>
                       </tr>
                     );
@@ -1377,14 +839,22 @@ function RndMinutesFields({
                 </tbody>
               </table>
             </div>
-            <Field label="Khác" labelOnHover icon={qaIcons.note} as="textarea" rows={2} value={minutes?.otherNotes ?? ""} onChange={(v) => onPatch({ otherNotes: v })} disabled={disabled} />
+            <EditableOrViewField
+              viewOnly={disabled}
+              label="Khác"
+              icon={qaIcons.note}
+              as="textarea"
+              rows={2}
+              value={minutes?.otherNotes ?? ""}
+              onChange={(v) => onPatch({ otherNotes: v })}
+            />
           </div>
         ) : null}
       </div>
       <div>
         <button
           type="button"
-          className="mb-2 inline-flex cursor-pointer items-center gap-1 text-left text-sm font-semibold text-[var(--color-text-strong)]"
+          className={qaRndNestedSectionToggleClass}
           onClick={() => setFinishedOpen((value) => !value)}
           aria-expanded={finishedShown}
         >
@@ -1392,18 +862,34 @@ function RndMinutesFields({
           <LineCollapseToggle open={finishedShown} />
         </button>
         {finishedShown ? (
-          <div className="grid gap-3">
-            <div className="grid items-center gap-3 md:grid-cols-2">
-              <Field label="Dán" labelOnHover icon={qaIcons.glue} value={minutes?.finishGlue ?? ""} onChange={(v) => onPatch({ finishGlue: v })} disabled={disabled} />
-              <Field label="Ghim" labelOnHover icon={qaIcons.staple} value={minutes?.finishStaple ?? ""} onChange={(v) => onPatch({ finishStaple: v })} disabled={disabled} />
+          <div className="form-stack">
+            <div className="form-grid form-grid--2 form-grid--tight items-center">
+              <EditableOrViewField viewOnly={disabled} label="Dán" icon={qaIcons.glue} value={minutes?.finishGlue ?? ""} onChange={(v) => onPatch({ finishGlue: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Ghim" icon={qaIcons.staple} value={minutes?.finishStaple ?? ""} onChange={(v) => onPatch({ finishStaple: v })} />
             </div>
-            <div className="grid items-center gap-3 md:grid-cols-2">
-              <Field label="Bế" labelOnHover icon={qaIcons.box} value={minutes?.finishDieCut ?? ""} onChange={(v) => onPatch({ finishDieCut: v })} disabled={disabled} />
-              <Field label="Cán màng" labelOnHover icon={qaIcons.film} value={minutes?.filmLamination ?? ""} onChange={(v) => onPatch({ filmLamination: v })} disabled={disabled} />
+            <div className="form-grid form-grid--2 form-grid--tight items-center">
+              <EditableOrViewField viewOnly={disabled} label="Bế" icon={qaIcons.box} value={minutes?.finishDieCut ?? ""} onChange={(v) => onPatch({ finishDieCut: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Cán màng" icon={qaIcons.film} value={minutes?.filmLamination ?? ""} onChange={(v) => onPatch({ filmLamination: v })} />
             </div>
-            <div className="grid items-center gap-3 md:grid-cols-2">
-              <Field label="Cách bó cột" labelOnHover icon={qaIcons.bundle} as="textarea" rows={2} value={minutes?.bundlingMethod ?? ""} onChange={(v) => onPatch({ bundlingMethod: v })} disabled={disabled} />
-              <Field label="Đóng pallet" labelOnHover icon={qaIcons.pallet} as="textarea" rows={2} value={minutes?.palletNotes ?? ""} onChange={(v) => onPatch({ palletNotes: v })} disabled={disabled} />
+            <div className="form-grid form-grid--2 form-grid--tight items-center">
+              <EditableOrViewField
+                viewOnly={disabled}
+                label="Cách bó cột"
+                icon={qaIcons.bundle}
+                as="textarea"
+                rows={2}
+                value={minutes?.bundlingMethod ?? ""}
+                onChange={(v) => onPatch({ bundlingMethod: v })}
+              />
+              <EditableOrViewField
+                viewOnly={disabled}
+                label="Đóng pallet"
+                icon={qaIcons.pallet}
+                as="textarea"
+                rows={2}
+                value={minutes?.palletNotes ?? ""}
+                onChange={(v) => onPatch({ palletNotes: v })}
+              />
             </div>
           </div>
         ) : null}
@@ -1411,8 +897,6 @@ function RndMinutesFields({
     </div>
   );
 }
-
-const RND_ATTACHMENT_LIMIT = 10;
 
 function RndAttachmentBlock() {
   const { code } = useQuotationContext();
@@ -1424,7 +908,9 @@ function RndAttachmentBlock() {
   const canUpload = Boolean(user && !isAdmin(user.groups) && hasRole(user.groups, "R&D"));
 
   const reload = () => {
-    listAttachments(code, { cycleId: detail.quotation.currentCycleId, section: "rnd" })
+    const cycleId = detail.quotation.currentCycleId;
+    if (!cycleId) return;
+    listAttachments(code, { cycleId, section: "rnd" })
       .then((result) => setFiles(result.attachments.filter((file) => !file.deletedAt && file.section === "rnd")))
       .catch((loadError: unknown) => setError(quotationsErrorMessage(loadError)));
   };
@@ -1434,12 +920,14 @@ function RndAttachmentBlock() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, detail.quotation.currentCycleId]);
 
-  const onUpload = async (file: File) => {
-    if (!canUpload || files.length >= RND_ATTACHMENT_LIMIT) return;
+  const uploadFiles = async (incoming: File[]) => {
+    if (!canUpload || incoming.length === 0) return;
     setUploading(true);
     setError(null);
     try {
-      await uploadAttachmentFile(code, file, "rnd");
+      for (const file of incoming) {
+        await uploadAttachmentFile(code, file, "rnd");
+      }
       reload();
     } catch (uploadError: unknown) {
       setError(quotationsErrorMessage(uploadError));
@@ -1459,23 +947,27 @@ function RndAttachmentBlock() {
     }
   };
 
-  const full = files.length >= RND_ATTACHMENT_LIMIT;
+  const full = files.length >= QUOTATION_ATTACHMENT_MAX_FILES;
 
   return (
     <div>
-      <p className="mb-2 text-sm font-semibold text-[var(--color-text-strong)]">
-        Tệp đính kèm R&D ({files.length}/{RND_ATTACHMENT_LIMIT})
+      <p className={`mb-2 ${qaRndFakeLinkLabelClass}`}>
+        Tệp đính kèm R&D ({files.length}/{QUOTATION_ATTACHMENT_MAX_FILES})
       </p>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="print-hide">
-        <Dropzone
-          state={uploading ? "uploading" : "empty"}
-          hint="Tối đa 10 tệp cho R&D"
-          onSelect={(file) => void onUpload(file)}
-          disabled={!canUpload || uploading || full}
+        <AttachmentUploadWizard
+          currentCount={files.length}
+          disabled={!canUpload || uploading}
+          uploading={uploading}
+          onFilesAccepted={(picked) => void uploadFiles(picked)}
         />
       </div>
-      {full ? <p className="mt-2 text-xs text-[var(--color-text-muted)]">Đã đủ 10 tệp. Xóa bớt để tải thêm.</p> : null}
+      {full ? (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+          Đã đủ {QUOTATION_ATTACHMENT_MAX_FILES} files. Xóa bớt để tải thêm.
+        </p>
+      ) : null}
       {files.length > 0 ? (
         <ul className="mt-3 space-y-2">
           {files.map((file) => (
@@ -1499,7 +991,7 @@ function RndAttachmentBlock() {
   );
 }
 
-function RndLineSubForm({
+function RndLineFieldsBody({
   row,
   disabled,
   onPatch,
@@ -1507,9 +999,11 @@ function RndLineSubForm({
   minutesDisabled,
   onMinutesPatch,
   onPlate,
-  onPrint,
   showPrintTitle,
   forceOpen,
+  onContentMount,
+  sales,
+  line,
 }: {
   row: RndLinePayload;
   disabled: boolean;
@@ -1518,95 +1012,304 @@ function RndLineSubForm({
   minutesDisabled: boolean;
   onMinutesPatch: (patch: Partial<DevelopmentMinutes>) => void;
   onPlate: (plateNo: number, field: keyof DevelopmentMinutesPrintPlate, value: string) => void;
-  onPrint: () => void;
   showPrintTitle: boolean;
   forceOpen: boolean;
+  onContentMount?: () => void;
+  sales?: QuotationLineItemSales | null;
+  line?: import("../../api/quotations").LineItem | null;
 }) {
-  const [open, setOpen] = useState(true);
-  const shown = forceOpen || open;
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const analysisShown = forceOpen || analysisOpen;
+
+  useEffect(() => {
+    if (analysisShown) onContentMount?.();
+  }, [analysisShown, onContentMount]);
+
   return (
-    <fieldset className={`mt-4 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 ${shown ? "pb-3" : ""}`}>
+    <div className="form-stack">
       {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.rnd}</h1> : null}
-      <SubFormLegend title="Phân tích R&D" open={shown} onToggle={() => setOpen((value) => !value)} />
-      {shown ? (
-        <div className="grid gap-3">
-          <div className="grid items-stretch gap-3 md:grid-cols-4">
-            <p className="pl-10 text-center text-sm font-semibold text-[var(--color-text-strong)] md:col-start-1 md:row-start-1">Bảng in</p>
-            <p className="pl-10 text-center text-sm font-semibold text-[var(--color-text-strong)] md:col-start-2 md:row-start-1">Khuôn bế</p>
-            <div className="flex items-center justify-end md:col-span-2 md:col-start-3 md:row-start-1">
-              <PrintFormButton label="In" onClick={onPrint} />
-            </div>
-            <div className="md:col-start-1 md:row-start-2">
-              <Field label="Bảng in" labelOnHover icon={qaIcons.plate} value={row.layoutCode} onChange={(v) => onPatch({ layoutCode: v })} disabled={disabled} />
-            </div>
-            <div className="md:col-start-2 md:row-start-2">
-              <Field label="Khuôn bế" labelOnHover icon={qaIcons.die} value={row.dieCode} onChange={(v) => onPatch({ dieCode: v })} disabled={disabled} />
-            </div>
-            <div className="md:col-start-1 md:row-start-3">
-              <Field label="Mã báo giá bảng in" labelOnHover icon={qaIcons.note} value={row.layoutQuoteCode} onChange={(v) => onPatch({ layoutQuoteCode: v })} disabled={disabled} />
-            </div>
-            <div className="md:col-start-2 md:row-start-3">
-              <Field label="Mã báo giá khuôn bế" labelOnHover icon={qaIcons.note} value={row.dieQuoteCode} onChange={(v) => onPatch({ dieQuoteCode: v })} disabled={disabled} />
-            </div>
-            <div className="flex min-h-0 flex-col md:col-start-3 md:row-start-2 md:row-span-2">
-              <Field
-                label="Phương án sản xuất"
-                labelOnHover
-                required
-                requiredInside
-                stretch
-                icon={qaIcons.plan}
-                as="textarea"
-                rows={2}
-                value={row.productionPlan}
-                onChange={(v) => onPatch({ productionPlan: v })}
-                disabled={disabled}
-              />
-            </div>
-            <div className="flex min-h-0 flex-col md:col-start-4 md:row-start-2 md:row-span-2">
-              <Field
-                label="Ghi chú kỹ thuật"
-                labelOnHover
-                stretch
-                icon={qaIcons.note}
-                as="textarea"
-                rows={2}
-                value={row.rndNote}
-                onChange={(v) => onPatch({ rndNote: v })}
-                disabled={disabled}
-              />
-            </div>
-          </div>
-          <RndMinutesFields minutes={minutes} disabled={minutesDisabled} onPatch={onMinutesPatch} onPlate={onPlate} forceOpen={forceOpen} />
-          <RndAttachmentBlock />
+      <div>
+        <button
+          type="button"
+          className={qaRndAnalysisToggleClass}
+          onClick={() => setAnalysisOpen((value) => !value)}
+          aria-expanded={analysisShown}
+        >
+          Phân tích R&D
+          <LineCollapseToggle open={analysisShown} />
+        </button>
+        {analysisShown ? (
+          <div className="form-stack">
+      <div className="form-grid form-grid--tight items-center md:grid-cols-4">
+        <p className={`pl-10 text-center md:col-start-1 md:row-start-1 ${qaRndFakeLinkLabelClass}`}>Bảng in</p>
+        <p className={`pl-10 text-center md:col-start-2 md:row-start-1 ${qaRndFakeLinkLabelClass}`}>Khuôn bế</p>
+        <div className="md:col-span-2 md:col-start-3 md:row-start-1" aria-hidden />
+        <div className="flex items-center md:col-start-1 md:row-start-2">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Bảng in"
+            icon={qaIcons.plate}
+            alignWithControl
+            value={row.layoutCode}
+            onChange={(v) => onPatch({ layoutCode: v })}
+          />
         </div>
-      ) : null}
-    </fieldset>
+        <div className="flex items-center md:col-start-2 md:row-start-2">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Khuôn bế"
+            icon={qaIcons.die}
+            alignWithControl
+            value={row.dieCode}
+            onChange={(v) => onPatch({ dieCode: v })}
+          />
+        </div>
+        <div className="flex items-center md:col-start-1 md:row-start-3">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Mã báo giá bảng in"
+            icon={qaIcons.note}
+            alignWithControl
+            value={row.layoutQuoteCode}
+            onChange={(v) => onPatch({ layoutQuoteCode: v })}
+          />
+        </div>
+        <div className="flex items-center md:col-start-2 md:row-start-3">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Mã báo giá khuôn bế"
+            icon={qaIcons.note}
+            alignWithControl
+            value={row.dieQuoteCode}
+            onChange={(v) => onPatch({ dieQuoteCode: v })}
+          />
+        </div>
+        <div className="flex min-h-0 flex-col self-stretch md:col-start-3 md:row-start-2 md:row-span-2">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Phương án sản xuất"
+            required
+            requiredInside
+            stretch
+            icon={qaIcons.plan}
+            as="textarea"
+            rows={2}
+            value={row.productionPlan}
+            onChange={(v) => onPatch({ productionPlan: v })}
+          />
+        </div>
+        <div className="flex min-h-0 flex-col md:col-start-4 md:row-start-2 md:row-span-2">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Ghi chú kỹ thuật"
+            stretch
+            icon={qaIcons.note}
+            as="textarea"
+            rows={2}
+            value={row.rndNote}
+            onChange={(v) => onPatch({ rndNote: v })}
+          />
+        </div>
+      </div>
+      <PalletDiagramBlock
+        cartonsPerLayer={row.palletCartonsPerLayer}
+        palletLayers={row.palletLayers}
+        palletWrapRounds={row.palletWrapRounds}
+        disabled={disabled}
+        onPatch={onPatch}
+      />
+      <RndMinutesFields
+        minutes={minutes}
+        disabled={minutesDisabled}
+        onPatch={onMinutesPatch}
+        onPlate={onPlate}
+        forceOpen={forceOpen}
+        sales={sales}
+        line={line}
+      />
+      <RndAttachmentBlock />
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
 export function QuoteQaPage() {
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteQaTabLoading />;
+  }
+  return <QuoteQaPageBody />;
+}
+
+function QuoteQaPageBody() {
   const { code, applyDetail } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
   const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() => buildQaLineState(detail));
   const [rndLineRows, setRndLineRows] = useState<RndLinePayload[]>(() => buildRndLineState(detail));
-  const [minutes, setMinutes] = useState<DevelopmentMinutes | null>(() => flattenMinutes(detail.developmentMinutes));
-  const [minutesReady, setMinutesReady] = useState(Boolean(detail.developmentMinutes));
-  const [openQaLines, setOpenQaLines] = useState<Set<number>>(
-    () => new Set(lines[0]?.lineNumber != null ? [lines[0].lineNumber] : []),
+  const [minutes, setMinutes] = useState<DevelopmentMinutes | null>(() =>
+    detail.developmentMinutes ? flattenMinutes(detail.developmentMinutes) : null,
   );
+  const [minutesReady, setMinutesReady] = useState(false);
+  const [expandedLines, setExpandedLines] = useState<Set<number>>(() => new Set());
+  const [salesByLine, setSalesByLine] = useState<Record<number, QuotationLineItemSales>>({});
+  const [dirtyQaLines, setDirtyQaLines] = useState<Set<number>>(() => new Set());
+  const [dirtyRndLines, setDirtyRndLines] = useState<Set<number>>(() => new Set());
+  const developmentMinutesLoadCodeRef = useRef<string | null>(null);
+  const prevQuotationCodeRef = useRef<string | null>(null);
+  const qaHydrateInFlightRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const previous = prevQuotationCodeRef.current;
+    if (previous != null && previous !== code) {
+      clearQuotationLineSalesCache(previous);
+      clearQuotationLineQaCache(previous);
+      clearQuotationLineRndCache(previous);
+    }
+    prevQuotationCodeRef.current = code;
+    setExpandedLines(new Set());
+    setSalesByLine({});
+    setDirtyQaLines(new Set());
+    setDirtyRndLines(new Set());
+    qaHydrateInFlightRef.current = new Set();
+    setPrintLineNumber(null);
+    setPrintKind(null);
+  }, [code]);
+
+  const applyQaRowFromDetail = useCallback(
+    (lineNumber: number, lineForQa: import("../../api/quotations").LineItem) => {
+      const row = buildQaLinePayloadForLine(detail, lineNumber, lineForQa);
+      if (!row) return;
+      setQaLineRows((prev) => patchQaLine(prev, lineNumber, row));
+    },
+    [detail],
+  );
+
+  const ensureQaLineHydrated = useCallback(
+    async (lineNumber: number) => {
+      const lines = resolvedLineItems(detail);
+      const base = lines.find((l) => l.lineNumber === lineNumber);
+      if (!base) return;
+
+      const rawItem = detail.lineItems?.find((l) => l.lineNumber === lineNumber);
+      const hasNested = rawItem != null && isNestedQuotationLineItem(rawItem);
+      let lineForQa = base;
+
+      if (!hasNested && qaLineItemNeedsSalesEnrichment(base)) {
+        const cached = peekQuotationLineSales(code, lineNumber);
+        if (cached) {
+          lineForQa = mergeSalesDetailIntoLineItem(base, cached);
+          setSalesByLine((prev) => ({ ...prev, [lineNumber]: cached }));
+          applyQaRowFromDetail(lineNumber, lineForQa);
+          return;
+        }
+        if (qaHydrateInFlightRef.current.has(lineNumber)) return;
+        qaHydrateInFlightRef.current.add(lineNumber);
+        try {
+          const sales = await fetchQuotationLineSalesCached(code, lineNumber);
+          lineForQa = mergeSalesDetailIntoLineItem(base, sales);
+          setSalesByLine((prev) => ({ ...prev, [lineNumber]: sales }));
+          applyQaRowFromDetail(lineNumber, lineForQa);
+        } catch {
+          applyQaRowFromDetail(lineNumber, base);
+        } finally {
+          qaHydrateInFlightRef.current.delete(lineNumber);
+        }
+        return;
+      }
+
+      applyQaRowFromDetail(lineNumber, lineForQa);
+    },
+    [applyQaRowFromDetail, code, detail],
+  );
+
+  const loadSalesForLine = useCallback(async (lineNumber: number) => {
+    const hit = peekQuotationLineSales(code, lineNumber);
+    if (hit) {
+      setSalesByLine((prev) => ({ ...prev, [lineNumber]: hit }));
+      return hit;
+    }
+    try {
+      const sales = await fetchQuotationLineSalesCached(code, lineNumber);
+      setSalesByLine((prev) => ({ ...prev, [lineNumber]: sales }));
+      return sales;
+    } catch {
+      return undefined;
+    }
+  }, [code]);
+
+  const loadPerLineQaRnd = useCallback(
+    async (lineNumber: number) => {
+      const qaRow = qaLineRows.find((r) => r.lineNumber === lineNumber);
+      const rndRow = rndLineRows.find((r) => r.lineNumber === lineNumber);
+      if (qaRow && shouldAttemptPerLineQaFetch()) {
+        try {
+          const api = await fetchQuotationLineQaCached(code, lineNumber);
+          setQaLineRows((prev) => {
+            const row = prev.find((r) => r.lineNumber === lineNumber);
+            if (!row) return prev;
+            return patchQaLine(prev, lineNumber, mergeQaLinePayloadFromPerLineGet(row, api));
+          });
+        } catch {
+          /* bulk fallback */
+        }
+      }
+      if (rndRow && shouldAttemptPerLineRndFetch()) {
+        try {
+          const api = await fetchQuotationLineRndCached(code, lineNumber);
+          setRndLineRows((prev) => {
+            const row = prev.find((r) => r.lineNumber === lineNumber);
+            if (!row) return prev;
+            return patchRndLine(prev, lineNumber, mergeRndLinePayloadFromPerLineGet(row, api));
+          });
+        } catch {
+          /* bulk fallback */
+        }
+      }
+    },
+    [code, qaLineRows, rndLineRows],
+  );
+
+  const hydrateLineOnExpand = useCallback(
+    (lineNumber: number) => {
+      void ensureQaLineHydrated(lineNumber);
+      void loadSalesForLine(lineNumber);
+      void loadPerLineQaRnd(lineNumber);
+    },
+    [ensureQaLineHydrated, loadPerLineQaRnd, loadSalesForLine],
+  );
+
+  const toggleLine = useCallback(
+    (lineNumber: number) => {
+      setExpandedLines((prev) => {
+        const next = new Set(prev);
+        if (next.has(lineNumber)) next.delete(lineNumber);
+        else {
+          next.add(lineNumber);
+          hydrateLineOnExpand(lineNumber);
+        }
+        return next;
+      });
+    },
+    [hydrateLineOnExpand],
+  );
+
   const [printKind, setPrintKind] = useState<"qa" | "rnd" | null>(null);
+  const [printLineNumber, setPrintLineNumber] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canEditQa = Boolean(user && !isAdmin(user.groups) && hasRole(user.groups, "QA"));
-  const canEditRnd = Boolean(user && !isAdmin(user.groups) && hasRole(user.groups, "R&D"));
+  const canEditQa = canEditQaRndForm(detail, user, "QA");
+  const canEditRnd = canEditQaRndForm(detail, user, "R&D");
   const qaTask = detail.tasks.find((t) => t.taskType === "qa_review");
   const rndTask = detail.tasks.find((t) => t.taskType === "rnd_review");
   const qaPersistOk = serverSupportsQaLinePersist(detail);
   const rndPersistOk = serverSupportsRndLinePersist(detail);
+  const qaFormEditable = qaLineFormEditable(detail, canEditQa);
+  const rndFormEditable = rndLineFormEditable(detail, canEditRnd);
 
   useEffect(() => {
     setQaLineRows(buildQaLineState(detail));
@@ -1614,41 +1317,51 @@ export function QuoteQaPage() {
   }, [detail]);
 
   useEffect(() => {
-    let active = true;
+    developmentMinutesLoadCodeRef.current = null;
     setMinutesReady(false);
-    getDevelopmentMinutes(code)
+    setMinutes(null);
+  }, [code]);
+
+  const loadDevelopmentMinutes = useCallback(() => {
+    if (developmentMinutesLoadCodeRef.current === code) return;
+    developmentMinutesLoadCodeRef.current = code;
+    if (detail.developmentMinutes) {
+      setMinutes(flattenMinutes(detail.developmentMinutes));
+      setMinutesReady(true);
+      return;
+    }
+    setMinutesReady(false);
+    void getDevelopmentMinutes(code)
       .then((result) => {
-        if (!active) return;
         setMinutes(flattenMinutes(result));
         setMinutesReady(true);
       })
       .catch(() => {
-        if (!active) return;
-        if (detail.developmentMinutes) {
-          setMinutes(flattenMinutes(detail.developmentMinutes));
-          setMinutesReady(true);
-        }
+        developmentMinutesLoadCodeRef.current = null;
+        setMinutesReady(false);
       });
-    return () => {
-      active = false;
-    };
   }, [code, detail.developmentMinutes]);
 
   useEffect(() => {
     const nums = new Set(lines.map((l) => l.lineNumber));
-    if (nums.size === 0) {
-      setOpenQaLines(new Set());
-      return;
-    }
-    setOpenQaLines((prev) => {
+    const prune = (prev: Set<number>) => {
       const kept = new Set([...prev].filter((lineNumber) => nums.has(lineNumber)));
-      if (kept.size === 0 && lines[0]) kept.add(lines[0].lineNumber);
+      if (kept.size === prev.size && [...prev].every((lineNumber) => kept.has(lineNumber))) return prev;
       return kept;
-    });
+    };
+    setExpandedLines(prune);
+    setDirtyQaLines(prune);
+    setDirtyRndLines(prune);
   }, [lines]);
 
-  const canPersistQa = canEditQa && qaPersistOk && validateQaLines(qaLineRows).length === 0;
-  const canPersistRnd = canEditRnd && rndPersistOk && validateRndLines(rndLineRows).length === 0;
+  const canPersistQa =
+    canEditQa &&
+    (qaPersistOk || serverSupportsPerLineQaFetch()) &&
+    validateQaLines(qaLineRows).length === 0;
+  const canPersistRnd =
+    canEditRnd &&
+    (rndPersistOk || serverSupportsPerLineRndFetch()) &&
+    validateRndLines(rndLineRows).length === 0;
   const canSaveMinutes = canEditRnd && minutesReady && minutes != null;
   const canCompleteQa = canPersistQa && qaTask?.taskStatus === "in_progress";
   const canCompleteRnd = canPersistRnd && rndTask?.taskStatus === "in_progress";
@@ -1670,14 +1383,55 @@ export function QuoteQaPage() {
     return fresh;
   };
 
+  const persistQaAndRnd = async (): Promise<typeof detail> => {
+    let next = detail;
+    if (canPersistQa) {
+      if (serverSupportsPerLineQaFetch() && dirtyQaLines.size > 0) {
+        const targets = [...dirtyQaLines];
+        for (let index = 0; index < targets.length; index += 4) {
+          const batch = targets.slice(index, index + 4);
+          await Promise.all(
+            batch.map((lineNumber) => {
+              const row = qaLineRows.find((r) => r.lineNumber === lineNumber);
+              if (!row) return Promise.resolve();
+              return putQuotationLineItemQa(code, lineNumber, qaLinePayloadToApiRow(row));
+            }),
+          );
+        }
+        setDirtyQaLines(new Set());
+        next = await getQuotation(code);
+      } else {
+        next = await updateQaData(code, qaDataFromLinePayloads(qaLineRows));
+      }
+    }
+    if (canPersistRnd) {
+      if (serverSupportsPerLineRndFetch() && dirtyRndLines.size > 0) {
+        const targets = [...dirtyRndLines];
+        for (let index = 0; index < targets.length; index += 4) {
+          const batch = targets.slice(index, index + 4);
+          await Promise.all(
+            batch.map((lineNumber) => {
+              const row = rndLineRows.find((r) => r.lineNumber === lineNumber);
+              if (!row) return Promise.resolve();
+              return putQuotationLineItemRnd(code, lineNumber, rndLinePayloadToApiRow(row));
+            }),
+          );
+        }
+        setDirtyRndLines(new Set());
+        next = await getQuotation(code);
+      } else {
+        next = await updateRndData(code, rndDataFromLinePayloads(rndLineRows));
+      }
+    }
+    return next;
+  };
+
   const save = async () => {
     if (!canPersistQa && !canPersistRnd && !canSaveMinutes) return;
     setPending(true);
     setError(null);
     try {
-      let next = detail;
-      if (canPersistQa) next = await updateQaData(code, qaDataFromLinePayloads(qaLineRows));
-      if (canPersistRnd) next = await updateRndData(code, rndDataFromLinePayloads(rndLineRows));
+      let next = await persistQaAndRnd();
       const savedMinutes = await persistMinutes();
       applyDetail(savedMinutes ? { ...next, developmentMinutes: savedMinutes } : next);
     } catch (saveError: unknown) {
@@ -1692,13 +1446,12 @@ export function QuoteQaPage() {
     setPending(true);
     setError(null);
     try {
+      await persistQaAndRnd();
       let next = detail;
       if (canCompleteQa) {
-        await updateQaData(code, qaDataFromLinePayloads(qaLineRows));
         next = await completeTask(code, "qa_review");
       }
       if (canCompleteRnd) {
-        await updateRndData(code, rndDataFromLinePayloads(rndLineRows));
         const savedMinutes = await persistMinutes();
         next = await completeTask(code, "rnd_review");
         if (savedMinutes) next = { ...next, developmentMinutes: savedMinutes };
@@ -1711,7 +1464,31 @@ export function QuoteQaPage() {
     }
   };
 
-  const useAccordion = lines.length > 1;
+  const tableExpanded =
+    printKind != null
+      ? new Set(printLineNumber != null ? [printLineNumber] : lines.map((line) => line.lineNumber))
+      : expandedLines;
+
+  const startLinePrint = useCallback(
+    (kind: "qa" | "rnd", lineNumber: number | null) => {
+      if (lineNumber != null) hydrateLineOnExpand(lineNumber);
+      setPrintLineNumber(lineNumber);
+      setPrintKind(kind);
+      if (kind === "rnd") loadDevelopmentMinutes();
+    },
+    [hydrateLineOnExpand, loadDevelopmentMinutes],
+  );
+
+  const rowPrintMenu = useCallback(
+    (lineNumber: number) => (
+      <QuoteLinePrintMenu
+        lineNumber={lineNumber}
+        onPrintQa={(n) => startLinePrint("qa", n)}
+        onPrintRnd={(n) => startLinePrint("rnd", n)}
+      />
+    ),
+    [startLinePrint],
+  );
 
   useEffect(() => {
     if (!printKind) return;
@@ -1725,6 +1502,7 @@ export function QuoteQaPage() {
       document.title = previousTitle;
       delete document.body.dataset.print;
       setPrintKind(null);
+      setPrintLineNumber(null);
     };
     window.addEventListener("afterprint", cleanup);
     const frame = requestAnimationFrame(() => window.print());
@@ -1736,81 +1514,83 @@ export function QuoteQaPage() {
 
   return (
     <Card>
-      {canEditQa && !qaPersistOk ? (
+      {canEditQa && !qaFormEditable ? (
         <div className="mb-4 rounded-[var(--radius-sm)] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          <strong className="font-semibold">Chờ API:</strong> GET/PUT chưa hỗ trợ <code className="text-xs">qaLineData</code>. Phân tích QA chỉ đọc tại chỗ — không lưu được cho tới khi Backend mở contract.
+          <strong className="font-semibold">Chờ API:</strong> GET/PUT QA (bulk hoặc theo dòng) chưa khả dụng — không chỉnh sửa/lưu được.
         </div>
       ) : null}
-      {canEditRnd && !rndPersistOk ? (
+      {canEditRnd && !rndFormEditable ? (
         <div className="mb-4 rounded-[var(--radius-sm)] border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          <strong className="font-semibold">Chờ API:</strong> GET/PUT chưa hỗ trợ <code className="text-xs">rndLineData</code>. Phân tích R&D không lưu được cho tới khi Backend cập nhật contract.
+          <strong className="font-semibold">Chờ API:</strong> GET/PUT R&D (bulk hoặc theo dòng) chưa khả dụng — không chỉnh sửa/lưu được.
         </div>
       ) : null}
 
       {error ? <Notice tone="error">{error}</Notice> : null}
 
-      <div className="space-y-4">
-        {lines.map((line, lineIndex) => {
-          const row = qaLineRows.find((r) => r.lineNumber === line.lineNumber);
-          const rndRow = rndLineRows.find((r) => r.lineNumber === line.lineNumber);
-          if (!row) return null;
-          const isOpen = printKind != null || !useAccordion || openQaLines.has(line.lineNumber);
-          const toggleLineOpen = () => {
-            setOpenQaLines((prev) => {
-              const next = new Set(prev);
-              if (next.has(line.lineNumber)) next.delete(line.lineNumber);
-              else next.add(line.lineNumber);
-              return next;
-            });
-          };
-          return (
-            <section key={line.lineNumber} className="rounded-[var(--radius-md)] border-2 border-[#6b7280] bg-white p-4 shadow-[var(--shadow-card)]">
-              {useAccordion ? (
-                <button
-                  type="button"
-                  className="mb-2 flex w-full cursor-pointer items-center justify-between gap-2 text-left"
-                  onClick={toggleLineOpen}
-                  aria-expanded={isOpen}
-                >
-                  <LineContextHeading line={line} />
-                  <LineCollapseToggle open={isOpen} />
-                </button>
-              ) : (
-                <LineContextHeading line={line} />
-              )}
-              {isOpen ? (
-                <>
-                  <div data-print-root="qa">
-                    <QaLineFields
-                      row={row}
-                      disabled={!canEditQa || !qaPersistOk}
-                      onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
-                      onPrint={() => setPrintKind("qa")}
-                      showPrintTitle={lineIndex === 0}
-                      forceOpen={printKind === "qa"}
-                    />
-                  </div>
-                  {rndRow ? (
-                    <div data-print-root="rnd">
-                      <RndLineSubForm
+      <div className="form-stack">
+        <section className="form-stack">
+          <h2 className="text-base font-semibold text-[var(--color-text-strong)]">Bảng kỹ thuật</h2>
+          {lines.length === 0 ? (
+            <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
+          ) : (
+            <QaLineItemsTable
+              lines={lines}
+              rows={qaLineRows}
+              expanded={tableExpanded}
+              onToggleLine={toggleLine}
+              renderRowActions={(line) => rowPrintMenu(line.lineNumber)}
+              renderExpand={(line, row, lineIndex) => {
+                const rndRow = rndLineRows.find((r) => r.lineNumber === line.lineNumber);
+                if (!rndRow) return null;
+                const singleLinePrint = printLineNumber != null && line.lineNumber === printLineNumber;
+                const multiLinePrint = printLineNumber == null && printKind != null;
+                const qaShowPrintTitle = printKind === "qa" && (singleLinePrint || (multiLinePrint && lineIndex === 0));
+                const rndShowPrintTitle = printKind === "rnd" && (singleLinePrint || (multiLinePrint && lineIndex === 0));
+                const qaForceOpen =
+                  printKind === "qa" && (printLineNumber == null || line.lineNumber === printLineNumber);
+                const rndForceOpen =
+                  printKind === "rnd" && (printLineNumber == null || line.lineNumber === printLineNumber);
+                return (
+                  <div className="form-stack">
+                    <div data-print-root="qa">
+                      <QaLineFieldsBody
+                        row={row}
+                        disabled={!qaFormEditable}
+                        onPatch={(patch) => {
+                          setDirtyQaLines((prev) => new Set(prev).add(line.lineNumber));
+                          setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch));
+                        }}
+                        showPrintTitle={qaShowPrintTitle}
+                        forceOpen={qaForceOpen}
+                        sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
+                        line={line}
+                      />
+                    </div>
+                    <div data-print-root="rnd" className="mt-4 border-t border-[var(--color-border)] pt-4">
+                      <RndLineFieldsBody
                         row={rndRow}
-                        disabled={!canEditRnd || !rndPersistOk}
-                        onPatch={(patch) => setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch))}
+                        disabled={!rndFormEditable}
+                        onPatch={(patch) => {
+                          setDirtyRndLines((prev) => new Set(prev).add(line.lineNumber));
+                          setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch));
+                        }}
                         minutes={minutes}
                         minutesDisabled={!canEditRnd || !minutesReady}
                         onMinutesPatch={patchMinutes}
                         onPlate={patchPlate}
-                        onPrint={() => setPrintKind("rnd")}
-                        showPrintTitle={lineIndex === 0}
-                        forceOpen={printKind === "rnd"}
+                        showPrintTitle={rndShowPrintTitle}
+                        forceOpen={rndForceOpen}
+                        onContentMount={loadDevelopmentMinutes}
+                        sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
+                        line={line}
                       />
                     </div>
-                  ) : null}
-                </>
-              ) : null}
-            </section>
-          );
-        })}
+                  </div>
+                );
+              }}
+            />
+          )}
+        </section>
       </div>
 
       <RoleActionBar
@@ -1825,6 +1605,14 @@ export function QuoteQaPage() {
 }
 
 export function QuoteConsolidationPage() {
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteConsolidationTabLoading />;
+  }
+  return <QuoteConsolidationPageBody />;
+}
+
+function QuoteConsolidationPageBody() {
   const { code, applyDetail } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
@@ -1838,7 +1626,7 @@ export function QuoteConsolidationPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canEdit = user && !isAdmin(user.groups) && hasRole(user.groups, "EXECUTOR");
+  const canEdit = canEditConsolidationForm(detail, user);
   const task = detail.tasks.find((t) => t.taskType === "executor_consolidation");
 
   const consolidationBody = () => ({
@@ -1892,9 +1680,23 @@ export function QuoteConsolidationPage() {
           setLinePrices((prev) => ({ ...prev, [lineNumber]: { ...prev[lineNumber], ...patch } }))
         }
       />
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <Field label="Điều kiện giao hàng (EXC-05)" as="textarea" value={deliveryTerms} onChange={setDeliveryTerms} disabled={!canEdit} />
-        <Field label="Ghi chú tổng hợp (EXC-06)" as="textarea" value={consolidationNote} onChange={setConsolidationNote} disabled={!canEdit} />
+      <div className="mt-4 form-grid form-grid--2">
+        <EditableOrViewField
+          viewOnly={!canEdit}
+          label="Điều kiện giao hàng (EXC-05)"
+          iconKind="note"
+          as="textarea"
+          value={deliveryTerms}
+          onChange={setDeliveryTerms}
+        />
+        <EditableOrViewField
+          viewOnly={!canEdit}
+          label="Ghi chú tổng hợp (EXC-06)"
+          iconKind="note"
+          as="textarea"
+          value={consolidationNote}
+          onChange={setConsolidationNote}
+        />
       </div>
       <RoleActionBar
         onSave={() => void save()}
@@ -1908,6 +1710,14 @@ export function QuoteConsolidationPage() {
 }
 
 export function QuoteAccountingPage() {
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteAccountingTabLoading />;
+  }
+  return <QuoteAccountingPageBody />;
+}
+
+function QuoteAccountingPageBody() {
   const { code, applyDetail } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
@@ -1924,7 +1734,7 @@ export function QuoteAccountingPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canEdit = user && !isAdmin(user.groups) && hasRole(user.groups, "ACCOUNTING");
+  const canEdit = canEditAccountingForm(detail, user);
   const task = detail.tasks.find((t) => t.taskType === "accounting_review");
 
   const save = async () => {
@@ -1979,14 +1789,25 @@ export function QuoteAccountingPage() {
     <Card>
       <h2 className="mb-4 font-semibold">Xử lý Tài chính & Chốt Giá trị Báo giá</h2>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Tổng số lượng đặt hàng" value={qty > 0 ? `${qty.toLocaleString("vi-VN")} thùng` : "—"} readOnly />
-        <Field label="Đơn giá theo dòng (từ tổng hợp)" as="textarea" value={lineSummary || "—"} readOnly />
-        <Field label="Giá trị báo giá cuối" required value={finalQuotationValue} onChange={setFinalQuotationValue} disabled={!canEdit} />
-        <Field label="Thuế VAT (%)" value={vatRate} onChange={setVatRate} disabled={!canEdit} />
-        <Field label="Điều khoản thanh toán" value={paymentTerms} onChange={setPaymentTerms} disabled={!canEdit} />
-        <Field label="Điều chỉnh tài chính" value={financialAdjustment} onChange={setFinancialAdjustment} disabled={!canEdit} />
-        <Field label="Ghi chú kế toán" as="textarea" value={accountingNote} onChange={setAccountingNote} disabled={!canEdit} />
+      <div className="form-grid form-grid--2">
+        <ViewOnlyField
+          label="Tổng số lượng đặt hàng"
+          iconKind="quantity"
+          value={qty > 0 ? `${qty.toLocaleString("vi-VN")} thùng` : "—"}
+        />
+        <ViewOnlyField label="Đơn giá theo dòng (từ tổng hợp)" iconKind="note" as="textarea" value={lineSummary || "—"} />
+        <EditableOrViewField
+          viewOnly={!canEdit}
+          label="Giá trị báo giá cuối"
+          iconKind="money"
+          required
+          value={finalQuotationValue}
+          onChange={setFinalQuotationValue}
+        />
+        <EditableOrViewField viewOnly={!canEdit} label="Thuế VAT (%)" iconKind="number" value={vatRate} onChange={setVatRate} />
+        <EditableOrViewField viewOnly={!canEdit} label="Điều khoản thanh toán" iconKind="note" value={paymentTerms} onChange={setPaymentTerms} />
+        <EditableOrViewField viewOnly={!canEdit} label="Điều chỉnh tài chính" iconKind="money" value={financialAdjustment} onChange={setFinancialAdjustment} />
+        <EditableOrViewField viewOnly={!canEdit} label="Ghi chú kế toán" iconKind="note" as="textarea" value={accountingNote} onChange={setAccountingNote} />
       </div>
       <RoleActionBar
         onSave={() => void save()}
@@ -2000,6 +1821,14 @@ export function QuoteAccountingPage() {
 }
 
 export function QuoteApprovalPage() {
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteApprovalTabLoading />;
+  }
+  return <QuoteApprovalPageBody />;
+}
+
+function QuoteApprovalPageBody() {
   const { code, applyDetail, reload } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
@@ -2008,7 +1837,7 @@ export function QuoteApprovalPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canDecide = user && !isAdmin(user.groups) && hasRole(user.groups, "DIRECTOR");
+  const canDecide = canDirectorDecide(detail, user);
   const accounting = detail.accountingData;
   const items = resolvedLineItems(detail);
 
@@ -2023,9 +1852,8 @@ export function QuoteApprovalPage() {
     try {
       const next = await directorDecision(code, {
         decision,
-        approvalNote: approvalNote || undefined,
-        rejectionReason: decision === "rejected" ? rejectionReason : undefined,
-        version: detail.quotation.version,
+        approvalNote: nullIfBlank(approvalNote),
+        rejectionReason: decision === "rejected" ? nullIfBlank(rejectionReason) : null,
       });
       applyDetail(next);
     } catch (decideError: unknown) {
@@ -2043,7 +1871,7 @@ export function QuoteApprovalPage() {
     <Card>
       <h2 className="mb-4 font-semibold">Phê duyệt Báo giá</h2>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="mb-4 grid gap-3 text-sm md:grid-cols-3">
+      <div className="form-grid form-grid--tight mb-4 text-sm md:grid-cols-3">
         <div>
           <p className="text-[var(--color-text-muted)]">Số dòng / tổng SL</p>
           <p className="font-semibold">
@@ -2061,9 +1889,23 @@ export function QuoteApprovalPage() {
           <p className="font-semibold">{accounting?.vatRate != null ? `${accounting.vatRate}%` : "—"}</p>
         </div>
       </div>
-      <Field label="Ý kiến phê duyệt" as="textarea" value={approvalNote} onChange={setApprovalNote} disabled={!canDecide} />
+      <EditableOrViewField
+        viewOnly={!canDecide}
+        label="Ý kiến phê duyệt"
+        iconKind="note"
+        as="textarea"
+        value={approvalNote}
+        onChange={setApprovalNote}
+      />
       <div className="mt-4">
-        <Field label="Lý do từ chối (bắt buộc khi từ chối)" as="textarea" value={rejectionReason} onChange={setRejectionReason} disabled={!canDecide} />
+        <EditableOrViewField
+          viewOnly={!canDecide}
+          label="Lý do từ chối (bắt buộc khi từ chối)"
+          iconKind="note"
+          as="textarea"
+          value={rejectionReason}
+          onChange={setRejectionReason}
+        />
       </div>
       {canDecide ? (
         <div className="mt-6 flex justify-end gap-3">
@@ -2103,6 +1945,14 @@ function defaultUploadSection(role: string | undefined): UploadSection {
 }
 
 export function QuoteFilesPage() {
+  const detail = useQuotationDetailWhenReady();
+  if (!detail) {
+    return <QuoteFilesTabLoading />;
+  }
+  return <QuoteFilesPageBody />;
+}
+
+function QuoteFilesPageBody() {
   const { code } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
@@ -2117,7 +1967,13 @@ export function QuoteFilesPage() {
 
   const reloadFiles = () => {
     setLoading(true);
-    listAttachments(code, { cycleId: detail.quotation.currentCycleId })
+    const cycleId = detail.quotation.currentCycleId;
+    if (!cycleId) {
+      setAttachments([]);
+      setLoading(false);
+      return;
+    }
+    listAttachments(code, { cycleId })
       .then((result) => {
         setAttachments(result.attachments.filter((a) => !a.deletedAt));
         setLoading(false);
@@ -2133,12 +1989,19 @@ export function QuoteFilesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, detail.quotation.currentCycleId]);
 
-  const onUpload = async (file: File) => {
-    if (!canUpload) return;
+  const sectionAttachments = useMemo(
+    () => attachments.filter((a) => a.section === section),
+    [attachments, section],
+  );
+
+  const uploadFiles = async (incoming: File[]) => {
+    if (!canUpload || incoming.length === 0) return;
     setUploading(true);
     setError(null);
     try {
-      await uploadAttachmentFile(code, file, section);
+      for (const file of incoming) {
+        await uploadAttachmentFile(code, file, section);
+      }
       reloadFiles();
     } catch (uploadError: unknown) {
       setError(quotationsErrorMessage(uploadError));
@@ -2171,9 +2034,20 @@ export function QuoteFilesPage() {
         />
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <Dropzone state={uploading ? "uploading" : "empty"} onSelect={(file) => void onUpload(file)} disabled={!canUpload || uploading} />
+      <AttachmentUploadWizard
+        currentCount={sectionAttachments.length}
+        disabled={!canUpload || uploading}
+        uploading={uploading}
+        onFilesAccepted={(picked) => void uploadFiles(picked)}
+      />
+      {sectionAttachments.length >= QUOTATION_ATTACHMENT_MAX_FILES ? (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+          Đã đủ {QUOTATION_ATTACHMENT_MAX_FILES} files cho phân vùng «
+          {sectionOptions.find((o) => o.value === section)?.label ?? section}». Xóa bớt để tải thêm.
+        </p>
+      ) : null}
       {loading ? (
-        <ListSkeleton rows={3} />
+        <ListSkeleton rows={3} title="Tệp đính kèm" />
       ) : attachments.length === 0 ? (
         <ListEmptyState />
       ) : (
@@ -2238,7 +2112,7 @@ export function QuoteHistoryPage() {
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {loading ? (
-        <ListSkeleton rows={5} />
+        <ListSkeleton rows={5} title="Timeline quy trình" />
       ) : events.length === 0 ? (
         <ListEmptyState />
       ) : (
@@ -2276,7 +2150,7 @@ export function QuoteRevisionsPage() {
     <Card>
       <h2 className="mb-4 font-semibold">Danh sách phiên bản</h2>
       {loading ? (
-        <ListSkeleton rows={4} />
+        <ListSkeleton rows={4} title="Danh sách phiên bản" />
       ) : revisions.length === 0 ? (
         <ListEmptyState />
       ) : (

@@ -19,14 +19,14 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen min-h-0 overflow-hidden bg-[var(--color-surface-background)]">
-      <div className="print-hide contents">
+      <div className="print-hide relative z-20 shrink-0">
         <Sidebar />
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="print-hide">
+      <div className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="print-hide relative z-[220] shrink-0 bg-white">
           <Header crumb={crumbFor(pathname)} role={role} name={user?.name ?? ""} initials={user?.initials ?? ""} />
         </div>
-        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-8 pb-6 md:px-8">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-x-clip overflow-y-auto px-6 py-8 pb-6 md:px-8">
           <Outlet />
         </main>
       </div>

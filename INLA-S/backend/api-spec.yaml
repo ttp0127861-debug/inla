@@ -10,8 +10,10 @@ info:
     from the API host with no stage prefix.
 
 
-    API Gateway validates a Cognito access token on every route. The Lambda then
-    allows only tokens whose `cognito:groups` claim includes `ADMIN`.
+    API Gateway validates a Cognito access token on every route. `GET /users`
+    and `GET /users/{username}` allow `ADMIN` or `SALES` (read-only directory).
+
+    All other routes require `ADMIN`.
 
 
     Users written by this API have exactly one role. At most one enabled user
@@ -122,6 +124,10 @@ paths:
 
         Filters are combined. A user is included only when every supplied filter
         matches.
+
+
+        **Authorization:** `ADMIN` or `SALES` (read-only). Mutating user routes
+        remain `ADMIN` only.
       parameters:
         - $ref: '#/components/parameters/INLA-S_Users_Query'
         - $ref: '#/components/parameters/INLA-S_Users_Role'
@@ -534,6 +540,7 @@ paths:
         - $ref: '#/components/parameters/INLA-S_Customer_CustomerType'
         - $ref: '#/components/parameters/INLA-S_Customer_Province'
         - $ref: '#/components/parameters/INLA-S_Customer_Status'
+        - $ref: '#/components/parameters/INLA-S_Customer_HasPrimaryContact'
         - $ref: '#/components/parameters/INLA-S_Customer_Page'
         - $ref: '#/components/parameters/INLA-S_Customer_PageSize'
       responses:
@@ -647,10 +654,11 @@ paths:
       operationId: deactivateCustomer
       tags:
         - INLA-S_Customer_Customers
-      summary: Deactivate customer (ADMIN)
+      summary: Deactivate customer
       description: >-
-        Sets customer `status` to `inactive`. Only callers in the **ADMIN**
-        Cognito group may use this route.
+        Sets customer `status` to `0`. **ADMIN** or **SALES** with an active
+        sales relation on this customer (same scope as GET). Otherwise **404**
+        for SALES without relation.
       responses:
         '200':
           description: Customer marked inactive
@@ -675,10 +683,11 @@ paths:
       operationId: activateCustomer
       tags:
         - INLA-S_Customer_Customers
-      summary: Activate customer (ADMIN)
+      summary: Activate customer
       description: >-
-        Sets customer `status` to `active`. Only callers in the **ADMIN**
-        Cognito group may use this route.
+        Sets customer `status` to `1`. **ADMIN** or **SALES** with an active
+        sales relation on this customer (same scope as GET). Otherwise **404**
+        for SALES without relation.
       responses:
         '200':
           description: Customer marked active
@@ -806,6 +815,43 @@ paths:
           $ref: '#/components/responses/INLA-S_Customer_Forbidden'
         '404':
           $ref: '#/components/responses/INLA-S_Customer_NotFound'
+        '409':
+          $ref: '#/components/responses/INLA-S_Customer_Conflict'
+        '500':
+          $ref: '#/components/responses/INLA-S_Customer_InternalError'
+      security:
+        - INLA-S_Customer_cognitoAccessToken: []
+  /customers/{code}/contacts/{contactId}/history:
+    parameters:
+      - $ref: '#/components/parameters/INLA-S_Customer_CustomerCode'
+      - $ref: '#/components/parameters/INLA-S_Customer_ContactId'
+    get:
+      operationId: listContactHistory
+      tags:
+        - INLA-S_Customer_Contacts
+      summary: List contact snapshot history
+      description: >
+        Read-only versions from `customer_contacts_snapshot`, newest `version`
+        first.
+
+        Same customer scope as get contact.
+      parameters:
+        - $ref: '#/components/parameters/INLA-S_Customer_Page'
+        - $ref: '#/components/parameters/INLA-S_Customer_PageSize'
+      responses:
+        '200':
+          description: Snapshot versions for the contact
+          content:
+            application/json:
+              schema:
+                $ref: >-
+                  #/components/schemas/INLA-S_Customer_ContactHistoryListResponse
+        '401':
+          $ref: '#/components/responses/INLA-S_Customer_Unauthorized'
+        '403':
+          $ref: '#/components/responses/INLA-S_Customer_Forbidden'
+        '404':
+          $ref: '#/components/responses/INLA-S_Customer_NotFound'
         '500':
           $ref: '#/components/responses/INLA-S_Customer_InternalError'
       security:
@@ -819,6 +865,7 @@ paths:
       tags:
         - INLA-S_Customer_Contacts
       summary: Deactivate contact
+      description: Sets `status` to `0`. Database clears `isPrimary`.
       responses:
         '200':
           description: Contact marked inactive
@@ -931,14 +978,21 @@ paths:
       operationId: listCustomerHistory
       tags:
         - INLA-S_Customer_History
-      summary: Paginated audit history
+      summary: Paginated customer snapshot history
+      description: >
+        Versions from `customers_snapshot` (newest first), each with `contacts`
+        copied from
+
+        `customers_snapshot_contacts` for that version. Same scope as get
+        customer.
       responses:
         '200':
-          description: Audit events for the customer
+          description: Customer snapshot versions
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/INLA-S_Customer_HistoryListResponse'
+                $ref: >-
+                  #/components/schemas/INLA-S_Customer_CustomerHistoryListResponse
         '401':
           $ref: '#/components/responses/INLA-S_Customer_Unauthorized'
         '403':
@@ -1086,20 +1140,65 @@ paths:
           $ref: '#/components/responses/INLA-S_Quotation_Conflict'
       security:
         - INLA-S_Quotation_cognitoAccessToken: []
+    delete:
+      operationId: deleteQuotationDraft
+      tags:
+        - INLA-S_Quotation_Quotations
+      summary: Permanently delete own draft (SALES only)
+      description: >
+        Hard-deletes a quotation in `draft` only. Returns **204** with no body.
+
+        **SALES** owner only (`lower(salesOwnerUsername)`); non-owner → **404**.
+        Other roles (including ADMIN) → **403**.
+
+        Non-draft → **409** (use `POST …/cancel` for ADMIN cancel).
+
+        Removes dependent rows (lines, cycle payloads, tasks, attachments,
+        history) in one transaction;
+
+        does not delete shared `quotation_source_images` / customer or contact
+        images referenced elsewhere.
+
+        `quotations_snapshot` rows cascade with the quotation.
+      responses:
+        '204':
+          description: Draft deleted
+        '403':
+          $ref: '#/components/responses/INLA-S_Quotation_Forbidden'
+        '404':
+          $ref: '#/components/responses/INLA-S_Quotation_NotFound'
+        '409':
+          $ref: '#/components/responses/INLA-S_Quotation_Conflict'
+        '500':
+          $ref: '#/components/responses/INLA-S_Quotation_InternalError'
+      security:
+        - INLA-S_Quotation_cognitoAccessToken: []
   /quotations/{code}/cancel:
     parameters:
       - $ref: '#/components/parameters/INLA-S_Quotation_QuotationCode'
     post:
-      operationId: cancelQuotationDraft
+      operationId: cancelQuotation
       tags:
         - INLA-S_Quotation_Quotations
-      summary: Cancel draft (SALES owner)
+      summary: Cancel quotation (ADMIN only)
+      description: >
+        Sets `workflow_status = cancelled`, `cancelledAt`, `cancelledBy`. Any
+        status except already `cancelled` → **409** if cancelled.
+
+        Does not delete the row. SALES cannot cancel (use hard delete for own
+        drafts only).
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/INLA-S_Quotation_QuotationDetailResponse'
+        '403':
+          $ref: '#/components/responses/INLA-S_Quotation_Forbidden'
+        '404':
+          $ref: '#/components/responses/INLA-S_Quotation_NotFound'
+        '409':
+          $ref: '#/components/responses/INLA-S_Quotation_Conflict'
       security:
         - INLA-S_Quotation_cognitoAccessToken: []
   /quotations/{code}/submit:
@@ -1115,9 +1214,6 @@ paths:
           application/json:
             schema:
               type: object
-              properties:
-                version:
-                  type: integer
       responses:
         '200':
           content:
@@ -1161,8 +1257,6 @@ paths:
               properties:
                 resubmitReason:
                   type: string
-                version:
-                  type: integer
       responses:
         '200':
           content:
@@ -1179,7 +1273,17 @@ paths:
       tags:
         - INLA-S_Quotation_Workflow
       summary: Clone to new draft quotation (SALES owner)
-      description: Copies sales carton fields only. Attachment copy is planned for PR2.
+      description: >
+        Rejects source in `draft`. Creates `quotation_source_images` and sets
+        `clonedFromSnapshotId` on the new draft.
+
+        New draft uses living `customerId` / `contactId` resolved from source
+        header images; fails if either living row is gone.
+
+        Copies sales data and line items only (not department payloads, tasks,
+        SLA, outcome, or workflow history).
+
+        Optional `copyAttachmentIds` for Sales attachments on the source cycle.
       responses:
         '201':
           content:
@@ -1207,8 +1311,6 @@ paths:
               properties:
                 businessOutcome:
                   $ref: '#/components/schemas/INLA-S_Quotation_BusinessOutcome'
-                version:
-                  type: integer
       responses:
         '200':
           content:
@@ -2004,7 +2106,21 @@ components:
       name: status
       in: query
       schema:
-        $ref: '#/components/schemas/INLA-S_Customer_EntityStatus'
+        $ref: '#/components/schemas/INLA-S_Customer_CustomerStatus'
+    INLA-S_Customer_HasPrimaryContact:
+      name: hasPrimaryContact
+      in: query
+      description: >
+        When omitted, no extra filter. When `true`, return only customers that
+        have at least one
+
+        `customer_contacts` row with `is_primary = true` and `status = 1` for
+        that customer.
+
+        SALES scope (active sales relation) still applies. Any other value
+        returns **400**.
+      schema:
+        type: boolean
     INLA-S_Customer_Page:
       name: page
       in: query
@@ -2027,7 +2143,7 @@ components:
       required: true
       schema:
         type: string
-        pattern: ^BG-\d{6,}$
+        pattern: ^BG-(\d{6}-\d{3}|\d{6,})$
     INLA-S_Quotation_TaskType:
       name: taskType
       in: path
@@ -2035,7 +2151,6 @@ components:
       schema:
         type: string
         enum:
-          - executor_intake
           - qa_review
           - rnd_review
           - executor_consolidation
@@ -2108,7 +2223,6 @@ components:
       schema:
         type: string
         enum:
-          - executor_intake
           - qa_review
           - rnd_review
           - executor_consolidation
@@ -2370,6 +2484,18 @@ components:
       enum:
         - active
         - inactive
+    INLA-S_Customer_CustomerStatus:
+      type: integer
+      enum:
+        - 0
+        - 1
+      description: '`0` inactive, `1` active.'
+    INLA-S_Customer_ContactStatus:
+      type: integer
+      enum:
+        - 0
+        - 1
+      description: '`0` deactivated, `1` active.'
     INLA-S_Customer_RelationStatus:
       type: string
       enum:
@@ -2383,13 +2509,10 @@ components:
         - customerType
         - name
         - taxId
-        - phone
-        - email
-        - addressLine
         - province
         - status
         - createdAt
-        - updatedAt
+        - createdBy
       properties:
         id:
           type: string
@@ -2400,51 +2523,136 @@ components:
           $ref: '#/components/schemas/INLA-S_Customer_CustomerType'
         name:
           type: string
+          maxLength: 256
         shortName:
           type: string
           nullable: true
+          maxLength: 256
         taxId:
           type: string
         phone:
           type: string
+          nullable: true
+          pattern: ^[0-9]{1,16}$
         email:
           type: string
+          nullable: true
+          maxLength: 256
         addressLine:
           type: string
+          nullable: true
+          maxLength: 4000
         province:
           type: string
+          maxLength: 256
         website:
           type: string
           nullable: true
+          maxLength: 256
         notes:
           type: string
           nullable: true
+          maxLength: 4000
         status:
-          $ref: '#/components/schemas/INLA-S_Customer_EntityStatus'
+          $ref: '#/components/schemas/INLA-S_Customer_CustomerStatus'
         createdAt:
-          type: string
-          format: date-time
-        updatedAt:
           type: string
           format: date-time
         createdBy:
           type: string
           nullable: true
-        updatedBy:
+          maxLength: 256
+    INLA-S_Customer_CustomerSnapshot:
+      type: object
+      description: >
+        One customer version with contact copies at capture time
+        (`customers_snapshot_contacts`).
+      required:
+        - version
+        - snapshotAt
+        - snapshotBy
+        - id
+        - code
+        - customerType
+        - name
+        - taxId
+        - province
+        - status
+        - createdAt
+        - createdBy
+        - contacts
+      properties:
+        version:
+          type: integer
+        snapshotAt:
+          type: string
+          format: date-time
+        snapshotBy:
           type: string
           nullable: true
-    INLA-S_Customer_Contact:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        customerType:
+          $ref: '#/components/schemas/INLA-S_Customer_CustomerType'
+        name:
+          type: string
+          maxLength: 256
+        shortName:
+          type: string
+          nullable: true
+          maxLength: 256
+        taxId:
+          type: string
+        phone:
+          type: string
+          nullable: true
+          pattern: ^[0-9]{1,16}$
+        email:
+          type: string
+          nullable: true
+          maxLength: 256
+        addressLine:
+          type: string
+          nullable: true
+          maxLength: 4000
+        province:
+          type: string
+          maxLength: 256
+        website:
+          type: string
+          nullable: true
+          maxLength: 256
+        notes:
+          type: string
+          nullable: true
+          maxLength: 4000
+        status:
+          $ref: '#/components/schemas/INLA-S_Customer_CustomerStatus'
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          nullable: true
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/INLA-S_Customer_CustomerSnapshotContact'
+    INLA-S_Customer_CustomerSnapshotContact:
       type: object
+      description: Contact copy embedded in a customer snapshot version.
       required:
         - id
         - customerId
         - fullName
-        - email
         - phone
         - isPrimary
         - status
         - createdAt
-        - updatedAt
+        - createdBy
       properties:
         id:
           type: string
@@ -2454,29 +2662,148 @@ components:
           format: uuid
         fullName:
           type: string
+          maxLength: 256
         jobTitle:
           type: string
           nullable: true
+          maxLength: 256
         department:
           type: string
           nullable: true
+          maxLength: 256
         email:
           type: string
+          nullable: true
         phone:
           type: string
+          pattern: ^[0-9]{1,16}$
         notes:
           type: string
           nullable: true
         isPrimary:
           type: boolean
         status:
-          $ref: '#/components/schemas/INLA-S_Customer_EntityStatus'
+          $ref: '#/components/schemas/INLA-S_Customer_ContactStatus'
         createdAt:
           type: string
           format: date-time
-        updatedAt:
+        createdBy:
+          type: string
+          nullable: true
+    INLA-S_Customer_Contact:
+      type: object
+      required:
+        - id
+        - customerId
+        - fullName
+        - phone
+        - isPrimary
+        - status
+        - createdAt
+        - createdBy
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          maxLength: 256
+        jobTitle:
+          type: string
+          nullable: true
+          maxLength: 256
+        department:
+          type: string
+          nullable: true
+          maxLength: 256
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          pattern: ^[0-9]{1,16}$
+        notes:
+          type: string
+          nullable: true
+        isPrimary:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/INLA-S_Customer_ContactStatus'
+        createdAt:
           type: string
           format: date-time
+        createdBy:
+          type: string
+          nullable: true
+          description: Username recorded at contact creation; immutable thereafter.
+    INLA-S_Customer_ContactSnapshot:
+      type: object
+      description: >-
+        One historical version; includes `version`, `snapshotAt`, `snapshotBy`,
+        plus contact read fields.
+      required:
+        - version
+        - snapshotAt
+        - id
+        - customerId
+        - fullName
+        - phone
+        - isPrimary
+        - status
+        - createdAt
+        - createdBy
+      properties:
+        version:
+          type: integer
+        snapshotAt:
+          type: string
+          format: date-time
+        snapshotBy:
+          type: string
+          nullable: true
+          description: Actor username when the snapshot was taken; null when not recorded.
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+          maxLength: 256
+        jobTitle:
+          type: string
+          nullable: true
+          maxLength: 256
+        department:
+          type: string
+          nullable: true
+          maxLength: 256
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          pattern: ^[0-9]{1,16}$
+        notes:
+          type: string
+          nullable: true
+        isPrimary:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/INLA-S_Customer_ContactStatus'
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          nullable: true
+          description: >-
+            Username recorded when the contact was originally created (copied
+            into each snapshot row).
     INLA-S_Customer_SalesRelation:
       type: object
       required:
@@ -2552,75 +2879,109 @@ components:
         - customerType
         - name
         - taxId
-        - phone
-        - email
-        - addressLine
         - province
+      description: >-
+        Must not include read-only `id`, `code`, `createdAt`, `createdBy`,
+        `updatedAt`, or `updatedBy`.
       properties:
         customerType:
           $ref: '#/components/schemas/INLA-S_Customer_CustomerType'
         name:
           type: string
+          maxLength: 256
         shortName:
           type: string
+          maxLength: 256
         taxId:
           type: string
         phone:
           type: string
+          pattern: ^[0-9]{1,16}$
         email:
           type: string
+          maxLength: 256
         addressLine:
           type: string
+          maxLength: 4000
         province:
           type: string
+          maxLength: 256
         website:
           type: string
+          maxLength: 256
         notes:
           type: string
+          maxLength: 4000
+        contacts:
+          type: array
+          description: Optional contacts created in the same transaction as the customer.
+          items:
+            $ref: '#/components/schemas/INLA-S_Customer_CreateContactRequest'
     INLA-S_Customer_UpdateCustomerRequest:
       type: object
-      description: At least one field required; same validation as create per field.
+      description: >
+        At least one field required; same validation as create per field.
+
+        Must not include read-only `id`, `code`, `createdAt`, `createdBy`,
+        `updatedAt`, or `updatedBy`.
       properties:
         customerType:
           $ref: '#/components/schemas/INLA-S_Customer_CustomerType'
         name:
           type: string
+          maxLength: 256
         shortName:
           type: string
           nullable: true
+          maxLength: 256
         taxId:
           type: string
         phone:
           type: string
+          nullable: true
+          pattern: ^[0-9]{1,16}$
         email:
           type: string
+          nullable: true
+          maxLength: 256
         addressLine:
           type: string
+          nullable: true
+          maxLength: 4000
         province:
           type: string
+          maxLength: 256
         website:
           type: string
           nullable: true
+          maxLength: 256
         notes:
           type: string
           nullable: true
+          maxLength: 4000
     INLA-S_Customer_CreateContactRequest:
       type: object
       required:
         - fullName
-        - email
         - phone
+      description: >-
+        Must not include read-only `id`, `createdAt`, `updatedAt`, `createdBy`,
+        or `snapshotBy`.
       properties:
         fullName:
           type: string
+          maxLength: 256
         jobTitle:
           type: string
+          maxLength: 256
         department:
           type: string
+          maxLength: 256
         email:
           type: string
         phone:
           type: string
+          pattern: ^[0-9]{1,16}$
         notes:
           type: string
         isPrimary:
@@ -2628,19 +2989,33 @@ components:
           default: false
     INLA-S_Customer_UpdateContactRequest:
       type: object
+      description: >-
+        At least one writable field; must not include read-only `id`,
+        `createdAt`, `updatedAt`, `createdBy`, or `snapshotBy`.
       properties:
+        customerId:
+          type: string
+          format: uuid
+          description: >-
+            Move contact to another customer; caller must have scope on source
+            and target.
         fullName:
           type: string
+          maxLength: 256
         jobTitle:
           type: string
           nullable: true
+          maxLength: 256
         department:
           type: string
           nullable: true
+          maxLength: 256
         email:
           type: string
+          nullable: true
         phone:
           type: string
+          pattern: ^[0-9]{1,16}$
         notes:
           type: string
           nullable: true
@@ -2708,6 +3083,26 @@ components:
           default: 20
         total:
           type: integer
+    INLA-S_Customer_ContactHistoryListResponse:
+      type: object
+      required:
+        - snapshots
+        - page
+        - pageSize
+        - total
+      properties:
+        snapshots:
+          type: array
+          items:
+            $ref: '#/components/schemas/INLA-S_Customer_ContactSnapshot'
+        page:
+          type: integer
+          default: 1
+        pageSize:
+          type: integer
+          default: 20
+        total:
+          type: integer
     INLA-S_Customer_SalesRelationResponse:
       type: object
       required:
@@ -2735,18 +3130,18 @@ components:
           default: 20
         total:
           type: integer
-    INLA-S_Customer_HistoryListResponse:
+    INLA-S_Customer_CustomerHistoryListResponse:
       type: object
       required:
-        - events
+        - snapshots
         - page
         - pageSize
         - total
       properties:
-        events:
+        snapshots:
           type: array
           items:
-            $ref: '#/components/schemas/INLA-S_Customer_AuditEvent'
+            $ref: '#/components/schemas/INLA-S_Customer_CustomerSnapshot'
         page:
           type: integer
           default: 1
@@ -2923,7 +3318,6 @@ components:
       enum:
         - draft
         - cancelled
-        - executor_intake
         - qa_rnd_review
         - executor_consolidation
         - accounting_review
@@ -2950,11 +3344,27 @@ components:
         customerId:
           type: string
           format: uuid
+          nullable: true
+          description: Living customer on draft; null after submit.
         customerCode:
           type: string
         customerName:
           type: string
         contactId:
+          type: string
+          format: uuid
+          nullable: true
+        contactFullName:
+          type: string
+        customerSnapshotId:
+          type: string
+          format: uuid
+          nullable: true
+        contactSnapshotId:
+          type: string
+          format: uuid
+          nullable: true
+        clonedFromSnapshotId:
           type: string
           format: uuid
           nullable: true
@@ -2965,14 +3375,25 @@ components:
         currentCycleId:
           type: string
           format: uuid
-        version:
-          type: integer
         createdAt:
           type: string
           format: date-time
-        updatedAt:
+        createdBy:
+          type: string
+          nullable: true
+        cancelledAt:
           type: string
           format: date-time
+          nullable: true
+        cancelledBy:
+          type: string
+          nullable: true
+        finalQuotationValue:
+          type: number
+          nullable: true
+          description: >-
+            From current cycle `quotation_accounting_data` when present (list
+            joins).
     INLA-S_Quotation_SalesData:
       type: object
       description: >
@@ -3030,18 +3451,262 @@ components:
           type: string
         salesNote:
           type: string
+        customerRequestNo:
+          type: string
+          nullable: true
+          description: SAL-07 — Số …/YCBG (optional header)
         additionalRequirements:
           type: string
-    INLA-S_Quotation_LineItem:
+    INLA-S_Quotation_InkCoverageBand:
+      type: string
+      enum:
+        - le_30
+        - le_50
+        - le_70
+        - le_100
+      description: BM02 LIN-24 ink coverage band
+    INLA-S_Quotation_Bm02MoistureResistance:
+      type: string
+      description: >-
+        Vietnamese UI literal —
+        `bm02ProductionOptions.MOISTURE_RESISTANCE_OPTIONS`
+      enum:
+        - Không chống thấm
+        - Chống thấm mặt ngoài
+        - Chống thấm mặt trong
+        - Chống thấm 2 mặt
+    INLA-S_Quotation_Bm02LaminationKind:
+      type: string
+      description: >-
+        Sales cán màng (not RND `film_lamination`) —
+        `bm02ProductionOptions.LAMINATION_OPTIONS`
+      enum:
+        - Không cán màng
+        - Cán màng mặt ngoài
+        - Cán màng mặt trong
+        - Cán màng 2 mặt
+    INLA-S_Quotation_LineItemSalesProductSpec:
       type: object
+      description: >-
+        BM02 summary row + 「Mô tả sản phẩm」 + fields outside other sales
+        sub-tables.
+      required:
+        - itemName
+        - fluteType
+        - quantity
+      properties:
+        itemCode:
+          type: string
+          nullable: true
+          description: LIN-01 legacy SKU code
+        fgCode:
+          type: string
+          nullable: true
+        sapCode:
+          type: string
+          nullable: true
+        itemName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        innerLengthMm:
+          type: number
+          nullable: true
+        innerWidthMm:
+          type: number
+          nullable: true
+        innerHeightMm:
+          type: number
+          nullable: true
+        outerLengthMm:
+          type: number
+          nullable: true
+        outerWidthMm:
+          type: number
+          nullable: true
+        outerHeightMm:
+          type: number
+          nullable: true
+        lengthMm:
+          type: number
+          nullable: true
+          description: Legacy read alias — inner when set, else migrated legacy column
+        widthMm:
+          type: number
+          nullable: true
+        heightMm:
+          type: number
+          nullable: true
+        layerCount:
+          type: integer
+          nullable: true
+          minimum: 1
+        fluteType:
+          type: string
+        boxCategory:
+          type: string
+          nullable: true
+          description: Loại thùng — `bm02BoxCategories`
+        boxStyle:
+          type: string
+          nullable: true
+          description: Kiểu dáng thùng (text)
+        deliveryLocation:
+          type: string
+          nullable: true
+        salesLineNote:
+          type: string
+          nullable: true
+    INLA-S_Quotation_LineItemSalesTechnicalSpec:
+      type: object
+      description: BM02 sub-table 「Thông số kỹ thuật」.
+      properties:
+        paperStructureNote:
+          type: string
+          nullable: true
+        burstWithDriverNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        burstWithoutDriverNote:
+          type: string
+          nullable: true
+        compressionStrengthNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        productWeightG:
+          type: integer
+          nullable: true
+    INLA-S_Quotation_LineItemSalesManufacturalSpec:
+      type: object
+      description: BM02 sub-table 「Sản xuất」.
+      properties:
+        printColorCount:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 7
+        inkCoverageBand:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_InkCoverageBand'
+          nullable: true
+        moistureResistance:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_Bm02MoistureResistance'
+          nullable: true
+        moistureResistanceTc:
+          type: integer
+          nullable: true
+          minimum: 1
+        laminationKind:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_Bm02LaminationKind'
+          nullable: true
+        laminationSpec:
+          type: string
+          nullable: true
+        outerCoating:
+          type: string
+          nullable: true
+    INLA-S_Quotation_LineItemSalesPackageSpec:
+      type: object
+      description: BM02 sub-table 「Đóng gói, vận chuyển」.
+      properties:
+        unitsPerBundle:
+          type: integer
+          nullable: true
+        bundlesPerPallet:
+          type: integer
+          nullable: true
+        palletStackStrapped:
+          type: boolean
+          nullable: true
+        palletStackUnstrapped:
+          type: boolean
+          nullable: true
+        shrinkWrap:
+          type: boolean
+          nullable: true
+        noShrinkWrap:
+          type: boolean
+          nullable: true
+    INLA-S_Quotation_LineItemSalesData:
+      type: object
+      required:
+        - productSpec
+        - technicalSpec
+        - manufacturalSpec
+        - packageSpec
+      properties:
+        productSpec:
+          $ref: '#/components/schemas/INLA-S_Quotation_LineItemSalesProductSpec'
+        technicalSpec:
+          $ref: '#/components/schemas/INLA-S_Quotation_LineItemSalesTechnicalSpec'
+        manufacturalSpec:
+          $ref: '#/components/schemas/INLA-S_Quotation_LineItemSalesManufacturalSpec'
+        packageSpec:
+          $ref: '#/components/schemas/INLA-S_Quotation_LineItemSalesPackageSpec'
+    INLA-S_Quotation_LineItemExecutionData:
+      type: object
+      description: >-
+        EXECUTOR per-line (LIN-07); placeholder until fully split from cycle
+        payloads.
+      properties:
+        unitPrice:
+          type: number
+          nullable: true
+          description: LIN-07 / EXC-01 — required on complete consolidation
+        lineRemark:
+          type: string
+          nullable: true
+    INLA-S_Quotation_QuotationLineItem:
+      type: object
+      description: |
+        GET aggregate per line — BM02 UI tables (`salesData.*`).
+        Write routes still use flat `LineItemSalesInput` until FE sync.
+      required:
+        - id
+        - lineNumber
+        - salesData
+      properties:
+        id:
+          type: string
+          format: uuid
+        lineNumber:
+          type: integer
+          minimum: 1
+        salesData:
+          $ref: '#/components/schemas/INLA-S_Quotation_LineItemSalesData'
+        qaData:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_QaLineItemData'
+          nullable: true
+          description: PR1 null — line-level QA merge in follow-up PR.
+        rndData:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_RndLineItemData'
+          nullable: true
+        executionData:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_LineItemExecutionData'
+          nullable: true
+        approvalData:
+          type: object
+          nullable: true
+          description: Director per-line — follow-up PR.
+    INLA-S_Quotation_LineItemFlat:
+      type: object
+      deprecated: true
+      description: >-
+        Legacy flat line shape; retained for revision snapshots. GET uses
+        `QuotationLineItem`.
       required:
         - id
         - lineNumber
         - itemName
         - fluteType
-        - lengthMm
-        - widthMm
-        - heightMm
         - quantity
       properties:
         id:
@@ -3053,20 +3718,128 @@ components:
         itemCode:
           type: string
           nullable: true
-          description: LIN-01 (optional on submit)
+          description: LIN-01 legacy SKU code
+        fgCode:
+          type: string
+          nullable: true
+        sapCode:
+          type: string
+          nullable: true
         itemName:
           type: string
         fluteType:
           type: string
         lengthMm:
           type: number
+          nullable: true
+          description: Legacy read alias — inner when set, else migrated legacy column
         widthMm:
           type: number
+          nullable: true
         heightMm:
           type: number
+          nullable: true
+        innerLengthMm:
+          type: number
+          nullable: true
+        innerWidthMm:
+          type: number
+          nullable: true
+        innerHeightMm:
+          type: number
+          nullable: true
+        outerLengthMm:
+          type: number
+          nullable: true
+        outerWidthMm:
+          type: number
+          nullable: true
+        outerHeightMm:
+          type: number
+          nullable: true
+        layerCount:
+          type: integer
+          nullable: true
+          minimum: 1
+        productWeightG:
+          type: integer
+          nullable: true
+        printColorCount:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 7
         quantity:
           type: integer
           minimum: 1
+        boxCategory:
+          type: string
+          nullable: true
+          description: Loại thùng — `bm02BoxCategories`
+        boxStyle:
+          type: string
+          nullable: true
+          description: Kiểu dáng thùng (text)
+        moistureResistance:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_Bm02MoistureResistance'
+          nullable: true
+        moistureResistanceTc:
+          type: integer
+          nullable: true
+          minimum: 1
+        laminationKind:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_Bm02LaminationKind'
+          nullable: true
+        laminationSpec:
+          type: string
+          nullable: true
+        outerCoating:
+          type: string
+          nullable: true
+        deliveryLocation:
+          type: string
+          nullable: true
+        salesLineNote:
+          type: string
+          nullable: true
+        burstWithDriverNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        burstWithoutDriverNote:
+          type: string
+          nullable: true
+        compressionStrengthNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        paperStructureNote:
+          type: string
+          nullable: true
+        unitsPerBundle:
+          type: integer
+          nullable: true
+        bundlesPerPallet:
+          type: integer
+          nullable: true
+        palletStackStrapped:
+          type: boolean
+          nullable: true
+        palletStackUnstrapped:
+          type: boolean
+          nullable: true
+        shrinkWrap:
+          type: boolean
+          nullable: true
+        noShrinkWrap:
+          type: boolean
+          nullable: true
+        inkCoverageBand:
+          allOf:
+            - $ref: '#/components/schemas/INLA-S_Quotation_InkCoverageBand'
+          nullable: true
         unitPrice:
           type: number
           nullable: true
@@ -3076,12 +3849,44 @@ components:
           nullable: true
     INLA-S_Quotation_LineItemSalesInput:
       type: object
+      description: >
+        Draft create/update line replace (flat body → header +
+        `quotation_line_sales_*` + `quotation_line_execution`).
+
+
+        **Submit** (server): per line — `itemName`, `fluteType`, `layerCount` >
+        0, `quantity` ≥ 1,
+
+        `boxCategory`, `boxStyle`, `paperStructureNote`, `productWeightG` > 0,
+
+        `burstWithDriverNote` / `compressionStrengthNote` (numeric kgf/cm²
+        strings),
+
+        `printColorCount` 0–7, `moistureResistance`, `laminationKind`,
+        `outerCoating`, `deliveryLocation`;
+
+        dimensions — **full inner** OR **outer ≥ 2 sides** > 0 (no partial
+        triplets);
+
+        when `moistureResistance` ≠ `Không chống thấm` → `moistureResistanceTc`
+        > 0;
+
+        when `laminationKind` ≠ `Không cán màng` → `laminationSpec` non-empty;
+
+        when `printColorCount` > 0 → `inkCoverageBand` required; when 0 → must
+        omit/null ink band.
+
+
+        Legacy `lengthMm`/`widthMm`/`heightMm` = inner when `inner*` omitted.
+
+        Deprecated write alias: `lamination` → `laminationKind`, `laminationTc`
+        → `laminationSpec`;
+
+        `lineRemark` maps to `salesLineNote` when `salesLineNote` omitted.
       required:
         - itemName
         - fluteType
-        - lengthMm
-        - widthMm
-        - heightMm
+        - layerCount
         - quantity
       properties:
         lineNumber:
@@ -3089,19 +3894,97 @@ components:
           minimum: 1
         itemCode:
           type: string
+        fgCode:
+          type: string
+        sapCode:
+          type: string
         itemName:
           type: string
         fluteType:
           type: string
         lengthMm:
           type: number
+          description: Legacy inner alias when `inner*` omitted
         widthMm:
           type: number
         heightMm:
           type: number
+        innerLengthMm:
+          type: number
+        innerWidthMm:
+          type: number
+        innerHeightMm:
+          type: number
+        outerLengthMm:
+          type: number
+        outerWidthMm:
+          type: number
+        outerHeightMm:
+          type: number
+        layerCount:
+          type: integer
+          minimum: 1
+        productWeightG:
+          type: integer
+          minimum: 1
+        printColorCount:
+          type: integer
+          minimum: 0
+          maximum: 7
         quantity:
           type: integer
           minimum: 1
+        boxCategory:
+          type: string
+        boxStyle:
+          type: string
+        moistureResistance:
+          $ref: '#/components/schemas/INLA-S_Quotation_Bm02MoistureResistance'
+        moistureResistanceTc:
+          type: integer
+          minimum: 1
+        laminationKind:
+          $ref: '#/components/schemas/INLA-S_Quotation_Bm02LaminationKind'
+        lamination:
+          type: string
+          deprecated: true
+          description: Alias for `laminationKind` (1 release)
+        laminationSpec:
+          type: string
+        laminationTc:
+          type: string
+          deprecated: true
+          description: Alias for `laminationSpec` (1 release)
+        outerCoating:
+          type: string
+        deliveryLocation:
+          type: string
+        salesLineNote:
+          type: string
+        burstWithDriverNote:
+          type: string
+          description: Numeric kgf/cm² — e.g. `14`
+        burstWithoutDriverNote:
+          type: string
+        compressionStrengthNote:
+          type: string
+          description: Numeric kgf/cm² — e.g. `8`
+        paperStructureNote:
+          type: string
+        unitsPerBundle:
+          type: integer
+        bundlesPerPallet:
+          type: integer
+        palletStackStrapped:
+          type: boolean
+        palletStackUnstrapped:
+          type: boolean
+        shrinkWrap:
+          type: boolean
+        noShrinkWrap:
+          type: boolean
+        inkCoverageBand:
+          $ref: '#/components/schemas/INLA-S_Quotation_InkCoverageBand'
         lineRemark:
           type: string
     INLA-S_Quotation_LineItemConsolidationPatch:
@@ -3170,8 +4053,6 @@ components:
               type: string
               format: uuid
               nullable: true
-            version:
-              type: integer
             lineItems:
               type: array
               description: >
@@ -3195,7 +4076,7 @@ components:
         lineItems:
           type: array
           items:
-            $ref: '#/components/schemas/INLA-S_Quotation_LineItem'
+            $ref: '#/components/schemas/INLA-S_Quotation_QuotationLineItem'
         qaData:
           $ref: '#/components/schemas/INLA-S_Quotation_QaData'
         rndData:
@@ -3248,7 +4129,6 @@ components:
         taskType:
           type: string
           enum:
-            - executor_intake
             - qa_review
             - rnd_review
             - executor_consolidation
@@ -3319,9 +4199,9 @@ components:
       type: object
       required:
         - lineNumber
-      description: >-
-        Per quotation line (BM03 / QA-09…15 + optional QA-01/03-style fields per
-        line).
+      description: >
+        Full per-line QA (`QaLineDataRow`) — sample standards, paper layers,
+        technical run, and `runPaperStructures` jsonb.
       properties:
         lineNumber:
           type: integer
@@ -3364,6 +4244,143 @@ components:
           type: string
           nullable: true
           description: QA-15
+        edgeCrushStandard:
+          type: string
+          nullable: true
+        slipAngleStandard:
+          type: string
+          nullable: true
+        waterproofStandard:
+          type: string
+          nullable: true
+        facePaperType:
+          type: string
+          nullable: true
+        faceBasisWeight:
+          type: string
+          nullable: true
+        flutePaperType:
+          type: string
+          nullable: true
+        fluteBasisWeight:
+          type: string
+          nullable: true
+        middlePaperType:
+          type: string
+          nullable: true
+        middleBasisWeight:
+          type: string
+          nullable: true
+        flute2PaperType:
+          type: string
+          nullable: true
+        flute2BasisWeight:
+          type: string
+          nullable: true
+        middle2PaperType:
+          type: string
+          nullable: true
+        middle2BasisWeight:
+          type: string
+          nullable: true
+        flute3PaperType:
+          type: string
+          nullable: true
+        flute3BasisWeight:
+          type: string
+          nullable: true
+        bottomPaperType:
+          type: string
+          nullable: true
+        bottomBasisWeight:
+          type: string
+          nullable: true
+        runQualityAssessmentResult:
+          type: string
+          nullable: true
+        runQaNote:
+          type: string
+          nullable: true
+        runBurstStandard:
+          type: string
+          nullable: true
+        runCompressionStandard:
+          type: string
+          nullable: true
+        runWeightLimitStandard:
+          type: string
+          nullable: true
+        runKcgStandard:
+          type: string
+          nullable: true
+        runEdgeCrushStandard:
+          type: string
+          nullable: true
+        runSlipAngleStandard:
+          type: string
+          nullable: true
+        runWaterproofStandard:
+          type: string
+          nullable: true
+        runKcgQaSxProposal1:
+          type: string
+          nullable: true
+        runFacePaperType:
+          type: string
+          nullable: true
+        runFaceBasisWeight:
+          type: string
+          nullable: true
+        runFlutePaperType:
+          type: string
+          nullable: true
+        runFluteBasisWeight:
+          type: string
+          nullable: true
+        runMiddlePaperType:
+          type: string
+          nullable: true
+        runMiddleBasisWeight:
+          type: string
+          nullable: true
+        runFlute2PaperType:
+          type: string
+          nullable: true
+        runFlute2BasisWeight:
+          type: string
+          nullable: true
+        runMiddle2PaperType:
+          type: string
+          nullable: true
+        runMiddle2BasisWeight:
+          type: string
+          nullable: true
+        runFlute3PaperType:
+          type: string
+          nullable: true
+        runFlute3BasisWeight:
+          type: string
+          nullable: true
+        runBottomPaperType:
+          type: string
+          nullable: true
+        runBottomBasisWeight:
+          type: string
+          nullable: true
+        runPaperStructures:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              paperTypes:
+                type: array
+                items:
+                  type: string
+              basisWeights:
+                type: array
+                items:
+                  type: string
     INLA-S_Quotation_RndLineItemData:
       type: object
       required:
@@ -3393,6 +4410,18 @@ components:
           type: string
           nullable: true
           description: RND-05
+        layoutCode:
+          type: string
+          nullable: true
+        layoutQuoteCode:
+          type: string
+          nullable: true
+        dieCode:
+          type: string
+          nullable: true
+        dieQuoteCode:
+          type: string
+          nullable: true
     INLA-S_Quotation_QaData:
       type: object
       required:
@@ -3484,9 +4513,6 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/INLA-S_Quotation_DirectorLineDecision'
-        version:
-          type: integer
-          description: Optimistic lock on `quotations.version`.
     INLA-S_Quotation_DirectorLineData:
       type: object
       required:

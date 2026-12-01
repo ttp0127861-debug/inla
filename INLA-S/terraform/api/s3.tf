@@ -1,0 +1,82 @@
+data "aws_iam_policy_document" "s3_storage" {
+  statement {
+    sid    = "QuotationAttachmentObjects"
+    effect = "Allow"
+    actions = [
+      "s3:PutObject",
+      "s3:GetObject",
+      "s3:DeleteObject",
+    ]
+    resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*"]
+  }
+}
+
+resource "aws_iam_role" "s3" {
+  name               = "${local.name_prefix}-s3"
+  assume_role_policy = data.aws_iam_policy_document.assume.json
+}
+
+resource "aws_iam_role_policy" "s3_storage" {
+  name   = "${local.name_prefix}-s3-storage"
+  role   = aws_iam_role.s3.id
+  policy = data.aws_iam_policy_document.s3_storage.json
+}
+
+resource "aws_iam_role_policy_attachment" "s3_logs" {
+  role       = aws_iam_role.s3.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_cloudwatch_log_group" "s3" {
+  name              = "/aws/lambda/${local.name_prefix}-s3"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "s3" {
+  function_name    = "${local.name_prefix}-s3"
+  role             = aws_iam_role.s3.arn
+  runtime          = "nodejs20.x"
+  handler          = "src/index.handler"
+  filename         = local.s3_lambda_zip
+  source_code_hash = filebase64sha256(local.s3_lambda_zip)
+  timeout          = 30
+  memory_size      = 256
+
+  environment {
+    variables = {
+      ATTACHMENTS_BUCKET   = aws_s3_bucket.quotation_attachments.id
+      ALLOWED_KEY_PREFIXES = var.s3_allowed_key_prefixes
+    }
+  }
+
+  depends_on = [
+    aws_iam_role_policy.s3_storage,
+    aws_iam_role_policy_attachment.s3_logs,
+    aws_cloudwatch_log_group.s3,
+  ]
+}
+
+resource "aws_apigatewayv2_integration" "s3" {
+  api_id                 = aws_apigatewayv2_api.users.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.s3.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "s3" {
+  for_each = local.s3_routes
+
+  api_id             = aws_apigatewayv2_api.users.id
+  route_key          = each.value
+  target             = "integrations/${aws_apigatewayv2_integration.s3.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_s3" {
+  statement_id  = "AllowHttpApi"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.s3.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.users.execution_arn}/*/*"
+}

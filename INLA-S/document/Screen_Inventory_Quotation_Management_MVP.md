@@ -132,7 +132,7 @@ DASH-02
 Dashboard EXECUTOR
 Page
 EXECUTOR
-Task intake/tổng hợp và alert toàn bộ.
+Task tổng hợp và alert của báo giá không phải draft.
 Mở task ưu tiên.
 MUST
 DASH-03
@@ -310,12 +310,12 @@ Mục đích
 Action chính
 Ưu tiên
 TASK-01
-Task EXECUTOR Tiếp nhận
-Panel/Page
-EXECUTOR
-Xem yêu cầu và hoàn thành intake.
-Bắt đầu xử lý; Hoàn thành.
-MUST
+Không còn màn tiếp nhận
+-
+-
+Bước tiếp nhận đã bỏ.
+-
+-
 TASK-02
 Task QA
 Panel/Page
@@ -395,7 +395,7 @@ Chi tiết khách hàng - Tổng quan
 Page/Tab
 Theo scope
 Thông tin Customer và metadata.
-Sửa; tạo báo giá nếu Sales.
+Sửa. Nút tạo báo giá chỉ khi Sales, khách `status = 1`, và có người liên hệ chính `status = 1`.
 MUST
 CUS-05
 Chi tiết - Người liên hệ
@@ -590,10 +590,10 @@ Cảnh báo khóa dữ liệu sau Submit.
 Xác nhận/Hủy.
 MUST
 SHR-02
-Xác nhận Hủy Draft
+Xác nhận Hủy báo giá
 Modal
-Sales
-Xác nhận chuyển CANCELLED.
+Admin
+Xác nhận chuyển CANCELLED từ mọi trạng thái trừ đã hủy.
 Hủy báo giá/Quay lại.
 MUST
 SHR-03

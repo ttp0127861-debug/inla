@@ -1,9 +1,17 @@
-import { apiJsonRequest, HttpRequestError } from "./http";
+import { apiJsonRequest, HttpRequestError, type ApiJsonRequestOptions } from "./http";
+import {
+  mapQuotationDetailResponse,
+  mapQuotationFromApi,
+  mapQuotationLineItemSalesFromApi,
+  mapQuotationTableListResponse,
+  type QuotationTableListResponse,
+} from "../lib/quotationMappers";
+
+export type { QuotationTableListResponse, QuotationTableRow } from "../lib/quotationMappers";
 
 export type WorkflowStatus =
   | "draft"
   | "cancelled"
-  | "executor_intake"
   | "qa_rnd_review"
   | "executor_consolidation"
   | "accounting_review"
@@ -16,7 +24,6 @@ export type CycleType = "new" | "re_submit";
 export type DimensionType = "inner" | "outer";
 
 export type TaskType =
-  | "executor_intake"
   | "qa_review"
   | "rnd_review"
   | "executor_consolidation"
@@ -37,19 +44,23 @@ export type Quotation = {
   id: string;
   code: string;
   salesOwnerUsername: string;
-  customerId: string;
+  customerId: string | null;
   customerCode?: string;
   customerName?: string;
   contactId: string | null;
   contactFullName?: string;
+  customerSnapshotId: string | null;
+  contactSnapshotId: string | null;
+  clonedFromSnapshotId: string | null;
   workflowStatus: WorkflowStatus;
   businessOutcome: BusinessOutcome;
-  currentCycleId: string;
+  currentCycleId: string | null;
   currentCycleNumber?: number;
   currentCycleType?: CycleType;
-  version: number;
   createdAt: string;
-  updatedAt: string;
+  createdBy: string | null;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
   /** Present on some list payloads when accounting data is joined. */
   finalQuotationValue?: number | null;
   /** TODO: backend — lý do Lost khi có contract / list response. */
@@ -102,25 +113,41 @@ export type WorkflowCycle = {
   createdAt: string;
 };
 
+export type InkCoverageBand = "le_30" | "le_50" | "le_70" | "le_100";
+
+/** Cycle-level Sales header — carton spec lives on `lineItems` (OpenAPI `SalesData`). */
 export type SalesData = {
   salesNote?: string | null;
-  boxType?: string | null;
-  lengthMm?: number | null;
-  widthMm?: number | null;
-  heightMm?: number | null;
-  dimensionType?: DimensionType | null;
-  material?: string | null;
-  layerCount?: number | null;
-  fluteType?: string | null;
-  productLoadKg?: number | null;
-  printingDescription?: string | null;
-  printColorCount?: number | null;
-  printSideCount?: number | null;
-  quantityPieces?: number | null;
   deliveryLocation?: string | null;
   desiredDeliveryTime?: string | null;
   additionalRequirements?: string | null;
+  /** Cycle-level print description (SAL-19); OpenAPI marks deprecated vs line grid. */
+  printingDescription?: string | null;
   updatedAt?: string;
+  /** @deprecated Legacy single-row carton — use `lineItems`. */
+  boxType?: string | null;
+  /** @deprecated Legacy single-row inner alias. */
+  lengthMm?: number | null;
+  /** @deprecated Legacy single-row inner alias. */
+  widthMm?: number | null;
+  /** @deprecated Legacy single-row inner alias. */
+  heightMm?: number | null;
+  /** @deprecated Legacy single-row dimension mode. */
+  dimensionType?: DimensionType | null;
+  /** @deprecated Legacy single-row field. */
+  material?: string | null;
+  /** @deprecated Legacy single-row field. */
+  layerCount?: number | null;
+  /** @deprecated Legacy single-row field. */
+  fluteType?: string | null;
+  /** @deprecated Legacy single-row field. */
+  productLoadKg?: number | null;
+  /** @deprecated Legacy single-row field. */
+  printColorCount?: number | null;
+  /** @deprecated Legacy single-row field. */
+  printSideCount?: number | null;
+  /** @deprecated Legacy single-row quantity. */
+  quantityPieces?: number | null;
 };
 
 /** One proposed paper build in the technical-run section. Seven layers, in order. */
@@ -254,6 +281,9 @@ export type RndLineDataRow = {
   dieQuoteCode?: string | null;
   productionPlan?: string | null;
   rndNote?: string | null;
+  palletCartonsPerLayer?: number | null;
+  palletLayers?: number | null;
+  palletWrapRounds?: number | null;
 };
 
 export type RndData = {
@@ -265,6 +295,9 @@ export type RndData = {
   dieQuoteCode?: string | null;
   productionPlan?: string | null;
   rndNote?: string | null;
+  palletCartonsPerLayer?: number | null;
+  palletLayers?: number | null;
+  palletWrapRounds?: number | null;
   rndLineData?: RndLineDataRow[];
 };
 
@@ -312,25 +345,265 @@ export type DevelopmentMinutes = {
 
 export type ExecutorIntakeData = { intakeNote?: string | null };
 
-export type LineItem = {
-  id?: string;
-  lineNumber: number;
+export type LineItemSalesProductSpec = {
   itemCode?: string | null;
+  fgCode?: string | null;
+  sapCode?: string | null;
   itemName: string;
-  fluteType: string;
-  lengthMm: number;
-  widthMm: number;
-  heightMm: number;
   quantity: number;
+  quantityUnit?: string | null;
+  productionVolume?: number | null;
+  productionVolumeUnit?: string | null;
+  innerLengthMm?: number | null;
+  innerWidthMm?: number | null;
+  innerHeightMm?: number | null;
+  outerLengthMm?: number | null;
+  outerWidthMm?: number | null;
+  outerHeightMm?: number | null;
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  layerCount?: number | null;
+  fluteType: string;
+  boxCategory?: string | null;
+  boxStyle?: string | null;
+  deliveryLocation?: string | null;
+  salesLineNote?: string | null;
+};
+
+export type LineItemSalesTechnicalSpec = {
+  paperStructureNote?: string | null;
+  burstWithDriverNote?: string | null;
+  burstWithoutDriverNote?: string | null;
+  compressionStrengthNote?: string | null;
+  productWeightG?: number | null;
+};
+
+export type LineItemSalesManufacturalSpec = {
+  printColorCount?: number | null;
+  inkCoverageBand?: InkCoverageBand | null;
+  moistureResistance?: string | null;
+  moistureResistanceTc?: number | null;
+  laminationKind?: string | null;
+  laminationSpec?: string | null;
+  outerCoating?: string | null;
+  /** BE follow-up: `outer_coating_spec` / OpenAPI `outerCoatingSpec`. */
+  outerCoatingSpec?: string | null;
+};
+
+export type LineItemSalesPackageSpec = {
+  unitsPerBundle?: number | null;
+  bundlesPerPallet?: number | null;
+  palletStackStrapped?: boolean | null;
+  palletStackUnstrapped?: boolean | null;
+  /** BE follow-up: `pallet_column_strap`. */
+  palletColumnStrap?: boolean | null;
+  shrinkWrap?: boolean | null;
+  noShrinkWrap?: boolean | null;
+};
+
+export type LineItemSalesData = {
+  productSpec: LineItemSalesProductSpec;
+  technicalSpec: LineItemSalesTechnicalSpec;
+  manufacturalSpec: LineItemSalesManufacturalSpec;
+  packageSpec: LineItemSalesPackageSpec;
+};
+
+export type LineItemExecutionData = {
   unitPrice?: number | null;
   lineRemark?: string | null;
 };
 
-export type LineItemPriceUpdate = {
+/** GET aggregate per line (OpenAPI `QuotationLineItem`). */
+export type QuotationLineItem = {
+  id: string;
+  lineNumber: number;
+  salesData: LineItemSalesData;
+  qaData?: Record<string, unknown> | null;
+  rndData?: Record<string, unknown> | null;
+  executionData?: LineItemExecutionData | null;
+  approvalData?: Record<string, unknown> | null;
+};
+
+/**
+ * Flat line view for summaries, executor grid, QA hints — not the GET wire shape.
+ * Mirrors OpenAPI deprecated `LineItemFlat` / legacy GET responses.
+ */
+export type LineItemFlatView = {
+  id?: string;
+  lineNumber: number;
+  itemCode?: string | null;
+  fgCode?: string | null;
+  sapCode?: string | null;
+  itemName: string;
+  fluteType: string;
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  innerLengthMm?: number | null;
+  innerWidthMm?: number | null;
+  innerHeightMm?: number | null;
+  outerLengthMm?: number | null;
+  outerWidthMm?: number | null;
+  outerHeightMm?: number | null;
+  layerCount?: number | null;
+  productWeightG?: number | null;
+  printColorCount?: number | null;
+  quantity: number;
+  quantityUnit?: string | null;
+  productionVolume?: number | null;
+  productionVolumeUnit?: string | null;
+  boxCategory?: string | null;
+  boxStyle?: string | null;
+  moistureResistance?: string | null;
+  moistureResistanceTc?: number | null;
+  laminationKind?: string | null;
+  laminationSpec?: string | null;
+  outerCoating?: string | null;
+  outerCoatingSpec?: string | null;
+  deliveryLocation?: string | null;
+  salesLineNote?: string | null;
+  burstWithDriverNote?: string | null;
+  burstWithoutDriverNote?: string | null;
+  compressionStrengthNote?: string | null;
+  paperStructureNote?: string | null;
+  unitsPerBundle?: number | null;
+  bundlesPerPallet?: number | null;
+  palletStackStrapped?: boolean | null;
+  palletStackUnstrapped?: boolean | null;
+  palletColumnStrap?: boolean | null;
+  shrinkWrap?: boolean | null;
+  noShrinkWrap?: boolean | null;
+  inkCoverageBand?: InkCoverageBand | null;
+  unitPrice?: number | null;
+  lineRemark?: string | null;
+};
+
+/** @deprecated Use `LineItemFlatView` for UI summaries or `QuotationLineItem` for GET parse. */
+export type LineItem = LineItemFlatView;
+
+/** GET `/quotations/{code}` line summary (`QuotationLineItemSummary` in OpenAPI). */
+/** GET `.../line-items/{lineNumber}/sales` — `quotation_line_items_sales` row. */
+export type QuotationLineItemSales = {
+  lineNumber: number;
+  boxCategory?: string | null;
+  boxStyle?: string | null;
+  paperStructure1?: string | null;
+  paperStructure2?: string | null;
+  paperStructure3?: string | null;
+  paperStructure4?: string | null;
+  paperStructure5?: string | null;
+  paperStructure6?: string | null;
+  paperStructure7?: string | null;
+  burstWithDriverNote?: string | null;
+  compressionStrengthNote?: string | null;
+  productWeightG?: number | null;
+  printColorCount?: number | null;
+  inkCoverageBand?: string | null;
+  moistureResistance?: string | null;
+  moistureResistanceTc?: number | null;
+  laminationKind?: string | null;
+  laminationSpec?: string | null;
+  outerCoating?: string | null;
+  outerCoatingSpec?: string | null;
+  unitsPerBundle?: number | null;
+  bundlesPerPallet?: number | null;
+  palletStackStrapped?: boolean | null;
+  palletStackUnstrapped?: boolean | null;
+  palletColumnStrap?: boolean | null;
+  shrinkWrap?: boolean | null;
+  noShrinkWrap?: boolean | null;
+  deliveryLocation?: string | null;
+  salesLineNote?: string | null;
+};
+
+export type QuotationLineItemSummary = {
+  lineNumber: number;
+  fgCode?: string | null;
+  itemName: string;
+  fluteType: string;
+  quantity: number;
+  quantityUnit?: string | null;
+  productionVolume?: number | null;
+  productionVolumeUnit?: string | null;
+  innerLengthMm?: number | null;
+  innerWidthMm?: number | null;
+  innerHeightMm?: number | null;
+  outerLengthMm?: number | null;
+  outerWidthMm?: number | null;
+  outerHeightMm?: number | null;
+  layerCount?: number | null;
+};
+
+/** GET `/quotations/{code}` wire envelope. Mapped to `QuotationDetailResponse` in the client. */
+export type QuotationLandingResponse = {
+  quotation: Quotation;
+  lineItems: QuotationLineItemSummary[];
+};
+
+export type QuotationDetailLineItem = QuotationLineItem | LineItemFlatView | QuotationLineItemSummary;
+
+/** Draft create/update line replace (OpenAPI `LineItemSalesInput`). */
+export type LineItemSalesInput = {
+  lineNumber?: number;
+  itemCode?: string;
+  fgCode?: string;
+  sapCode?: string;
+  itemName: string;
+  fluteType: string;
+  lengthMm?: number;
+  widthMm?: number;
+  heightMm?: number;
+  innerLengthMm?: number;
+  innerWidthMm?: number;
+  innerHeightMm?: number;
+  outerLengthMm?: number;
+  outerWidthMm?: number;
+  outerHeightMm?: number;
+  layerCount: number;
+  productWeightG?: number;
+  printColorCount?: number;
+  quantity: number;
+  quantityUnit?: string;
+  productionVolume?: number;
+  productionVolumeUnit?: string;
+  deliveryLocation?: string;
+  salesLineNote?: string;
+  burstWithDriverNote?: string;
+  burstWithoutDriverNote?: string;
+  compressionStrengthNote?: string;
+  paperStructureNote?: string;
+  unitsPerBundle?: number;
+  bundlesPerPallet?: number;
+  palletStackStrapped?: boolean;
+  palletStackUnstrapped?: boolean;
+  shrinkWrap?: boolean;
+  noShrinkWrap?: boolean;
+  inkCoverageBand?: InkCoverageBand;
+  lineRemark?: string;
+  boxCategory?: string;
+  boxStyle?: string;
+  moistureResistance?: string;
+  moistureResistanceTc?: number;
+  laminationKind?: string;
+  /** @deprecated Write alias for `laminationKind`. */
+  lamination?: string;
+  laminationSpec?: string;
+  /** @deprecated Write alias for `laminationSpec`. */
+  laminationTc?: string;
+  outerCoating?: string;
+};
+
+/** Executor consolidation patch (OpenAPI `LineItemConsolidationPatch`). */
+export type LineItemConsolidationPatch = {
+  id?: string;
   lineNumber: number;
   unitPrice: number;
   lineRemark?: string | null;
 };
+
+/** @deprecated Use `LineItemConsolidationPatch`. */
+export type LineItemPriceUpdate = LineItemConsolidationPatch;
 
 export type ExecutorConsolidationData = {
   deliveryTerms?: string | null;
@@ -340,7 +613,7 @@ export type ExecutorConsolidationData = {
 export type UpdateExecutorConsolidationBody = {
   deliveryTerms?: string | null;
   consolidationNote?: string | null;
-  lineItems: LineItemPriceUpdate[];
+  lineItems: LineItemConsolidationPatch[];
 };
 
 export type AccountingData = {
@@ -398,7 +671,7 @@ export type QuotationDetailResponse = {
   directorData: DirectorData | null;
   customerSnapshot: CustomerSnapshot | null;
   developmentMinutes?: DevelopmentMinutes | null;
-  lineItems?: LineItem[];
+  lineItems?: QuotationDetailLineItem[];
   tasks: QuotationTask[];
 };
 
@@ -451,18 +724,20 @@ export type Revision = {
   createdBy: string;
 };
 
-export type CreateQuotationBody = {
+export type QuotationSalesDraftBody = {
   customerId: string;
-  contactId?: string | null;
-  lineItems: LineItem[];
-} & SalesData;
+  contactId: string;
+  lineItems: LineItemSalesInput[];
+  salesNote?: string | null;
+  deliveryLocation?: string | null;
+  desiredDeliveryTime?: string | null;
+  additionalRequirements?: string | null;
+  printingDescription?: string | null;
+};
 
-export type UpdateQuotationDraftBody = {
-  customerId?: string;
-  contactId?: string | null;
-  version?: number;
-  lineItems: LineItem[];
-} & SalesData;
+export type CreateQuotationBody = QuotationSalesDraftBody;
+
+export type UpdateQuotationDraftBody = QuotationSalesDraftBody;
 
 export type ListQuotationsParams = {
   q?: string;
@@ -475,9 +750,20 @@ export type ListQuotationsParams = {
 
 export type DirectorDecisionBody = {
   decision: "approved" | "rejected";
-  approvalNote?: string;
-  rejectionReason?: string;
-  version?: number;
+  approvalNote?: string | null;
+  rejectionReason?: string | null;
+};
+
+export type SubmitQuotationBody = {
+  resubmitReason?: string;
+};
+
+export type ResubmitSubmitBody = {
+  resubmitReason: string;
+};
+
+export type PatchBusinessOutcomeBody = {
+  businessOutcome: BusinessOutcome;
 };
 
 export class QuotationsApiError extends Error {
@@ -492,7 +778,7 @@ export class QuotationsApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: ApiJsonRequestOptions): Promise<T> {
   try {
     return await apiJsonRequest<T>(path, init);
   } catch (error) {
@@ -518,28 +804,79 @@ function queryString(params: Record<string, string | number | undefined>): strin
   return qs ? `?${qs}` : "";
 }
 
+export type ListQuotationsOptions = { redirectOnForbidden?: boolean };
+
 export function listQuotations(
   params: ListQuotationsParams = {},
-): Promise<{ quotations: Quotation[]; page: number; pageSize: number; total: number }> {
-  return request(`/quotations${queryString(params)}`);
+  options?: ListQuotationsOptions,
+): Promise<QuotationTableListResponse> {
+  return request<unknown>(`/quotations${queryString(params)}`, {
+    redirectOnForbidden: options?.redirectOnForbidden,
+  }).then(mapQuotationTableListResponse);
 }
 
 export function listTaskInbox(params: ListTaskInboxParams = {}): Promise<TaskInboxResponse> {
   const { slaAlertState, ...rest } = params;
-  return request(
+  return request<TaskInboxResponse>(
     `/tasks${queryString({
       ...rest,
       slaAlertState: taskInboxSlaParam(slaAlertState),
     })}`,
-  );
+  ).then((raw) => ({
+    ...raw,
+    tasks: (raw.tasks ?? []).map((item) => ({
+      quotation: mapQuotationFromApi(item.quotation),
+      task: item.task,
+    })),
+  }));
 }
 
 export function createQuotation(body: CreateQuotationBody): Promise<QuotationDetailResponse> {
   return request("/quotations", { method: "POST", body: JSON.stringify(body) });
 }
 
+/** Landing layout from GET; mutate/submit responses may be full `QuotationDetailResponse`. */
 export function getQuotation(code: string): Promise<QuotationDetailResponse> {
-  return request(quotationPath(code));
+  return request<unknown>(quotationPath(code)).then(mapQuotationDetailResponse);
+}
+
+export function getQuotationLineItemSales(
+  code: string,
+  lineNumber: number,
+): Promise<QuotationLineItemSales> {
+  return request<unknown>(
+    `${quotationPath(code)}/line-items/${lineNumber}/sales`,
+  ).then(mapQuotationLineItemSalesFromApi);
+}
+
+export function getQuotationLineItemQa(code: string, lineNumber: number): Promise<QaLineDataRow> {
+  return request<QaLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/qa`);
+}
+
+export function putQuotationLineItemQa(
+  code: string,
+  lineNumber: number,
+  body: QaLineDataRow,
+): Promise<QaLineDataRow> {
+  return request(`${quotationPath(code)}/line-items/${lineNumber}/qa`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function getQuotationLineItemRnd(code: string, lineNumber: number): Promise<RndLineDataRow> {
+  return request<RndLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/rnd`);
+}
+
+export function putQuotationLineItemRnd(
+  code: string,
+  lineNumber: number,
+  body: RndLineDataRow,
+): Promise<RndLineDataRow> {
+  return request(`${quotationPath(code)}/line-items/${lineNumber}/rnd`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
 }
 
 export function updateQuotationDraft(
@@ -553,10 +890,11 @@ export function cancelQuotation(code: string): Promise<QuotationDetailResponse> 
   return request(`${quotationPath(code)}/cancel`, { method: "POST" });
 }
 
-export function submitQuotation(
-  code: string,
-  body?: { version?: number; resubmitReason?: string },
-): Promise<QuotationDetailResponse> {
+export function deleteQuotation(code: string): Promise<void> {
+  return request(quotationPath(code), { method: "DELETE" });
+}
+
+export function submitQuotation(code: string, body?: SubmitQuotationBody): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/submit`, {
     method: "POST",
     body: JSON.stringify(body ?? {}),
@@ -567,10 +905,7 @@ export function prepareResubmit(code: string): Promise<QuotationDetailResponse> 
   return request(`${quotationPath(code)}/resubmit/prepare`, { method: "POST" });
 }
 
-export function resubmitSubmit(
-  code: string,
-  body: { resubmitReason: string; version?: number },
-): Promise<QuotationDetailResponse> {
+export function resubmitSubmit(code: string, body: ResubmitSubmitBody): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/resubmit/submit`, { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -581,10 +916,7 @@ export function cloneQuotation(
   return request(`${quotationPath(code)}/clone`, { method: "POST", body: JSON.stringify(body ?? {}) });
 }
 
-export function patchBusinessOutcome(
-  code: string,
-  body: { businessOutcome: BusinessOutcome; version?: number },
-): Promise<QuotationDetailResponse> {
+export function patchBusinessOutcome(code: string, body: PatchBusinessOutcomeBody): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/business-outcome`, { method: "PATCH", body: JSON.stringify(body) });
 }
 
@@ -667,14 +999,34 @@ export function listCustomerQuotations(
   customerCode: string,
   params: { page?: number; pageSize?: number } = {},
 ): Promise<{ quotations: Quotation[]; page: number; pageSize: number; total: number }> {
-  return request(`/customers/${encodeURIComponent(customerCode)}/quotations${queryString(params)}`);
+  return request<unknown>(`/customers/${encodeURIComponent(customerCode)}/quotations${queryString(params)}`).then(
+    (raw) => {
+      const r = raw as { quotations?: unknown[]; page?: number; pageSize?: number; total?: number };
+      return {
+        quotations: (r.quotations ?? []).map((item) => mapQuotationFromApi(item)),
+        page: Number(r.page ?? 1),
+        pageSize: Number(r.pageSize ?? 20),
+        total: Number(r.total ?? 0),
+      };
+    },
+  );
 }
 
 export function listAttachments(
   code: string,
-  params: { cycleId?: string; section?: AttachmentSection } = {},
+  params: { cycleId?: string; section?: AttachmentSection; lineNumber?: number } = {},
 ): Promise<{ attachments: QuotationAttachment[] }> {
   return request(`${quotationPath(code)}/attachments${queryString(params)}`);
+}
+
+export function listSalesLineAttachments(
+  code: string,
+  lineNumber: number,
+  params: { page?: number; pageSize?: number } = {},
+): Promise<{ attachments: QuotationAttachment[]; page: number; pageSize: number; total: number }> {
+  return request(
+    `${quotationPath(code)}/line-items/${lineNumber}/attachments/sales${queryString(params)}`,
+  );
 }
 
 export function presignAttachment(
@@ -724,9 +1076,43 @@ export async function uploadAttachmentFile(
   return confirmed.attachment;
 }
 
+const VALIDATION_MESSAGE_VI: Record<string, string> = {
+  "Each line item requires itemName (LIN-02).": "Mỗi dòng cần Tên SP (LIN-02).",
+  "Each line item requires fluteType (LIN-03).": "Mỗi dòng cần Sóng (LIN-03).",
+  "Each line item requires layerCount > 0 (LIN-10).": "Mỗi dòng cần Lớp > 0 (LIN-10).",
+  "Each line item requires quantity >= 1 (LIN-08).": "Mỗi dòng cần SL ≥ 1 (LIN-08).",
+  "Each line item requires a full inner dimension set (LIN-04i…06i).":
+    "Mỗi dòng cần đủ bộ kích thước lọt lòng (D/R/C > 0).",
+  "Each line item requires a full outer dimension set (LIN-04o…06o).":
+    "Mỗi dòng cần đủ bộ kích thước phủ bì (D/R/C > 0).",
+  "Each line item requires inner or outer dimensions (all three sides > 0).":
+    "Mỗi dòng cần quy cách lọt lòng hoặc phủ bì (đủ 3 cạnh > 0).",
+  "At least one line item is required to submit.":
+    "Cần ít nhất một dòng sản phẩm BM02 để gửi báo giá.",
+  "Customer not found.": "Không tìm thấy khách hàng.",
+  "Customer must be active to submit.":
+    "Khách hàng phải ở trạng thái active để gửi báo giá.",
+  "Contact is required for business customers.":
+    "Khách doanh nghiệp cần chọn người liên hệ.",
+};
+
+function localizeQuotationValidationMessage(message: string): string {
+  const trimmed = message.trim();
+  if (VALIDATION_MESSAGE_VI[trimmed]) return VALIDATION_MESSAGE_VI[trimmed]!;
+  if (/^Customer not found or not assigned to you\./.test(trimmed)) {
+    return "Khách hàng không tồn tại hoặc không thuộc phạm vi Sales của bạn.";
+  }
+  return trimmed;
+}
+
 export function quotationsErrorMessage(error: unknown): string {
   if (!(error instanceof QuotationsApiError)) return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
-  if (error.code === "VALIDATION_ERROR") return error.message || "Dữ liệu không hợp lệ. Kiểm tra các trường bắt buộc.";
+  if (error.code === "VALIDATION_ERROR") {
+    return (
+      localizeQuotationValidationMessage(error.message) ||
+      "Dữ liệu không hợp lệ. Kiểm tra các trường bắt buộc."
+    );
+  }
   if (error.code === "FORBIDDEN") return "Bạn không có quyền thực hiện thao tác này.";
   if (error.code === "UNAUTHORIZED") return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (error.code === "NOT_FOUND") return "Không tìm thấy báo giá.";

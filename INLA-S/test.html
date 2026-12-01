@@ -1,0 +1,637 @@
+<!-- ========================================================================
+     FILE 1: palletGenerator.js
+     Module vẽ SVG Isometric chuẩn từng thùng/lớp (10–16 thùng × 4–7 lớp)
+     ======================================================================== -->
+<!--
+// Lưu thành file: palletGenerator.js (nếu tách riêng dùng ES Module)
+
+export const LAYOUTS = {
+  10: { leftCols: 2, leftRows: 4, rightRows: 2, splitX: 0.66 },
+  11: { leftCols: 2, leftRows: 4, rightRows: 3, splitX: 0.66 },
+  12: { leftCols: 2, leftRows: 4, rightRows: 4, splitX: 0.66 },
+  13: { leftCols: 2, leftRows: 5, rightRows: 3, splitX: 0.66 },
+  14: { leftCols: 2, leftRows: 5, rightRows: 4, splitX: 0.66 },
+  15: { leftCols: 2, leftRows: 6, rightRows: 3, splitX: 0.66 },
+  16: { leftCols: 3, leftRows: 4, rightRows: 4, splitX: 0.75 },
+};
+
+function getLayerBoxes(cartonsPerLayer, isAlternateLayer) {
+  const cfg = LAYOUTS[cartonsPerLayer] || LAYOUTS[13];
+  const boxes = [];
+
+  // 1. Cụm bên trái (vẽ trước theo thứ tự từ sau ra trước)
+  const colW = cfg.splitX / cfg.leftCols;
+  const leftRowH = 1 / cfg.leftRows;
+  for (let c = 0; c < cfg.leftCols; c++) {
+    for (let r = 0; r < cfg.leftRows; r++) {
+      boxes.push({ x: c * colW, y: r * leftRowH, w: colW, h: leftRowH });
+    }
+  }
+
+  // 2. Cụm bên phải xoay dọc 90 độ (vẽ sau để không bị đè mặt)
+  const rightW = 1 - cfg.splitX;
+  const rightRowH = 1 / cfg.rightRows;
+  for (let r = 0; r < cfg.rightRows; r++) {
+    boxes.push({ x: cfg.splitX, y: r * rightRowH, w: rightW, h: rightRowH });
+  }
+
+  // Đảo trục X/Y ở các lớp chẵn để khóa kiện hàng xen kẽ
+  return boxes.map((b) =>
+    isAlternateLayer ? { x: b.y, y: b.x, w: b.h, h: b.w } : b
+  );
+}
+
+export function generatePalletSVG(cartonsPerLayer = 13, layers = 5, wrapRounds = 3) {
+  const total = cartonsPerLayer * layers;
+
+  // Cấu hình chiếu Isometric tự động căn giữa theo chiều cao số lớp
+  const scaleX = 74;
+  const scaleY = 36;
+  const boxH = 15;
+  const palletH = 12;
+  const totalZ = palletH + layers * boxH;
+  const cx = 565;
+  const baseCy = 140 - scaleY + totalZ / 2;
+
+  const proj = (x, y, z) => [
+    cx + (x - y) * scaleX,
+    baseCy + (x + y) * scaleY - z,
+  ];
+
+  const poly = (pts, fill, stroke = "#222", sw = 1) =>
+    `<polygon points="${pts
+      .map((p) => p.map((n) => n.toFixed(1)).join(","))
+      .join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+
+  const isoParts = [];
+
+  // 1. Đế Pallet gỗ
+  const pTop = [proj(0, 0, palletH), proj(1, 0, palletH), proj(1, 1, palletH), proj(0, 1, palletH)];
+  const pLeft = [proj(0, 1, palletH), proj(1, 1, palletH), proj(1, 1, 0), proj(0, 1, 0)];
+  const pRight = [proj(1, 0, palletH), proj(1, 1, palletH), proj(1, 1, 0), proj(1, 0, 0)];
+  isoParts.push(poly(pLeft, "#bdbdbd"), poly(pRight, "#9e9e9e"), poly(pTop, "#d6d6d6"));
+
+  // Khe càng nâng pallet
+  [0.14, 0.56].forEach((pos) => {
+    const holeL = [
+      proj(pos, 1, palletH - 3), proj(pos + 0.28, 1, palletH - 3),
+      proj(pos + 0.28, 1, 2), proj(pos, 1, 2),
+    ];
+    const holeR = [
+      proj(1, pos, palletH - 3), proj(1, pos + 0.28, palletH - 3),
+      proj(1, pos + 0.28, 2), proj(1, pos, 2),
+    ];
+    isoParts.push(poly(holeL, "#444", "#222", 0.8), poly(holeR, "#333", "#222", 0.8));
+  });
+
+  // 2. Các lớp thùng từ dưới lên trên
+  for (let l = 0; l < layers; l++) {
+    const z0 = palletH + l * boxH;
+    const z1 = z0 + boxH;
+    const isAlt = l % 2 === 1;
+
+    const colorLeft = isAlt ? "#9e9e9e" : "#dcdcdc";
+    const colorRight = isAlt ? "#828282" : "#c0c0c0";
+    const colorTop = "#f4f4f4";
+
+    const boxes = getLayerBoxes(cartonsPerLayer, isAlt);
+    for (const b of boxes) {
+      const { x, y, w, h } = b;
+      const topFace = [proj(x, y, z1), proj(x + w, y, z1), proj(x + w, y + h, z1), proj(x, y + h, z1)];
+      const leftFace = [proj(x, y + h, z1), proj(x + w, y + h, z1), proj(x + w, y + h, z0), proj(x, y + h, z0)];
+      const rightFace = [proj(x + w, y, z1), proj(x + w, y + h, z1), proj(x + w, y + h, z0), proj(x + w, y, z0)];
+
+      isoParts.push(poly(leftFace, colorLeft), poly(rightFace, colorRight));
+
+      // Vẽ mặt trên + vạch băng keo cho lớp trên cùng
+      if (l === layers - 1) {
+        isoParts.push(poly(topFace, colorTop));
+        const isWide = w >= h;
+        const t1 = isWide
+          ? proj(x + w * 0.22, y + h * 0.5, z1)
+          : proj(x + w * 0.5, y + h * 0.22, z1);
+        const t2 = isWide
+          ? proj(x + w * 0.78, y + h * 0.5, z1)
+          : proj(x + w * 0.5, y + h * 0.78, z1);
+        isoParts.push(
+          `<line x1="${t1[0].toFixed(1)}" y1="${t1[1].toFixed(1)}" x2="${t2[0].toFixed(1)}" y2="${t2[1].toFixed(1)}" stroke="#444" stroke-width="1.2"/>`
+        );
+      }
+    }
+  }
+
+  // 3. Khung tổng thể: Icon cấm dẫm chân + Quy cách + Pallet 3D
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 280" width="700" height="280" style="background:#ffffff; font-family: Arial, Helvetica, sans-serif;">
+  <rect x="6" y="6" width="688" height="268" fill="#ffffff" stroke="#cccccc" stroke-dasharray="4 4" rx="4"/>
+
+  <g transform="translate(45, 65) scale(0.95)">
+    <path d="M52,18 C65,18 72,32 68,52 C64,70 50,82 48,100 C46,118 54,132 42,140 C30,148 16,136 20,115 C24,95 32,85 30,65 C28,45 36,18 52,18 Z" fill="#111"/>
+    <ellipse cx="76" cy="14" rx="7" ry="10" transform="rotate(15 76 14)" fill="#111"/>
+    <ellipse cx="89" cy="24" rx="5.5" ry="8" transform="rotate(22 89 24)" fill="#111"/>
+    <ellipse cx="97" cy="38" rx="4.5" ry="6.5" transform="rotate(30 97 38)" fill="#111"/>
+    <ellipse cx="100" cy="52" rx="4" ry="5.5" transform="rotate(35 100 52)" fill="#111"/>
+    <ellipse cx="98" cy="65" rx="3.5" ry="4.5" transform="rotate(40 98 65)" fill="#111"/>
+    <line x1="0" y1="20" x2="115" y2="135" stroke="#111" stroke-width="5"/>
+    <line x1="115" y1="20" x2="0" y2="135" stroke="#111" stroke-width="5"/>
+  </g>
+
+  <text x="320" y="132" text-anchor="middle" font-size="22" font-weight="700" fill="#111111">
+    ${cartonsPerLayer} thùng x ${layers} lớp = ${total} thùng
+  </text>
+  <text x="320" y="164" text-anchor="middle" font-size="19" font-weight="600" fill="#222222">
+    Màng phim quấn ${wrapRounds} vòng quanh pallet
+  </text>
+
+  <g>${isoParts.join("")}</g>
+</svg>`;
+}
+-->
+
+
+<!-- ========================================================================
+     FILE 2: index.html (Bản gộp chạy trực tiếp — tích hợp CSS + JS + Export)
+     Lưu thành file: pallet_packing_generator.html và mở bằng trình duyệt
+     ======================================================================== -->
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pallet Packing Diagram Generator (10–16 Thùng × 4–7 Lớp)</title>
+
+  <!-- ===== FILE: styles.css (Gộp trực tiếp) ===== -->
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dfe3e8;
+      --text: #1c2430;
+      --muted: #5f6c7b;
+      --primary: #1a73e8;
+      --primary-hover: #1557b0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+    }
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: flex-end;
+      margin-bottom: 20px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 150px;
+    }
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .field select,
+    .field input {
+      padding: 8px 12px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-left: auto;
+    }
+    button {
+      padding: 9px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary {
+      background: #eef2f7;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.secondary:hover { background: #e2e8f0; }
+
+    .preview-box {
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+      background: #fafbfc;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+    .preview-box svg {
+      width: 100%;
+      max-width: 700px;
+      height: auto;
+    }
+    .meta-bar {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .meta-bar code {
+      background: #eef2f7;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #111;
+    }
+
+    .matrix-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .matrix-header h2 {
+      margin: 0;
+      font-size: 17px;
+    }
+    .matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .matrix-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .matrix-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+    }
+    .matrix-card.active {
+      border: 2px solid var(--primary);
+      background: #f0f6ff;
+    }
+    .matrix-card svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .matrix-label {
+      margin-top: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Trình tạo sơ đồ xếp Pallet Isometric</h1>
+    <p class="subtitle">Tự động render SVG chuẩn từng thùng (10–16 thùng/lớp) và số lớp đảo chiều xen kẽ (4, 5, 6, 7 lớp).</p>
+
+    <div class="panel">
+      <div class="controls">
+        <div class="field">
+          <label for="cartons">Số thùng / lớp</label>
+          <select id="cartons">
+            <option value="10">10 thùng / lớp</option>
+            <option value="11">11 thùng / lớp</option>
+            <option value="12">12 thùng / lớp</option>
+            <option value="13" selected>13 thùng / lớp</option>
+            <option value="14">14 thùng / lớp</option>
+            <option value="15">15 thùng / lớp</option>
+            <option value="16">16 thùng / lớp</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="layers">Số lớp</label>
+          <select id="layers">
+            <option value="4">4 lớp</option>
+            <option value="5" selected>5 lớp</option>
+            <option value="6">6 lớp</option>
+            <option value="7">7 lớp</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="wraps">Số vòng màng phim</label>
+          <input id="wraps" type="number" min="1" max="10" value="3" />
+        </div>
+
+        <div class="actions">
+          <button id="btnDownloadPng">Tải ảnh PNG (1400×560)</button>
+          <button id="btnDownloadSvg" class="secondary">Tải SVG</button>
+        </div>
+      </div>
+
+      <div id="preview" class="preview-box"></div>
+      <div class="meta-bar">
+        <span>Tên file gợi ý: <code id="fileNamePreview">pallet_13_thung_5_lop.png</code></span>
+        <span id="patternDesc"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="matrix-header">
+        <h2>Ma trận 21 tổ hợp (4, 6, 7 lớp × 10–16 thùng)</h2>
+        <button id="btnBatchPng" class="secondary">Tải hàng loạt 21 file PNG</button>
+      </div>
+      <div id="matrixGrid" class="matrix-grid"></div>
+    </div>
+  </div>
+
+  <!-- ===== FILE: app.js (Logic render & export gộp trực tiếp) ===== -->
+  <script>
+    // --- Core Generator (tương đương palletGenerator.js) ---
+    const LAYOUTS = {
+      10: { leftCols: 2, leftRows: 4, rightRows: 2, splitX: 0.66 },
+      11: { leftCols: 2, leftRows: 4, rightRows: 3, splitX: 0.66 },
+      12: { leftCols: 2, leftRows: 4, rightRows: 4, splitX: 0.66 },
+      13: { leftCols: 2, leftRows: 5, rightRows: 3, splitX: 0.66 },
+      14: { leftCols: 2, leftRows: 5, rightRows: 4, splitX: 0.66 },
+      15: { leftCols: 2, leftRows: 6, rightRows: 3, splitX: 0.66 },
+      16: { leftCols: 3, leftRows: 4, rightRows: 4, splitX: 0.75 },
+    };
+
+    function getLayerBoxes(cartonsPerLayer, isAlternateLayer) {
+      const cfg = LAYOUTS[cartonsPerLayer] || LAYOUTS[13];
+      const boxes = [];
+
+      const colW = cfg.splitX / cfg.leftCols;
+      const leftRowH = 1 / cfg.leftRows;
+      for (let c = 0; c < cfg.leftCols; c++) {
+        for (let r = 0; r < cfg.leftRows; r++) {
+          boxes.push({ x: c * colW, y: r * leftRowH, w: colW, h: leftRowH });
+        }
+      }
+
+      const rightW = 1 - cfg.splitX;
+      const rightRowH = 1 / cfg.rightRows;
+      for (let r = 0; r < cfg.rightRows; r++) {
+        boxes.push({ x: cfg.splitX, y: r * rightRowH, w: rightW, h: rightRowH });
+      }
+
+      return boxes.map((b) =>
+        isAlternateLayer ? { x: b.y, y: b.x, w: b.h, h: b.w } : b
+      );
+    }
+
+    function generatePalletSVG(cartonsPerLayer = 13, layers = 5, wrapRounds = 3) {
+      const total = cartonsPerLayer * layers;
+      const scaleX = 74;
+      const scaleY = 36;
+      const boxH = 15;
+      const palletH = 12;
+      const totalZ = palletH + layers * boxH;
+      const cx = 565;
+      const baseCy = 140 - scaleY + totalZ / 2;
+
+      const proj = (x, y, z) => [
+        cx + (x - y) * scaleX,
+        baseCy + (x + y) * scaleY - z,
+      ];
+
+      const poly = (pts, fill, stroke = "#222", sw = 1) =>
+        `<polygon points="${pts
+          .map((p) => p.map((n) => n.toFixed(1)).join(","))
+          .join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+
+      const isoParts = [];
+
+      // Đế pallet
+      const pTop = [proj(0, 0, palletH), proj(1, 0, palletH), proj(1, 1, palletH), proj(0, 1, palletH)];
+      const pLeft = [proj(0, 1, palletH), proj(1, 1, palletH), proj(1, 1, 0), proj(0, 1, 0)];
+      const pRight = [proj(1, 0, palletH), proj(1, 1, palletH), proj(1, 1, 0), proj(1, 0, 0)];
+      isoParts.push(poly(pLeft, "#bdbdbd"), poly(pRight, "#9e9e9e"), poly(pTop, "#d6d6d6"));
+
+      [0.14, 0.56].forEach((pos) => {
+        const holeL = [
+          proj(pos, 1, palletH - 3), proj(pos + 0.28, 1, palletH - 3),
+          proj(pos + 0.28, 1, 2), proj(pos, 1, 2),
+        ];
+        const holeR = [
+          proj(1, pos, palletH - 3), proj(1, pos + 0.28, palletH - 3),
+          proj(1, pos + 0.28, 2), proj(1, pos, 2),
+        ];
+        isoParts.push(poly(holeL, "#444", "#222", 0.8), poly(holeR, "#333", "#222", 0.8));
+      });
+
+      // Các lớp thùng
+      for (let l = 0; l < layers; l++) {
+        const z0 = palletH + l * boxH;
+        const z1 = z0 + boxH;
+        const isAlt = l % 2 === 1;
+        const colorLeft = isAlt ? "#9e9e9e" : "#dcdcdc";
+        const colorRight = isAlt ? "#828282" : "#c0c0c0";
+        const colorTop = "#f4f4f4";
+
+        const boxes = getLayerBoxes(cartonsPerLayer, isAlt);
+        for (const b of boxes) {
+          const { x, y, w, h } = b;
+          const topFace = [proj(x, y, z1), proj(x + w, y, z1), proj(x + w, y + h, z1), proj(x, y + h, z1)];
+          const leftFace = [proj(x, y + h, z1), proj(x + w, y + h, z1), proj(x + w, y + h, z0), proj(x, y + h, z0)];
+          const rightFace = [proj(x + w, y, z1), proj(x + w, y + h, z1), proj(x + w, y + h, z0), proj(x + w, y, z0)];
+
+          isoParts.push(poly(leftFace, colorLeft), poly(rightFace, colorRight));
+
+          if (l === layers - 1) {
+            isoParts.push(poly(topFace, colorTop));
+            const isWide = w >= h;
+            const t1 = isWide
+              ? proj(x + w * 0.22, y + h * 0.5, z1)
+              : proj(x + w * 0.5, y + h * 0.22, z1);
+            const t2 = isWide
+              ? proj(x + w * 0.78, y + h * 0.5, z1)
+              : proj(x + w * 0.5, y + h * 0.78, z1);
+            isoParts.push(
+              `<line x1="${t1[0].toFixed(1)}" y1="${t1[1].toFixed(1)}" x2="${t2[0].toFixed(1)}" y2="${t2[1].toFixed(1)}" stroke="#444" stroke-width="1.2"/>`
+            );
+          }
+        }
+      }
+
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 280" width="700" height="280" style="background:#ffffff; font-family: Arial, Helvetica, sans-serif;">
+  <rect x="6" y="6" width="688" height="268" fill="#ffffff" stroke="#cccccc" stroke-dasharray="4 4" rx="4"/>
+  <g transform="translate(45, 65) scale(0.95)">
+    <path d="M52,18 C65,18 72,32 68,52 C64,70 50,82 48,100 C46,118 54,132 42,140 C30,148 16,136 20,115 C24,95 32,85 30,65 C28,45 36,18 52,18 Z" fill="#111"/>
+    <ellipse cx="76" cy="14" rx="7" ry="10" transform="rotate(15 76 14)" fill="#111"/>
+    <ellipse cx="89" cy="24" rx="5.5" ry="8" transform="rotate(22 89 24)" fill="#111"/>
+    <ellipse cx="97" cy="38" rx="4.5" ry="6.5" transform="rotate(30 97 38)" fill="#111"/>
+    <ellipse cx="100" cy="52" rx="4" ry="5.5" transform="rotate(35 100 52)" fill="#111"/>
+    <ellipse cx="98" cy="65" rx="3.5" ry="4.5" transform="rotate(40 98 65)" fill="#111"/>
+    <line x1="0" y1="20" x2="115" y2="135" stroke="#111" stroke-width="5"/>
+    <line x1="115" y1="20" x2="0" y2="135" stroke="#111" stroke-width="5"/>
+  </g>
+  <text x="320" y="132" text-anchor="middle" font-size="22" font-weight="700" fill="#111111">
+    ${cartonsPerLayer} thùng x ${layers} lớp = ${total} thùng
+  </text>
+  <text x="320" y="164" text-anchor="middle" font-size="19" font-weight="600" fill="#222222">
+    Màng phim quấn ${wrapRounds} vòng quanh pallet
+  </text>
+  <g>${isoParts.join("")}</g>
+</svg>`;
+    }
+
+    // --- UI Controller & Export ---
+    const cartonsEl = document.getElementById("cartons");
+    const layersEl = document.getElementById("layers");
+    const wrapsEl = document.getElementById("wraps");
+    const previewEl = document.getElementById("preview");
+    const fileNamePreviewEl = document.getElementById("fileNamePreview");
+    const patternDescEl = document.getElementById("patternDesc");
+    const matrixGridEl = document.getElementById("matrixGrid");
+
+    const MATRIX_LAYERS = [4, 6, 7];
+    const MATRIX_CARTONS = [10, 11, 12, 13, 14, 15, 16];
+
+    function updatePreview() {
+      const c = Number(cartonsEl.value);
+      const l = Number(layersEl.value);
+      const w = Math.max(1, Number(wrapsEl.value) || 3);
+      const cfg = LAYOUTS[c];
+
+      previewEl.innerHTML = generatePalletSVG(c, l, w);
+      fileNamePreviewEl.textContent = `pallet_${c}_thung_${l}_lop.png`;
+      patternDescEl.textContent = `Cấu trúc lớp: ${cfg.leftCols} hàng ngang (${cfg.leftRows} thùng/hàng) + 1 hàng dọc (${cfg.rightRows} thùng)`;
+
+      document.querySelectorAll(".matrix-card").forEach((card) => {
+        const match = Number(card.dataset.cartons) === c && Number(card.dataset.layers) === l;
+        card.classList.toggle("active", match);
+      });
+    }
+
+    function renderMatrix() {
+      const w = Math.max(1, Number(wrapsEl.value) || 3);
+      matrixGridEl.innerHTML = "";
+
+      MATRIX_LAYERS.forEach((l) => {
+        MATRIX_CARTONS.forEach((c) => {
+          const card = document.createElement("div");
+          card.className = "matrix-card";
+          card.dataset.cartons = c;
+          card.dataset.layers = l;
+          card.innerHTML = `
+            ${generatePalletSVG(c, l, w)}
+            <div class="matrix-label">${c} thùng × ${l} lớp = ${c * l} thùng</div>
+          `;
+          card.addEventListener("click", () => {
+            cartonsEl.value = c;
+            layersEl.value = l;
+            updatePreview();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+          matrixGridEl.appendChild(card);
+        });
+      });
+    }
+
+    function downloadSVG(c, l, w) {
+      const svgStr = generatePalletSVG(c, l, w);
+      const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pallet_${c}_thung_${l}_lop.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadPNG(c, l, w) {
+      return new Promise((resolve) => {
+        const svgStr = generatePalletSVG(c, l, w);
+        const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1400;
+          canvas.height = 560;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+
+          const a = document.createElement("a");
+          a.href = canvas.toDataURL("image/png");
+          a.download = `pallet_${c}_thung_${l}_lop.png`;
+          a.click();
+          resolve();
+        };
+        img.src = url;
+      });
+    }
+
+    document.getElementById("btnDownloadSvg").addEventListener("click", () => {
+      downloadSVG(Number(cartonsEl.value), Number(layersEl.value), Number(wrapsEl.value) || 3);
+    });
+
+    document.getElementById("btnDownloadPng").addEventListener("click", () => {
+      downloadPNG(Number(cartonsEl.value), Number(layersEl.value), Number(wrapsEl.value) || 3);
+    });
+
+    document.getElementById("btnBatchPng").addEventListener("click", async () => {
+      const w = Math.max(1, Number(wrapsEl.value) || 3);
+      for (const l of MATRIX_LAYERS) {
+        for (const c of MATRIX_CARTONS) {
+          await downloadPNG(c, l, w);
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+    });
+
+    cartonsEl.addEventListener("change", updatePreview);
+    layersEl.addEventListener("change", updatePreview);
+    wrapsEl.addEventListener("input", () => {
+      renderMatrix();
+      updatePreview();
+    });
+
+    renderMatrix();
+    updatePreview();
+  </script>
+</body>
+</html>

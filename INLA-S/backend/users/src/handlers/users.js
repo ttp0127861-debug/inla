@@ -1,6 +1,6 @@
 const { json, fail } = require("../lib/http");
 const { parsePagination } = require("../lib/request");
-const { isSelf, decodeUsername } = require("../middleware/auth");
+const { isAdmin, isSelf, decodeUsername } = require("../middleware/auth");
 const { parseCreate, parseUpdate } = require("../services/validation");
 const users = require("../services/cognito");
 
@@ -59,7 +59,11 @@ async function list(event) {
 }
 
 async function get(event) {
-  return json(200, { user: await users.getUser(usernameFrom(event)) });
+  const username = usernameFrom(event);
+  if (!isAdmin(event) && !isSelf(event, username)) {
+    return fail(403, "FORBIDDEN", "You can only read your own profile.");
+  }
+  return json(200, { user: await users.getUser(username) });
 }
 
 async function create(event) {

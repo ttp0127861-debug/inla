@@ -2,43 +2,46 @@ const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { mapQaLineRow, mapRndLineRow } = require("./mappers");
 const { QA_LINE_SQL_SELECT, QA_LINE_COLUMN_MAP } = require("./qaLineColumns");
+const {
+  RND_LINE_SQL_SELECT,
+  RND_LINE_COLUMN_MAP,
+  RND_MONEY_KEYS,
+  RND_INTEGER_KEYS,
+  RND_INTEGER_RULES,
+} = require("./rndLineColumns");
 
 function nonEmptyText(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-async function fetchLineNumbersOrdered(cycleId) {
+async function fetchLineNumbersOrdered(quotationCode) {
   const result = await query(
-    `SELECT line_number FROM quotation_line_items WHERE workflow_cycle_id = $1 ORDER BY line_number`,
-    [cycleId]
+    `SELECT line_number FROM quotation_line_items WHERE quotation_code = $1 ORDER BY line_number`,
+    [quotationCode]
   );
   return result.rows.map((r) => r.line_number);
 }
 
-async function fetchQaLinesForCycle(cycleId) {
+async function fetchQaLinesForQuotation(quotationCode) {
   const result = await query(
-    `SELECT li.line_number,
+    `SELECT qa.line_number,
        ${QA_LINE_SQL_SELECT}
-     FROM quotation_line_qa qa
-     JOIN quotation_line_items li ON li.id = qa.line_item_id
-     WHERE qa.workflow_cycle_id = $1
-     ORDER BY li.line_number`,
-    [cycleId]
+     FROM quotation_line_items_qa qa
+     WHERE qa.quotation_code = $1
+     ORDER BY qa.line_number`,
+    [quotationCode]
   );
   return result.rows.map(mapQaLineRow);
 }
 
-async function fetchRndLinesForCycle(cycleId) {
+async function fetchRndLinesForQuotation(quotationCode) {
   const result = await query(
-    `SELECT li.line_number,
-       rnd.printing_plate_cost, rnd.die_cost,
-       rnd.layout_code, rnd.die_code, rnd.layout_quote_code, rnd.die_quote_code,
-       rnd.production_plan, rnd.rnd_note
-     FROM quotation_line_rnd rnd
-     JOIN quotation_line_items li ON li.id = rnd.line_item_id
-     WHERE rnd.workflow_cycle_id = $1
-     ORDER BY li.line_number`,
-    [cycleId]
+    `SELECT rnd.line_number,
+       ${RND_LINE_SQL_SELECT}
+     FROM quotation_line_items_rnd rnd
+     WHERE rnd.quotation_code = $1
+     ORDER BY rnd.line_number`,
+    [quotationCode]
   );
   return result.rows.map(mapRndLineRow);
 }
@@ -163,6 +166,41 @@ function assertQaLineDataForPut(qaLineData, lineNumbers) {
   return { normalized: parsed };
 }
 
+function parseRndMoney(item, key, index) {
+  const val = item[key];
+  if (val === undefined) return undefined;
+  if (val === null) return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(`INVALID:rndLineData[${index}].${key}`);
+  }
+  return n;
+}
+
+function parseRndIntegerField(item, key, index) {
+  const rule = RND_INTEGER_RULES[key];
+  const val = item[key];
+  if (val === undefined) return undefined;
+  if (val === null) {
+    if (!rule.allowNull) {
+      throw new Error(`INVALID:rndLineData[${index}].${key}`);
+    }
+    return null;
+  }
+  const n = Number(val);
+  if (!Number.isInteger(n) || n < rule.min || n > rule.max) {
+    throw new Error(`INVALID:rndLineData[${index}].${key}`);
+  }
+  return n;
+}
+
+function optionalRndText(item, key) {
+  if (item[key] === undefined) return undefined;
+  if (item[key] === null) return null;
+  const text = String(item[key]).trim();
+  return text || null;
+}
+
 function parseRndLineItemRaw(item, index) {
   if (!item || typeof item !== "object" || Array.isArray(item)) {
     throw new Error(`INVALID:rndLineData[${index}]`);
@@ -171,55 +209,69 @@ function parseRndLineItemRaw(item, index) {
   if (!Number.isInteger(lineNumber) || lineNumber < 1) {
     throw new Error(`INVALID:rndLineData[${index}].lineNumber`);
   }
-  let printingPlateCost = item.printingPlateCost;
-  let dieCost = item.dieCost;
-  if (printingPlateCost !== undefined && printingPlateCost !== null) {
-    printingPlateCost = Number(printingPlateCost);
-    if (!Number.isFinite(printingPlateCost) || printingPlateCost < 0) {
-      throw new Error(`INVALID:rndLineData[${index}].printingPlateCost`);
+  const row = { lineNumber };
+  for (const [apiKey] of RND_LINE_COLUMN_MAP) {
+    if (RND_MONEY_KEYS.has(apiKey)) {
+      row[apiKey] = parseRndMoney(item, apiKey, index);
+    } else if (RND_INTEGER_KEYS.has(apiKey)) {
+      const parsed = parseRndIntegerField(item, apiKey, index);
+      if (parsed === undefined) {
+        const rule = RND_INTEGER_RULES[apiKey];
+        row[apiKey] = rule.allowNull ? null : (rule.putDefault ?? null);
+      } else {
+        row[apiKey] = parsed;
+      }
+    } else {
+      const val = optionalRndText(item, apiKey);
+      row[apiKey] = val === undefined ? null : val;
     }
-  } else {
-    printingPlateCost = undefined;
   }
-  if (dieCost !== undefined && dieCost !== null) {
-    dieCost = Number(dieCost);
-    if (!Number.isFinite(dieCost) || dieCost < 0) {
-      throw new Error(`INVALID:rndLineData[${index}].dieCost`);
+  return row;
+}
+
+function rndPalletIntInRange(value, key) {
+  if (value == null) return false;
+  const rule = RND_INTEGER_RULES[key];
+  const n = Number(value);
+  return Number.isInteger(n) && n >= rule.min && n <= rule.max;
+}
+
+function assertQaLineRowForPut(item, expectedLineNumber) {
+  try {
+    const raw = parseQaLineItemRaw(item, 0);
+    if (raw.lineNumber !== expectedLineNumber) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        `lineNumber ${raw.lineNumber} does not match path lineNumber ${expectedLineNumber}.`
+      );
     }
-  } else {
-    dieCost = undefined;
+    return { normalized: raw };
+  } catch (e) {
+    if (e.message.startsWith("INVALID:")) {
+      return fail(400, "VALIDATION_ERROR", `Invalid ${e.message.slice(8).replace(/:/g, ".")}.`);
+    }
+    throw e;
   }
-  const layoutCode =
-    item.layoutCode === undefined || item.layoutCode === null
-      ? undefined
-      : String(item.layoutCode).trim() || null;
-  const layoutQuoteCode =
-    item.layoutQuoteCode === undefined || item.layoutQuoteCode === null
-      ? undefined
-      : String(item.layoutQuoteCode).trim() || null;
-  const dieCode =
-    item.dieCode === undefined || item.dieCode === null ? undefined : String(item.dieCode).trim() || null;
-  const dieQuoteCode =
-    item.dieQuoteCode === undefined || item.dieQuoteCode === null
-      ? undefined
-      : String(item.dieQuoteCode).trim() || null;
-  return {
-    lineNumber,
-    printingPlateCost,
-    dieCost,
-    layoutCode,
-    layoutQuoteCode,
-    dieCode,
-    dieQuoteCode,
-    productionPlan:
-      item.productionPlan === undefined || item.productionPlan === null
-        ? null
-        : String(item.productionPlan).trim() || null,
-    rndNote:
-      item.rndNote === undefined || item.rndNote === null
-        ? null
-        : String(item.rndNote).trim() || null,
-  };
+}
+
+function assertRndLineRowForPut(item, expectedLineNumber) {
+  try {
+    const raw = parseRndLineItemRaw(item, 0);
+    if (raw.lineNumber !== expectedLineNumber) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        `lineNumber ${raw.lineNumber} does not match path lineNumber ${expectedLineNumber}.`
+      );
+    }
+    return { normalized: raw };
+  } catch (e) {
+    if (e.message.startsWith("INVALID:")) {
+      return fail(400, "VALIDATION_ERROR", `Invalid ${e.message.slice(8).replace(/:/g, ".")}.`);
+    }
+    throw e;
+  }
 }
 
 function validateRndLineShape(line, { forComplete = false } = {}) {
@@ -232,6 +284,27 @@ function validateRndLineShape(line, { forComplete = false } = {}) {
     }
     if (!nonEmptyText(line.productionPlan)) {
       return fail(400, "VALIDATION_ERROR", `productionPlan is required for line ${line.lineNumber}.`);
+    }
+    if (!rndPalletIntInRange(line.palletCartonsPerLayer, "palletCartonsPerLayer")) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        `palletCartonsPerLayer (10–16) is required for line ${line.lineNumber}.`
+      );
+    }
+    if (!rndPalletIntInRange(line.palletLayers, "palletLayers")) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        `palletLayers (4–7) is required for line ${line.lineNumber}.`
+      );
+    }
+    if (!rndPalletIntInRange(line.palletWrapRounds, "palletWrapRounds")) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        `palletWrapRounds (0–10) is required for line ${line.lineNumber}.`
+      );
     }
   }
   return null;
@@ -284,9 +357,9 @@ function assertRndLineDataForPut(rndLineData, lineNumbers) {
   return { normalized: parsed };
 }
 
-async function validateQaCompleteForCycle(cycleId) {
-  const lineNumbers = await fetchLineNumbersOrdered(cycleId);
-  const lines = await fetchQaLinesForCycle(cycleId);
+async function validateQaCompleteForQuotation(quotationCode) {
+  const lineNumbers = await fetchLineNumbersOrdered(quotationCode);
+  const lines = await fetchQaLinesForQuotation(quotationCode);
   if (lineNumbers.length === 0) return null;
   if (lines.length !== lineNumbers.length) {
     return fail(400, "VALIDATION_ERROR", "QA line data must cover every line item before complete.");
@@ -303,9 +376,9 @@ async function validateQaCompleteForCycle(cycleId) {
   return null;
 }
 
-async function validateRndCompleteForCycle(cycleId) {
-  const lineNumbers = await fetchLineNumbersOrdered(cycleId);
-  const lines = await fetchRndLinesForCycle(cycleId);
+async function validateRndCompleteForQuotation(quotationCode) {
+  const lineNumbers = await fetchLineNumbersOrdered(quotationCode);
+  const lines = await fetchRndLinesForQuotation(quotationCode);
   if (lineNumbers.length === 0) return null;
   if (lines.length !== lineNumbers.length) {
     return fail(400, "VALIDATION_ERROR", "R&D line data must cover every line item before complete.");
@@ -324,10 +397,14 @@ async function validateRndCompleteForCycle(cycleId) {
 
 module.exports = {
   fetchLineNumbersOrdered,
-  fetchQaLinesForCycle,
-  fetchRndLinesForCycle,
+  fetchQaLinesForQuotation,
+  fetchRndLinesForQuotation,
   assertQaLineDataForPut,
   assertRndLineDataForPut,
-  validateQaCompleteForCycle,
-  validateRndCompleteForCycle,
+  assertQaLineRowForPut,
+  assertRndLineRowForPut,
+  validateQaLineShape,
+  validateRndLineShape,
+  validateQaCompleteForQuotation,
+  validateRndCompleteForQuotation,
 };

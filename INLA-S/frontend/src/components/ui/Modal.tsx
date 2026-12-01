@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { OVERLAY_BACKDROP_CLASS } from "../../lib/overlayStacking";
 
 export function Modal({
   title,
@@ -13,7 +14,7 @@ export function Modal({
   width?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-6">
+    <div className={`fixed inset-0 ${OVERLAY_BACKDROP_CLASS} grid place-items-center bg-black/40 p-6`}>
       <section className={`w-full ${width} rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]`}>
         <header className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4">
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -39,7 +40,7 @@ export function Drawer({
   closeTo: string;
 }) {
   return (
-    <div className="fixed inset-0 z-40 bg-black/40">
+    <div className={`fixed inset-0 ${OVERLAY_BACKDROP_CLASS} bg-black/40`}>
       <aside className="absolute top-0 right-0 flex h-full w-[400px] max-w-full flex-col bg-white shadow-[var(--shadow-lg)]">
         <header className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-5">
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-text-strong)]">{title}</h2>

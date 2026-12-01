@@ -1,22 +1,23 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
-const { validateSubmitCustomerContact, loadCustomerById, loadContactForCustomer } = require("./references");
+const { validateSubmitCustomerContact } = require("./references");
 const { fetchLineItemRows, validateLineItemsForSubmit } = require("./lineItems");
-const { slaHoursForTask, TASK_TYPES } = require("./sla");
-const { versionWhere } = require("./sqlHelpers");
+const { slaHoursForTask, SUBMIT_TASK_TYPES } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
+const { captureHeaderSnapshotsTxn, captureUsername } = require("./headerImages");
+const { quotationCode } = require("../lib/quotationKey");
 
 async function nextRevisionNumber(quotationId) {
   const result = await query(
-    `SELECT COALESCE(max(revision_number), 0) + 1 AS n FROM quotation_revisions WHERE quotation_id = $1`,
+    `SELECT COALESCE(max(revision_number), 0) + 1 AS n FROM quotation_revisions WHERE quotation_code = $1`,
     [quotationId]
   );
   return result.rows[0].n;
 }
 
-async function submitQuotation(event, row, { resubmitReason, version }) {
+async function submitQuotation(event, row, { resubmitReason }) {
   if (row.workflow_status !== "draft") {
     return fail(409, "CONFLICT", "Quotation must be in draft to submit.");
   }
@@ -29,18 +30,21 @@ async function submitQuotation(event, row, { resubmitReason, version }) {
   if (cycleRow.cycle_type === "re_submit" && !resubmitReason) {
     return fail(400, "VALIDATION_ERROR", "resubmitReason is required for re-submit.");
   }
+  if (!row.customer_id || !row.contact_id) {
+    return fail(400, "VALIDATION_ERROR", "Draft must reference a customer and contact.");
+  }
 
   const custErr = await validateSubmitCustomerContact(row.customer_id, row.contact_id);
   if (custErr) return custErr;
 
-  const lineRows = await fetchLineItemRows(row.current_cycle_id);
+  const lineRows = await fetchLineItemRows(quotationCode(row));
   const lineErr = validateLineItemsForSubmit(lineRows);
   if (lineErr) return lineErr;
 
-  const customer = await loadCustomerById(row.customer_id);
-  const contact = row.contact_id ? await loadContactForCustomer(row.contact_id, row.customer_id) : null;
   const { username, role } = getPrincipal(event);
-  const revisionNumber = await nextRevisionNumber(row.id);
+  const capturedBy = captureUsername(username);
+  const qc = quotationCode(row);
+  const revisionNumber = await nextRevisionNumber(qc);
   const revisionCode = `REV-${String(revisionNumber).padStart(2, "0")}`;
   const detail = await buildQuotationDetail(row);
   const snapshotJson = JSON.stringify({
@@ -52,8 +56,6 @@ async function submitQuotation(event, row, { resubmitReason, version }) {
   });
 
   const fromStatus = row.workflow_status;
-  const headerParams = ["executor_intake", username, row.id];
-  const vClause = versionWhere(version, headerParams);
 
   const results = await runWithRequestContext(event, (txn) => {
     const stmts = [
@@ -62,74 +64,59 @@ async function submitQuotation(event, row, { resubmitReason, version }) {
          submitted_at = now(), submitted_by = $2 WHERE id = $3`,
         [resubmitReason || null, username, row.current_cycle_id]
       ),
-      txn.query(
-        `INSERT INTO quotation_customer_snapshots (
-           workflow_cycle_id, quotation_id, customer_type, customer_code, customer_name, tax_id,
-           phone, email, address_line, province, contact_id, contact_full_name, contact_email,
-           contact_phone, contact_job_title
-         ) VALUES (
-           $1, $2, $3::customer_type_enum, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
-         ) ON CONFLICT (workflow_cycle_id) DO NOTHING`,
-        [
-          row.current_cycle_id,
-          row.id,
-          customer.customer_type,
-          customer.code,
-          customer.name,
-          customer.tax_id,
-          customer.phone,
-          customer.email,
-          customer.address_line,
-          customer.province,
-          contact?.id || null,
-          contact?.full_name || null,
-          contact?.email || null,
-          contact?.phone || null,
-          contact?.job_title || null,
-        ]
-      ),
+      captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy),
     ];
-    for (const taskType of TASK_TYPES) {
+    for (const taskType of SUBMIT_TASK_TYPES) {
       const hours = slaHoursForTask(taskType, cycleRow.cycle_type);
       stmts.push(
         txn.query(
-          `INSERT INTO quotation_tasks (quotation_id, cycle_id, task_type, task_status, sla_duration_hours)
-           VALUES ($1, $2, $3::task_type_enum, 'pending', $4)
+          `INSERT INTO quotation_tasks (
+             quotation_code, cycle_id, task_type, task_status, sla_duration_hours,
+             sla_started_at, sla_deadline_at
+           ) VALUES (
+             $1, $2, $3::task_type_enum, 'pending', $4, now(),
+             now() + ($4::numeric * interval '1 hour')
+           )
            ON CONFLICT (cycle_id, task_type) DO NOTHING`,
-          [row.id, row.current_cycle_id, taskType, hours]
+          [qc, row.current_cycle_id, taskType, hours]
         )
       );
     }
     stmts.push(
       txn.query(
         `INSERT INTO quotation_revisions (
-           quotation_id, cycle_id, revision_number, revision_code, snapshot_jsonb, created_by
+           quotation_code, cycle_id, revision_number, revision_code, snapshot_jsonb, created_by
          ) VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-        [row.id, row.current_cycle_id, revisionNumber, revisionCode, snapshotJson, username]
+        [qc, row.current_cycle_id, revisionNumber, revisionCode, snapshotJson, username]
       ),
       txn.query(
-        `UPDATE quotations SET workflow_status = $1::workflow_status_enum, updated_by = $2,
-         version = version + 1, updated_at = now()
-         WHERE id = $3 AND workflow_status = 'draft'${vClause} RETURNING id`,
-        headerParams
+        `UPDATE quotations SET workflow_status = $1::workflow_status_enum
+         WHERE quotation_code = $2 AND workflow_status = 'draft'::workflow_status_enum RETURNING quotation_code`,
+        ["qa_rnd_review", qc]
       ),
       txn.query(
         `INSERT INTO quotation_workflow_events (
-           quotation_id, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
-         ) VALUES ($1, $2, $3::workflow_status_enum, 'executor_intake'::workflow_status_enum,
+           quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
+         ) VALUES ($1, $2, $3::workflow_status_enum, 'qa_rnd_review'::workflow_status_enum,
            'submit'::workflow_action_type_enum, $4, $5, $6)`,
-        [row.id, row.current_cycle_id, fromStatus, username, role, resubmitReason || null]
+        [qc, row.current_cycle_id, fromStatus, username, role, resubmitReason || null]
       )
     );
     return stmts;
   });
 
-  const updated = results.find((r) => r.command === "UPDATE");
-  if (version !== undefined && updated?.rowCount === 0) {
-    return fail(409, "CONFLICT", "Quotation was modified by another request.");
+  const headerSnap = results[1];
+  const statusUpdate = results.find(
+    (r) => r.command === "UPDATE" && r.rows?.[0]?.quotation_code === qc
+  );
+  if (!headerSnap?.rows?.[0]?.quotation_code) {
+    return fail(409, "CONFLICT", "Could not capture customer/contact header.");
+  }
+  if (!statusUpdate?.rows?.[0]) {
+    return fail(409, "CONFLICT", "Quotation must be in draft to submit.");
   }
 
-  return buildQuotationDetail(await fetchQuotationRow(row.id));
+  return buildQuotationDetail(await fetchQuotationRow(qc));
 }
 
 module.exports = { submitQuotation };

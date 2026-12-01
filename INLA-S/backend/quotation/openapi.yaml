@@ -3,16 +3,18 @@ info:
   title: INLA-S Quotation
   version: "1.0.0"
   description: |
-    Quotation MVP — workflow, tasks/SLA, role payloads, attachments (S3), history, clone/re-submit, outcome.
+    Quotation MVP — workflow, tasks/SLA, role payloads, attachments (metadata in DB; S3 upload presign via `backend/s3`), history, clone/re-submit, outcome.
 
-    HTTP API v2 → Lambda `src/index.handler` via `event.routeKey`. Path `{code}` = `BG-######`. JSON camelCase.
+    HTTP API v2 → Lambda `src/index.handler` via `event.routeKey`. Path `{code}` = `QUO-YYMMDD-XXX-NN`. JSON camelCase.
 
-    **Authorization:** SALES owner scope (QUO-004); global read for EXECUTOR/QA/R&D/ACCOUNTING/DIRECTOR/ADMIN (QUO-005);
-    **ADMIN read-only** on workflow mutations. Writes use `runWithRequestContext` (no JS `audit_events` inserts).
+    **Read scope:** SALES — own quotations (`lower(salesOwnerUsername)`); QA/R&D/EXECUTOR/ACCOUNTING/DIRECTOR — all except `draft`;
+    ADMIN — all including `draft` on read-by-code APIs (`GET /quotations/{code}` and related reads).
+    **`GET /quotations`:** ADMIN excludes `draft` as well (same visibility as department roles). Out-of-scope reads → **404**.
+    **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/outcome; department roles edit open tasks at matching stages only;
+    **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only. **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
+    Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with parallel QA/R&D tasks (no `executor_intake`).
 
-    **Optimistic lock:** send `version` on PUT draft, submit, resubmit/submit, business-outcome, director/decision → 409 if stale.
-
-    **Env:** `ATTACHMENTS_BUCKET`, `AWS_REGION`, optional `ATTACHMENTS_ENABLED=true` for ATT minimums on task complete.
+    **Env:** optional `ATTACHMENTS_ENABLED=true` for ATT minimums on task complete. File upload presign is **not** served by this module.
 servers:
   - url: https://{apiHost}
     variables:
@@ -59,12 +61,28 @@ paths:
     get:
       operationId: listQuotations
       tags: [Quotations]
-      summary: List quotations
+      summary: List quotations (header table only)
+      description: |
+        Base row from **`quotations`** plus **`customerName`** via read-only joins:
+        `customers` (draft `customer_id`) or `quotation_customer_images` (`customer_snapshot_id`).
+        Cycle type, accounting value, `clonedFromSnapshotId`, and `currentCycleId` are **not** on this response.
+
+        Filter `q` matches **`quotation_code`** or customer **name** (partial, case-insensitive). `cycleType` is not supported.
+
+        **Read scope:** SALES — own rows only (`lower(salesOwnerUsername)`), including `draft`.
+        QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, and ADMIN — every quotation except `draft` (no owner filter).
+
+        **Sort** (then `createdAt` descending, then `code` ascending):
+        - SALES: `draft`, `approved`, `rejected`, `director_review`, `accounting_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `director_review`, `accounting_review`, `approved`, `rejected`, `cancelled`
+        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `director_review`, `accounting_review`, `approved`, `rejected`, `cancelled`
+        - ACCOUNTING: `accounting_review`, `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
+        - DIRECTOR: `director_review`, `approved`, `rejected`, `accounting_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `director_review`, `accounting_review`, `approved`, `rejected`, `cancelled`
       parameters:
-        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/ListQuotationQuery"
         - $ref: "#/components/parameters/WorkflowStatus"
         - $ref: "#/components/parameters/BusinessOutcome"
-        - $ref: "#/components/parameters/CycleType"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -72,28 +90,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationListResponse"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "500": { $ref: "#/components/responses/InternalError" }
-    post:
-      operationId: createQuotation
-      tags: [Quotations]
-      summary: Create draft quotation (SALES)
-      description: Creates quotation + cycle #1 (`new`) + `quotation_sales_data`. Owner from JWT.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateQuotationRequest"
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                $ref: "#/components/schemas/QuotationTableListResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -104,14 +101,19 @@ paths:
     get:
       operationId: getQuotation
       tags: [Quotations]
-      summary: Get quotation aggregate
+      summary: Landing tab (Sales request) — header + line summary only
+      description: |
+        Two-table read (`quotations`, `quotation_line_items`). No cycle payloads, tasks, or nested BM02 regions.
+        Line `fgCode` maps DB column `quotation_line_items.code` (migration 034).
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                $ref: "#/components/schemas/QuotationLandingResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
     put:
       operationId: updateQuotationDraft
       tags: [Quotations]
@@ -128,20 +130,182 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      operationId: deleteQuotationDraft
+      tags: [Quotations]
+      summary: Permanently delete own draft (SALES only)
+      description: |
+        Hard-deletes a quotation in `draft` only. Returns **204** with no body.
+        **SALES** owner only (`lower(salesOwnerUsername)`); non-owner → **404**. Other roles (including ADMIN) → **403**.
+        Non-draft → **409** (use `POST …/cancel` for ADMIN cancel).
+        Removes dependent rows (lines, cycle payloads, tasks, attachments, history) in one transaction;
+        does not delete shared `quotation_source_images` / customer or contact images referenced elsewhere.
+        `quotations_snapshot` rows cascade with the quotation.
+      responses:
+        "204":
+          description: Draft deleted
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/line-items/{lineNumber}/sales:
+    parameters:
+      - $ref: "#/components/parameters/QuotationCode"
+      - name: lineNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getQuotationLineItemSales
+      tags: [Quotations]
+      summary: BM02 Sales expand read model for one line (migration 035, paper layers 039)
+      description: |
+        Single-table read from `quotation_line_items_sales`. No joins to the four BM02 child tables.
+        Paper structure is `paperStructure1`…`paperStructure7` (migration 039). This response has no `paperStructureNote`.
+        Returns 404 when the line is not on the quotation; 200 with null fields when the sales row is not yet synced.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationLineItemSales"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/line-items/{lineNumber}/qa:
+    parameters:
+      - $ref: "#/components/parameters/QuotationCode"
+      - name: lineNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getQuotationLineItemQa
+      tags: [Quotations]
+      summary: BM02 QA expand read model for one line (migration 037)
+      description: |
+        Single-table read from `quotation_line_items_qa`. Returns **404** when the line is not on the quotation;
+        **200** with null fields when the QA row is not yet synced (should not occur after line insert).
+        Read roles follow `GET /quotations/{code}` (SALES owner vs department-wide).
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationLineItemQa"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      operationId: putQuotationLineItemQa
+      tags: [RoleData]
+      summary: Save QA data for one line (QA)
+      description: |
+        Updates one row on `quotation_line_items_qa` while `qa_review` is open. Body is a single `QuotationLineItemQa`
+        object (`lineNumber` must match the path). Preferred over deprecated `PUT /quotations/{code}/qa`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationLineItemQa"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationLineItemQa"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/line-items/{lineNumber}/rnd:
+    parameters:
+      - $ref: "#/components/parameters/QuotationCode"
+      - name: lineNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getQuotationLineItemRnd
+      tags: [Quotations]
+      summary: BM02 R&D expand read model for one line (migration 037)
+      description: |
+        Scalar fields from `quotation_line_items_rnd` only (print plates `P1…P7` — separate endpoint, TBD).
+        **404** when the line is missing; **200** with nulls when expand row missing.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationLineItemRnd"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      operationId: putQuotationLineItemRnd
+      tags: [RoleData]
+      summary: Save R&D scalars for one line (R&D)
+      description: |
+        Updates `quotation_line_items_rnd` while `rnd_review` is open. Does not update print plates.
+        Preferred over deprecated `PUT /quotations/{code}/rnd`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationLineItemRnd"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationLineItemRnd"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/cancel:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
     post:
-      operationId: cancelQuotationDraft
+      operationId: cancelQuotation
       tags: [Quotations]
-      summary: Cancel draft (SALES owner)
+      summary: Cancel quotation (ADMIN only)
+      description: |
+        Sets `workflow_status = cancelled`, `cancelledAt`, `cancelledBy`. Any status except already `cancelled` → **409** if cancelled.
+        Does not delete the row. SALES cannot cancel (use hard delete for own drafts only).
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/submit:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -154,15 +318,18 @@ paths:
           application/json:
             schema:
               type: object
-              properties:
-                version:
-                  type: integer
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/resubmit/prepare:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -176,6 +343,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/resubmit/submit:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -193,14 +365,18 @@ paths:
               properties:
                 resubmitReason:
                   type: string
-                version:
-                  type: integer
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/clone:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -208,13 +384,23 @@ paths:
       operationId: cloneQuotation
       tags: [Workflow]
       summary: Clone to new draft quotation (SALES owner)
-      description: Copies sales carton fields only. Attachment copy is planned for PR2.
+      description: |
+        Rejects source in `draft`. Creates `quotation_source_images` and sets `clonedFromSnapshotId` on the new draft.
+        New draft uses living `customerId` / `contactId` resolved from source header images; fails if either living row is gone.
+        Copies sales data and line items only (not department payloads, tasks, SLA, outcome, or workflow history).
+        `copyAttachmentIds` is temporarily rejected until attachment clone redesign (per-line storage keys).
       responses:
         "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/business-outcome:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -232,14 +418,18 @@ paths:
               properties:
                 businessOutcome:
                   $ref: "#/components/schemas/BusinessOutcome"
-                version:
-                  type: integer
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/tasks/{taskType}/start:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -254,6 +444,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/tasks/{taskType}/complete:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -265,11 +460,11 @@ paths:
       description: |
         **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
 
-        **QA (`qa_review`):** each current-cycle `quotation_line_items` row must have a matching `qaData.qaLineData[]`
+        **QA (`qa_review`):** each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
         entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
         **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
 
-        **R&D (`rnd_review`):** each line must have a matching `rndData.rndLineData[]` entry. Per line:
+        **R&D (`rnd_review`):** each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
         `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
 
         Consolidation: **unitPrice on every line item** (LIN-07). Accounting: `finalQuotationValue`.
@@ -281,17 +476,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/qa:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
     put:
       operationId: updateQaData
+      deprecated: true
       tags: [RoleData]
-      summary: Save QA payload (QA)
+      summary: Save QA payload (QA) — deprecated
       description: |
+        **Deprecated:** use `PUT /quotations/{code}/line-items/{lineNumber}/qa` per line.
+
         **Full replace** of `qaLineData` for the current cycle. Body must include `qaLineData` (array).
         Length and `lineNumber` set must match `lineItems` for the cycle (sorted `line_number`); use `[]` only when the cycle has no lines.
-        Persisted on `quotation_line_qa` (one row per line), joined by `lineNumber`.
+        Persisted on `quotation_line_items_qa` (one row per line), joined by `lineNumber`.
       requestBody:
         required: true
         content:
@@ -304,16 +508,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/rnd:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
     put:
       operationId: updateRndData
+      deprecated: true
       tags: [RoleData]
-      summary: Save R&D payload (R&D)
+      summary: Save R&D payload (R&D) — deprecated
       description: |
+        **Deprecated:** use `PUT /quotations/{code}/line-items/{lineNumber}/rnd` per line.
+
         **Full replace** of `rndLineData` for the current cycle. Body must include `rndLineData` (array).
-        Same line-count / `lineNumber` rules as QA. Persisted on `quotation_line_rnd`.
+        Same line-count / `lineNumber` rules as QA. Persisted on `quotation_line_items_rnd`.
       requestBody:
         required: true
         content:
@@ -326,6 +539,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/development-minutes:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -340,6 +559,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/DevelopmentMinutes"
                 nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
     put:
       operationId: updateDevelopmentMinutes
       tags: [RoleData]
@@ -356,18 +578,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/executor/intake:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
     put:
       operationId: updateExecutorIntake
       tags: [RoleData]
+      summary: Deprecated — always rejected (intake payload removed in DB migration 031)
       responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/executor/consolidation:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -386,6 +614,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/accounting:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -398,6 +632,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/director/decision:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -421,22 +661,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationDetailResponse"
-  /quotations/{code}/attachments:
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/line-items/{lineNumber}/attachments/sales:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
+      - name: lineNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
     get:
-      operationId: listAttachments
+      operationId: listSalesLineAttachments
       tags: [Attachments]
+      summary: List sales attachments for one line
+      description: |
+        Same list as the former `GET /quotations/{code}/attachments` filtered to this line and `section=sales`.
+        `cycleId` is not a parameter. Pagination query `page` and `pageSize` still apply.
       parameters:
-        - name: cycleId
-          in: query
-          schema:
-            type: string
-            format: uuid
-        - name: section
-          in: query
-          schema:
-            $ref: "#/components/schemas/AttachmentSection"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -459,31 +706,10 @@ paths:
                     default: 20
                   total:
                     type: integer
-  /quotations/{code}/attachments/presign:
-    parameters:
-      - $ref: "#/components/parameters/QuotationCode"
-    post:
-      operationId: presignAttachment
-      tags: [Attachments]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PresignAttachmentRequest"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  uploadUrl:
-                    type: string
-                  storageKey:
-                    type: string
-                  expiresInSeconds:
-                    type: integer
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/attachments/confirm:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -495,13 +721,7 @@ paths:
         content:
           application/json:
             schema:
-              allOf:
-                - $ref: "#/components/schemas/PresignAttachmentRequest"
-                - type: object
-                  required: [storageKey]
-                  properties:
-                    storageKey:
-                      type: string
+              $ref: "#/components/schemas/ConfirmAttachmentRequest"
       responses:
         "201":
           content:
@@ -511,6 +731,12 @@ paths:
                 properties:
                   attachment:
                     $ref: "#/components/schemas/Attachment"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/attachments/{attachmentId}:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -533,6 +759,10 @@ paths:
                 properties:
                   ok:
                     type: boolean
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/history:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -547,6 +777,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HistoryResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/revisions:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -575,6 +809,10 @@ paths:
                     default: 20
                   total:
                     type: integer
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/revisions/{revisionCode}:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -598,6 +836,9 @@ paths:
                     $ref: "#/components/schemas/Revision"
                   snapshot:
                     type: object
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/similar-by-product:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -610,6 +851,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationListResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/similar-by-customer:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -622,6 +866,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationListResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /customers/{customerCode}/quotations:
     parameters:
       - name: customerCode
@@ -642,6 +889,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QuotationListResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /reports/operations:
     get:
       operationId: getOperationsReport
@@ -755,7 +1006,7 @@ components:
       required: true
       schema:
         type: string
-        pattern: "^BG-\\d{6,}$"
+        pattern: "^QUO-\\d{6}-\\d{3}-\\d{2}$"
     TaskType:
       name: taskType
       in: path
@@ -763,7 +1014,6 @@ components:
       schema:
         type: string
         enum:
-          - executor_intake
           - qa_review
           - rnd_review
           - executor_consolidation
@@ -774,6 +1024,13 @@ components:
       in: query
       schema:
         type: string
+    ListQuotationQuery:
+      name: q
+      in: query
+      description: Partial match on `quotation_code` or customer `name` (living / `quotation_customer_images`).
+      schema:
+        type: string
+        maxLength: 200
     WorkflowStatus:
       name: workflowStatus
       in: query
@@ -832,7 +1089,6 @@ components:
       schema:
         type: string
         enum:
-          - executor_intake
           - qa_review
           - rnd_review
           - executor_consolidation
@@ -961,7 +1217,6 @@ components:
       enum:
         - draft
         - cancelled
-        - executor_intake
         - qa_rnd_review
         - executor_consolidation
         - accounting_review
@@ -984,11 +1239,27 @@ components:
         customerId:
           type: string
           format: uuid
+          nullable: true
+          description: Living customer on draft; null after submit.
         customerCode:
           type: string
         customerName:
           type: string
         contactId:
+          type: string
+          format: uuid
+          nullable: true
+        contactFullName:
+          type: string
+        customerSnapshotId:
+          type: string
+          format: uuid
+          nullable: true
+        contactSnapshotId:
+          type: string
+          format: uuid
+          nullable: true
+        clonedFromSnapshotId:
           type: string
           format: uuid
           nullable: true
@@ -999,18 +1270,23 @@ components:
         currentCycleId:
           type: string
           format: uuid
-        version:
-          type: integer
         createdAt:
           type: string
           format: date-time
-        updatedAt:
+        createdBy:
+          type: string
+          nullable: true
+        cancelledAt:
           type: string
           format: date-time
+          nullable: true
+        cancelledBy:
+          type: string
+          nullable: true
         finalQuotationValue:
           type: number
           nullable: true
-          description: From current cycle `quotation_accounting_data` when present (list joins).
+          description: From current cycle `quotation_accounting_data` when present (`GET /quotations/{code}` joins only).
     SalesData:
       type: object
       description: |
@@ -1065,16 +1341,244 @@ components:
           type: string
         additionalRequirements:
           type: string
-    LineItem:
+    InkCoverageBand:
+      type: string
+      enum: [le_30, le_50, le_70, le_100]
+      description: BM02 LIN-24 ink coverage band
+    LineItemQuantityUnit:
+      type: string
+      enum: ["/đơn hàng", "/tuần", "/tháng", "/quý"]
+      default: "/đơn hàng"
+      description: Order quantity denominator (`quotation_line_items.quantity_unit`, migration 036).
+    LineItemProductionVolumeUnit:
+      type: string
+      enum: ["/đơn hàng", "/tháng", "/quý", "/năm"]
+      description: Production volume denominator when `productionVolume` is set.
+    Bm02MoistureResistance:
+      type: string
+      description: Vietnamese UI literal — `bm02ProductionOptions.MOISTURE_RESISTANCE_OPTIONS`
+      enum:
+        - Không chống thấm
+        - Chống thấm mặt ngoài
+        - Chống thấm mặt trong
+        - Chống thấm 2 mặt
+    Bm02LaminationKind:
+      type: string
+      description: Sales cán màng (not RND `film_lamination`) — `bm02ProductionOptions.LAMINATION_OPTIONS`
+      enum:
+        - Không cán màng
+        - Cán màng mặt ngoài
+        - Cán màng mặt trong
+        - Cán màng 2 mặt
+    LineItemSalesProductSpec:
       type: object
+      description: BM02 summary row + 「Mô tả sản phẩm」 + fields outside other sales sub-tables.
+      required: [itemName, fluteType, quantity]
+      properties:
+        itemCode:
+          type: string
+          nullable: true
+          description: LIN-01 legacy SKU code
+        fgCode:
+          type: string
+          nullable: true
+        sapCode:
+          type: string
+          nullable: true
+        itemName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        innerLengthMm:
+          type: number
+          nullable: true
+        innerWidthMm:
+          type: number
+          nullable: true
+        innerHeightMm:
+          type: number
+          nullable: true
+        outerLengthMm:
+          type: number
+          nullable: true
+        outerWidthMm:
+          type: number
+          nullable: true
+        outerHeightMm:
+          type: number
+          nullable: true
+        lengthMm:
+          type: number
+          nullable: true
+          description: Legacy read alias — inner when set, else migrated legacy column
+        widthMm:
+          type: number
+          nullable: true
+        heightMm:
+          type: number
+          nullable: true
+        layerCount:
+          type: integer
+          nullable: true
+          minimum: 1
+        fluteType:
+          type: string
+        boxCategory:
+          type: string
+          nullable: true
+          description: Loại thùng — `bm02BoxCategories`
+        boxStyle:
+          type: string
+          nullable: true
+          description: Kiểu dáng thùng (text)
+        deliveryLocation:
+          type: string
+          nullable: true
+        salesLineNote:
+          type: string
+          nullable: true
+    LineItemSalesTechnicalSpec:
+      type: object
+      description: BM02 sub-table 「Thông số kỹ thuật」.
+      properties:
+        paperStructureNote:
+          type: string
+          nullable: true
+        burstWithDriverNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        burstWithoutDriverNote:
+          type: string
+          nullable: true
+        compressionStrengthNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        productWeightG:
+          type: integer
+          nullable: true
+    LineItemSalesManufacturalSpec:
+      type: object
+      description: BM02 sub-table 「Sản xuất」.
+      properties:
+        printColorCount:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 7
+        inkCoverageBand:
+          allOf:
+            - $ref: "#/components/schemas/InkCoverageBand"
+          nullable: true
+        moistureResistance:
+          allOf:
+            - $ref: "#/components/schemas/Bm02MoistureResistance"
+          nullable: true
+        moistureResistanceTc:
+          type: integer
+          nullable: true
+          minimum: 1
+        laminationKind:
+          allOf:
+            - $ref: "#/components/schemas/Bm02LaminationKind"
+          nullable: true
+        laminationSpec:
+          type: string
+          nullable: true
+        outerCoating:
+          type: string
+          nullable: true
+    LineItemSalesPackageSpec:
+      type: object
+      description: BM02 sub-table 「Đóng gói, vận chuyển」.
+      properties:
+        unitsPerBundle:
+          type: integer
+          nullable: true
+        bundlesPerPallet:
+          type: integer
+          nullable: true
+        palletStackStrapped:
+          type: boolean
+          nullable: true
+        palletStackUnstrapped:
+          type: boolean
+          nullable: true
+        shrinkWrap:
+          type: boolean
+          nullable: true
+        noShrinkWrap:
+          type: boolean
+          nullable: true
+    LineItemSalesData:
+      type: object
+      required: [productSpec, technicalSpec, manufacturalSpec, packageSpec]
+      properties:
+        productSpec:
+          $ref: "#/components/schemas/LineItemSalesProductSpec"
+        technicalSpec:
+          $ref: "#/components/schemas/LineItemSalesTechnicalSpec"
+        manufacturalSpec:
+          $ref: "#/components/schemas/LineItemSalesManufacturalSpec"
+        packageSpec:
+          $ref: "#/components/schemas/LineItemSalesPackageSpec"
+    LineItemExecutionData:
+      type: object
+      description: EXECUTOR per-line (LIN-07); placeholder until fully split from cycle payloads.
+      properties:
+        unitPrice:
+          type: number
+          nullable: true
+          description: LIN-07 / EXC-01 — required on complete consolidation
+        lineRemark:
+          type: string
+          nullable: true
+    QuotationLineItem:
+      type: object
+      description: |
+        GET aggregate per line — BM02 UI tables (`salesData.*`).
+        Write routes still use flat `LineItemSalesInput` until FE sync.
+      required:
+        - id
+        - lineNumber
+        - salesData
+      properties:
+        id:
+          type: string
+          format: uuid
+        lineNumber:
+          type: integer
+          minimum: 1
+        salesData:
+          $ref: "#/components/schemas/LineItemSalesData"
+        qaData:
+          allOf:
+            - $ref: "#/components/schemas/QaLineItemData"
+          nullable: true
+          description: PR1 null — line-level QA merge in follow-up PR.
+        rndData:
+          allOf:
+            - $ref: "#/components/schemas/RndLineItemData"
+          nullable: true
+        executionData:
+          allOf:
+            - $ref: "#/components/schemas/LineItemExecutionData"
+          nullable: true
+        approvalData:
+          type: object
+          nullable: true
+          description: Director per-line — follow-up PR.
+    LineItemFlat:
+      type: object
+      deprecated: true
+      description: Legacy flat line shape; retained for revision snapshots. GET uses `QuotationLineItem`.
       required:
         - id
         - lineNumber
         - itemName
         - fluteType
-        - lengthMm
-        - widthMm
-        - heightMm
         - quantity
       properties:
         id:
@@ -1086,20 +1590,128 @@ components:
         itemCode:
           type: string
           nullable: true
-          description: LIN-01 (optional on submit)
+          description: LIN-01 legacy SKU code
+        fgCode:
+          type: string
+          nullable: true
+        sapCode:
+          type: string
+          nullable: true
         itemName:
           type: string
         fluteType:
           type: string
         lengthMm:
           type: number
+          nullable: true
+          description: Legacy read alias — inner when set, else migrated legacy column
         widthMm:
           type: number
+          nullable: true
         heightMm:
           type: number
+          nullable: true
+        innerLengthMm:
+          type: number
+          nullable: true
+        innerWidthMm:
+          type: number
+          nullable: true
+        innerHeightMm:
+          type: number
+          nullable: true
+        outerLengthMm:
+          type: number
+          nullable: true
+        outerWidthMm:
+          type: number
+          nullable: true
+        outerHeightMm:
+          type: number
+          nullable: true
+        layerCount:
+          type: integer
+          nullable: true
+          minimum: 1
+        productWeightG:
+          type: integer
+          nullable: true
+        printColorCount:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 7
         quantity:
           type: integer
           minimum: 1
+        boxCategory:
+          type: string
+          nullable: true
+          description: Loại thùng — `bm02BoxCategories`
+        boxStyle:
+          type: string
+          nullable: true
+          description: Kiểu dáng thùng (text)
+        moistureResistance:
+          allOf:
+            - $ref: "#/components/schemas/Bm02MoistureResistance"
+          nullable: true
+        moistureResistanceTc:
+          type: integer
+          nullable: true
+          minimum: 1
+        laminationKind:
+          allOf:
+            - $ref: "#/components/schemas/Bm02LaminationKind"
+          nullable: true
+        laminationSpec:
+          type: string
+          nullable: true
+        outerCoating:
+          type: string
+          nullable: true
+        deliveryLocation:
+          type: string
+          nullable: true
+        salesLineNote:
+          type: string
+          nullable: true
+        burstWithDriverNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        burstWithoutDriverNote:
+          type: string
+          nullable: true
+        compressionStrengthNote:
+          type: string
+          nullable: true
+          description: Numeric kgf/cm² text (`^\d+(\.\d+)?$`)
+        paperStructureNote:
+          type: string
+          nullable: true
+        unitsPerBundle:
+          type: integer
+          nullable: true
+        bundlesPerPallet:
+          type: integer
+          nullable: true
+        palletStackStrapped:
+          type: boolean
+          nullable: true
+        palletStackUnstrapped:
+          type: boolean
+          nullable: true
+        shrinkWrap:
+          type: boolean
+          nullable: true
+        noShrinkWrap:
+          type: boolean
+          nullable: true
+        inkCoverageBand:
+          allOf:
+            - $ref: "#/components/schemas/InkCoverageBand"
+          nullable: true
         unitPrice:
           type: number
           nullable: true
@@ -1109,12 +1721,31 @@ components:
           nullable: true
     LineItemSalesInput:
       type: object
-      required: [itemName, fluteType, lengthMm, widthMm, heightMm, quantity]
+      description: |
+        Draft create/update line replace (flat body → header + `quotation_line_sales_*` + `quotation_line_execution`).
+
+        **Submit** (server): per line — `itemName`, `fluteType`, `layerCount` > 0, `quantity` ≥ 1,
+        `boxCategory`, `boxStyle`, `paperStructureNote`, `productWeightG` > 0,
+        `burstWithDriverNote` / `compressionStrengthNote` (numeric kgf/cm² strings),
+        `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoating`, `deliveryLocation`;
+        dimensions — **full inner** OR **outer ≥ 2 sides** > 0 (no partial triplets);
+        when `moistureResistance` ≠ `Không chống thấm` → `moistureResistanceTc` > 0;
+        when `laminationKind` ≠ `Không cán màng` → `laminationSpec` non-empty;
+        when `printColorCount` > 0 → `inkCoverageBand` required; when 0 → must omit/null ink band.
+
+        Legacy `lengthMm`/`widthMm`/`heightMm` = inner when `inner*` omitted.
+        Deprecated write alias: `lamination` → `laminationKind`, `laminationTc` → `laminationSpec`;
+        `lineRemark` maps to `salesLineNote` when `salesLineNote` omitted.
+      required: [itemName, fluteType, layerCount, quantity]
       properties:
         lineNumber:
           type: integer
           minimum: 1
         itemCode:
+          type: string
+        fgCode:
+          type: string
+        sapCode:
           type: string
         itemName:
           type: string
@@ -1122,13 +1753,98 @@ components:
           type: string
         lengthMm:
           type: number
+          description: Legacy inner alias when `inner*` omitted
         widthMm:
           type: number
         heightMm:
           type: number
+        innerLengthMm:
+          type: number
+        innerWidthMm:
+          type: number
+        innerHeightMm:
+          type: number
+        outerLengthMm:
+          type: number
+        outerWidthMm:
+          type: number
+        outerHeightMm:
+          type: number
+        layerCount:
+          type: integer
+          minimum: 1
+        productWeightG:
+          type: integer
+          minimum: 1
+        printColorCount:
+          type: integer
+          minimum: 0
+          maximum: 7
         quantity:
           type: integer
           minimum: 1
+        quantityUnit:
+          $ref: "#/components/schemas/LineItemQuantityUnit"
+          default: "/đơn hàng"
+        productionVolume:
+          type: integer
+          nullable: true
+          minimum: 1
+        productionVolumeUnit:
+          allOf:
+            - $ref: "#/components/schemas/LineItemProductionVolumeUnit"
+          nullable: true
+        boxCategory:
+          type: string
+        boxStyle:
+          type: string
+        moistureResistance:
+          $ref: "#/components/schemas/Bm02MoistureResistance"
+        moistureResistanceTc:
+          type: integer
+          minimum: 1
+        laminationKind:
+          $ref: "#/components/schemas/Bm02LaminationKind"
+        lamination:
+          type: string
+          deprecated: true
+          description: Alias for `laminationKind` (1 release)
+        laminationSpec:
+          type: string
+        laminationTc:
+          type: string
+          deprecated: true
+          description: Alias for `laminationSpec` (1 release)
+        outerCoating:
+          type: string
+        deliveryLocation:
+          type: string
+        salesLineNote:
+          type: string
+        burstWithDriverNote:
+          type: string
+          description: Numeric kgf/cm² — e.g. `14`
+        burstWithoutDriverNote:
+          type: string
+        compressionStrengthNote:
+          type: string
+          description: Numeric kgf/cm² — e.g. `8`
+        paperStructureNote:
+          type: string
+        unitsPerBundle:
+          type: integer
+        bundlesPerPallet:
+          type: integer
+        palletStackStrapped:
+          type: boolean
+        palletStackUnstrapped:
+          type: boolean
+        shrinkWrap:
+          type: boolean
+        noShrinkWrap:
+          type: boolean
+        inkCoverageBand:
+          $ref: "#/components/schemas/InkCoverageBand"
         lineRemark:
           type: string
     LineItemConsolidationPatch:
@@ -1164,26 +1880,6 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/LineItemConsolidationPatch"
-    CreateQuotationRequest:
-      allOf:
-        - type: object
-          required: [customerId]
-          properties:
-            customerId:
-              type: string
-              format: uuid
-            contactId:
-              type: string
-              format: uuid
-              nullable: true
-        - $ref: "#/components/schemas/SalesData"
-        - type: object
-          properties:
-            lineItems:
-              type: array
-              description: Optional initial line items for the first cycle.
-              items:
-                $ref: "#/components/schemas/LineItemSalesInput"
     UpdateQuotationDraftRequest:
       allOf:
         - type: object
@@ -1195,8 +1891,6 @@ components:
               type: string
               format: uuid
               nullable: true
-            version:
-              type: integer
             lineItems:
               type: array
               description: |
@@ -1205,6 +1899,179 @@ components:
               items:
                 $ref: "#/components/schemas/LineItemSalesInput"
         - $ref: "#/components/schemas/SalesData"
+    QuotationLandingResponse:
+      type: object
+      required: [quotation, lineItems]
+      description: GET `/quotations/{code}` — Yêu cầu Sales landing layout.
+      properties:
+        quotation:
+          $ref: "#/components/schemas/Quotation"
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuotationLineItemSummary"
+    QuotationLineItemSummary:
+      type: object
+      required: [lineNumber, itemName, fluteType, quantity]
+      description: |
+        Flat summary from denormalized `quotation_line_items` (migrations 033/034/036).
+        No `id` (natural key is quotation + line number). No nested `salesData`.
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        fgCode:
+          type: string
+          nullable: true
+          description: Carton code — DB column `quotation_line_items.code` (not quotation business id).
+        itemName:
+          type: string
+        fluteType:
+          type: string
+        quantity:
+          type: integer
+        quantityUnit:
+          $ref: "#/components/schemas/LineItemQuantityUnit"
+        productionVolume:
+          type: integer
+          nullable: true
+          minimum: 1
+        productionVolumeUnit:
+          allOf:
+            - $ref: "#/components/schemas/LineItemProductionVolumeUnit"
+          nullable: true
+        innerLengthMm:
+          type: number
+          nullable: true
+        innerWidthMm:
+          type: number
+          nullable: true
+        innerHeightMm:
+          type: number
+          nullable: true
+        outerLengthMm:
+          type: number
+          nullable: true
+        outerWidthMm:
+          type: number
+          nullable: true
+        outerHeightMm:
+          type: number
+          nullable: true
+        layerCount:
+          type: integer
+          nullable: true
+    QuotationLineItemSales:
+      type: object
+      required: [lineNumber]
+      description: |
+        Read model `quotation_line_items_sales` (migration 035; paper layers migration 039).
+        `paperStructure1`…`paperStructure7` replace dropped `paper_structure_note` on this table.
+        When `quotation_line_items.layer_count` = N (1..7), structures 1..N are non-blank and (N+1)..7 are null;
+        `layer_count` null ⇒ all seven null. Blank text is stored as null.
+        `paperStructureNote` stays on `salesData.technicalSpec` (`quotation_line_sales_technical_spec`), not here.
+        FE maps `laminationKind` → lamination, `laminationSpec` → laminationTc; `outerCoatingSpec` → outerCoatingTc.
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        boxCategory:
+          type: string
+          nullable: true
+        boxStyle:
+          type: string
+          nullable: true
+        paperStructure1:
+          type: string
+          nullable: true
+        paperStructure2:
+          type: string
+          nullable: true
+        paperStructure3:
+          type: string
+          nullable: true
+        paperStructure4:
+          type: string
+          nullable: true
+        paperStructure5:
+          type: string
+          nullable: true
+        paperStructure6:
+          type: string
+          nullable: true
+        paperStructure7:
+          type: string
+          nullable: true
+        burstWithDriverNote:
+          type: string
+          nullable: true
+        compressionStrengthNote:
+          type: string
+          nullable: true
+        productWeightG:
+          type: integer
+          nullable: true
+        printColorCount:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 7
+        inkCoverageBand:
+          type: string
+          nullable: true
+        moistureResistance:
+          type: string
+          nullable: true
+        moistureResistanceTc:
+          type: number
+          nullable: true
+        laminationKind:
+          type: string
+          nullable: true
+        laminationSpec:
+          type: string
+          nullable: true
+        outerCoating:
+          type: string
+          nullable: true
+        outerCoatingSpec:
+          type: string
+          nullable: true
+        unitsPerBundle:
+          type: integer
+          nullable: true
+        bundlesPerPallet:
+          type: integer
+          nullable: true
+        palletStackStrapped:
+          type: boolean
+          nullable: true
+        palletStackUnstrapped:
+          type: boolean
+          nullable: true
+        palletColumnStrap:
+          type: boolean
+          nullable: true
+        shrinkWrap:
+          type: boolean
+          nullable: true
+        noShrinkWrap:
+          type: boolean
+          nullable: true
+        deliveryLocation:
+          type: string
+          nullable: true
+        salesLineNote:
+          type: string
+          nullable: true
+    QuotationLineItemQa:
+      allOf:
+        - $ref: "#/components/schemas/QaLineItemData"
+      description: Read/write expand model `quotation_line_items_qa` (migration 037).
+    QuotationLineItemRnd:
+      allOf:
+        - $ref: "#/components/schemas/RndLineItemData"
+      description: Read/write expand model `quotation_line_items_rnd` (migration 037); print plates are not included.
     QuotationDetailResponse:
       type: object
       properties:
@@ -1217,11 +2084,7 @@ components:
         lineItems:
           type: array
           items:
-            $ref: "#/components/schemas/LineItem"
-        qaData:
-          $ref: "#/components/schemas/QaData"
-        rndData:
-          $ref: "#/components/schemas/RndData"
+            $ref: "#/components/schemas/QuotationLineItem"
         developmentMinutes:
           allOf:
             - $ref: "#/components/schemas/DevelopmentMinutes"
@@ -1240,8 +2103,78 @@ components:
           type: array
           items:
             type: object
+    QuotationTableRow:
+      type: object
+      description: |
+        `quotations` columns (PK `quotation_code`) plus display `customerName` from joined customer master or header image.
+      required: [code, salesOwnerUsername, workflowStatus, businessOutcome, createdAt]
+      properties:
+        code:
+          type: string
+          description: "`quotations.quotation_code` (business id / path parameter `code`)."
+        customerName:
+          type: string
+          nullable: true
+          description: |
+            Draft — `customers.name` via `customer_id`.
+            After submit — `quotation_customer_images.name` via `customer_snapshot_id`.
+            Null when no linked customer row (data gap).
+        salesOwnerUsername:
+          type: string
+        customerId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Draft only; null after submit when snapshot FKs are set.
+        contactId:
+          type: string
+          format: uuid
+          nullable: true
+        customerSnapshotId:
+          type: string
+          format: uuid
+          nullable: true
+        contactSnapshotId:
+          type: string
+          format: uuid
+          nullable: true
+        workflowStatus:
+          $ref: "#/components/schemas/WorkflowStatus"
+        businessOutcome:
+          $ref: "#/components/schemas/BusinessOutcome"
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          nullable: true
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+        cancelledBy:
+          type: string
+          nullable: true
+    QuotationTableListResponse:
+      type: object
+      required: [quotations, page, pageSize, total]
+      properties:
+        quotations:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuotationTableRow"
+        page:
+          type: integer
+          default: 1
+        pageSize:
+          type: integer
+          default: 20
+        total:
+          type: integer
     QuotationListResponse:
       type: object
+      description: |
+        Join-enriched list items (`Quotation`) — used by similar-by-* and customer tab, not `GET /quotations`.
       properties:
         quotations:
           type: array
@@ -1270,7 +2203,6 @@ components:
         taskType:
           type: string
           enum:
-            - executor_intake
             - qa_review
             - rnd_review
             - executor_consolidation
@@ -1550,10 +2482,61 @@ components:
         dieQuoteCode:
           type: string
           nullable: true
+        fluteKind:
+          type: string
+          nullable: true
+        creasing:
+          type: string
+          nullable: true
+        sheetSize:
+          type: string
+          nullable: true
+        fluteOther:
+          type: string
+          nullable: true
+        printOtherNotes:
+          type: string
+          nullable: true
+        finishGlue:
+          type: string
+          nullable: true
+        finishStaple:
+          type: string
+          nullable: true
+        finishDieCut:
+          type: string
+          nullable: true
+        filmLamination:
+          type: string
+          nullable: true
+        bundlingMethod:
+          type: string
+          nullable: true
+        palletNotes:
+          type: string
+          nullable: true
+        palletCartonsPerLayer:
+          type: integer
+          nullable: true
+          minimum: 10
+          maximum: 16
+          description: Số thùng mỗi tầng pallet (R&D pallet diagram).
+        palletLayers:
+          type: integer
+          nullable: true
+          minimum: 4
+          maximum: 7
+          description: Số tầng pallet.
+        palletWrapRounds:
+          type: integer
+          minimum: 0
+          maximum: 10
+          nullable: true
+          description: Số vòng quấn màng pallet; `0` = Không quấn (hợp lệ khi complete task).
     QaData:
       type: object
       required: [qaLineData]
-      description: Per-line QA rows (`quotation_line_qa`), ordered by `lineNumber`.
+      description: Legacy envelope for bulk `PUT /quotations/{code}/qa`. Table `quotation_line_items_qa`.
       properties:
         qaLineData:
           type: array
@@ -1582,7 +2565,7 @@ components:
     RndData:
       type: object
       required: [rndLineData]
-      description: Per-line R&D rows (`quotation_line_rnd`), ordered by `lineNumber`.
+      description: Legacy envelope for bulk `PUT /quotations/{code}/rnd`. Table `quotation_line_items_rnd`.
       properties:
         rndLineData:
           type: array
@@ -1630,9 +2613,6 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/DirectorLineDecision"
-        version:
-          type: integer
-          description: Optimistic lock on `quotations.version`.
     DirectorLineData:
       type: object
       required: [lineNumber]
@@ -1769,12 +2749,17 @@ components:
         - executor_consolidation
         - accounting
       description: Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`.
-    PresignAttachmentRequest:
+    ConfirmAttachmentRequest:
       type: object
-      required: [fileName, mimeType, section, size]
+      required: [lineNumber, fileName, mimeType, section, size, storageKey]
       properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+          description: Must exist on the quotation's current cycle (`quotation_line_items.line_number`).
         fileName:
           type: string
+          description: Final segment of the S3 object key (no path separators).
         mimeType:
           type: string
         section:
@@ -1783,18 +2768,22 @@ components:
           type: integer
           minimum: 1
           description: Size in bytes (server enforces per-category limits).
+        storageKey:
+          type: string
+          description: |
+            Client-derived S3 key, must equal
+            `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` (presign via `backend/s3`).
     Attachment:
       type: object
       properties:
         id:
           type: string
-          format: uuid
+          description: Composite key `{lineNumber}:{section}:{fileName}` (DB PK after migration 032).
         quotationId:
           type: string
-          format: uuid
-        cycleId:
-          type: string
-          format: uuid
+          description: Quotation code (`quotation_code` natural key).
+        lineNumber:
+          type: integer
         section:
           $ref: "#/components/schemas/AttachmentSection"
         fileName:

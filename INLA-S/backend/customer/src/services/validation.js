@@ -1,8 +1,8 @@
-const { PROVINCE_SET } = require("../lib/vietnamProvinces");
-
 const CUSTOMER_TYPES = ["business", "individual"];
-const STATUSES = ["active", "inactive"];
 const TAX_ID_RE = /^\d{10}$|^\d{13}$/;
+const CUSTOMER_PHONE_RE = /^[0-9]{1,16}$/;
+
+const CUSTOMER_READ_ONLY_FIELDS = ["id", "code", "createdAt", "createdBy", "updatedAt", "updatedBy"];
 
 function cleanText(value, maxLen) {
   if (value === undefined || value === null) return undefined;
@@ -18,51 +18,32 @@ function cleanOptionalText(value, maxLen) {
   return text;
 }
 
+function cleanNullablePreserveWhitespace(value, maxLen) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value);
+  if (text.length > maxLen || /[\u0000-\u001F]/.test(text)) return null;
+  return text;
+}
+
+function cleanCustomerPhone(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value);
+  if (!CUSTOMER_PHONE_RE.test(text)) return null;
+  return text;
+}
+
 function cleanEmailFormat(value) {
   const email = String(value).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return null;
   return email;
 }
 
-function cleanEmailOptional(value) {
-  if (value === undefined) return undefined;
-  if (value === null || String(value).trim() === "") return null;
-  return cleanEmailFormat(value);
-}
-
-function cleanPhone(value) {
-  if (value === undefined) return undefined;
-  const compact = String(value).replace(/[\s().-]/g, "");
-  let digits = compact.startsWith("+") ? compact.slice(1) : compact;
-  if (digits.startsWith("0")) digits = `84${digits.slice(1)}`;
-  if (!/^84\d{8,11}$/.test(digits)) return null;
-  return `+${digits}`;
-}
-
 function cleanTaxId(value) {
   const text = value === undefined || value === null ? "" : String(value).trim();
   if (!TAX_ID_RE.test(text)) return null;
   return text;
-}
-
-function cleanProvince(value) {
-  const text = value === undefined || value === null ? "" : String(value).trim();
-  if (!text || !PROVINCE_SET.has(text)) return null;
-  return text;
-}
-
-function cleanWebsite(value) {
-  if (value === undefined) return undefined;
-  if (value === null || value === "") return null;
-  const text = String(value).trim();
-  if (!text || text.length > 500) return null;
-  try {
-    const url = new URL(text);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return text;
-  } catch {
-    return null;
-  }
 }
 
 function cleanEnum(value, allowed) {
@@ -82,84 +63,153 @@ function invalid(field, message) {
   return error;
 }
 
+function rejectCustomerReadOnlyFields(body) {
+  for (const key of CUSTOMER_READ_ONLY_FIELDS) {
+    if (body[key] !== undefined) throw invalid(key, `Field ${key} is read-only.`);
+  }
+}
+
+function cleanListStatus(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (value === "0" || value === 0) return 0;
+  if (value === "1" || value === 1) return 1;
+  return null;
+}
+
+function cleanListProvince(value) {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  if (!text || text.length > 256) return null;
+  return text;
+}
+
+function cleanListHasPrimaryContact(value) {
+  if (value === true) return true;
+  if (String(value).toLowerCase() === "true") return true;
+  return null;
+}
+
 function parseCreateCustomer(body) {
+  rejectCustomerReadOnlyFields(body);
   const customerType = cleanEnum(body.customerType, CUSTOMER_TYPES);
-  const name = cleanText(body.name, 500);
-  const shortName = cleanOptionalText(body.shortName, 200);
+  const name = cleanText(body.name, 256);
+  const shortName = cleanNullablePreserveWhitespace(body.shortName, 256);
   const taxId = cleanTaxId(body.taxId);
-  const phone = cleanPhone(body.phone);
-  const email = cleanEmailOptional(body.email);
-  const addressLine = cleanText(body.addressLine, 500);
-  const province = cleanProvince(body.province);
-  const website = cleanWebsite(body.website);
-  const notes = cleanOptionalText(body.notes, 2000);
+  const phone = cleanCustomerPhone(body.phone);
+  const email = cleanNullablePreserveWhitespace(body.email, 256);
+  const addressLine = cleanNullablePreserveWhitespace(body.addressLine, 4000);
+  const province = cleanText(body.province, 256);
+  const website = cleanNullablePreserveWhitespace(body.website, 256);
+  const notes = cleanNullablePreserveWhitespace(body.notes, 4000);
+
   if (!customerType) throw invalid("customerType");
   if (!name) throw invalid("name", "Nhập tên khách hàng.");
   if (!taxId) throw invalid("taxId", "Mã số thuế gồm 10 hoặc 13 chữ số.");
-  if (!phone) throw invalid("phone", "Số điện thoại không hợp lệ (+84, 8–11 chữ số).");
-  if (body.email !== undefined && body.email !== null && String(body.email).trim() && email === null) {
-    throw invalid("email", "Nhập email hợp lệ.");
+  if (body.phone !== undefined && body.phone !== null && body.phone !== "" && phone === null) {
+    throw invalid("phone", "Phone must be 1–16 digits.");
   }
-  if (!addressLine) throw invalid("addressLine", "Nhập địa chỉ.");
-  if (!province) throw invalid("province", "Chọn Tỉnh/Thành phố trong danh sách.");
-  if (body.website !== undefined && body.website !== null && String(body.website).trim() && website === null) {
-    throw invalid("website", "Website phải bắt đầu bằng http:// hoặc https://.");
+  if (body.shortName !== undefined && body.shortName !== null && body.shortName !== "" && shortName === null) {
+    throw invalid("shortName");
   }
+  if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
+    throw invalid("email");
+  }
+  if (
+    body.addressLine !== undefined &&
+    body.addressLine !== null &&
+    body.addressLine !== "" &&
+    addressLine === null
+  ) {
+    throw invalid("addressLine");
+  }
+  if (!province) throw invalid("province");
+  if (body.website !== undefined && body.website !== null && body.website !== "" && website === null) {
+    throw invalid("website");
+  }
+  if (body.notes !== undefined && body.notes !== null && body.notes !== "" && notes === null) {
+    throw invalid("notes");
+  }
+
+  let contacts = [];
+  if (body.contacts !== undefined) {
+    if (!Array.isArray(body.contacts)) throw invalid("contacts");
+    contacts = body.contacts.map((item) => parseCreateContact(item));
+    validateAtMostOnePrimary(contacts);
+  }
+
   return {
     customerType,
     name,
-    shortName,
+    shortName: shortName ?? null,
     taxId,
-    phone,
+    phone: phone ?? null,
     email: email ?? null,
-    addressLine,
+    addressLine: addressLine ?? null,
     province,
-    website,
-    notes,
+    website: website ?? null,
+    notes: notes ?? null,
+    contacts,
   };
 }
 
 function parseUpdateCustomer(body) {
+  rejectCustomerReadOnlyFields(body);
   const customerType = cleanEnum(body.customerType, CUSTOMER_TYPES);
-  const name = cleanText(body.name, 500);
-  const shortName = body.shortName === null ? null : cleanOptionalText(body.shortName, 200);
+  const name = body.name !== undefined ? cleanText(body.name, 256) : undefined;
+  const shortName =
+    body.shortName === null ? null : body.shortName !== undefined ? cleanNullablePreserveWhitespace(body.shortName, 256) : undefined;
   const taxId = body.taxId !== undefined ? cleanTaxId(body.taxId) : undefined;
-  const phone = body.phone !== undefined ? cleanPhone(body.phone) : undefined;
-  let email;
-  if (body.email !== undefined) {
-    email = cleanEmailOptional(body.email);
-    if (body.email !== null && String(body.email).trim() && email === null) {
-      throw invalid("email", "Nhập email hợp lệ.");
-    }
-  }
-  const addressLine = body.addressLine !== undefined ? cleanText(body.addressLine, 500) : undefined;
-  const province = body.province !== undefined ? cleanProvince(body.province) : undefined;
-  const website = body.website === undefined ? undefined : cleanWebsite(body.website);
-  const notes = body.notes === undefined ? undefined : body.notes === null ? null : cleanOptionalText(body.notes, 2000);
+  const phone = body.phone !== undefined ? cleanCustomerPhone(body.phone) : undefined;
+  const email =
+    body.email === null ? null : body.email !== undefined ? cleanNullablePreserveWhitespace(body.email, 256) : undefined;
+  const addressLine =
+    body.addressLine === null
+      ? null
+      : body.addressLine !== undefined
+        ? cleanNullablePreserveWhitespace(body.addressLine, 4000)
+        : undefined;
+  const province = body.province !== undefined ? cleanText(body.province, 256) : undefined;
+  const website =
+    body.website === null ? null : body.website !== undefined ? cleanNullablePreserveWhitespace(body.website, 256) : undefined;
+  const notes =
+    body.notes === null ? null : body.notes !== undefined ? cleanNullablePreserveWhitespace(body.notes, 4000) : undefined;
+
   if (body.customerType !== undefined && !customerType) throw invalid("customerType");
   if (body.name !== undefined && !name) throw invalid("name", "Nhập tên khách hàng.");
   if (body.taxId !== undefined && !taxId) throw invalid("taxId", "Mã số thuế gồm 10 hoặc 13 chữ số.");
-  if (body.phone !== undefined && !phone) throw invalid("phone", "Số điện thoại không hợp lệ (+84, 8–11 chữ số).");
-  if (body.addressLine !== undefined && !addressLine) throw invalid("addressLine", "Nhập địa chỉ.");
-  if (body.province !== undefined && !province) throw invalid("province", "Chọn Tỉnh/Thành phố trong danh sách.");
-  if (body.shortName !== undefined && body.shortName !== null && !shortName) throw invalid("shortName");
-  if (
-    body.website !== undefined &&
-    body.website !== null &&
-    String(body.website).trim() &&
-    website === null
-  ) {
-    throw invalid("website", "Website phải bắt đầu bằng http:// hoặc https://.");
+  if (body.phone !== undefined && body.phone !== null && body.phone !== "" && phone === null) {
+    throw invalid("phone", "Phone must be 1–16 digits.");
   }
-  if (body.notes !== undefined && body.notes !== null && !notes) throw invalid("notes");
+  if (body.province !== undefined && !province) throw invalid("province");
+  if (body.shortName !== undefined && body.shortName !== null && body.shortName !== "" && shortName === null) {
+    throw invalid("shortName");
+  }
+  if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
+    throw invalid("email");
+  }
+  if (
+    body.addressLine !== undefined &&
+    body.addressLine !== null &&
+    body.addressLine !== "" &&
+    addressLine === null
+  ) {
+    throw invalid("addressLine");
+  }
+  if (body.website !== undefined && body.website !== null && body.website !== "" && website === null) {
+    throw invalid("website");
+  }
+  if (body.notes !== undefined && body.notes !== null && body.notes !== "" && notes === null) {
+    throw invalid("notes");
+  }
+
   const update = {};
   if (customerType) update.customerType = customerType;
   if (name) update.name = name;
   if (body.shortName !== undefined) update.shortName = shortName;
   if (taxId) update.taxId = taxId;
-  if (phone) update.phone = phone;
-  if (email !== undefined) update.email = email;
-  if (addressLine) update.addressLine = addressLine;
+  if (body.phone !== undefined) update.phone = phone;
+  if (body.email !== undefined) update.email = email;
+  if (body.addressLine !== undefined) update.addressLine = addressLine;
   if (province) update.province = province;
   if (body.website !== undefined) update.website = website;
   if (body.notes !== undefined) update.notes = notes;
@@ -167,49 +217,149 @@ function parseUpdateCustomer(body) {
   return update;
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CONTACT_PHONE_RE = /^[0-9]{1,16}$/;
+const CONTACT_READ_ONLY_FIELDS = ["id", "createdAt", "updatedAt", "createdBy", "snapshotBy"];
+
+function rejectContactReadOnlyFields(body) {
+  for (const key of CONTACT_READ_ONLY_FIELDS) {
+    if (body[key] !== undefined) throw invalid(key, `Field ${key} is read-only.`);
+  }
+}
+
+function cleanContactPhone(value) {
+  if (value === undefined) return undefined;
+  const text = String(value);
+  if (!CONTACT_PHONE_RE.test(text)) return null;
+  return text;
+}
+
+function cleanContactOptionalEmail(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value);
+  if (/[\u0000-\u001F]/.test(text)) return null;
+  return text;
+}
+
+function cleanContactOptionalText(value, maxLen) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value);
+  if (text.length > maxLen || /[\u0000-\u001F]/.test(text)) return null;
+  return text;
+}
+
+function cleanContactNotes(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value);
+  if (/[\u0000-\u001F]/.test(text)) return null;
+  return text;
+}
+
+function cleanUuid(value) {
+  if (value === undefined) return undefined;
+  const text = String(value).trim();
+  if (!UUID_RE.test(text)) return null;
+  return text.toLowerCase();
+}
+
+function validateAtMostOnePrimary(contacts) {
+  const primaries = contacts.filter((c) => c.isPrimary);
+  if (primaries.length > 1) {
+    throw invalid("contacts", "At most one contact may be primary.");
+  }
+}
+
 function parseCreateContact(body) {
-  const fullName = cleanText(body.fullName, 200);
-  const jobTitle = cleanOptionalText(body.jobTitle, 200);
-  const department = cleanOptionalText(body.department, 200);
-  const email = cleanEmailFormat(body.email);
-  const phone = cleanPhone(body.phone);
-  const notes = cleanOptionalText(body.notes, 2000);
+  rejectContactReadOnlyFields(body);
+  const fullName = cleanText(body.fullName, 256);
+  const jobTitle = cleanContactOptionalText(body.jobTitle, 256);
+  const department = cleanContactOptionalText(body.department, 256);
+  const email = cleanContactOptionalEmail(body.email);
+  const phone = cleanContactPhone(body.phone);
+  const notes = cleanContactNotes(body.notes);
   const isPrimary = cleanBool(body.isPrimary);
   if (!fullName) throw invalid("fullName");
-  if (!email) throw invalid("email", "Nhập email hợp lệ.");
-  if (!phone) throw invalid("phone", "Số điện thoại không hợp lệ (+84, 8–11 chữ số).");
+  if (body.jobTitle !== undefined && body.jobTitle !== null && body.jobTitle !== "" && jobTitle === null) {
+    throw invalid("jobTitle");
+  }
+  if (
+    body.department !== undefined &&
+    body.department !== null &&
+    body.department !== "" &&
+    department === null
+  ) {
+    throw invalid("department");
+  }
+  if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
+    throw invalid("email");
+  }
+  if (!phone) throw invalid("phone", "Phone must be 1–16 digits.");
+  if (body.notes !== undefined && body.notes !== null && body.notes !== "" && notes === null) {
+    throw invalid("notes");
+  }
   if (body.isPrimary !== undefined && isPrimary === null) throw invalid("isPrimary");
   return {
     fullName,
-    jobTitle,
-    department,
-    email,
+    jobTitle: jobTitle ?? null,
+    department: department ?? null,
+    email: email ?? null,
     phone,
-    notes,
+    notes: notes ?? null,
     isPrimary: isPrimary === true,
   };
 }
 
 function parseUpdateContact(body) {
-  const fullName = cleanText(body.fullName, 200);
-  const jobTitle = body.jobTitle === null ? null : cleanOptionalText(body.jobTitle, 200);
-  const department = body.department === null ? null : cleanOptionalText(body.department, 200);
-  const email = body.email !== undefined ? cleanEmailFormat(body.email) : undefined;
-  const phone = body.phone !== undefined ? cleanPhone(body.phone) : undefined;
-  const notes = body.notes === null ? null : body.notes !== undefined ? cleanOptionalText(body.notes, 2000) : undefined;
+  rejectContactReadOnlyFields(body);
+  const fullName = body.fullName !== undefined ? cleanText(body.fullName, 256) : undefined;
+  const jobTitle =
+    body.jobTitle === null ? null : body.jobTitle !== undefined ? cleanContactOptionalText(body.jobTitle, 256) : undefined;
+  const department =
+    body.department === null
+      ? null
+      : body.department !== undefined
+        ? cleanContactOptionalText(body.department, 256)
+        : undefined;
+  const email = body.email !== undefined ? cleanContactOptionalEmail(body.email) : undefined;
+  const phone = body.phone !== undefined ? cleanContactPhone(body.phone) : undefined;
+  const notes =
+    body.notes === null ? null : body.notes !== undefined ? cleanContactNotes(body.notes) : undefined;
   const isPrimary = cleanBool(body.isPrimary);
+  const customerId = body.customerId !== undefined ? cleanUuid(body.customerId) : undefined;
   if (body.fullName !== undefined && !fullName) throw invalid("fullName");
-  if (body.email !== undefined && !email) throw invalid("email", "Nhập email hợp lệ.");
-  if (body.phone !== undefined && !phone) throw invalid("phone");
+  if (body.jobTitle !== undefined && body.jobTitle !== null && body.jobTitle !== "" && jobTitle === null) {
+    throw invalid("jobTitle");
+  }
+  if (
+    body.department !== undefined &&
+    body.department !== null &&
+    body.department !== "" &&
+    department === null
+  ) {
+    throw invalid("department");
+  }
+  if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
+    throw invalid("email");
+  }
+  if (body.phone !== undefined && !phone) throw invalid("phone", "Phone must be 1–16 digits.");
+  if (body.notes !== undefined && body.notes !== null && body.notes !== "" && notes === null) {
+    throw invalid("notes");
+  }
   if (body.isPrimary !== undefined && isPrimary === null) throw invalid("isPrimary");
+  if (body.customerId !== undefined && !customerId) throw invalid("customerId");
   const update = {};
   if (fullName) update.fullName = fullName;
   if (body.jobTitle !== undefined) update.jobTitle = jobTitle;
   if (body.department !== undefined) update.department = department;
-  if (email) update.email = email;
-  if (phone) update.phone = phone;
+  if (body.email !== undefined) update.email = email;
+  if (body.phone !== undefined) update.phone = phone;
   if (body.notes !== undefined) update.notes = notes;
   if (isPrimary !== undefined) update.isPrimary = isPrimary;
+  if (customerId) update.customerId = customerId;
   if (Object.keys(update).length === 0) throw invalid("body");
   return update;
 }
@@ -222,26 +372,37 @@ function parseAddSales(body) {
 
 function phoneSearchPatterns(q) {
   const trimmed = String(q).trim();
-  const compact = trimmed.replace(/[\s().-]/g, "");
-  let digits = compact.startsWith("+") ? compact.slice(1) : compact;
-  if (digits.startsWith("0")) digits = `84${digits.slice(1)}`;
-  else if (/^\d+$/.test(digits) && !digits.startsWith("84")) digits = `84${digits}`;
-  const patterns = [`%${trimmed}%`, `%${compact}%`];
-  if (/^84\d{3,}$/.test(digits)) {
-    patterns.push(`%+${digits}%`, `%${digits.slice(2)}%`);
-  }
+  const digits = trimmed.replace(/\D/g, "");
+  const patterns = [`%${trimmed}%`];
+  if (digits) patterns.push(`%${digits}%`);
   return [...new Set(patterns)];
 }
 
 function parseListFilters(query) {
   const customerType = query?.customerType ? cleanEnum(query.customerType, CUSTOMER_TYPES) : null;
-  const status = query?.status ? cleanEnum(query.status, STATUSES) : null;
-  const province = query?.province ? cleanProvince(query.province) : null;
+  const status = query?.status !== undefined && query?.status !== null && String(query.status) !== ""
+    ? cleanListStatus(query.status)
+    : null;
+  const province = query?.province ? cleanListProvince(query.province) : null;
   const q = query?.q ? String(query.q).trim().slice(0, 200) : null;
+  const hasPrimaryContactRaw = query?.hasPrimaryContact;
+  const hasPrimaryContactSent =
+    hasPrimaryContactRaw !== undefined &&
+    hasPrimaryContactRaw !== null &&
+    String(hasPrimaryContactRaw).trim() !== "";
+  const hasPrimaryContact = hasPrimaryContactSent ? cleanListHasPrimaryContact(hasPrimaryContactRaw) : null;
   if (query?.customerType && !customerType) throw invalid("customerType");
-  if (query?.status && !status) throw invalid("status");
+  if (
+    query?.status !== undefined &&
+    query?.status !== null &&
+    String(query.status) !== "" &&
+    status === null
+  ) {
+    throw invalid("status");
+  }
   if (query?.province && !province) throw invalid("province");
-  return { customerType, status, province, q };
+  if (hasPrimaryContactSent && hasPrimaryContact !== true) throw invalid("hasPrimaryContact");
+  return { customerType, status, province, q, hasPrimaryContact: hasPrimaryContact === true };
 }
 
 module.exports = {

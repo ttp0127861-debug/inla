@@ -16,12 +16,20 @@ function groupsFromClaims(claims) {
 
 const DIRECTORY_READ_GROUPS = new Set(["ADMIN", "SALES"]);
 
-function requireAdmin(event) {
+function requireSignedIn(event) {
+  if (!claimsOf(event)) return fail(401, "UNAUTHORIZED", "A valid Cognito access token is required.");
+  return null;
+}
+
+function isAdmin(event) {
   const claims = claimsOf(event);
-  if (!claims) return fail(401, "UNAUTHORIZED", "A valid Cognito access token is required.");
-  if (!groupsFromClaims(claims).includes("ADMIN")) {
-    return fail(403, "FORBIDDEN", "Only the ADMIN group can manage users.");
-  }
+  return Boolean(claims) && groupsFromClaims(claims).includes("ADMIN");
+}
+
+function requireAdmin(event) {
+  const denied = requireSignedIn(event);
+  if (denied) return denied;
+  if (!isAdmin(event)) return fail(403, "FORBIDDEN", "Only the ADMIN group can manage users.");
   return null;
 }
 
@@ -51,4 +59,4 @@ function isSelf(event, username) {
   return candidates.some((value) => typeof value === "string" && value.trim().toLowerCase() === target);
 }
 
-module.exports = { requireAdmin, requireUserDirectory, isSelf, decodeUsername };
+module.exports = { requireAdmin, requireSignedIn, requireUserDirectory, isAdmin, isSelf, decodeUsername };

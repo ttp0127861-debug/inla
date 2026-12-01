@@ -2,6 +2,10 @@
 
 **Source of truth:** các file `*.md` ở thư mục gốc `document/` (đã chuyển từ Word, 2026-11-06).
 
+## Per-screen UI (`ui/`)
+
+Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/README.md)**. Agents dùng skill `inla-screen-ui-spec` khi user yêu cầu viết/cập nhật mô tả màn hình.
+
 ## Baseline spec
 
 | File | Mô tả |
@@ -25,6 +29,10 @@
 | [spec-deltas/2026-11-06-BM03-qa-rnd-split.md](spec-deltas/2026-11-06-BM03-qa-rnd-split.md) | BM03, QA-09…15, RND-11, bỏ RND-03/04 |
 | [spec-deltas/2026-11-06-PRICE-FORMAT-line-items.md](spec-deltas/2026-11-06-PRICE-FORMAT-line-items.md) | Line items, bỏ EXC-04, PRICE-FORMAT |
 | [spec-deltas/2026-11-08-BM02-sales-request-form.md](spec-deltas/2026-11-08-BM02-sales-request-form.md) | Form Sales theo BM02-QT01-BH |
+| [spec-deltas/2026-11-15-customer-contact-history.md](spec-deltas/2026-11-15-customer-contact-history.md) | Người liên hệ: cột, status 0/1, snapshot theo version |
+| [spec-deltas/2026-11-15-customer-history.md](spec-deltas/2026-11-15-customer-history.md) | Khách hàng: cột, bỏ `updated_at`/`updated_by`, mỗi version tự chứa bản sao người liên hệ |
+| [spec-deltas/2026-11-16-quotation-header.md](spec-deltas/2026-11-16-quotation-header.md) | Header báo giá: mã theo ngày, hai cặp khách/contact, bỏ `version`/`updated_at`/`updated_by`, snapshot header |
+| [spec-deltas/2026-11-16-quotation-access.md](spec-deltas/2026-11-16-quotation-access.md) | Quyền xem/sửa/xóa/hủy báo giá; bỏ `executor_intake`; gửi xử lý vào `qa_rnd_review` |
 | [annex/](annex/) | BM03, PRICE-FORMAT, **BM02-field-map** |
 | [reference/BM02-QT01-BH/](reference/BM02-QT01-BH/) | Ảnh + catalog biểu mẫu khách YCBG |
 

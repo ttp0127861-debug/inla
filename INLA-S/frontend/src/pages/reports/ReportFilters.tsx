@@ -87,7 +87,7 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
 
   return (
     <Card className="mb-6 p-6">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto] lg:items-end">
+      <div className="form-grid lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto] lg:items-end">
         <DateRange fromDate={value.fromDate} toDate={value.toDate} onChange={patch} />
 
         {variant === "ops" ? (
@@ -197,7 +197,7 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
               unsupported
               options={[
                 { value: "all", label: "Tất cả công đoạn" },
-                { value: "intake", label: "Tiếp nhận" },
+                { value: "qa_rnd", label: "QA / R&D" },
                 { value: "approval", label: "Phê duyệt" },
               ]}
             />

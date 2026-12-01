@@ -1,0 +1,102 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { mapLineItemQaRow, mapLineItemRndRow } = require("../src/services/mappers");
+const {
+  assertQaLineRowForPut,
+  assertRndLineRowForPut,
+  validateRndLineShape,
+} = require("../src/services/qaRndLinePayload");
+
+test("mapLineItemQaRow: missing row — null fields, lineNumber kept", () => {
+  const mapped = mapLineItemQaRow(null, 2);
+  assert.equal(mapped.lineNumber, 2);
+  assert.equal(mapped.burstStandard, null);
+  assert.equal(mapped.runPaperStructures, null);
+});
+
+test("mapLineItemRndRow: maps DB columns to camelCase", () => {
+  const mapped = mapLineItemRndRow(
+    {
+      line_number: 1,
+      printing_plate_cost: "1500.50",
+      die_cost: 0,
+      production_plan: "plan",
+      rnd_note: null,
+      layout_code: "L1",
+      die_code: null,
+      layout_quote_code: null,
+      die_quote_code: null,
+      flute_kind: "BC",
+      creasing: null,
+      sheet_size: null,
+      flute_other: null,
+      print_other_notes: null,
+      finish_glue: null,
+      finish_staple: null,
+      finish_die_cut: null,
+      film_lamination: null,
+      bundling_method: null,
+      pallet_notes: null,
+      pallet_cartons_per_layer: 12,
+      pallet_layers: 5,
+      pallet_wrap_rounds: 0,
+    },
+    1
+  );
+  assert.equal(mapped.lineNumber, 1);
+  assert.equal(mapped.printingPlateCost, 1500.5);
+  assert.equal(mapped.fluteKind, "BC");
+  assert.equal(mapped.palletCartonsPerLayer, 12);
+  assert.equal(mapped.palletLayers, 5);
+  assert.equal(mapped.palletWrapRounds, 0);
+});
+
+test("parseRndLineItemRaw: rejects palletCartonsPerLayer out of range", () => {
+  const res = assertRndLineRowForPut(
+    { lineNumber: 1, palletCartonsPerLayer: 9, palletLayers: 5, palletWrapRounds: 0 },
+    1
+  );
+  assert.equal(res.statusCode, 400);
+});
+
+test("validateRndLineShape forComplete: wrap 0 OK; missing cartons fails", () => {
+  const ok = validateRndLineShape(
+    {
+      lineNumber: 1,
+      printingPlateCost: 1,
+      dieCost: 0,
+      productionPlan: "step",
+      palletCartonsPerLayer: 10,
+      palletLayers: 4,
+      palletWrapRounds: 0,
+    },
+    { forComplete: true }
+  );
+  assert.equal(ok, null);
+
+  const bad = validateRndLineShape(
+    {
+      lineNumber: 1,
+      printingPlateCost: 1,
+      dieCost: 0,
+      productionPlan: "step",
+      palletCartonsPerLayer: null,
+      palletLayers: 5,
+      palletWrapRounds: 0,
+    },
+    { forComplete: true }
+  );
+  assert.equal(bad?.statusCode, 400);
+  assert.match(bad.body, /palletCartonsPerLayer/);
+});
+
+test("assertQaLineRowForPut: rejects lineNumber mismatch", () => {
+  const res = assertQaLineRowForPut({ lineNumber: 2, burstStandard: "x" }, 1);
+  assert.equal(res.statusCode, 400);
+});
+
+test("assertRndLineRowForPut: accepts matching lineNumber", () => {
+  const res = assertRndLineRowForPut({ lineNumber: 1, productionPlan: " steps " }, 1);
+  assert.equal(res.normalized.lineNumber, 1);
+  assert.equal(res.normalized.productionPlan, "steps");
+});

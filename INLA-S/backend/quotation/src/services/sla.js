@@ -4,7 +4,6 @@
  * RE_SUBMIT: intake 1h; QA/R&D/consolidation/accounting/director 2h each (RES-011 baseline).
  */
 const NEW_HOURS = {
-  executor_intake: 2,
   qa_review: 4,
   rnd_review: 5,
   executor_consolidation: 2,
@@ -13,7 +12,6 @@ const NEW_HOURS = {
 };
 
 const RESUBMIT_HOURS = {
-  executor_intake: 1,
   qa_review: 2,
   rnd_review: 2,
   executor_consolidation: 2,
@@ -22,13 +20,15 @@ const RESUBMIT_HOURS = {
 };
 
 const TASK_TYPES = [
-  "executor_intake",
   "qa_review",
   "rnd_review",
   "executor_consolidation",
   "accounting_review",
   "director_review",
 ];
+
+/** Created when Sales submits; SLA clock starts at submit time. */
+const SUBMIT_TASK_TYPES = ["qa_review", "rnd_review"];
 
 function slaHoursForTask(taskType, cycleType) {
   const table = cycleType === "re_submit" ? RESUBMIT_HOURS : NEW_HOURS;
@@ -49,4 +49,11 @@ function computeSlaAlertState(startedAt, deadlineAt, completedAt, now = new Date
   return "normal";
 }
 
-module.exports = { slaHoursForTask, TASK_TYPES, computeSlaAlertState, NEW_HOURS, RESUBMIT_HOURS };
+module.exports = {
+  slaHoursForTask,
+  TASK_TYPES,
+  SUBMIT_TASK_TYPES,
+  computeSlaAlertState,
+  NEW_HOURS,
+  RESUBMIT_HOURS,
+};

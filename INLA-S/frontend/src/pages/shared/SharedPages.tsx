@@ -32,7 +32,7 @@ export function SharedIndexPage() {
   return (
     <>
       <PageTitle title="Trạng thái và hộp thoại dùng chung" kicker="SHR" />
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="form-grid form-grid--2 form-grid--tight">
         {links.map(([to, label]) => (
           <Link key={to} to={to} className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white px-4 py-3 text-sm font-medium">
             {label}
@@ -75,7 +75,7 @@ export function ValidationPage() {
       <PageTitle kicker="SHR-14 · Kiểm tra dữ liệu" title="Thông tin liên hệ" />
       <p className="mb-4 text-sm">Vui lòng kiểm tra và hoàn thiện các thông tin bên dưới.</p>
       <Card>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="form-grid form-grid--2">
           <Field label="Họ và tên" required error="Vui lòng nhập thông tin bắt buộc" />
           <Field label="Email" value="nguyenvana@inla.vn" />
           <Field label="Số điện thoại" value="0901 234 567" />
@@ -101,12 +101,13 @@ export function ForbiddenPage() {
 }
 
 export function NotFoundPage() {
+  const { user } = useAuth();
   return (
     <div className="grid min-h-[420px] place-items-center text-center">
       <div>
         <h1 className="font-[family-name:var(--font-serif)] text-2xl font-bold">Không tìm thấy dữ liệu</h1>
         <p className="mt-2 text-sm text-[var(--color-text-muted)]">Bản ghi bạn đang tìm không tồn tại hoặc đã bị xóa.</p>
-        <div className="mt-6"><Button to="/dashboard">Về trang chủ</Button></div>
+        <div className="mt-6"><Button to={homeFor(user?.groups ?? [])}>Về trang chủ</Button></div>
       </div>
     </div>
   );
@@ -116,7 +117,7 @@ export function UploadStatesPage() {
   return (
     <>
       <PageTitle kicker="SHR-10 · Upload/Dropzone" title="Trạng thái tải tệp" />
-      <div className="grid gap-4">
+      <div className="form-grid">
         <Card><p className="mb-3 text-sm font-semibold">01 · Mặc định</p><Dropzone /></Card>
         <Card><p className="mb-3 text-sm font-semibold">02 · Đang tải lên</p><Dropzone state="uploading" /></Card>
         <Card><p className="mb-3 text-sm font-semibold">03 · Đã tải lên</p><Dropzone state="done" /></Card>

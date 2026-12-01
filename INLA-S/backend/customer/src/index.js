@@ -27,6 +27,8 @@ exports.handler = async (event) => {
     if (key === "GET /customers/{code}/contacts/{contactId}") return contacts.get(event);
     if (key === "PUT /customers/{code}/contacts/{contactId}") return contacts.update(event);
     if (key === "POST /customers/{code}/contacts/{contactId}/deactivate") return contacts.deactivate(event);
+    if (key === "GET /customers/{code}/contacts/{contactId}/history")
+      return contacts.listHistory(event);
     if (key === "GET /customers/{code}/sales") return sales.list(event);
     if (key === "POST /customers/{code}/sales") return sales.add(event);
     if (key === "POST /customers/{code}/sales/{salesUsername}/remove") return sales.remove(event);

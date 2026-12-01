@@ -17,12 +17,12 @@ Node.js 20 function for the INLA-S staff directory. API Gateway invokes `src/ind
 
 ## Routes
 
-Every route requires a Cognito access token. API Gateway rejects a missing or invalid token. The function then requires the `ADMIN` group and returns `403` otherwise.
+Every route requires a Cognito access token. API Gateway rejects a missing or invalid token. `GET /users` then allows `ADMIN` or `SALES`. `GET /users/{username}` allows any authenticated user to read their own profile, and `ADMIN` to read any user. Other routes require the `ADMIN` group and return `403` otherwise.
 
 | Method | Path | Action |
 | --- | --- | --- |
 | GET | `/users` | List users. Optional query: `q`, `role`, `enabled=true\|false`. |
-| GET | `/users/{username}` | Get one user. `username` is the email address. |
+| GET | `/users/{username}` | Get one profile. `ADMIN` may read any username. Any other authenticated user may read only their own. |
 | POST | `/users` | Create a user and email a temporary password. |
 | PUT | `/users/{username}` | Update name, phone, level, or role. Email cannot change. |
 | POST | `/users/{username}/disable` | Disable the user. An admin cannot disable their own account. |
@@ -49,6 +49,12 @@ Create body:
   "role": "SALES",
   "level": "staff"
 }
+```
+
+## Tests
+
+```powershell
+npm test
 ```
 
 ## Errors

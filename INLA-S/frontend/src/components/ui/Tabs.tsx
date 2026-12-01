@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
 
 export function TabRow({ tabs }: { tabs: { to: string; label: string; end?: boolean }[] }) {
   return (
@@ -25,9 +26,10 @@ export function TabRow({ tabs }: { tabs: { to: string; label: string; end?: bool
   );
 }
 
-export function quoteTabs(code: string): { to: string; label: string; end?: boolean }[] {
+export function quoteTabs(code: string, groups: readonly string[]): { to: string; label: string; end?: boolean }[] {
   const base = `/quotations/${encodeURIComponent(code)}`;
-  return [
+  const permitted = mapPermittedURLs([...groups]);
+  const tabs: { to: string; label: string; end?: boolean }[] = [
     { to: base, label: "Yêu cầu Sales", end: true },
     { to: `${base}/qa`, label: "Kỹ thuật (QA - R&D)" },
     { to: `${base}/consolidation`, label: "Tổng hợp" },
@@ -36,21 +38,16 @@ export function quoteTabs(code: string): { to: string; label: string; end?: bool
     { to: `${base}/files`, label: "Tệp đính kèm" },
     { to: `${base}/history`, label: "Lịch sử" },
   ];
+  return tabs.filter((tab) => canAccessPath(permitted, tab.to));
 }
 
-export type CustomerTabCounts = { contacts?: number; sales?: number; quotes?: number };
-
-function tabLabel(base: string, count?: number): string {
-  return count != null ? `${base} (${count})` : base;
-}
-
-export function customerTabs(code: string, counts: CustomerTabCounts = {}): { to: string; label: string; end?: boolean }[] {
+export function customerTabs(code: string): { to: string; label: string; end?: boolean }[] {
   const base = `/customers/${encodeURIComponent(code)}`;
   return [
     { to: base, label: "Thông tin", end: true },
-    { to: `${base}/contacts`, label: tabLabel("Người liên hệ", counts.contacts) },
-    { to: `${base}/sales`, label: tabLabel("Sales liên quan", counts.sales) },
-    { to: `${base}/quotes`, label: tabLabel("Báo giá", counts.quotes) },
+    { to: `${base}/contacts`, label: "Người liên hệ" },
+    { to: `${base}/sales`, label: "Sales liên quan" },
+    { to: `${base}/quotes`, label: "Báo giá" },
     { to: `${base}/history`, label: "Lịch sử thay đổi" },
   ];
 }

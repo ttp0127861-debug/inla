@@ -1,8 +1,18 @@
-import type { EntityStatus } from "../../api/customers";
+import type { ContactEntityStatus, CustomerEntityStatus } from "../../api/customers";
 import { HoverTooltip } from "./HoverTooltip";
 
-function labelFor(status: EntityStatus): string {
-  return status === "active" ? "Hoạt động" : "Ngừng hoạt động";
+type CustomerOrContactStatus = CustomerEntityStatus | ContactEntityStatus;
+type SalesStyleStatus = "active" | "inactive";
+
+function isActiveStatus(status: CustomerOrContactStatus | SalesStyleStatus): boolean {
+  if (typeof status === "number") return status === 1;
+  return status === "active";
+}
+
+function labelFor(status: CustomerOrContactStatus | SalesStyleStatus, variant: "customer" | "contact"): string {
+  const active = isActiveStatus(status);
+  if (variant === "contact") return active ? "đang dùng" : "ngưng dùng";
+  return active ? "Hoạt động" : "Ngừng hoạt động";
 }
 
 function Glyph({ active }: { active: boolean }) {
@@ -23,9 +33,15 @@ function Glyph({ active }: { active: boolean }) {
   );
 }
 
-export function EntityStatusIcon({ status }: { status: EntityStatus }) {
-  const label = labelFor(status);
-  const active = status === "active";
+export function EntityStatusIcon({
+  status,
+  variant = "customer",
+}: {
+  status: CustomerOrContactStatus | SalesStyleStatus;
+  variant?: "customer" | "contact";
+}) {
+  const label = labelFor(status, variant);
+  const active = isActiveStatus(status);
 
   return (
     <HoverTooltip title={label} lines={[label]}>

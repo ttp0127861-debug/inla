@@ -1,20 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
-import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
-import { IconAction } from "../../components/ui/IconAction";
 import { DataTable, PageTitle } from "../../components/ui/DataTable";
+import { TaskPriorityTable } from "../dashboard/dashboardShared";
 import { quotationsErrorMessage } from "../../api/quotations";
+import { viewerIsSales } from "../../lib/quotationAccess";
 import { loadTaskInbox, type SlaFilter, type TaskInboxRow } from "../../lib/taskInbox";
 import { QuoteChrome } from "../quotation/QuotePages";
-
-function IconHandle() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-[18px] w-[18px]" aria-hidden>
-      <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 const SLA_FILTERS: { id: SlaFilter; label: string }[] = [
   { id: "all", label: "Tất cả" },
@@ -25,6 +16,7 @@ const SLA_FILTERS: { id: SlaFilter; label: string }[] = [
 
 export function TaskListPage() {
   const { user } = useAuth();
+  const salesOnly = viewerIsSales(user);
   const [filter, setFilter] = useState<SlaFilter>("all");
   const [rows, setRows] = useState<TaskInboxRow[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,10 +27,13 @@ export function TaskListPage() {
     let active = true;
     setLoading(true);
     setError(null);
-    loadTaskInbox(user.groups, filter)
+    loadTaskInbox(user, salesOnly ? filter : "all")
       .then((result) => {
         if (!active) return;
-        setRows(result);
+        setRows(result.rows);
+        if (result.quotationListForbidden) {
+          setError("API chưa cấp quyền liệt kê toàn bộ báo giá — đang hiển thị task inbox.");
+        }
         setLoading(false);
       })
       .catch((loadError: unknown) => {
@@ -49,48 +44,39 @@ export function TaskListPage() {
     return () => {
       active = false;
     };
-  }, [user, filter]);
+  }, [user, filter, salesOnly]);
 
   return (
     <>
       <PageTitle
-        title="Danh sách ưu tiên SLA"
+        title={salesOnly ? "Danh sách ưu tiên SLA" : "Danh sách báo giá"}
         aside={
-          <div className="flex flex-wrap gap-2 text-sm">
-            {SLA_FILTERS.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFilter(id)}
-                className={`rounded-[var(--radius-md)] border px-3 py-2 transition-colors ${
-                  filter === id
-                    ? "border-[var(--color-action-primary)] bg-[#eff6ff] font-semibold text-[var(--color-action-primary)]"
-                    : "border-[var(--color-border)] bg-white hover:bg-[#f9fafb]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          salesOnly ? (
+            <div className="flex flex-wrap gap-2 text-sm">
+              {SLA_FILTERS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFilter(id)}
+                  className={`rounded-[var(--radius-md)] border px-3 py-2 transition-colors ${
+                    filter === id
+                      ? "border-[var(--color-action-primary)] bg-[#eff6ff] font-semibold text-[var(--color-action-primary)]"
+                      : "border-[var(--color-border)] bg-white hover:bg-[#f9fafb]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : undefined
         }
       />
       {error ? <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{error}</p> : null}
-      <DataTable
+      <TaskPriorityTable
+        rows={rows ?? []}
         loading={loading}
-        emptyHint="Không có task đang mở phù hợp vai trò của bạn."
-        skeletonCells={["link", "barWide", "barNarrow", "barWide", "barNarrow", "pill", "link"]}
-        columns={["Mã BG", "Khách hàng", "Loại vòng", "Công đoạn xử lý", "Hạn xử lý", "Cảnh báo SLA", "Hành động"]}
-        rows={(rows ?? []).map((row) => [
-          <Link to={row.actionHref} className="font-semibold text-[var(--color-action-primary)]">
-            {row.quotationCode}
-          </Link>,
-          row.customerName,
-          row.cycleLabel,
-          row.stepLabel,
-          row.deadlineLabel,
-          <SlaIndicatorBadge state={row.slaState} />,
-          <IconAction label="Xử lý" to={row.actionHref} icon={<IconHandle />} />,
-        ])}
+        salesTaskSteps={salesOnly}
+        emptyHint={salesOnly ? "Không có task đang mở phù hợp vai trò của bạn." : "Không có báo giá (trừ nháp)."}
       />
     </>
   );

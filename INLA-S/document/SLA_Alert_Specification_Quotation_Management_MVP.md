@@ -50,11 +50,6 @@ Code đề xuất
 Báo giá mới
 Re-submit
 Actor
-Trưởng phòng Kế hoạch tiếp nhận
-EXECUTOR_INTAKE
-2 giờ
-1 giờ
-EXECUTOR
 QA xử lý
 QA_REVIEW
 4 giờ
@@ -114,14 +109,11 @@ Tính 24/7.
 Task
 SLA bắt đầu
 SLA kết thúc
-EXECUTOR_INTAKE
-Sales Submit thành công và task được tạo.
-EXECUTOR bấm Hoàn thành.
 QA_REVIEW
-EXECUTOR Intake hoàn thành và QA task được tạo.
+Sales Submit thành công và task được tạo.
 QA bấm Hoàn thành.
 RND_REVIEW
-EXECUTOR Intake hoàn thành và R&D task được tạo.
+Sales Submit thành công và task được tạo.
 R&D bấm Hoàn thành.
 EXECUTOR_CONSOLIDATION
 Cả QA và R&D hoàn thành; task tổng hợp được tạo.
@@ -629,11 +621,11 @@ ID
 Kịch bản
 Kết quả mong đợi
 SLA-T01
-Tạo NEW EXECUTOR intake
-Duration 2h; deadline đúng.
+Tạo NEW QA và R&D
+Hai SLA bắt đầu lúc Sales gửi. Duration 4 giờ.
 SLA-T02
-Tạo RE_SUBMIT intake
-Duration 1h.
+Tạo RE_SUBMIT QA và R&D
+Duration 2 giờ mỗi task. Không có SLA tiếp nhận.
 SLA-T03
 QA/R&D được tạo cùng lúc
 Hai SLA độc lập, cùng start logic.

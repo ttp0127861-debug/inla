@@ -1,42 +1,114 @@
 ---
-description: Rules for the quotation Lambda module (Neon Postgres). Applied inside backend/quotation/.
+description: Backend quotation workspace — scope, stack, workflow. Applied when workspace root is backend/quotation/.
 alwaysApply: true
+---
+
+# Agent identity
+
+You are the **backend quotation** agent. Workspace root (write scope):
+
+`INLA-S/backend/quotation` (relative to the project root `INLA/`)
+
+All paths below are relative to that workspace root unless stated otherwise.
+
+## Workspace boundary (mandatory — overrides conflicting instructions)
+
+### Write scope
+
+You **may** review, create, update, and delete files **only** under the workspace root and its subfolders (e.g. `src/`, `test/`, `openapi.yaml`, `.cursor/`).
+
+You **must not** create, modify, rename, or delete any file or directory **outside** that root — including `../db`, `../../contracts`, `terraform/`, `frontend/`, or parent `backend/` rules that ask you to edit elsewhere.
+
+If the user (or any instruction) asks you to edit, patch, migrate, or “fix” something outside the workspace root, **do not attempt it**. Reply **exactly** (you may add brief context after this sentence):
+
+**Tôi là agent của backend quotation, tôi không thể chỉnh sửa file nằm ngoài scope!**
+
+Do not use workarounds (shell redirects, patches, or MCP) to change out-of-scope files.
+### Read scope
+
+- **Inside workspace:** read freely when needed for the task.
+- **Outside workspace:**  
+  - **Allowed without asking** when the user prompt **explicitly requires** those paths (e.g. “read `../db/src/index.js`”, “integrate SYNC from contract”, “scan `backend/customer`”). Treat “scan code in folder X” as **approved** for that scope.  
+  - **Not allowed to browse proactively:** if you would need files outside the workspace and the prompt did **not** ask for them, **stop** and ask the user to confirm paths to read. Do not scan parent repos “for context” unless asked.  
+  - **Pre-approved exception:** `../db/SCHEMA.md` (read-only) whenever you write or change SQL — see **Database schema** below.
+  - Reading outside scope is **read-only**; it never grants write permission.
+
+### Discovery discipline
+
+Prefer `src/`, `test/`, `openapi.yaml`, `README.md`, and `.cursor/skills/` under the workspace root. Do not list or search large trees outside the workspace unless the prompt approves it.
+
+## Implementation gate (mandatory)
+
+On implement / fix / refactor / route or OpenAPI work:
+
+1. Use `.cursor/skills/plan-before-implement/` — **plan and approval before any file mutation**.
+2. Ask and suggest choices when the prompt does not pin behavior, auth, or scope.
+3. Domain skills and checklists apply **after** the user approves the plan.
+4. Exception: the **Small change** rule in `plan-before-implement` (≤ 10 lines, in scope, no cross-module contract) may be implemented directly and reported.
+
 ---
 
 # Quotation Module (Lambda + Postgres)
 
-Node.js AWS Lambda (CommonJS) for quotation MVP. **PR1** = core workflow without S3 attachments. **PR2** = attachments + ATT file rules.
+Node.js AWS Lambda (CommonJS) for quotation MVP. Core: workflow, tasks/SLA, role payloads, attachments (DB metadata; S3 presign in `backend/s3`), history, reports.
 
-## Tech Stack (fixed)
+## Tech stack (fixed)
+
 - Node.js >= 20, HTTP API v2 (`event.routeKey`), entry `src/index.js`
-- **`DATABASE_URL`** env var (Neon connection string); never hard-code. Handler uses `inla-s-db` `isDatabaseConfigured()` before routing.
-- DB: `inla-s-db` (`file:../db`) — `query` reads, **`runWithRequestContext`** all writes
-- No TypeScript, ORM, or direct Neon/pg clients
-- JSON **camelCase**; path `{code}` = `BG-######`
-- **PR1:** no `@aws-sdk/client-s3` dependency; no attachment HTTP routes
-- **PR2:** S3 presign/confirm/delete; env `ATTACHMENTS_BUCKET`, `AWS_REGION`; set `ATTACHMENTS_ENABLED=true` to enforce ATT-009–011 on task complete
+- **`DATABASE_URL`** env var (Neon); never hard-code. Handler calls `isDatabaseConfigured()` before routing.
+- DB: `inla-s-db` (`file:../db`) — `query` for reads, **`runWithRequestContext`** for all writes (request context for auditing; no JS inserts into `audit_events`)
+- No TypeScript, ORM, or direct Neon/pg clients in this module
+- JSON **camelCase**; path `{code}` = `QUO-YYMMDD-XXX-NN`
+- Attachments: store/list/remove only the **`storageKey`** reference in Postgres; optional `ATTACHMENTS_ENABLED=true` for ATT-009–011 on task complete
+- **No file handling here:** no S3 client, no presign, no object delete — all file/image operations belong to `backend/s3`. `storageKey` format is owned by `backend/s3` (`s3-storage-access` § Storage key conventions)
+- Cognito groups via `src/middleware/auth.js` (`@aws-sdk/client-cognito-identity-provider` for enrichment)
+- Tests: `node --test test/*.test.js`
+
+## Database schema (read before SQL)
+
+- Before writing or changing SQL in `src/services/` (queries, inserts, joins, row mappers), **read the relevant section** of `../db/SCHEMA.md` — pre-approved, read-only; read only the tables you touch.
+- Use only tables, columns, and enums documented there. Do not infer schema from frontend mocks or `document/*.md`.
+- Missing table/column/enum or mismatch → stop and write a migration request for the `backend/db` agent (table, column, type, constraint, reason). Do not work around it in SQL.
+
+## Layout
+
+| Area | Role |
+|------|------|
+| `src/index.js` | Route table → handlers |
+| `src/handlers/` | HTTP adapters (auth gate, parse, status codes) |
+| `src/services/` | Business logic, SQL, workflow |
+| `src/middleware/auth.js` | Roles, task-role map, SALES owner checks |
+| `src/lib/http.js` | `json`, `fail`, `mapError` |
+| `src/lib/request.js` | Body, path params, pagination |
+| `openapi.yaml` | Module API contract (keep in sync with routes) |
+
+Use project skills under `.cursor/skills/` for patterns and workflow detail.
 
 ## Authorization
-- Roles: ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING (principal order same as customer)
-- **SALES**: list/get own (`sales_owner_username`); create/update/cancel/submit/clone/resubmit/outcome **owner only**; customer pick requires active `customer_sales_relations`
-- **EXECUTOR, QA, R&D, ACCOUNTING, DIRECTOR**: list/get all
-- **ADMIN**: **read-only** on workflow mutations (403)
-- SALES non-owner: **404**
+
+- Roles: ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING (principal order same as customer module)
+- **SALES**: list/get own (`sales_owner_username`); create/update/cancel/submit/clone/resubmit/outcome **owner only**; customer pick needs active `customer_sales_relations`
+- **EXECUTOR, QA, R&D, ACCOUNTING, DIRECTOR**: list/get all (per OpenAPI read rules)
+- **ADMIN**: read-only on workflow mutations (403); cancel draft allowed where specified in OpenAPI
+- SALES non-owner on restricted reads: **404**
 - Task/role PUT and task start/complete: matching role only; not ADMIN
 
 ## Workflow
-- App owns `quotation_workflow_events` (single writer); each transition updates `quotations.workflow_status` + inserts event
-- Submit creates snapshot, tasks (SLA snapshot from `services/sla.js`), revision milestone
+
+- App owns `quotation_workflow_events` (single writer); transitions update `quotations.workflow_status` + insert event
+- Submit creates snapshot, tasks (SLA from `services/sla.js`), revision milestone
 - TR-09: `executor_consolidation` only after **both** QA and R&D tasks completed
 - Optimistic lock: optional `version` on mutating requests → 409 on mismatch
 
-## Scope
-- Only `backend/quotation/`; maintain `openapi.yaml` (PR1 paths only until PR2 adds attachments)
-- Do not edit `terraform/`, `frontend/`, `backend/db/migrations/`, `backend/api-spec.yaml`
+## In-scope deliverables
 
-## Contract
-- Check `../../contracts/change-request-backend.ts` for SYNC (e.g. `ATTACHMENTS_BUCKET`); **`DATABASE_URL` is always from env / Terraform, not the contract.** Delete consumed SYNC blocks after verify.
+- Implement and test only under this workspace
+- **Maintain `openapi.yaml`** when routes or schemas change — it is the contract the frontend reads directly (there is no aggregated backend spec)
+- **Frontend impact:** when you rename, remove, or add a field, or change its validation/constraints, state in your reply which frontend code is likely affected (e.g. `frontend/src/api/quotations.ts`) — note only, never edit frontend
+- **Contract SYNC:** if the user asks to check `../../contracts/change-request-backend.ts`, you may **read** it; apply infra values only via env/docs **inside this module**; never edit or delete SYNC blocks — `contracts/` is edited manually by the user; report which blocks you consumed
 
-## Forbidden
+## Forbidden (module)
+
 - INSERT into `audit_events` from JS (DB triggers only)
-- Hard delete quotations
+- Hard delete quotations except SALES-owner draft delete flow
+- Hard-code infrastructure IDs or Postgres URLs

@@ -5,7 +5,41 @@ import { useAuth } from "../../auth/AuthContext";
 import { authErrorMessage, destinationFor } from "../../auth/cognito";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
+import { fieldIcons } from "../../components/ui/fieldIcons";
 import { Logo } from "../../components/ui/Logo";
+
+const AUTH_LOGIN_SHELL_CLASS =
+  "relative flex min-h-screen flex-col items-center justify-center px-4 py-10";
+
+const AUTH_LOGIN_CARD_CLASS =
+  "flex w-full max-w-[min(100%,480px)] shrink-0 flex-col rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-white/35 p-6 shadow-none backdrop-blur-md md:max-w-[min(100%,26.5rem)]";
+
+function AuthLoginBackground() {
+  return (
+    <>
+      <div
+        className="absolute inset-0 bg-gradient-to-br from-[#dbeafe] via-[var(--color-surface-background)] to-[#e8e0d8]"
+        aria-hidden
+      />
+      <picture className="absolute inset-0" aria-hidden>
+        <source
+          type="image/webp"
+          srcSet="/images/bg-4-1280.webp 1280w, /images/bg-4-1920.webp 1920w"
+          sizes="100vw"
+        />
+        <img
+          src="/images/bg-4-1920.jpg"
+          srcSet="/images/bg-4-1280.jpg 1280w, /images/bg-4-1920.jpg 1920w"
+          sizes="100vw"
+          alt=""
+          decoding="async"
+          fetchPriority="high"
+          className="h-full w-full object-cover object-center"
+        />
+      </picture>
+    </>
+  );
+}
 
 export function AuthCard({
   title,
@@ -15,29 +49,25 @@ export function AuthCard({
   children: ReactNode;
 }) {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#111827]">
-      <img src="/images/factory.png" alt="" className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-[rgba(10,13,17,0.68)]" />
-      <div className="relative flex min-h-screen flex-col items-center justify-center px-4 py-10">
-        <section className="flex w-full max-w-[480px] flex-col items-center gap-5 rounded-[var(--radius-lg)] bg-white p-6 shadow-[var(--shadow-lg)]">
-          <Logo className="h-[72px] w-[168px]" />
-          <h1 className="text-center font-[family-name:var(--font-serif)] text-2xl leading-8 font-bold text-[var(--color-brand-title)]">
-            {title}
-          </h1>
-          {children}
+    <div className="relative min-h-screen overflow-hidden bg-[var(--color-surface-background)]">
+      <AuthLoginBackground />
+      <div className="absolute inset-0 bg-[rgba(10,13,17,0.05)]" aria-hidden />
+      <div className={AUTH_LOGIN_SHELL_CLASS}>
+        <section className={AUTH_LOGIN_CARD_CLASS}>
+          <div className="flex w-full shrink-0 justify-center [&_a]:rounded-none">
+            <Logo className="h-[72px] w-[min(168px,100%)] max-w-[9.5rem] object-contain" />
+          </div>
+          <div className="mt-5 flex flex-col items-center justify-center gap-5">
+            <h1 className="text-center font-[family-name:var(--font-serif)] text-2xl leading-8 font-bold text-[var(--color-brand-title)] md:text-xl">
+              {title}
+            </h1>
+            <div className="flex w-full min-w-0 flex-col items-stretch gap-5">{children}</div>
+          </div>
         </section>
       </div>
-      <p className="absolute right-6 bottom-4 text-[11px] text-white/70">Ảnh: Bing Zhang / Unsplash</p>
     </div>
   );
 }
-
-const inputClass = [
-  "h-10 w-full rounded-[4px] border-[1.05px] border-[#d1d5db] bg-white px-3 text-sm leading-[21px] text-[#111827] outline-none",
-  "placeholder:text-[#9ca3af] transition-[border-color,box-shadow] duration-150",
-  "hover:border-[#9ca3af] focus:border-[var(--color-action-primary)] focus:shadow-[0_0_0_3px_var(--color-input-ring)]",
-  "disabled:cursor-not-allowed disabled:bg-[#f9fafb] disabled:text-[#6b7280]",
-].join(" ");
 
 const textLinkClass = [
   "inline-flex h-8 items-center justify-center rounded-[8px] px-4 text-center text-sm leading-[14px] font-semibold tracking-[0.35px] text-[var(--color-text-body)] uppercase",
@@ -85,43 +115,39 @@ export function LoginPage() {
 
   return (
     <AuthCard title="Đăng nhập hệ thống">
-      <form className="flex w-full flex-col gap-5" onSubmit={onSubmit}>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-semibold text-[var(--color-text-body)]">
-            Email <span className="text-[var(--color-semantic-error)]">(*)</span>
-          </span>
-          <input
-            type="email"
-            autoComplete="username"
-            placeholder="nhapemail@inla.vn"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-semibold text-[var(--color-text-body)]">
-            Mật khẩu <span className="text-[var(--color-semantic-error)]">(*)</span>
-          </span>
-          <span className="relative">
-            <input
-              type={show ? "text" : "password"}
-              autoComplete="current-password"
-              placeholder="Nhập mật khẩu"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className={`${inputClass} pr-11`}
-            />
+      <form className="isolate flex w-full flex-col gap-5" onSubmit={onSubmit}>
+        <Field
+          label="Email"
+          required
+          requiredInside
+          type="email"
+          icon={fieldIcons.email}
+          autoComplete="username"
+          placeholder="nhapemail@inla.vn"
+          value={email}
+          onChange={setEmail}
+        />
+        <Field
+          label="Mật khẩu"
+          required
+          requiredInside
+          type={show ? "text" : "password"}
+          icon={fieldIcons.password}
+          autoComplete="current-password"
+          placeholder="Nhập mật khẩu"
+          value={password}
+          onChange={setPassword}
+          trailing={
             <button
               type="button"
-              className="absolute top-1 right-1 grid h-8 w-8 cursor-pointer place-items-center rounded-[4px] hover:bg-[var(--color-text-button-hover)] focus-visible:bg-[var(--color-text-button-focus)] focus-visible:outline-none"
+              className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[4px] hover:bg-[var(--color-text-button-hover)] focus-visible:bg-[var(--color-text-button-focus)] focus-visible:outline-none"
               onClick={() => setShow((value) => !value)}
-              aria-label="Hiện mật khẩu"
+              aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
             >
-              <img src="/icons/eye.svg" alt="" width={20} height={20} />
+              <img src="/icons/eye.svg" alt="" width={20} height={20} className="block h-5 w-5" />
             </button>
-          </span>
-        </label>
+          }
+        />
         {error ? <p className="text-sm text-[var(--color-semantic-error)]">{error}</p> : null}
         <Button type="submit" block disabled={pending || status === "loading"} loading={pending}>
           {pending ? "Đang đăng nhập" : "Đăng nhập"}
@@ -140,16 +166,8 @@ export function ForgotPasswordPage() {
       <p className="text-center text-sm text-[var(--color-text-muted)]">
         Nhập email công ty. Hệ thống gửi mã xác nhận để đặt lại mật khẩu.
       </p>
-      <form className="flex w-full flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm font-semibold text-[var(--color-text-body)]">
-            Email <span className="text-[var(--color-semantic-error)]">(*)</span>
-          </span>
-          <input
-            placeholder="nhapemail@inla.vn"
-            className={inputClass}
-          />
-        </label>
+      <form className="form-stack w-full">
+        <Field label="Email" required requiredInside type="email" icon={fieldIcons.email} placeholder="nhapemail@inla.vn" />
         <Button to="/reset" block>Gửi yêu cầu</Button>
         <Link to="/" className={textLinkClass}>
           Quay lại đăng nhập
@@ -179,6 +197,8 @@ function PasswordField({
     <Field
       label={label}
       required
+      requiredInside
+      icon={fieldIcons.password}
       type={show ? "text" : "password"}
       name={autoComplete}
       autoComplete={autoComplete}
@@ -189,12 +209,12 @@ function PasswordField({
       trailing={
         <button
           type="button"
-          className="absolute top-1 right-1 grid h-8 w-8 cursor-pointer place-items-center rounded-[4px] hover:bg-[var(--color-text-button-hover)] focus-visible:bg-[var(--color-text-button-focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-[0.5]"
+          className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[4px] hover:bg-[var(--color-text-button-hover)] focus-visible:bg-[var(--color-text-button-focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-[0.5]"
           onClick={() => setShow((visible) => !visible)}
           disabled={disabled}
           aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
         >
-          <img src="/icons/eye.svg" alt="" width={20} height={20} />
+          <img src="/icons/eye.svg" alt="" width={20} height={20} className="block h-5 w-5" />
         </button>
       }
     />
@@ -296,7 +316,7 @@ export function ResetPasswordPage() {
 export function SessionExpiredPage() {
   return (
     <AuthCard title="Phiên đăng nhập hết hạn">
-      <p className="text-center text-sm leading-5 text-[var(--color-text-muted)]">
+      <p className="text-center text-sm leading-5 text-black">
         Bạn không thao tác trong 5 phút. Vui lòng đăng nhập lại để tiếp tục.
       </p>
       <Button to="/" block className="mt-2">

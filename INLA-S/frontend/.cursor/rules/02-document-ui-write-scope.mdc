@@ -1,0 +1,32 @@
+---
+description: Write exception for per-screen UI specs under INLA-S document/ui (frontend agents).
+alwaysApply: true
+---
+
+# Document UI write scope (exception)
+
+Supplements **`00-frontend-scope.mdc`**. When both apply, this rule **only** expands **write** access for the path below; it does not change any other rule.
+
+## Allowed writes (in addition to `frontend/`)
+
+Frontend agents **may** create, update, and delete files under:
+
+| Path | Notes |
+|------|--------|
+| `../document/ui/` | Relative to workspace root `frontend/` |
+| `C:\Users\ttp01\Downloads\INLA\INLA-S\document\ui\` | Same tree — all subdirectories included (`QUO/`, `shared/`, `_shared/`, …) |
+
+Use for per-screen UI specifications (`screens.md`, `validations.md`, `buttons.md`, `layout.md`, `README.md`, index updates under `document/ui/`), aligned with `document/ui/README.md` and skill `frontend-screen-ui-spec` when the user asks for screen/UI documentation.
+
+## Still forbidden (unchanged)
+
+- Any other path outside `frontend/` **except** this `document/ui/` tree — including `../document/` **outside** `ui/`, `../backend/`, `../contracts/`, `../terraform/`, and the rest of parent `INLA-S/`.
+- Read-only rules in `00-frontend-scope.mdc` (e.g. `../backend/<module>/openapi.yaml`) are unchanged.
+
+## Refusal wording
+
+Do **not** reply with *«Tôi là agent của frontend, tôi không thể chỉnh sửa file nằm ngoài scope!»* when the requested edits are **only** under `document/ui/` (paths above).
+
+## Plan gate
+
+Edits under `document/ui/` still follow **`01-implement-plan-gate.mdc`** (plan + approval when required); this rule is **scope only**, not a waiver for planning.

@@ -1,6 +1,6 @@
 const { json, fail } = require("../lib/http");
 const { readBody, pathParam, parsePagination } = require("../lib/request");
-const { loadCustomerForAccess } = require("../services/access");
+const { loadCustomerForAccess, loadCustomerByIdForAccess } = require("../services/access");
 const contactService = require("../services/contacts");
 const { parseCreateContact, parseUpdateContact } = require("../services/validation");
 
@@ -41,13 +41,30 @@ async function update(event) {
   if (loaded.response) return loaded.response;
   const existing = await contactService.getContact(loaded.customer.id, contactId);
   if (!existing) return fail(404, "NOT_FOUND", "Contact not found.");
+  const data = parseUpdateContact(readBody(event));
+  if (data.customerId !== undefined && data.customerId !== loaded.customer.id) {
+    const target = await loadCustomerByIdForAccess(event, data.customerId);
+    if (target.response) return target.response;
+  }
   const contact = await contactService.updateContact(
     event,
     loaded.customer.id,
     contactId,
-    parseUpdateContact(readBody(event))
+    data,
+    existing
   );
   return json(200, { contact });
+}
+
+async function listHistory(event) {
+  const code = pathParam(event, "code");
+  const contactId = pathParam(event, "contactId");
+  const loaded = await loadCustomerForAccess(event, code);
+  if (loaded.response) return loaded.response;
+  const pagination = parsePagination(event.queryStringParameters || {});
+  const result = await contactService.listContactHistory(loaded.customer.id, contactId, pagination);
+  if (!result) return fail(404, "NOT_FOUND", "Contact not found.");
+  return json(200, result);
 }
 
 async function deactivate(event) {
@@ -61,4 +78,4 @@ async function deactivate(event) {
   return json(200, { contact });
 }
 
-module.exports = { list, create, get, update, deactivate };
+module.exports = { list, create, get, update, deactivate, listHistory };

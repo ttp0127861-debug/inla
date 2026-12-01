@@ -68,7 +68,7 @@ Báo giá của tôi; Draft; Approved chưa cập nhật; Won/Lost; alert trong 
 Tạo báo giá; Tạo khách hàng; mở Draft; cập nhật outcome.
 EXECUTOR
 Task tiếp nhận/tổng hợp; warning/overdue; toàn bộ workflow.
-Mở công việc ưu tiên; Complete intake/consolidation.
+Mở công việc ưu tiên; Complete tổng hợp khi executor_consolidation.
 QA
 Task QA đang chờ/đang xử lý; warning/overdue.
 Mở QA task; nhập dữ liệu; upload; Complete.
@@ -104,7 +104,7 @@ Validate inline; cho biết field bắt buộc.
 Thêm Contact nếu cần.
 3
 Người liên hệ
-Với Doanh nghiệp, thêm ít nhất một Contact; Cá nhân có thể bỏ qua.
+Người liên hệ là tùy chọn lúc lưu, với cả hai loại khách.
 Lưu Contact và đánh dấu liên hệ chính nếu chọn.
 Quay lại form Customer.
 4
@@ -116,7 +116,7 @@ Chi tiết khách hàng.
 Chi tiết khách hàng
 Xem tổng quan, Contact, Sales liên quan và quotation được phép xem.
 Chỉ hiển thị quotation của Sales hiện tại.
-Có thể Tạo báo giá.
+Nút Tạo báo giá chỉ bật khi khách `status = 1` và có người liên hệ chính `status = 1`.
 
 5.2 Tạo và Submit báo giá mới
 Bước
@@ -132,7 +132,7 @@ Form báo giá.
 2
 Thông tin chung
 Chọn Customer và Người liên hệ.
-Chỉ trả Customer active có relation; Contact theo Customer Type.
+Dropdown gọi `GET /customers?status=1&hasPrimaryContact=true`, trong scope relation đang active. Contact trong form là người liên hệ đang dùng của khách đã chọn.
 Thông tin carton.
 3
 Thông tin carton
@@ -157,8 +157,8 @@ Confirmation dialog.
 7
 Xác nhận
 Xác nhận Submit.
-Tạo cycle NEW, task EXECUTOR_INTAKE và SLA; khóa dữ liệu Sales.
-Chi tiết read-only ở EXECUTOR_INTAKE.
+Tạo cycle NEW, task QA và task R&D, SLA của hai task bắt đầu lúc gửi; khóa dữ liệu Sales.
+Chi tiết read-only ở QA_RND_REVIEW.
 
 5.3 Quản lý Draft và Hủy
 Bước
@@ -169,7 +169,7 @@ Phản hồi hệ thống
 1
 Danh sách báo giá
 Lọc “Bản nháp” và mở báo giá.
-Hiển thị action Sửa/Hủy nếu Owner.
+Hiển thị Sửa và Xóa nếu Owner. Admin thấy Hủy.
 Form Draft.
 2
 Form Draft
@@ -178,13 +178,13 @@ Lưu revision và cập nhật thời gian.
 DRAFT.
 3
 Form/Chi tiết
-Chọn “Hủy báo giá”.
+Chọn “Hủy báo giá”. Chỉ Admin thấy nút này.
 Hiển thị cảnh báo không thể tiếp tục workflow.
 Confirm.
 4
 Confirmation
 Xác nhận Hủy.
-Backend kiểm tra DRAFT, chuyển CANCELLED và audit.
+Backend kiểm tra Admin và trạng thái chưa hủy, chuyển CANCELLED và audit.
 Chi tiết read-only.
 
 5.4 Clone báo giá
@@ -270,41 +270,12 @@ Lưu nháp/Submit.
 4
 Submit Re-submit
 Chọn “Gửi xử lý”.
-Validate, tạo task EXECUTOR_INTAKE với SLA Re-submit; khóa dữ liệu.
+Validate, tạo task QA và R&D với SLA Re-submit; khóa dữ liệu.
 Chi tiết workflow mới.
 
 6. UI Workflow - EXECUTOR
-6.1 Tiếp nhận yêu cầu
-Bước
-Màn hình/Điểm vào
-Thao tác người dùng
-Phản hồi hệ thống
-Điểm kết thúc/tiếp theo
-1
-Dashboard
-Xem “Công việc chờ tôi xử lý” và alert SLA.
-Sắp overdue trước, warning sau.
-Mở task intake.
-2
-Chi tiết báo giá
-Xem Customer, Contact, dữ liệu carton, attachment Sales và SLA.
-Dữ liệu Sales read-only; task panel active.
-Chọn action.
-3
-Task panel
-Tùy chọn “Bắt đầu xử lý”.
-Task → IN_PROGRESS; SLA không đổi.
-Tiếp tục xem.
-4
-Task panel
-Chọn “Hoàn thành” trực tiếp hoặc sau Start.
-Xác nhận; không có field chuyên môn bắt buộc.
-QA/R&D tasks.
-5
-Sau Complete
-Không thao tác thêm intake.
-Tạo đồng thời QA và R&D task/SLA; workflow QA_RND_REVIEW.
-Chi tiết read-only/chờ.
+6.1 Không còn tiếp nhận
+Executor không có màn tiếp nhận. Sau khi Sales gửi, báo giá ở QA_RND_REVIEW. Executor chỉ mở form tổng hợp khi workflow_status là executor_consolidation.
 
 6.2 Tổng hợp sau QA và R&D
 Bước
@@ -688,10 +659,10 @@ Action
 Nội dung cần xác nhận
 Input bổ sung
 Submit
-Báo giá sẽ được gửi sang Trưởng phòng Kế hoạch và không thể sửa trong khi xử lý.
+Báo giá sẽ được gửi sang QA và R&D và không thể sửa trong khi xử lý.
 Không.
-Hủy Draft
-Báo giá sẽ chuyển sang Đã hủy và không thể tiếp tục workflow.
+Hủy báo giá
+Admin xác nhận. Báo giá chuyển sang Đã hủy từ mọi trạng thái trừ đã hủy, và không thể tiếp tục workflow.
 Không.
 Hoàn thành Task
 Dữ liệu của phòng ban sẽ bị khóa sau khi hoàn thành.
@@ -795,8 +766,7 @@ UI-O02
 Director có nút Bắt đầu xử lý hay chỉ Approve/Reject.
 Task panel; SLA không đổi.
 UI-O03
-EXI intake có Ghi chú/Attachment tùy chọn hay bỏ hoàn toàn.
-Form scope nhỏ.
+Bước tiếp nhận đã bỏ. Không còn form EXI.
 UI-O04
 Widget cho Thời gian mong muốn và Thời gian sản xuất.
 Form controls.

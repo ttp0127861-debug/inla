@@ -7,11 +7,11 @@ Node.js ≥ 20 (CommonJS) Lambda for quotation MVP (workflow, tasks, role payloa
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres (same as `backend/db` migrations). |
-| `ATTACHMENTS_BUCKET` | For uploads | S3 bucket for presigned PUT (`presign` / `confirm`). |
-| `AWS_REGION` | For uploads | e.g. `ap-southeast-1` (default in code if unset). |
 | `ATTACHMENTS_ENABLED` | No | Set `true` to enforce ATT-009–011 minimum attachments on QA/R&D/consolidation **complete**. |
 
-Presign/confirm return **500** with a clear message if `ATTACHMENTS_BUCKET` is missing.
+S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lambda only stores attachment metadata (`POST …/attachments/confirm`, list, soft-delete).
+
+**Object key (client + confirm):** `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` — server rejects mismatched `storageKey`. Quota: **5** files per `(quotation, lineNumber, section)`. List filters: optional `lineNumber`, `section` (no `cycleId`). Requires DB migration adding `quotation_attachments.line_number` and dropping `cycle_id` usage.
 
 ## Setup
 
@@ -20,11 +20,11 @@ cd backend/quotation
 npm install
 ```
 
-Run migrations from `backend/db` first (includes `015_quotation_line_items` for PRICE-FORMAT line items).
+Run migrations from `backend/db` first (includes `025_line_sales_regions_and_execution`: line header + sales region tables + `quotation_line_items_flat_v` read view).
 
 ## Line items (PRICE-FORMAT)
 
-- Detail includes `lineItems[]` for the current cycle (LIN-01…09).
+- Detail includes nested `lineItems[]` (`QuotationLineItem` / `salesData.*`) for the current cycle (LIN-01…09); write APIs use flat `LineItemSalesInput`.
 - Sales draft `PUT /quotations/{code}` accepts `lineItems` as a **full replace** when the field is present (ignored: `unitPrice`).
 - Submit requires ≥ 1 valid line (LIN-02…06, LIN-08). Consolidation `PUT …/executor/consolidation` patches per-line `unitPrice` / `lineRemark`; complete consolidation requires LIN-07 on every line. EXC-04 (`productionLeadTime`) and single-row `unitPricePerPiece` are removed.
 
@@ -57,9 +57,10 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 
 ## QA / R&D per line
 
-- `GET /quotations/{code}` includes `qaData.qaLineData` and `rndData.rndLineData` (arrays; may be `[]`).
-- `PUT /quotations/{code}/qa` and `…/rnd` require **full** `qaLineData` / `rndLineData` arrays matching current `lineItems` (see OpenAPI `QaDataPut` / `RndDataPut`).
-- DB migration **016** (`qa_line_data`, `rnd_line_data` JSONB) — run from `backend/db`.
+- Lazy expand: `GET /quotations/{code}/line-items/{lineNumber}/qa` and `…/rnd` (tables `quotation_line_items_qa` / `quotation_line_items_rnd`, migration **037**).
+- `PUT` the same paths while `qa_review` / `rnd_review` is open (returns saved row).
+- Bulk `PUT /quotations/{code}/qa` and `…/rnd` remain but are **deprecated** (full `qaLineData` / `rndLineData` arrays).
+- `GET /quotations/{code}` no longer embeds `qaData` / `rndData` — use per-line GET.
 
 ## routeKey map (Terraform / HTTP API v2)
 
@@ -67,8 +68,12 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 |--------|------|------------|
 | GET | /tasks | `GET /tasks` |
 | GET | /quotations | `GET /quotations` |
-| POST | /quotations | `POST /quotations` |
 | GET | /quotations/{code} | `GET /quotations/{code}` |
+| GET | /quotations/{code}/line-items/{lineNumber}/sales | `GET /quotations/{code}/line-items/{lineNumber}/sales` |
+| GET | /quotations/{code}/line-items/{lineNumber}/qa | `GET /quotations/{code}/line-items/{lineNumber}/qa` |
+| PUT | /quotations/{code}/line-items/{lineNumber}/qa | `PUT /quotations/{code}/line-items/{lineNumber}/qa` |
+| GET | /quotations/{code}/line-items/{lineNumber}/rnd | `GET /quotations/{code}/line-items/{lineNumber}/rnd` |
+| PUT | /quotations/{code}/line-items/{lineNumber}/rnd | `PUT /quotations/{code}/line-items/{lineNumber}/rnd` |
 | PUT | /quotations/{code} | `PUT /quotations/{code}` |
 | POST | /quotations/{code}/cancel | `POST /quotations/{code}/cancel` |
 | POST | /quotations/{code}/submit | `POST /quotations/{code}/submit` |
@@ -84,8 +89,7 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | PUT | /quotations/{code}/executor/consolidation | `PUT /quotations/{code}/executor/consolidation` |
 | PUT | /quotations/{code}/accounting | `PUT /quotations/{code}/accounting` |
 | POST | /quotations/{code}/director/decision | `POST /quotations/{code}/director/decision` |
-| GET | /quotations/{code}/attachments | `GET /quotations/{code}/attachments` |
-| POST | /quotations/{code}/attachments/presign | `POST /quotations/{code}/attachments/presign` |
+| GET | /quotations/{code}/line-items/{lineNumber}/attachments/sales | `GET /quotations/{code}/line-items/{lineNumber}/attachments/sales` |
 | POST | /quotations/{code}/attachments/confirm | `POST /quotations/{code}/attachments/confirm` |
 | DELETE | /quotations/{code}/attachments/{attachmentId} | `DELETE /quotations/{code}/attachments/{attachmentId}` |
 | GET | /quotations/{code}/history | `GET /quotations/{code}/history` |
@@ -97,4 +101,4 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 
 ## Terraform handoff (PR2 + task inbox)
 
-After merge: Orchestrator → Terraform agent — S3 bucket, IAM for Lambda presign, **four attachment routes** above, **`GET /tasks`** (`listTaskInbox`), Lambda env (`ATTACHMENTS_BUCKET`, `AWS_REGION`, optional `ATTACHMENTS_ENABLED`), rebuild `dist/quotation.zip`, re-apply API stack.
+After merge: refresh aggregated API spec from module `openapi.yaml` (`backend/scripts/merge-api-spec.mjs` or repo sync). Terraform: quotation attachment routes are list/confirm/delete only; S3 presign lives on **`backend/s3`**.

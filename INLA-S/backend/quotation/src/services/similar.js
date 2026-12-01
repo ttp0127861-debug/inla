@@ -12,18 +12,18 @@ async function similarByProduct(row) {
   const result = await query(
     `${SELECT_QUOTATION}
      JOIN quotation_sales_data sd ON sd.workflow_cycle_id = q.current_cycle_id
-     WHERE q.id <> $1 AND sd.box_type = $2 AND ($3::text = '' OR sd.material = $3)
-     ORDER BY q.updated_at DESC LIMIT 5`,
-    [row.id, s.box_type, s.material || ""]
+     WHERE q.quotation_code <> $1 AND sd.box_type = $2 AND ($3::text = '' OR sd.material = $3)
+     ORDER BY q.created_at DESC LIMIT 5`,
+    [row.quotation_code ?? row.code, s.box_type, s.material || ""]
   );
   return { quotations: result.rows.map(mapQuotation) };
 }
 
 async function similarByCustomer(row) {
   const result = await query(
-    `${SELECT_QUOTATION} WHERE q.customer_id = $1 AND q.id <> $2
+    `${SELECT_QUOTATION} WHERE q.customer_id = $1 AND q.quotation_code <> $2
      ORDER BY q.created_at DESC LIMIT 5`,
-    [row.customer_id, row.id]
+    [row.customer_id, row.quotation_code ?? row.code]
   );
   return { quotations: result.rows.map(mapQuotation) };
 }
