@@ -1,0 +1,211 @@
+// Commands used by the workflows. Every child process gets an argument array: no shell, no interpolation.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as lib from './ai-issues.mjs';
+
+const repo = process.env.GITHUB_REPOSITORY;
+const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
+const gh = (args, extra = {}) => execFileSync('gh', args, { ...opts, ...extra });
+const git = (...args) => execFileSync('git', args, opts);
+const list = (path) => JSON.parse(gh(['api', '--paginate', '--slurp', `repos/${repo}/${path}`])).flat();
+const issuesOf = (query) => list(`issues?${query}&per_page=100`).filter((i) => !i.pull_request);
+const output = (key, value) => appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const edit = (number, args, extra = {}) => gh(['issue', 'edit', String(number), ...args], extra);
+
+const errors = [];
+/** Run one item; a failure is reported and fails the job at the end, but the other items still run. */
+function attempt(what, fn) {
+  try {
+    fn();
+  } catch (error) {
+    errors.push(what);
+    console.log(`::error::${what}: ${String(error.stderr || error.message).split('\n')[0]}`);
+  }
+}
+function ensureLabels() {
+  for (const [name, [color, description]] of Object.entries(lib.LABELS)) {
+    gh(['label', 'create', name, '--color', color, '--description', description, '--force']);
+  }
+}
+
+const commands = {
+  // ---------------------------------------------------------------- Gemini
+  'export-existing'(file) {
+    const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));
+    writeFileSync(file, JSON.stringify(rows, null, 1));
+  },
+
+  'extract-findings'(rawFile, outFile) {
+    const items = lib.parseGemini(readFileSync(rawFile, 'utf8'));
+    writeFileSync(outFile, JSON.stringify(items));
+    console.log(`Gemini trả về ${items.length} mục.`);
+  },
+
+  'create-issues'(file) {
+    ensureLabels();
+    const items = lib.selectNew(json(file), issuesOf('state=all'));
+    for (const item of items) {
+      attempt(`Tạo issue "${item.title}"`, () => {
+        const title = lib.neutralizeMentions(item.title).slice(0, 240);
+        const args = ['issue', 'create', '--title', title, '--label', 'triage', '--body-file', '-'];
+        console.log(gh(args, { input: lib.issueBody(item) }).trim());
+      });
+    }
+    console.log(items.length ? `Đã tạo ${items.length - errors.length}/${items.length} issue.` : 'Không có issue mới.');
+  },
+
+  // ---------------------------------------------------------------- Claude
+  'export-triage'(dir) {
+    mkdirSync(dir, { recursive: true });
+    const issues = issuesOf('state=open&labels=triage')
+      .filter((i) => i.user.login === lib.BOT)
+      .sort((a, b) => a.number - b.number)
+      .slice(0, 20);
+    for (const { number, title, body } of issues) {
+      writeFileSync(join(dir, `${number}.json`), JSON.stringify({ number, title, body: body ?? '' }));
+    }
+    output('count', issues.length);
+    console.log(`${issues.length} issue chờ duyệt.`);
+  },
+
+  'run-claude'(dir, schemaFile, promptFile, outDir) {
+    mkdirSync(outDir, { recursive: true });
+    const schema = JSON.stringify(json(schemaFile));
+    const prompt = readFileSync(promptFile, 'utf8');
+    const args = [
+      '-p', '--model', 'sonnet', '--output-format', 'json', '--json-schema', schema,
+      '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep', '--strict-mcp-config', '--setting-sources', 'user',
+    ];
+    for (const file of readdirSync(dir)) {
+      const issue = json(join(dir, file));
+      console.log(`::group::Issue #${issue.number}`);
+      attempt(`Duyệt issue #${issue.number}`, () => {
+        const input = `${prompt}\n<issue>\n${JSON.stringify(issue)}\n</issue>\n`;
+        const run = spawnSync('claude', args, { ...opts, input, timeout: 10 * 60 * 1000 });
+        if (run.error) throw run.error;
+        if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
+        const verdict = lib.parseVerdict(run.stdout, issue.number);
+        writeFileSync(join(outDir, file), JSON.stringify({ ...verdict, id: lib.readMarker(issue.body) }));
+        console.log(verdict.verdict, verdict.score ?? '', verdict.reason);
+      });
+      console.log('::endgroup::');
+    }
+  },
+
+  'apply-triage'(dir) {
+    ensureLabels();
+    const verdicts = existsSync(dir) ? readdirSync(dir).map((f) => json(join(dir, f))) : [];
+    const plan = lib.planTriage(verdicts);
+
+    for (const v of plan.rejected) {
+      attempt(`Từ chối #${v.number}`, () => {
+        edit(v.number, ['--add-label', 'rejected', '--remove-label', 'triage']);
+        const comment = lib.neutralizeMentions(`**Claude từ chối.** ${v.reason}`);
+        gh(['issue', 'close', String(v.number), '--reason', 'not planned', '--comment', comment]);
+      });
+    }
+
+    const enrich = (v) => {
+      const body = `${lib.neutralizeMentions(v.body)}\n${v.id ? `\n${lib.marker(v.id)}\n` : ''}`;
+      const title = lib.neutralizeMentions(v.title).slice(0, 240);
+      edit(v.number, ['--title', title, '--body-file', '-', '--add-label', 'ready', '--remove-label', 'triage'], { input: body });
+    };
+    for (const v of plan.ready) attempt(`Enrich #${v.number}`, () => enrich(v));
+    for (const v of plan.codex) {
+      attempt(`Giao Codex #${v.number}`, () => {
+        // `ready` first: if the PAT call fails, the issue still waits for a manual label.
+        enrich(v);
+        // A label added with GITHUB_TOKEN does not start workflows, so this one call uses the PAT.
+        edit(v.number, ['--add-label', 'codex'], { env: { ...process.env, GH_TOKEN: process.env.GH_PAT } });
+        edit(v.number, ['--remove-label', 'ready']);
+      });
+    }
+    console.log(`Từ chối ${plan.rejected.length}, codex ${plan.codex.length}, ready ${plan.ready.length}.`);
+  },
+
+  // ---------------------------------------------------------------- Codex
+  'select-codex'() {
+    const issues = issuesOf('state=open&labels=codex');
+    const branches = list('pulls?state=open&per_page=100').map((p) => p.head.ref);
+    for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
+      console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);
+    }
+    const numbers = lib.selectForCodex(issues, branches);
+    output('issues', JSON.stringify(numbers));
+    console.log('Issue sẽ làm:', numbers.join(', ') || '(không có)');
+  },
+
+  'codex-prompt'(number, promptFile, outFile) {
+    const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
+    if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
+    const prompt = readFileSync(promptFile, 'utf8');
+    writeFileSync(outFile, `${prompt}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
+  },
+
+  // Runs after Codex in the job without write access. Writes change.patch and result.json.
+  'codex-collect'(number, dir) {
+    mkdirSync(dir, { recursive: true });
+    const finish = (status, reason) =>
+      writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason }));
+    git('add', '-A');
+    const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
+    if (!paths.length) return finish('failed', 'Codex không tạo thay đổi nào.');
+    const bad = lib.forbiddenPaths(paths);
+    if (bad.length) return finish('failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
+    const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff'], { maxBuffer: opts.maxBuffer });
+    writeFileSync(join(dir, 'change.patch'), patch);
+    const checks = lib.checksFor(paths);
+    const failed = checks.filter(
+      (c) => spawnSync('npm', ['run', c.script], { cwd: c.dir, stdio: 'inherit', timeout: 15 * 60 * 1000 }).status !== 0,
+    );
+    if (failed.length) return finish('failed', `Kiểm tra không đạt: ${failed.map((c) => `${c.dir} (${c.script})`).join(', ')}`);
+    finish('ok', checks.map((c) => `- [x] \`${c.dir}\`: \`npm run ${c.script}\``).join('\n') || '- Phần này chưa có kiểm tra tự động.');
+  },
+
+  // Has write access; everything under `root` is untrusted data produced by the Codex job.
+  'codex-publish'(root, numbers) {
+    ensureLabels();
+    const base = git('rev-parse', 'HEAD').trim();
+    for (const number of JSON.parse(numbers).map(Number)) {
+      const dir = join(root, `codex-${number}`);
+      const fail = (reason) => {
+        edit(number, ['--add-label', 'codex-failed', '--remove-label', 'codex']);
+        const text = `**Codex chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`codex\` để thử lại.`;
+        gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
+      };
+      attempt(`Xử lý issue #${number}`, () => {
+        const file = join(dir, 'result.json');
+        const result = existsSync(file) ? json(file) : { status: 'failed', reason: 'Job Codex lỗi hoặc hết thời gian, xem log.' };
+        if (result.status !== 'ok') return fail(result.reason);
+        const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
+        const branch = lib.branchFor(number);
+        git('checkout', '--quiet', '--force', '-B', branch, base);
+        try {
+          git('apply', '--index', join(dir, 'change.patch'));
+          const entries = git('diff', '--cached', '--raw', '--no-renames', '-z').split('\0').filter(Boolean);
+          const modes = entries.filter((e) => e.startsWith(':')).map((e) => e.split(' ')[1]);
+          const bad = lib.forbiddenPaths(entries.filter((e) => !e.startsWith(':')));
+          if (bad.length) throw new Error(`Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
+          if (modes.some((m) => m === '120000' || m === '160000')) throw new Error('Thay đổi chứa symlink hoặc submodule.');
+        } catch (error) {
+          git('reset', '--hard', '--quiet', base);
+          return fail(error.message);
+        }
+        git('commit', '--quiet', '--no-verify', '-m', `fix: resolve issue #${number}\n\n${issue.title}`);
+        git('push', '--quiet', '--force', 'origin', `${branch}:${branch}`);
+        const title = `Codex #${number}: ${issue.title}`.slice(0, 240);
+        const body = `Codex tự động làm theo issue.\n\n## Kiểm tra tự động\n${String(result.reason).slice(0, 3000)}\n\nCloses #${number}\n`;
+        gh(['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', '-'], { input: lib.neutralizeMentions(body) });
+        // Done: closing the PR must not restart Codex. Adding `codex` again does.
+        edit(number, ['--remove-label', 'codex', '--remove-label', 'codex-failed', '--remove-label', 'ready']);
+      });
+    }
+  },
+};
+
+const [name, ...args] = process.argv.slice(2);
+if (!commands[name]) throw new Error(`Unknown command: ${name}`);
+commands[name](...args);
+if (errors.length) process.exit(1);

@@ -1,0 +1,55 @@
+name: Claude Triage Issues
+
+on:
+  schedule:
+    - cron: '0 23 * * *' # 06:00 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: claude-triage
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_PAT: ${{ secrets.GH_PAT != '' }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          [ "$HAS_PAT" = true ] || { echo '::error::Thiếu secret GH_PAT'; exit 1; }
+          [ "$HAS_CLAUDE" = true ] || { echo '::error::Thiếu secret CLAUDE_CODE_OAUTH_TOKEN'; exit 1; }
+      - name: Collect triage issues
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ai-issues-cli.mjs export-triage "$RUNNER_TEMP/issues"
+      - name: Install Claude Code CLI
+        if: steps.collect.outputs.count != '0'
+        run: npm install -g @anthropic-ai/claude-code
+      # Claude chỉ có công cụ đọc, không có token GitHub.
+      - name: Review issues
+        if: steps.collect.outputs.count != '0'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          node .github/scripts/ai-issues-cli.mjs run-claude "$RUNNER_TEMP/issues" \
+            .github/prompts/claude-triage.schema.json .github/prompts/claude-triage.md "$RUNNER_TEMP/verdicts"
+      # Một issue lỗi thì các issue còn lại vẫn được áp dụng; job vẫn báo đỏ.
+      - name: Apply verdicts
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' && steps.collect.outputs.count != '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: node .github/scripts/ai-issues-cli.mjs apply-triage "$RUNNER_TEMP/verdicts"

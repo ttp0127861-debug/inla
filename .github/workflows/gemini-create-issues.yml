@@ -1,0 +1,79 @@
+name: Gemini Scan Issues
+
+on:
+  schedule:
+    - cron: '0 15 * * *' # 22:00 giờ Việt Nam
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 'Thư mục cần quét (ví dụ: INLA-S/frontend/src)'
+        required: false
+        default: 'toàn bộ repo'
+
+permissions: {}
+
+concurrency:
+  group: gemini-scan
+
+jobs:
+  # Chỉ đọc: Gemini không có quyền ghi repo hay issue.
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install Gemini CLI
+        run: npm install -g @google/gemini-cli
+      - name: Build prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ inputs.scope || 'toàn bộ repo' }}
+        run: |
+          node .github/scripts/ai-issues-cli.mjs export-existing "$RUNNER_TEMP/existing.json"
+          {
+            cat .github/prompts/gemini-scan.md
+            printf '\n## Phạm vi quét\n%s\n\n## Issue đã có (mở và đóng)\n' "$SCOPE"
+            cat "$RUNNER_TEMP/existing.json"
+          } > "$RUNNER_TEMP/prompt.md"
+      - name: Scan
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          gemini --skip-trust --approval-mode default --output-format json \
+            -p 'Làm đúng hướng dẫn ở trên. Chỉ trả về mảng JSON.' \
+            < "$RUNNER_TEMP/prompt.md" > "$RUNNER_TEMP/raw.json"
+      - name: Validate answer
+        run: node .github/scripts/ai-issues-cli.mjs extract-findings "$RUNNER_TEMP/raw.json" "$RUNNER_TEMP/findings.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings.json
+          if-no-files-found: error
+
+  create:
+    needs: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings
+      - name: Create issues (at most 10)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ai-issues-cli.mjs create-issues "$RUNNER_TEMP/findings/findings.json"

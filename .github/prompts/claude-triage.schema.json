@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "reason", "score", "files", "needsForbiddenPaths", "title", "body"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["accept", "reject"] },
+    "reason": { "type": "string" },
+    "score": { "type": "number" },
+    "files": { "type": "array", "items": { "type": "string" } },
+    "needsForbiddenPaths": { "type": "boolean" },
+    "title": { "type": "string" },
+    "body": { "type": "string" }
+  }
+}
