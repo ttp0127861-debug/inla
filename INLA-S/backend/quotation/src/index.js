@@ -48,7 +48,6 @@ exports.handler = async (event) => {
     if (key === "PUT /quotations/{code}/development-minutes") return developmentMinutes.put(event);
     if (key === "PUT /quotations/{code}/executor/intake") return payloads.putExecutorIntake(event);
     if (key === "PUT /quotations/{code}/executor/consolidation") return payloads.putExecutorConsolidation(event);
-    if (key === "PUT /quotations/{code}/accounting") return payloads.putAccounting(event);
     if (key === "POST /quotations/{code}/director/decision") return payloads.postDirectorDecision(event);
 
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/attachments/sales")

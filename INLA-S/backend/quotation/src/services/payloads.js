@@ -70,42 +70,26 @@ async function updateExecutorConsolidation(event, row, data) {
     txn.query(
       `UPDATE quotation_executor_consolidation SET
          delivery_terms = COALESCE($3, delivery_terms),
-         consolidation_note = COALESCE($4, consolidation_note)
+         consolidation_note = COALESCE($4, consolidation_note),
+         payment_terms = COALESCE($5, payment_terms),
+         vat_rate = COALESCE($6, vat_rate),
+         final_quotation_value = COALESCE($7, final_quotation_value)
        WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
-      [row.current_cycle_id, qc, data.deliveryTerms, data.consolidationNote]
+      [
+        row.current_cycle_id,
+        qc,
+        data.deliveryTerms,
+        data.consolidationNote,
+        data.paymentTerms,
+        data.vatRate,
+        data.finalQuotationValue,
+      ]
     ),
   ]);
   if (data.lineItems !== undefined) {
     const patchErr = await applyConsolidationLinePatches(event, qc, data.lineItems);
     if (patchErr) return patchErr;
   }
-  return buildQuotationDetail(await fetchQuotationRow(qc));
-}
-
-async function updateAccounting(event, row, data) {
-  const gate = await assertRolePayloadEditable(row, "accounting_review");
-  if (gate) return gate;
-  const qc = quotationCode(row);
-  await runWithRequestContext(event, (txn) => [
-    txn.query(
-      `UPDATE quotation_accounting_data SET
-         payment_terms = COALESCE($3, payment_terms),
-         vat_rate = COALESCE($4, vat_rate),
-         financial_adjustment = COALESCE($5, financial_adjustment),
-         final_quotation_value = COALESCE($6, final_quotation_value),
-         accounting_note = COALESCE($7, accounting_note)
-       WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
-      [
-        row.current_cycle_id,
-        qc,
-        data.paymentTerms,
-        data.vatRate,
-        data.financialAdjustment,
-        data.finalQuotationValue,
-        data.accountingNote,
-      ]
-    ),
-  ]);
   return buildQuotationDetail(await fetchQuotationRow(qc));
 }
 
@@ -244,6 +228,5 @@ module.exports = {
   updateDevelopmentMinutes,
   updateExecutorIntake,
   updateExecutorConsolidation,
-  updateAccounting,
   directorDecision,
 };

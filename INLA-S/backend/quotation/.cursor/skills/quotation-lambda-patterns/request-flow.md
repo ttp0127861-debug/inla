@@ -23,7 +23,7 @@ Use `fail(status, code, message)` — do not invent new top-level shapes.
 
 ## Principal on `event`
 
-After `enrichPrincipal`, handlers/services use `event.principal` (username, roles, primary role). Match existing call sites in `access.js` and `quotations.js`.
+After `enrichPrincipal`, the principal is stored on `event.__principal` (`username`, `role`, `groups`); read it with `getPrincipal(event)` from `src/middleware/auth.js`. Match existing call sites in `access.js` and `quotations.js`.
 
 ## Attachments
 

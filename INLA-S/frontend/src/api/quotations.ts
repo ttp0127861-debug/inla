@@ -37,8 +37,7 @@ export type AttachmentSection =
   | "qa"
   | "rnd"
   | "executor_intake"
-  | "executor_consolidation"
-  | "accounting";
+  | "executor_consolidation";
 
 export type Quotation = {
   id: string;
@@ -61,7 +60,7 @@ export type Quotation = {
   createdBy: string | null;
   cancelledAt: string | null;
   cancelledBy: string | null;
-  /** Present on some list payloads when accounting data is joined. */
+  /** Present on some payloads when the consolidation header is joined. */
   finalQuotationValue?: number | null;
   /** TODO: backend — lý do Lost khi có contract / list response. */
   businessOutcomeReason?: string | null;
@@ -608,20 +607,19 @@ export type LineItemPriceUpdate = LineItemConsolidationPatch;
 export type ExecutorConsolidationData = {
   deliveryTerms?: string | null;
   consolidationNote?: string | null;
+  paymentTerms?: string | null;
+  vatRate?: number;
+  /** Entered by EXECUTOR; never computed from unit price and quantity. */
+  finalQuotationValue?: number | null;
 };
 
 export type UpdateExecutorConsolidationBody = {
   deliveryTerms?: string | null;
   consolidationNote?: string | null;
-  lineItems: LineItemConsolidationPatch[];
-};
-
-export type AccountingData = {
   paymentTerms?: string | null;
   vatRate?: number;
-  financialAdjustment?: string | null;
-  finalQuotationValue?: number | null;
-  accountingNote?: string | null;
+  finalQuotationValue?: number;
+  lineItems: LineItemConsolidationPatch[];
 };
 
 export type DirectorData = {
@@ -667,7 +665,6 @@ export type QuotationDetailResponse = {
   rndData: RndData | null;
   executorIntake: ExecutorIntakeData | null;
   executorConsolidation: ExecutorConsolidationData | null;
-  accountingData: AccountingData | null;
   directorData: DirectorData | null;
   customerSnapshot: CustomerSnapshot | null;
   developmentMinutes?: DevelopmentMinutes | null;
@@ -953,10 +950,6 @@ export function updateExecutorConsolidation(
   body: UpdateExecutorConsolidationBody,
 ): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/executor/consolidation`, { method: "PUT", body: JSON.stringify(body) });
-}
-
-export function updateAccountingData(code: string, body: AccountingData): Promise<QuotationDetailResponse> {
-  return request(`${quotationPath(code)}/accounting`, { method: "PUT", body: JSON.stringify(body) });
 }
 
 export function directorDecision(code: string, body: DirectorDecisionBody): Promise<QuotationDetailResponse> {

@@ -58,7 +58,6 @@ locals {
     put_development_minutes    = "PUT /quotations/{code}/development-minutes"
     put_executor_intake        = "PUT /quotations/{code}/executor/intake"
     put_executor_consolidation = "PUT /quotations/{code}/executor/consolidation"
-    put_accounting             = "PUT /quotations/{code}/accounting"
     director_decision          = "POST /quotations/{code}/director/decision"
     list_history               = "GET /quotations/{code}/history"
     list_revisions             = "GET /quotations/{code}/revisions"

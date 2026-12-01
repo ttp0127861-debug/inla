@@ -1,5 +1,5 @@
 const { query } = require("inla-s-db");
-const { mapQuotation, mapLineItemSummaryRow } = require("./mappers");
+const { mapQuotation, mapLineItemSummaryRow, mapExecutorConsolidation } = require("./mappers");
 const { quotationCode } = require("../lib/quotationKey");
 
 const LINE_ITEMS_SUMMARY_SQL = `
@@ -23,13 +23,19 @@ const LINE_ITEMS_SUMMARY_SQL = `
   WHERE quotation_code = $1
   ORDER BY line_number`;
 
-/** GET `/quotations/{code}` landing — exactly one line-items query (header row loaded in access). */
+/** GET `/quotations/{code}` landing — line-items summary plus the consolidation header (price, VAT, terms). */
 async function loadQuotationLanding(quotationRow) {
   const qc = quotationCode(quotationRow);
-  const lines = await query(LINE_ITEMS_SUMMARY_SQL, [qc]);
+  const [lines, consolidation] = await Promise.all([
+    query(LINE_ITEMS_SUMMARY_SQL, [qc]),
+    query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [
+      quotationRow.current_cycle_id,
+    ]),
+  ]);
   return {
     quotation: mapQuotation(quotationRow),
     lineItems: lines.rows.map(mapLineItemSummaryRow),
+    executorConsolidation: mapExecutorConsolidation(consolidation.rows[0]),
   };
 }
 

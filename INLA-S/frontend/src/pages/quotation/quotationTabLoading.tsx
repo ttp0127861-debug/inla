@@ -65,27 +65,12 @@ export function QuoteConsolidationTabLoading() {
       <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá (PRICE-FORMAT)</h2>
       <PriceFormatTableLoading />
       <LoadingStack className="mt-4 form-grid form-grid--2">
-        <ViewOnlyFieldValueLoading label="Điều kiện giao hàng (EXC-05)" iconKind="note" />
-        <ViewOnlyFieldValueLoading label="Ghi chú tổng hợp (EXC-06)" iconKind="note" />
-      </LoadingStack>
-      <QuotationRoleActionBarLoading />
-    </Card>
-  );
-}
-
-export function QuoteAccountingTabLoading() {
-  return (
-    <Card aria-busy aria-label="Đang tải tab Kế toán">
-      <h2 className="mb-4 font-semibold">Xử lý Tài chính & Chốt Giá trị Báo giá</h2>
-      <div className="form-grid form-grid--2">
-        <ViewOnlyFieldValueLoading label="Tổng số lượng đặt hàng" iconKind="quantity" />
-        <ViewOnlyFieldValueLoading label="Đơn giá theo dòng (từ tổng hợp)" iconKind="note" />
         <ViewOnlyFieldValueLoading label="Giá trị báo giá cuối" iconKind="money" />
         <ViewOnlyFieldValueLoading label="Thuế VAT (%)" iconKind="number" />
         <ViewOnlyFieldValueLoading label="Điều khoản thanh toán" iconKind="note" />
-        <ViewOnlyFieldValueLoading label="Điều chỉnh tài chính" iconKind="money" />
-        <ViewOnlyFieldValueLoading label="Ghi chú kế toán" iconKind="note" />
-      </div>
+        <ViewOnlyFieldValueLoading label="Điều kiện giao hàng (EXC-05)" iconKind="note" />
+        <ViewOnlyFieldValueLoading label="Ghi chú tổng hợp (EXC-06)" iconKind="note" />
+      </LoadingStack>
       <QuotationRoleActionBarLoading />
     </Card>
   );

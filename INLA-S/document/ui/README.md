@@ -2,7 +2,7 @@
 
 Mô tả chi tiết từng màn — bổ sung `Screen_Inventory_Quotation_Management_MVP.md` và spec domain.
 
-**Agents:** skill `inla-screen-ui-spec` khi user yêu cầu mô tả/cập nhật màn hình.
+**Agents:** skill `frontend-screen-ui-spec` khi user yêu cầu mô tả/cập nhật màn hình.
 
 ## Cấu trúc thư mục (bắt buộc)
 
@@ -63,7 +63,7 @@ H1 trong `screens.md`:
 | QUO-05 | [QUO/05/](QUO/05/) | `/quotations/:code` | Tab yêu cầu / view BM02 |
 | QUO-06 | [QUO/06/](QUO/06/) | `/quotations/:code/qa` | QA; QUO-07 R&D cùng tab |
 | QUO-08 | [QUO/08/](QUO/08/) | `/quotations/:code/consolidation` | EXECUTOR tổng hợp |
-| QUO-09 | [QUO/09/](QUO/09/) | `/quotations/:code/accounting` | Kế toán. Route còn trong app; allow-list chặn mọi group |
+| QUO-09 | [QUO/09/](QUO/09/) | — | Kế toán — đã bỏ khỏi quy trình (2026-12-01) |
 | QUO-10 | [QUO/10/](QUO/10/) | `/quotations/:code/approval` | Phê duyệt |
 | QUO-11 | [QUO/11/](QUO/11/) | `/quotations/:code/files` | Tệp đính kèm |
 | QUO-12 | [QUO/12/](QUO/12/) | `/quotations/:code/history` | Lịch sử |

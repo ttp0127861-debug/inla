@@ -197,27 +197,27 @@ describe("canViewQuotationDetail", () => {
 });
 
 describe("quotationDetailLinkForViewer", () => {
-  const code = "BG-202601-001";
+  const code = "QUO-260101-963-01";
 
   it("returns the view path when user is missing", () => {
-    expect(quotationDetailLinkForViewer(code, otherReview, null)).toBe("/quotations/BG-202601-001");
+    expect(quotationDetailLinkForViewer(code, otherReview, null)).toBe("/quotations/QUO-260101-963-01");
   });
 
   it("sends QA and R&D on qa_rnd_review to the qa tab", () => {
-    expect(quotationDetailLinkForViewer(code, otherReview, userWith(["QA"]))).toBe("/quotations/BG-202601-001/qa");
-    expect(quotationDetailLinkForViewer(code, otherReview, userWith(["R&D"]))).toBe("/quotations/BG-202601-001/qa");
+    expect(quotationDetailLinkForViewer(code, otherReview, userWith(["QA"]))).toBe("/quotations/QUO-260101-963-01/qa");
+    expect(quotationDetailLinkForViewer(code, otherReview, userWith(["R&D"]))).toBe("/quotations/QUO-260101-963-01/qa");
   });
 
   it("sends EXECUTOR on executor_consolidation to consolidation", () => {
     expect(
       quotationDetailLinkForViewer(code, quote("executor_consolidation", "other@example.com"), userWith(["EXECUTOR"])),
-    ).toBe("/quotations/BG-202601-001/consolidation");
+    ).toBe("/quotations/QUO-260101-963-01/consolidation");
   });
 
   it("sends DIRECTOR on director_review to approval", () => {
     expect(
       quotationDetailLinkForViewer(code, quote("director_review", "other@example.com"), userWith(["DIRECTOR"])),
-    ).toBe("/quotations/BG-202601-001/approval");
+    ).toBe("/quotations/QUO-260101-963-01/approval");
   });
 
   it("sends ACCOUNTING on accounting_review to the view path, not /accounting", () => {
@@ -226,11 +226,11 @@ describe("quotationDetailLinkForViewer", () => {
       quote("accounting_review", "other@example.com"),
       userWith(["ACCOUNTING"]),
     );
-    expect(href).toBe("/quotations/BG-202601-001");
+    expect(href).toBe("/quotations/QUO-260101-963-01");
     expect(href).not.toContain("/accounting");
   });
 
   it("sends the sales owner of a draft to edit", () => {
-    expect(quotationDetailLinkForViewer(code, ownDraft, userWith(["SALES"]))).toBe("/quotations/BG-202601-001/edit");
+    expect(quotationDetailLinkForViewer(code, ownDraft, userWith(["SALES"]))).toBe("/quotations/QUO-260101-963-01/edit");
   });
 });

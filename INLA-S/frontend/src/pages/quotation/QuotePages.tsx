@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   completeTask,
   directorDecision,
@@ -11,7 +11,6 @@ import {
   type QuotationTableRow,
   listRevisions,
   quotationsErrorMessage,
-  updateAccountingData,
   updateExecutorConsolidation,
   getDevelopmentMinutes,
   updateDevelopmentMinutes,
@@ -34,7 +33,6 @@ import { Button } from "../../components/ui/Button";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import {
-  QuoteAccountingTabLoading,
   QuoteApprovalTabLoading,
   QuoteConsolidationTabLoading,
   QuoteFilesTabLoading,
@@ -86,7 +84,7 @@ import {
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
 import { QUOTATION_ATTACHMENT_MAX_FILES } from "../../lib/quotationAttachmentUpload";
 import { Field } from "../../components/ui/Field";
-import { EditableOrViewField, ViewOnlyField } from "../../components/ui/ViewOnlyField";
+import { EditableOrViewField } from "../../components/ui/ViewOnlyField";
 import { qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { businessOutcomeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
@@ -136,10 +134,10 @@ import {
 import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import {
   canDirectorDecide,
-  canEditAccountingForm,
   canEditConsolidationForm,
   canEditQaRndForm,
-  canSalesEditDraft,
+  canAddQaPaperStructure,
+  canUploadRndFiles,
   viewerIsAdmin,
   viewerIsSales,
 } from "../../lib/quotationAccess";
@@ -167,10 +165,6 @@ function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: s
 
 export function isAdmin(groups: string[]): boolean {
   return groups.includes("ADMIN");
-}
-
-export function hasRole(groups: string[], role: string): boolean {
-  return groups.includes(role);
 }
 
 type ListFilters = {
@@ -255,7 +249,6 @@ export function QuoteListPage() {
                 "draft",
                 "qa_rnd_review",
                 "executor_consolidation",
-                "accounting_review",
                 "director_review",
                 "approved",
                 "rejected",
@@ -335,20 +328,12 @@ export function QuoteListPage() {
 }
 
 export function QuoteCreatePage() {
-  const { user } = useAuth();
   const [search] = useSearchParams();
   const initialCustomerCode = search.get("customer")?.trim() || undefined;
-  if (!canSalesEditDraft(user)) {
-    return <Navigate to="/shared/forbidden" replace />;
-  }
   return <SaleQuoteForm mode="create" initialCustomerCode={initialCustomerCode} />;
 }
 
 export function QuoteEditPage() {
-  const { user } = useAuth();
-  if (!canSalesEditDraft(user)) {
-    return <Navigate to="/shared/forbidden" replace />;
-  }
   return <SaleQuoteForm mode="edit" />;
 }
 
@@ -410,7 +395,7 @@ function QaRunPaperStructures({
   onChange: (next: QaRunPaperStructure[]) => void;
 }) {
   const { user } = useAuth();
-  const canAdd = Boolean(user && !isAdmin(user.groups) && hasRole(user.groups, "QA"));
+  const canAdd = canAddQaPaperStructure(user);
   const updateSet = (setIndex: number, patch: Partial<QaRunPaperStructure>) => {
     onChange(sets.map((item, index) => (index === setIndex ? { ...item, ...patch } : item)));
   };
@@ -905,7 +890,7 @@ function RndAttachmentBlock() {
   const [files, setFiles] = useState<QuotationAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canUpload = Boolean(user && !isAdmin(user.groups) && hasRole(user.groups, "R&D"));
+  const canUpload = canUploadRndFiles(user);
 
   const reload = () => {
     const cycleId = detail.quotation.currentCycleId;
@@ -1623,6 +1608,11 @@ function QuoteConsolidationPageBody() {
   const [linePrices, setLinePrices] = useState(() => pricesFromLineItems(items));
   const [deliveryTerms, setDeliveryTerms] = useState(data?.deliveryTerms ?? "");
   const [consolidationNote, setConsolidationNote] = useState(data?.consolidationNote ?? "");
+  const [finalQuotationValue, setFinalQuotationValue] = useState(
+    data?.finalQuotationValue != null ? String(data.finalQuotationValue) : "",
+  );
+  const [vatRate, setVatRate] = useState(data?.vatRate != null ? String(data.vatRate) : "10");
+  const [paymentTerms, setPaymentTerms] = useState(data?.paymentTerms ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1632,6 +1622,9 @@ function QuoteConsolidationPageBody() {
   const consolidationBody = () => ({
     deliveryTerms,
     consolidationNote,
+    paymentTerms,
+    vatRate: vatRate === "" ? undefined : Number(vatRate),
+    finalQuotationValue: finalQuotationValue === "" ? undefined : Number(finalQuotationValue),
     lineItems: consolidationLinePayload(items, linePrices),
   });
 
@@ -1683,6 +1676,22 @@ function QuoteConsolidationPageBody() {
       <div className="mt-4 form-grid form-grid--2">
         <EditableOrViewField
           viewOnly={!canEdit}
+          label="Giá trị báo giá cuối"
+          iconKind="money"
+          required
+          value={finalQuotationValue}
+          onChange={setFinalQuotationValue}
+        />
+        <EditableOrViewField viewOnly={!canEdit} label="Thuế VAT (%)" iconKind="number" value={vatRate} onChange={setVatRate} />
+        <EditableOrViewField
+          viewOnly={!canEdit}
+          label="Điều khoản thanh toán"
+          iconKind="note"
+          value={paymentTerms}
+          onChange={setPaymentTerms}
+        />
+        <EditableOrViewField
+          viewOnly={!canEdit}
           label="Điều kiện giao hàng (EXC-05)"
           iconKind="note"
           as="textarea"
@@ -1697,117 +1706,6 @@ function QuoteConsolidationPageBody() {
           value={consolidationNote}
           onChange={setConsolidationNote}
         />
-      </div>
-      <RoleActionBar
-        onSave={() => void save()}
-        onComplete={() => void complete()}
-        canSave={Boolean(canEdit)}
-        canComplete={Boolean(canEdit && task?.taskStatus === "in_progress")}
-        pending={pending}
-      />
-    </Card>
-  );
-}
-
-export function QuoteAccountingPage() {
-  const detail = useQuotationDetailWhenReady();
-  if (!detail) {
-    return <QuoteAccountingTabLoading />;
-  }
-  return <QuoteAccountingPageBody />;
-}
-
-function QuoteAccountingPageBody() {
-  const { code, applyDetail } = useQuotationContext();
-  const detail = useQuotationDetail();
-  const { user } = useAuth();
-  const data = detail.accountingData;
-  const items = resolvedLineItems(detail);
-  const qty = totalLineItemQuantity(items);
-  const [finalQuotationValue, setFinalQuotationValue] = useState(
-    data?.finalQuotationValue != null ? String(data.finalQuotationValue) : "",
-  );
-  const [vatRate, setVatRate] = useState(data?.vatRate != null ? String(data.vatRate) : "10");
-  const [paymentTerms, setPaymentTerms] = useState(data?.paymentTerms ?? "");
-  const [financialAdjustment, setFinancialAdjustment] = useState(data?.financialAdjustment ?? "");
-  const [accountingNote, setAccountingNote] = useState(data?.accountingNote ?? "");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const canEdit = canEditAccountingForm(detail, user);
-  const task = detail.tasks.find((t) => t.taskType === "accounting_review");
-
-  const save = async () => {
-    if (!canEdit) return;
-    setPending(true);
-    setError(null);
-    try {
-      const next = await updateAccountingData(code, {
-        finalQuotationValue: finalQuotationValue === "" ? undefined : Number(finalQuotationValue),
-        vatRate: vatRate === "" ? undefined : Number(vatRate),
-        paymentTerms,
-        financialAdjustment,
-        accountingNote,
-      });
-      applyDetail(next);
-    } catch (saveError: unknown) {
-      setError(quotationsErrorMessage(saveError));
-    } finally {
-      setPending(false);
-    }
-  };
-
-  const complete = async () => {
-    if (!canEdit) return;
-    setPending(true);
-    setError(null);
-    try {
-      await updateAccountingData(code, {
-        finalQuotationValue: finalQuotationValue === "" ? undefined : Number(finalQuotationValue),
-        vatRate: vatRate === "" ? undefined : Number(vatRate),
-        paymentTerms,
-        financialAdjustment,
-        accountingNote,
-      });
-      const next = await completeTask(code, "accounting_review");
-      applyDetail(next);
-    } catch (completeError: unknown) {
-      setError(quotationsErrorMessage(completeError));
-    } finally {
-      setPending(false);
-    }
-  };
-
-  const lineSummary = items
-    .map(
-      (item) =>
-        `Dòng ${item.lineNumber}: ${item.unitPrice != null ? `${item.unitPrice.toLocaleString("vi-VN")} VNĐ × ${item.quantity.toLocaleString("vi-VN")}` : "chưa có giá"}`,
-    )
-    .join("\n");
-
-  return (
-    <Card>
-      <h2 className="mb-4 font-semibold">Xử lý Tài chính & Chốt Giá trị Báo giá</h2>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="form-grid form-grid--2">
-        <ViewOnlyField
-          label="Tổng số lượng đặt hàng"
-          iconKind="quantity"
-          value={qty > 0 ? `${qty.toLocaleString("vi-VN")} thùng` : "—"}
-        />
-        <ViewOnlyField label="Đơn giá theo dòng (từ tổng hợp)" iconKind="note" as="textarea" value={lineSummary || "—"} />
-        <EditableOrViewField
-          viewOnly={!canEdit}
-          label="Giá trị báo giá cuối"
-          iconKind="money"
-          required
-          value={finalQuotationValue}
-          onChange={setFinalQuotationValue}
-        />
-        <EditableOrViewField viewOnly={!canEdit} label="Thuế VAT (%)" iconKind="number" value={vatRate} onChange={setVatRate} />
-        <EditableOrViewField viewOnly={!canEdit} label="Điều khoản thanh toán" iconKind="note" value={paymentTerms} onChange={setPaymentTerms} />
-        <EditableOrViewField viewOnly={!canEdit} label="Điều chỉnh tài chính" iconKind="money" value={financialAdjustment} onChange={setFinancialAdjustment} />
-        <EditableOrViewField viewOnly={!canEdit} label="Ghi chú kế toán" iconKind="note" as="textarea" value={accountingNote} onChange={setAccountingNote} />
       </div>
       <RoleActionBar
         onSave={() => void save()}
@@ -1838,7 +1736,7 @@ function QuoteApprovalPageBody() {
   const [error, setError] = useState<string | null>(null);
 
   const canDecide = canDirectorDecide(detail, user);
-  const accounting = detail.accountingData;
+  const consolidation = detail.executorConsolidation;
   const items = resolvedLineItems(detail);
 
   const decide = async (decision: "approved" | "rejected") => {
@@ -1879,14 +1777,14 @@ function QuoteApprovalPageBody() {
           </p>
         </div>
         <div>
-          <p className="text-[var(--color-text-muted)]">Tổng giá trị</p>
+          <p className="text-[var(--color-text-muted)]">Giá trị báo giá cuối</p>
           <p className="font-semibold">
-            {accounting?.finalQuotationValue != null ? `${accounting.finalQuotationValue.toLocaleString("vi-VN")} VNĐ` : "—"}
+            {consolidation?.finalQuotationValue != null ? `${consolidation.finalQuotationValue.toLocaleString("vi-VN")} VNĐ` : "—"}
           </p>
         </div>
         <div>
           <p className="text-[var(--color-text-muted)]">VAT</p>
-          <p className="font-semibold">{accounting?.vatRate != null ? `${accounting.vatRate}%` : "—"}</p>
+          <p className="font-semibold">{consolidation?.vatRate != null ? `${consolidation.vatRate}%` : "—"}</p>
         </div>
       </div>
       <EditableOrViewField

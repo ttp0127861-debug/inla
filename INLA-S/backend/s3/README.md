@@ -29,7 +29,7 @@ Typical quotation attachment path:
 
 `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}`
 
-Example: `quotations/BG-2024-001/3/sales/bao-gia.pdf`
+Example: `quotations/QUO-261201-963-01/3/sales/bao-gia.pdf`
 
 ## Request body (camelCase)
 
@@ -37,7 +37,7 @@ Example: `quotations/BG-2024-001/3/sales/bao-gia.pdf`
 {
   "action": "put",
   "bucket": "your-attachments-bucket",
-  "objectKey": "quotations/BG-2024-001/3/sales/bao-gia.pdf",
+  "objectKey": "quotations/QUO-261201-963-01/3/sales/bao-gia.pdf",
   "contentType": "application/pdf",
   "contentLength": 12345
 }
@@ -71,7 +71,7 @@ Presigned URL only — the response does **not** include `objectKey`:
 ```json
 {
   "routeKey": "POST /storage/presign",
-  "body": "{\"action\":\"get\",\"bucket\":\"my-bucket\",\"objectKey\":\"quotations/BG-2024-001/3/sales/bao-gia.pdf\"}",
+  "body": "{\"action\":\"get\",\"bucket\":\"my-bucket\",\"objectKey\":\"quotations/QUO-261201-963-01/3/sales/bao-gia.pdf\"}",
   "requestContext": {
     "authorizer": {
       "jwt": {

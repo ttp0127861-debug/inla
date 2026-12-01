@@ -1,6 +1,6 @@
 const { query } = require("inla-s-db");
 const { getPrincipal } = require("../middleware/auth");
-const { DEPARTMENT_ROLES } = require("./access");
+const { NON_DRAFT_READER_ROLES } = require("./access");
 const { mapQuotation, mapTask } = require("./mappers");
 const { computeSlaAlertState } = require("./sla");
 const { QUOTATION_HEADER_JOINS } = require("./headerImages");
@@ -9,7 +9,6 @@ const { QUOTATION_HEADER_JOINS } = require("./headerImages");
 const ACTIVE_WORKFLOW = [
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
 ];
 
@@ -18,9 +17,10 @@ const TASKS_BY_ROLE = {
   EXECUTOR: ["executor_consolidation"],
   QA: ["qa_review"],
   "R&D": ["rnd_review"],
-  ACCOUNTING: ["accounting_review"],
+  /** Read-only role: no workflow task. */
+  ACCOUNTING: [],
   DIRECTOR: ["director_review"],
-  ADMIN: ["qa_review", "rnd_review", "executor_consolidation", "accounting_review", "director_review"],
+  ADMIN: ["qa_review", "rnd_review", "executor_consolidation", "director_review"],
 };
 
 const SLA_STATE_SQL = `
@@ -49,7 +49,6 @@ const STAGE_MATCH_SQL = `
     WHEN 'qa_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
     WHEN 'rnd_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
     WHEN 'executor_consolidation'::task_type_enum THEN 'executor_consolidation'::workflow_status_enum
-    WHEN 'accounting_review'::task_type_enum THEN 'accounting_review'::workflow_status_enum
     WHEN 'director_review'::task_type_enum THEN 'director_review'::workflow_status_enum
   END
 `;
@@ -118,7 +117,7 @@ async function listTaskInbox(event, { slaAlertState }, pagination) {
   if (role === "SALES") {
     params.push(username);
     scopeSql = `lower(q.sales_owner_username) = lower($${params.length})`;
-  } else if (DEPARTMENT_ROLES.has(role)) {
+  } else if (NON_DRAFT_READER_ROLES.has(role)) {
     scopeSql = `q.workflow_status <> 'draft'::workflow_status_enum`;
   }
 

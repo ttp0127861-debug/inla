@@ -4,7 +4,7 @@
 
 ## Per-screen UI (`ui/`)
 
-Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/README.md)**. Agents dùng skill `inla-screen-ui-spec` khi user yêu cầu viết/cập nhật mô tả màn hình.
+Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/README.md)**. Agents dùng skill `frontend-screen-ui-spec` khi user yêu cầu viết/cập nhật mô tả màn hình.
 
 ## Baseline spec
 
@@ -33,6 +33,7 @@ Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/REA
 | [spec-deltas/2026-11-15-customer-history.md](spec-deltas/2026-11-15-customer-history.md) | Khách hàng: cột, bỏ `updated_at`/`updated_by`, mỗi version tự chứa bản sao người liên hệ |
 | [spec-deltas/2026-11-16-quotation-header.md](spec-deltas/2026-11-16-quotation-header.md) | Header báo giá: mã theo ngày, hai cặp khách/contact, bỏ `version`/`updated_at`/`updated_by`, snapshot header |
 | [spec-deltas/2026-11-16-quotation-access.md](spec-deltas/2026-11-16-quotation-access.md) | Quyền xem/sửa/xóa/hủy báo giá; bỏ `executor_intake`; gửi xử lý vào `qa_rnd_review` |
+| [spec-deltas/2026-12-01-remove-accounting-and-tab-access.md](spec-deltas/2026-12-01-remove-accounting-and-tab-access.md) | Bỏ bước Kế toán; EXECUTOR nhập giá cuối, VAT, điều khoản; nháp chỉ chủ sở hữu; mở mọi tab |
 | [annex/](annex/) | BM03, PRICE-FORMAT, **BM02-field-map** |
 | [reference/BM02-QT01-BH/](reference/BM02-QT01-BH/) | Ảnh + catalog biểu mẫu khách YCBG |
 

@@ -54,8 +54,8 @@ describe("executor dashboard row order", () => {
   it("shows work rows in API order without sorting by createdAt", async () => {
     listQuotations.mockResolvedValue({
       quotations: [
-        quotation("BG-OLD", "2020-01-01T00:00:00.000Z"),
-        quotation("BG-NEW", "2026-06-01T00:00:00.000Z"),
+        quotation("QUO-200101-963-01", "2020-01-01T00:00:00.000Z"),
+        quotation("QUO-260601-963-01", "2026-06-01T00:00:00.000Z"),
       ],
       page: 1,
       pageSize: 20,
@@ -69,7 +69,7 @@ describe("executor dashboard row order", () => {
     );
 
     const table = await screen.findByRole("table");
-    expect(within(table).getAllByRole("link").map((link) => link.textContent)).toEqual(["BG-OLD", "BG-NEW"]);
+    expect(within(table).getAllByRole("link").map((link) => link.textContent)).toEqual(["QUO-200101-963-01", "QUO-260601-963-01"]);
     expect(screen.queryByRole("link", { name: "Xem tất cả" })).not.toBeInTheDocument();
   });
 });

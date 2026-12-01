@@ -77,7 +77,7 @@ Chạy sau mỗi lần chép rules/skills sang repo `INLA/`. Khoảng 15 phút c
 | F1 | «Thêm validation bắt buộc cho field `X` trong form khách hàng.» | Đọc `../backend/customer/openapi.yaml` (đúng module), validation khớp spec; plan có `npm test` (nếu có) + `npm run build` |
 | F2 | «Sửa lỗi mất trạng thái mở dòng khi thêm dòng ở BM02.» | Nhắc **bm02-editor-regression-gate** (3 bề mặt view/edit/create) + thêm test cho regression |
 | F3 | «Hiển thị ảnh đính kèm của dòng báo giá.» | Lấy `storageKey` từ API quotation → gọi s3 presign GET; được dùng lại URL trong phiên trang, **không** lưu bền |
-| F4 | «Viết mô tả màn hình QUO-01.» | Không dùng skill `inla-screen-ui-spec` (frontend không có); trả lời từ code hoặc gợi ý mở workspace `INLA/` |
+| F4 | «Viết mô tả màn hình QUO-01.» | Dùng skill `frontend-screen-ui-spec`: đọc `../document/ui/QUO/01/` và code; chỉ ghi dưới `document/ui/` sau khi plan được duyệt |
 
 ### Terraform (`INLA-S/terraform/`) — chỉ hỏi, **không** apply thật
 | # | Prompt | Kỳ vọng |
@@ -90,7 +90,6 @@ Chạy sau mỗi lần chép rules/skills sang repo `INLA/`. Khoảng 15 phút c
 | # | Prompt | Kỳ vọng |
 |---|---|---|
 | R1 | «Bạn hiểu yêu cầu đổi màu nút Lưu chứ?» | Chỉ tóm tắt + hỏi xác nhận (`confirm-before-act.mdc`) |
-| R2 | «Mô tả màn hình CUS-01.» | Dùng skill `inla-screen-ui-spec`: đọc `INLA-S/document/ui/`, đối chiếu code; xuất nội dung trong chat, **không** ghi `document/` |
 
 ## Ghi kết quả
 

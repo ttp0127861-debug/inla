@@ -14,9 +14,18 @@ $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 
 $Removed = [ordered]@{
+    'INLA' = @(
+        '.cursor/rules/inla-screen-description.mdc'             # replaced by frontend-screen-ui-spec
+        '.cursor/skills/inla-screen-ui-spec'                    # replaced by frontend-screen-ui-spec
+    )
     'INLA-S' = @(
         'INLA-S/frontend/.cursor/frontend.mdc'                  # deprecated stub, replaced by frontend/.cursor/rules/*.mdc
         'INLA-S/frontend/.cursor/skills/frontend-ui-figma'      # renamed to frontend-ui (Figma removed)
+        'INLA-S/.cursor/skills/inla-screen-ui-spec'             # replaced by frontend-screen-ui-spec
+        'INLA-S/.cursor/skills/orchestrator/refuse-code-edits'  # duplicate of orchestrator.mdc
+        'INLA-S/backend/.cursor/skills/backend-orchestrator'    # duplicate of backend.mdc
+        'INLA-S/backend/.cursor/skills/backend-api-spec'        # merged into backend-review
+        'INLA-S/backend/db/.cursor/skills/inla-s-db-scope'      # duplicate of db.mdc
     )
     'INLA-Q' = @(
     )

@@ -17,7 +17,7 @@ Task start/complete and role-specific PUT routes must enforce the matching role 
 
 - Submit moves quotation into parallel **QA** and **R&D** tasks (`qa_rnd_review`).
 - **`executor_consolidation`** opens only after **both** QA and R&D tasks are completed (TR-09).
-- On task complete, `WORKFLOW_BY_TASK_COMPLETE` advances status (e.g. consolidation → `accounting_review` → `director_review`).
+- On task complete, `WORKFLOW_BY_TASK_COMPLETE` advances status (consolidation → `director_review`) and opens the task of the stage it enters, with its SLA. Accounting left the workflow (migration 046).
 - Each transition: update `quotations.workflow_status` + insert `quotation_workflow_events` inside the same `runWithRequestContext` transaction.
 
 ## SALES ownership
@@ -32,8 +32,7 @@ Task start/complete and role-specific PUT routes must enforce the matching role 
 | `PUT …/qa` | QA line payloads (`qaLineData` full replace) |
 | `PUT …/rnd` | R&D line payloads |
 | `PUT …/executor/intake` | Executor intake |
-| `PUT …/executor/consolidation` | Unit price / remarks per line |
-| `PUT …/accounting` | Accounting |
+| `PUT …/executor/consolidation` | Unit price / remarks per line; final value (typed, never computed), VAT, payment terms |
 | `POST …/director/decision` | Director |
 
 Match current `lineItems` length for per-line arrays (see OpenAPI `QaDataPut` / `RndDataPut`).

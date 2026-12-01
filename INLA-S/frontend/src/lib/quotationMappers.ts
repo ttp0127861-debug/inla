@@ -1,5 +1,4 @@
 import type {
-  AccountingData,
   BusinessOutcome,
   CustomerSnapshot,
   CycleType,
@@ -178,7 +177,7 @@ export function mapQuotationFromApi(raw: unknown): Quotation {
   const r = asRecord(raw);
   const table = mapQuotationTableRowFromApi(r);
   const finalQuotationValue =
-    r.finalQuotationValue ?? r.final_quotation_value ?? r.accountingFinalQuotationValue;
+    r.finalQuotationValue ?? r.final_quotation_value;
   return {
     id: pickString(r, "id") ?? table.code,
     code: table.code,
@@ -324,8 +323,6 @@ export function mapQuotationDetailResponse(raw: unknown): QuotationDetailRespons
       (r.executorConsolidation as ExecutorConsolidationData | null) ??
       (r.executor_consolidation as ExecutorConsolidationData | null) ??
       null,
-    accountingData:
-      (r.accountingData as AccountingData | null) ?? (r.accounting_data as AccountingData | null) ?? null,
     directorData: (r.directorData as DirectorData | null) ?? (r.director_data as DirectorData | null) ?? null,
     customerSnapshot: mapCustomerSnapshotFromApi(r.customerSnapshot ?? r.customer_snapshot),
     developmentMinutes:

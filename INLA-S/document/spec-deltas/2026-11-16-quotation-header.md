@@ -15,7 +15,7 @@ Dòng sống là hiện tại. Lịch sử header là `quotations_snapshot`. Kh�
 | Cột | Quy tắc |
 |---|---|
 | `id` | UUID, khóa chính, mặc định `gen_random_uuid()`. |
-| `code` | Bắt buộc, duy nhất. Database sinh bằng `next_quotation_code()`. Dạng `BG-yymmdd-NNN`. `yymmdd` là ngày theo giờ Việt Nam. `NNN` từ `001` đến `999` trong ngày đó. Báo giá thứ 1000 trong ngày thì lệnh tạo lỗi. Hai lệnh tạo cùng lúc không lấy cùng một số. Mã cũ `BG-000001` giữ nguyên. API ghi không nhận `code`. |
+| `code` | Bắt buộc, duy nhất. Ứng dụng gọi `next_quotation_code(sales_username, user_id)` lúc tạo. Dạng `QUO-YYMMDD-XXX-NN`. `YYMMDD` là ngày theo giờ Việt Nam. `XXX` là 3 chữ số cuối của user id Sales, `000` nếu id không có chữ số. `NN` từ `01` đến `99` cho mỗi Sales trong ngày đó. Báo giá thứ 100 của cùng Sales trong ngày thì lệnh tạo lỗi. Hai lệnh tạo cùng lúc không lấy cùng một số. Không còn mã `BG-…`. API ghi không nhận `code`. |
 | `sales_owner_username` | Bắt buộc, `varchar(256)`, viết thường. Trống hoặc chỉ khoảng trắng thì lỗi. Không có bảng users. Username lấy từ Cognito. |
 | `customer_id` | UUID, được `NULL`. Khóa ngoại tới `customers(id)`, `ON DELETE RESTRICT`. |
 | `contact_id` | UUID, được `NULL`. Khóa ngoại tới `customer_contacts(id)`, `ON DELETE RESTRICT`. |

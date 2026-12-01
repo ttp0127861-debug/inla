@@ -3,7 +3,6 @@ const WORKFLOW_STATUSES = [
   "cancelled",
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
   "approved",
   "rejected",
@@ -14,7 +13,6 @@ const TASK_TYPES = [
   "qa_review",
   "rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
 ];
 const ATTACHMENT_SECTIONS = [
@@ -23,7 +21,6 @@ const ATTACHMENT_SECTIONS = [
   "rnd",
   "executor_intake",
   "executor_consolidation",
-  "accounting",
 ];
 const DIMENSION_TYPES = ["inner", "outer"];
 const {
@@ -826,17 +823,10 @@ function parseExecutorConsolidation(body) {
   return {
     deliveryTerms: cleanOptionalText(body.deliveryTerms, 500),
     consolidationNote: cleanOptionalText(body.consolidationNote, 4000),
-    lineItems,
-  };
-}
-
-function parseAccounting(body) {
-  return {
     paymentTerms: cleanOptionalText(body.paymentTerms, 500),
     vatRate: cleanDecimal(body.vatRate, 0),
-    financialAdjustment: cleanOptionalText(body.financialAdjustment, 500),
     finalQuotationValue: cleanDecimal(body.finalQuotationValue, 0),
-    accountingNote: cleanOptionalText(body.accountingNote, 4000),
+    lineItems,
   };
 }
 
@@ -862,7 +852,6 @@ module.exports = {
   parseDevelopmentMinutesPayload,
   parseExecutorIntake,
   parseExecutorConsolidation,
-  parseAccounting,
   parseSalesFields,
   parseLineItemsForDraft,
   parseSalesLineItemInput,

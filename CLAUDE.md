@@ -8,6 +8,43 @@ Repo `INLA/` gồm các sub-project (`INLA-S`, sau này `INLA-Q`, `INLA-M`). M�
 2. **Hỏi hiểu ≠ lệnh làm.** User hỏi «bạn hiểu không?», «confirm», «khoan…» → chỉ diễn giải lại + liệt kê file định sửa + điểm chưa chắc, rồi chờ approve. Không sửa file trong turn đó.
 3. **Trước khi sửa nhiều file:** nêu danh sách file sẽ chạm, nội dung đổi, điều **không** làm, và câu hỏi mở; chờ approve. Bỏ bước này khi user đã ra lệnh rõ phạm vi.
 4. **Không bịa sự thật về hệ thống** (output Terraform, route, env var, module đã/chưa làm gì). Thiếu thông tin → hỏi hoặc ghi chú cho user kiểm tra.
+5. **Không tự commit/push.** `terraform apply/destroy` và `deploy-*.bat` do user chạy; migrate/seed chỉ chạy khi user yêu cầu.
+
+## Cấu trúc
+
+INLA-S (Sales): phần mềm báo giá thùng carton.
+
+- `INLA-S/frontend/` — React 19, TypeScript, Vite, Tailwind v4.
+- `INLA-S/backend/{users,customer,quotation,s3}/` — Lambda Node ≥ 20 CommonJS; mỗi module sở hữu `openapi.yaml`, là hợp đồng API duy nhất.
+- `INLA-S/backend/db/` — Neon Postgres; `SCHEMA.md` là nguồn chuẩn, đổi schema bằng migration mới.
+- `INLA-S/document/` — đặc tả nghiệp vụ; `INLA-S/terraform/` — AWS; `terraform/` (gốc) — GitHub repo.
+
+## Viết code ứng dụng
+
+Claude Code không tự nạp rule Cursor. **Trước khi sửa, đọc rule của vùng đó** (và skill liên quan trong `.cursor/skills/` cùng thư mục):
+
+| Vùng sửa | Đọc trước |
+|---|---|
+| `INLA-S/frontend/` | `INLA-S/frontend/.cursor/rules/*.mdc`; sửa màn hình → thêm `INLA-S/document/ui/{MODULE}/{NN}/` |
+| `INLA-S/backend/<module>/` | `INLA-S/backend/<module>/.cursor/rules/*.mdc`; viết SQL → thêm `backend/db/SCHEMA.md` |
+| `INLA-S/terraform/` | `INLA-S/terraform/.cursor/rules/terraform.mdc` |
+
+- **Áp dụng:** stack, pattern, quy ước, điều cấm kỹ thuật, quyền sở hữu hợp đồng, cổng plan, regression gate.
+- **Không áp dụng:** vai trò và ranh giới workspace của agent Cursor (câu từ chối, «chỉ sửa trong module X», orchestrator cấm sửa code). Claude Code làm được việc xuyên frontend/backend/db trong phạm vi user giao.
+- `INLA-S/document/` (gồm `document/ui`): chỉ sửa khi user yêu cầu. `contracts/`: user làm tay.
+- Đổi field/validation API: sửa `openapi.yaml`, handler và frontend trong cùng việc.
+- Rule và code lệch nhau → báo user, không tự chọn bên nào.
+
+## Kiểm tra trước khi báo xong
+
+Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
+
+| Phần | Lệnh |
+|---|---|
+| frontend | `npm test`, `npm run lint`, `npm run build` |
+| backend `users`, `quotation`, `s3` | `npm test` |
+| backend `customer`, `db` | chưa có script test — nói rõ là chưa kiểm tra tự động |
+| terraform | `terraform fmt -check`, `terraform validate` |
 
 ## Bảo trì Cursor rules/skills
 

@@ -87,7 +87,6 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | PUT | /quotations/{code}/rnd | `PUT /quotations/{code}/rnd` |
 | PUT | /quotations/{code}/executor/intake | `PUT /quotations/{code}/executor/intake` |
 | PUT | /quotations/{code}/executor/consolidation | `PUT /quotations/{code}/executor/consolidation` |
-| PUT | /quotations/{code}/accounting | `PUT /quotations/{code}/accounting` |
 | POST | /quotations/{code}/director/decision | `POST /quotations/{code}/director/decision` |
 | GET | /quotations/{code}/line-items/{lineNumber}/attachments/sales | `GET /quotations/{code}/line-items/{lineNumber}/attachments/sales` |
 | POST | /quotations/{code}/attachments/confirm | `POST /quotations/{code}/attachments/confirm` |

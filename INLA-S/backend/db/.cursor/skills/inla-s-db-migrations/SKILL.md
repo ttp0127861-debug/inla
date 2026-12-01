@@ -33,7 +33,7 @@ Uses `node-pg-migrate up --migrations-dir migrations --database-url-var DATABASE
 
 - Customer `tax_id`: required, unique, CHECK `^\d{10}$` or `^\d{13}$`.
 - Phone: `+84` + 8–11 digits CHECK.
-- Quotation codes: `BG-yymmdd-NNN` (Asia/Ho_Chi_Minh); legacy `BG-000001` style still valid.
+- Quotation codes: `QUO-YYMMDD-XXX-NN` (Asia/Ho_Chi_Minh; `next_quotation_code(sales_username, user_id)`, migration 042) — the only format; `BG-…` is retired.
 - `quotations.customer_id` → `ON DELETE RESTRICT`.
 - No Hibernate Envers — audit via `audit_events` + triggers + `runWithRequestContext`.
 

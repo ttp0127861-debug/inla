@@ -1,13 +1,12 @@
 /**
  * SLA duration snapshot (hours, 24/7) — matches admin SLA mock (frontend AdminPages):
- * NEW: intake 2h, QA 4h, R&D 5h, consolidation 2h, accounting 3h, director 2h.
- * RE_SUBMIT: intake 1h; QA/R&D/consolidation/accounting/director 2h each (RES-011 baseline).
+ * NEW: QA 4h, R&D 5h, consolidation 2h, director 2h.
+ * RE_SUBMIT: QA/R&D/consolidation/director 2h each (RES-011 baseline).
  */
 const NEW_HOURS = {
   qa_review: 4,
   rnd_review: 5,
   executor_consolidation: 2,
-  accounting_review: 3,
   director_review: 2,
 };
 
@@ -15,7 +14,6 @@ const RESUBMIT_HOURS = {
   qa_review: 2,
   rnd_review: 2,
   executor_consolidation: 2,
-  accounting_review: 2,
   director_review: 2,
 };
 
@@ -23,7 +21,6 @@ const TASK_TYPES = [
   "qa_review",
   "rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
 ];
 

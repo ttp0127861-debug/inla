@@ -1,0 +1,13 @@
+# Claude Code (cấu hình cá nhân)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets / state
+.env
+.env.local
+*.tfstate
+*.tfstate.*
+
+# Tạm
+node_modules/
+.daily-review/

@@ -24,7 +24,6 @@ import { DashAdminPage, DashDirectorPage, DashExecutorPage, DashQaPage, DashRndP
 import { SlaHistoryPage, TaskListPage } from "./pages/history/HistoryPages";
 import { QuotationDetailRoute } from "./pages/quotation/quotationContext";
 import {
-  QuoteAccountingPage,
   QuoteApprovalPage,
   QuoteConsolidationPage,
   QuoteCreatePage,
@@ -36,7 +35,7 @@ import {
   QuoteDefaultDetailPage,
   QuoteRevisionsPage,
 } from "./pages/quotation/QuotePages";
-import { QuoteClonePage, QuoteResubmitPage, QuoteSnapshotPage, SendConfirmPage, SimilarCustomerPage, SimilarProductPage } from "./pages/quotation/QuoteFlows";
+import { QuoteClonePage, QuoteResubmitPage, QuoteSnapshotPage, SimilarCustomerPage, SimilarProductPage } from "./pages/quotation/QuoteFlows";
 import { ReportBusinessPage, ReportDeptPage, ReportOpsPage, ReportResubmitPage } from "./pages/reports/ReportPages";
 import { ApprovePage, CancelQuotePage, CompleteTaskPage, ConflictPage, DeactivatePage, EmptyPage, ForbiddenPage, LoadingPage, NotFoundPage, OutcomePage, PreviewPage, RejectPage, ResubmitReasonPage, SharedIndexPage, ToastPage, UploadStatesPage, ValidationPage } from "./pages/shared/SharedPages";
 
@@ -107,14 +106,12 @@ function AppRoutes() {
           <Route path="/quotations/:code/qa" element={<QuotationDetailRoute><QuoteQaPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/rnd" element={<LegacyRndTabRedirect />} />
           <Route path="/quotations/:code/consolidation" element={<QuotationDetailRoute><QuoteConsolidationPage /></QuotationDetailRoute>} />
-          <Route path="/quotations/:code/accounting" element={<QuotationDetailRoute><QuoteAccountingPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/approval" element={<QuotationDetailRoute><QuoteApprovalPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/files" element={<QuotationDetailRoute><QuoteFilesPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/history" element={<QuotationDetailRoute><QuoteHistoryPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/revisions" element={<QuotationDetailRoute><QuoteRevisionsPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/revisions/:id" element={<QuoteSnapshotPage />} />
           <Route path="/quotations/:code/sla" element={<QuotationDetailRoute><SlaHistoryPage /></QuotationDetailRoute>} />
-          <Route path="/quotations/:code/send" element={<SendConfirmPage />} />
           <Route path="/quotations/:code/snapshot" element={<QuoteSnapshotPage />} />
 
           <Route path="/tasks" element={<TaskListPage />} />

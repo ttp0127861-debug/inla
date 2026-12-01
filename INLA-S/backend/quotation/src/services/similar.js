@@ -12,7 +12,7 @@ async function similarByProduct(row) {
   const result = await query(
     `${SELECT_QUOTATION}
      JOIN quotation_sales_data sd ON sd.workflow_cycle_id = q.current_cycle_id
-     WHERE q.quotation_code <> $1 AND sd.box_type = $2 AND ($3::text = '' OR sd.material = $3)
+     WHERE q.quotation_code <> $1 AND q.workflow_status <> 'draft'::workflow_status_enum AND sd.box_type = $2 AND ($3::text = '' OR sd.material = $3)
      ORDER BY q.created_at DESC LIMIT 5`,
     [row.quotation_code ?? row.code, s.box_type, s.material || ""]
   );
@@ -22,6 +22,7 @@ async function similarByProduct(row) {
 async function similarByCustomer(row) {
   const result = await query(
     `${SELECT_QUOTATION} WHERE q.customer_id = $1 AND q.quotation_code <> $2
+       AND q.workflow_status <> 'draft'::workflow_status_enum
      ORDER BY q.created_at DESC LIMIT 5`,
     [row.customer_id, row.quotation_code ?? row.code]
   );

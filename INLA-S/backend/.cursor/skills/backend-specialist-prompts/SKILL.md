@@ -45,7 +45,7 @@ Replace `<module>` with `db`, `users`, `customer`, `quotation`, or `s3`.
 | migration, SCHEMA.md, seed, `inla-s-db`, Neon | `backend/db` |
 | Cognito, staff user, role, EXECUTOR, `/users` | `backend/users` |
 | customer, contact, MST, sales relation, KH- | `backend/customer` |
-| quotation, workflow, task, SLA, BG-, attachment confirm/list (storageKey reference), ATT rules | `backend/quotation` |
+| quotation, workflow, task, SLA, QUO-, attachment confirm/list (storageKey reference), ATT rules | `backend/quotation` |
 | any file/image operation: presign, upload/download URL, delete object, bucket, `storageKey` format | `backend/s3` |
 
 ## Multi-module tasks

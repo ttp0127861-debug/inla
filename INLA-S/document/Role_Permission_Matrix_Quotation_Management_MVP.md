@@ -83,8 +83,8 @@ Mọi trạng thái trừ draft.
 ADMIN
 Quản trị hệ thống
 Theo cấu hình vận hành
-Quản lý account, SLA. Xem mọi báo giá kể cả nháp. Hủy báo giá ở mọi trạng thái trừ đã hủy. Không sửa và không xóa báo giá.
-Mọi trạng thái, kể cả draft.
+Quản lý account, SLA. Xem mọi báo giá trừ nháp. Hủy báo giá ở mọi trạng thái trừ nháp và đã hủy. Không sửa và không xóa báo giá.
+Mọi trạng thái trừ draft.
 
 Mỗi account thuộc đúng một business role/Cognito group.
 Không có permission editor động trong MVP.
@@ -106,7 +106,7 @@ Mọi trạng thái trừ draft
 Mọi trạng thái trừ draft
 Mọi trạng thái trừ draft
 Mọi trạng thái trừ draft
-Mọi trạng thái, kể cả draft, chỉ xem; được hủy
+Mọi trạng thái trừ draft, chỉ xem; được hủy
 Customer
 Có quan hệ
 Toàn bộ
@@ -187,7 +187,7 @@ Mỗi quotation có đúng một Sales Owner là account Sales tạo quotation.
 Chỉ đúng Sales Owner được xem và thao tác quotation đó.
 Không có chức năng chuyển quotation từ Sales A sang Sales B.
 Admin không được đổi Sales Owner trên ứng dụng.
-Các role phòng ban xem mọi báo giá trừ draft và chỉ sửa form của task thuộc role khi đúng workflow_status. Admin xem cả draft, không sửa.
+Các role phòng ban xem mọi báo giá trừ draft và chỉ sửa form của task thuộc role khi đúng workflow_status. Admin xem mọi báo giá trừ draft, không sửa.
 3.2 Quy tắc Customer–Sales
 Customer và Sales có quan hệ nhiều-nhiều.
 Sales chỉ xem Customer có quan hệ với account Sales đó.
@@ -226,7 +226,7 @@ V trừ draft
 V trừ draft
 V trừ draft
 V trừ draft
-V mọi trạng thái, kể cả draft
+V trừ draft
 Tạo quotation
 C
 -
@@ -242,7 +242,7 @@ V trừ draft
 V trừ draft
 V trừ draft
 V trừ draft
-V mọi trạng thái, kể cả draft
+V trừ draft
 Customer list/detail
 V scope
 V
@@ -983,7 +983,7 @@ SALES
 Owner + RE_SUBMIT DRAFT + lý do/validation.
 ViewQuotationHistory
 Theo quotation scope
-Sales Owner mọi trạng thái; phòng ban và Giám đốc trừ draft; Admin kể cả draft.
+Sales Owner mọi trạng thái; phòng ban, Giám đốc và Admin trừ draft.
 ManageUsers
 ADMIN
 Không cấp workflow action.

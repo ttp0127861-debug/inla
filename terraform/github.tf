@@ -4,6 +4,7 @@ resource "github_repository" "inla" {
   name        = "inla"
   description = "Infrastructure as Code cho dự án INLA"
   visibility  = "public"
+  has_issues  = true
   auto_init   = true
 }
 

@@ -13,7 +13,6 @@ const TASK_TYPES = [
   "qa_review",
   "rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
 ];
 
@@ -21,7 +20,6 @@ const SLA_NEW = {
   qa_review: 4,
   rnd_review: 5,
   executor_consolidation: 2,
-  accounting_review: 3,
   director_review: 2,
 };
 
@@ -30,7 +28,6 @@ const WORKFLOW_STATUSES = new Set([
   "cancelled",
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
   "approved",
   "rejected",
@@ -570,10 +567,6 @@ function emptyPayloadStatements(txn, cycleId, quotationCode) {
     ),
     txn.query(
       `INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
-      [cycleId, quotationCode]
-    ),
-    txn.query(
-      `INSERT INTO quotation_accounting_data (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
       [cycleId, quotationCode]
     ),
   ];
@@ -1201,7 +1194,7 @@ function seedDevelopmentMinutesPayload() {
   };
 }
 
-/** Order: 0 QA, 1 minutes, 2 RND, 3 print plates, 4 unit prices, 5 consolidation, 6 accounting */
+/** Order: 0 QA, 1 minutes, 2 RND, 3 print plates, 4 unit prices, 5 consolidation */
 function fillRoleDataStatements(txn, cycleId, quotationCode) {
   return [
     txn.query(
@@ -1356,14 +1349,8 @@ function fillRoleDataStatements(txn, cycleId, quotationCode) {
     txn.query(
       `UPDATE quotation_executor_consolidation SET
          delivery_terms = 'Giao tại kho KH',
-         consolidation_note = 'Seed dev — tổng hợp Executor hoàn tất'
-       WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
-      [cycleId, quotationCode]
-    ),
-    txn.query(
-      `UPDATE quotation_accounting_data SET payment_terms = 'Net 30', vat_rate = 10,
-         final_quotation_value = 98500000, financial_adjustment = 'Điều chỉnh demo 0',
-         accounting_note = 'Seed kế toán — đã duyệt giá trị BG'
+         consolidation_note = 'Seed dev — tổng hợp Executor hoàn tất',
+         payment_terms = 'Net 30', vat_rate = 10, final_quotation_value = 98500000
        WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
       [cycleId, quotationCode]
     ),
@@ -1399,18 +1386,9 @@ function advanceToTarget(txn, ids, row) {
     return stmts;
   }
 
-  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(2, 4));
+  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(2, 6));
   stmts.push(setTaskStatus(txn, cycleId, "executor_consolidation", "completed"));
-  stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "accounting_review"));
-
-  if (target === "accounting_review") {
-    stmts.push(setTaskStatus(txn, cycleId, "accounting_review", "in_progress"));
-    return stmts;
-  }
-
-  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(6, 7));
-  stmts.push(setTaskStatus(txn, cycleId, "accounting_review", "completed"));
-  stmts.push(...setWorkflow(txn, quotationCode, cycleId, "accounting_review", "director_review"));
+  stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "director_review"));
 
   if (target === "director_review") {
     stmts.push(setTaskStatus(txn, cycleId, "director_review", "pending"));

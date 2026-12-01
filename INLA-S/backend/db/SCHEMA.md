@@ -23,7 +23,7 @@
 | Audit | **Dedicated `audit_events` table**; row changes captured by **DB triggers**; actor from session vars set by DB client (see §5). |
 | Audit in Lambda | Sub-modules **must not** insert into `audit_events` from application code except optional `audit.emit_event()` SQL for non-row events. All quotation DML that should audit uses **`runWithRequestContext`**. |
 | **VER-002 Envers** | Spec mentions Hibernate Envers. INLA-S uses **Neon Postgres + Lambda**. **No Envers.** Replace with: (1) `audit_events` + `audit.capture_row_change()` on all quotation mutable tables; (2) INSERT-only **`quotation_revisions`** at Submit/Re-submit milestones (VER-006); (3) draft saves → one audit row per row UPDATE (VER-005). |
-| **Quotation code (OQ-QUO-01)** | **`QUO-YYMMDD-XXX-NN`** (`YYMMDD` = calendar date **Asia/Ho_Chi_Minh**; `XXX` = last 3 digits of the sales user id, or `000` when that id has no digit; `NN` = `01`…`99` for that sales username on that VN day). `next_quotation_code(sales_username, user_id)` upserts `quotation_code_daily` on `(biz_date, sales_username)`; two creates for the same user and day cannot share `NN`; the 100th raises. No column DEFAULT — the app passes username and user id on INSERT. Legacy **`BG-yymmdd-NNN`** and **`BG-######`** (`quotation_code_seq`) stay valid and are not rewritten. API does not accept `code`. |
+| **Quotation code (OQ-QUO-01)** | **`QUO-YYMMDD-XXX-NN`** (`YYMMDD` = calendar date **Asia/Ho_Chi_Minh**; `XXX` = last 3 digits of the sales user id, or `000` when that id has no digit; `NN` = `01`…`99` for that sales username on that VN day). `next_quotation_code(sales_username, user_id)` upserts `quotation_code_daily` on `(biz_date, sales_username)`; two creates for the same user and day cannot share `NN`; the 100th raises. No column DEFAULT — the app passes username and user id on INSERT. This is the **only** format the application uses; **`BG-…`** codes are retired (`042` did not rewrite rows created before it). API does not accept `code`. |
 | **revisionId (SYS-11)** | `revision_number` int per quotation + `revision_code` text (e.g. `REV-03`) for UI. |
 | **Sales owner (QUO-002/003)** | `sales_owner_username text NOT NULL` — app sets from JWT; client must not set owner. |
 | **Line items (QUO-008 / PRICE-FORMAT)** | **`quotation_line_items`** — **landing SKU summary** (`code`, `item_name`, `quantity`, inner/outer mm, `layer_count`, `flute_type`, **`033`**/`034`). **`quotation_line_items_sales`** is the only BM02 sales table (read and write, **`041`**). **`quotation_line_execution`** (`unit_price`, `line_remark`). **`quotation_sales_data`** — one set per cycle of cycle-level sales header fields. |
@@ -318,7 +318,7 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 
 | Column | Type | Constraints | Notes |
 |--------|------|-------------|-------|
-| `quotation_code` | `text` | PK | App sets `next_quotation_code(sales_username, user_id)` → `QUO-YYMMDD-XXX-NN` (`042`). No DEFAULT. Legacy `BG-yymmdd-NNN` and `BG-######` rows unchanged. Renamed from `code` in **`032`**. |
+| `quotation_code` | `text` | PK | App sets `next_quotation_code(sales_username, user_id)` → `QUO-YYMMDD-XXX-NN` (`042`). No DEFAULT. `BG-…` codes are retired; `042` did not rewrite older rows. Renamed from `code` in **`032`**. |
 | `sales_owner_username` | `varchar(256)` | NOT NULL | Lowercase CHECK; app from JWT. |
 | `customer_id` | `uuid` | NULL, FK → `customers(id)` ON DELETE RESTRICT | **Draft only** (see pair CHECK). |
 | `contact_id` | `uuid` | NULL, FK → `customer_contacts(id)` ON DELETE RESTRICT | **Draft only**; required when `workflow_status = draft`. |
@@ -452,8 +452,8 @@ Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business
 | Table | Key fields |
 |-------|------------|
 | `quotation_executor_intake` | `intake_note` optional. Stays on the cycle, not on the line. |
-| `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note` only. **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_rnd`**. |
-| `quotation_accounting_data` | One row per cycle: `payment_terms`, `vat_rate` default 10, `financial_adjustment`, `final_quotation_value`, `accounting_note`. `final_quotation_value` is not recalculated from line decisions. |
+| `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note`, and since `046` `payment_terms`, `vat_rate` default 10, `final_quotation_value`. EXECUTOR enters all of them; `final_quotation_value` is never computed from unit price and quantity. **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_rnd`**. |
+| `quotation_accounting_data` | **History only since `046`** (accounting left the workflow; the application no longer reads or writes it). One row per cycle: `payment_terms`, `vat_rate` default 10, `financial_adjustment`, `final_quotation_value`, `accounting_note`. `final_quotation_value` is not recalculated from line decisions. |
 
 **API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `qualityAssessmentResult`, `qualityRequirements`, `qaNote`, `burstStandard`, `compressionStandard`, `weightLimitStandard`, `kcgStandard`, `kcgQaSxProposal1`…`3`; R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
 
@@ -869,7 +869,7 @@ Optional later: `audit.emit_event()` SECURITY DEFINER for non-row events.
 | `rejection_reason` on reject | App requires a non-blank `rejection_reason` on **new** `rejected` lines. No DB CHECK: a historical row may have `director_decision` set and `rejection_reason` null. |
 | Line child rows | Creating a line in draft inserts the line header, one `quotation_line_items_sales` row, one `quotation_line_execution` row, one empty `quotation_line_items_qa`, one empty `quotation_line_items_rnd`, seven `quotation_line_items_rnd_print_plates`, and one `quotation_line_director` in the same transaction. Deleting a draft line deletes all children first (`ON DELETE RESTRICT`). |
 | Quotation business rules (`043`) | DB, only when `workflow_status <> draft`: layer/flute, paper prefix, dimensions, quantity, quantity unit, production volume pair, BM02 moisture/lamination/print/weight/bundle, R&D pallet bounds, and required `item_name` / `flute_type`. `assert_quotation_submitted_rules` runs on child writes and again when `workflow_status` leaves `draft`. Draft skips these. PK/FK, `line_number`, `plate_no`, username lowercase, draft/snapshot pair, and cancelled pair stay on every status. `cancelled` is not draft, so those rules apply. |
-| `final_quotation_value` | Not recalculated from director line decisions. Accounting stays one row per cycle. |
+| `final_quotation_value` | On `quotation_executor_consolidation`, entered by EXECUTOR. Not computed, and not recalculated from director line decisions. |
 
 ---
 
@@ -922,8 +922,9 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 42 | `042_quotation_code_quo_mask.sql` | `QUO-YYMMDD-XXX-NN` via `next_quotation_code(sales_username, user_id)`; per-user daily counter; drop `quotations.quotation_code` default; drop `quotation_sales_data.customer_request_no`. |
 | 43 | `043_draft_skips_business_rules.sql` | Business checks become `assert_quotation_submitted_rules`, skipped while `workflow_status = draft`, including when status leaves draft. |
 | 45 | `045_quotation_attachments_snapshot.sql` | Append-only `quotation_attachments_snapshot`; compare-and-append on living attachment changes. Customer snapshot rules unchanged. |
+| 46 | `046_remove_accounting_step.sql` | Accounting leaves the workflow: consolidation gains payment terms, VAT, final value (backfilled); `accounting_review` quotations move to `director_review`; open accounting tasks removed; missing consolidation / director tasks created. Enum value and `quotation_accounting_data` kept for history. |
 
-Next migration after `045` (when needed).
+Next migration after `046` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 

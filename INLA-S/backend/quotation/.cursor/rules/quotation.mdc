@@ -88,7 +88,7 @@ Use project skills under `.cursor/skills/` for patterns and workflow detail.
 
 - Roles: ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING (principal order same as customer module)
 - **SALES**: list/get own (`sales_owner_username`); create/update/cancel/submit/clone/resubmit/outcome **owner only**; customer pick needs active `customer_sales_relations`
-- **EXECUTOR, QA, R&D, ACCOUNTING, DIRECTOR**: list/get all (per OpenAPI read rules)
+- **EXECUTOR, QA, R&D, ACCOUNTING, DIRECTOR, ADMIN**: list/get all except `draft`; a draft is visible to its SALES owner only. **ACCOUNTING** is read-only with no task
 - **ADMIN**: read-only on workflow mutations (403); cancel draft allowed where specified in OpenAPI
 - SALES non-owner on restricted reads: **404**
 - Task/role PUT and task start/complete: matching role only; not ADMIN

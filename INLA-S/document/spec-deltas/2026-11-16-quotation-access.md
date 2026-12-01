@@ -8,13 +8,15 @@
 
 Mỗi account đúng một role. Username so với `sales_owner_username` sau khi viết thường, vì cột lưu viết thường.
 
+> Bước Kế toán và quyền mở tab: xem [2026-12-01-remove-accounting-and-tab-access.md](2026-12-01-remove-accounting-and-tab-access.md) (thay các câu liên quan bên dưới).
+
 ## 1. Xem và danh sách
 
 | Role | Điều kiện |
 |---|---|
 | SALES | `sales_owner_username` đúng username đang đăng nhập. Mọi trạng thái, kể cả `draft`. |
 | QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR | Mọi báo giá có `workflow_status` khác `draft`. |
-| ADMIN | Mọi báo giá, kể cả `draft`. |
+| ADMIN | Mọi báo giá có `workflow_status` khác `draft`. |
 
 `GET /quotations` và `GET /quotations/{code}` dùng cùng điều kiện. Báo giá ngoài phạm vi trả 404. Không dùng 403 để khỏi lộ sự tồn tại của nháp hoặc báo giá của Sales khác.
 
@@ -46,7 +48,7 @@ Một transaction: xóa dòng con đang `ON DELETE RESTRICT`, đặt `current_cy
 
 ## 4. Hủy
 
-Chỉ ADMIN, `POST /quotations/{code}/cancel`. Mọi `workflow_status` trừ `cancelled`. Đã hủy thì 409.
+Chỉ ADMIN, `POST /quotations/{code}/cancel`. Mọi `workflow_status` trừ `draft` và `cancelled`. Nháp trả 404 vì ADMIN không xem được nháp. Đã hủy thì 409.
 
 Hủy ghi `workflow_status = cancelled`, `cancelled_at`, `cancelled_by`. Không xóa dòng. Không mở lại. Sales không còn nút hủy.
 

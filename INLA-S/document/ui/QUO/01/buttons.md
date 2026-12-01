@@ -34,7 +34,7 @@ Không submit khi Enter trong ô tìm kiếm.
 - QA/R&D + `qa_rnd_review` → tab `qa`
 - EXECUTOR + `executor_consolidation` → `consolidation`
 - DIRECTOR + `director_review` → `approval`
-- ACCOUNTING + `accounting_review`, và mọi trường hợp còn lại → `/quotations/{code}`
+- Mọi trường hợp còn lại → `/quotations/{code}`
 
 ## Modal xóa nháp (`QuotationDeleteDraftDialog`)
 

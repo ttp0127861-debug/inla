@@ -13,7 +13,7 @@ info:
 
     **Keys:** Clients build the full S3 key (this Lambda does not generate keys or quotas).
     Example: `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` such as
-    `quotations/BG-2024-001/3/sales/bao-gia.pdf`. A presign **PUT** to an existing key is
+    `quotations/QUO-261201-963-01/3/sales/bao-gia.pdf`. A presign **PUT** to an existing key is
     handled by the client and S3 (overwrite semantics); this API does not manage conflicts.
     Success returns only the presigned URL metadata (`url`, `expiresInSeconds`, optional `method`) —
     not `objectKey`.
@@ -76,7 +76,7 @@ components:
             Client-built S3 object key (must match `ALLOWED_KEY_PREFIXES`).
             Quotation attachments example:
             `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}`.
-          example: quotations/BG-2024-001/3/sales/bao-gia.pdf
+          example: quotations/QUO-261201-963-01/3/sales/bao-gia.pdf
         contentType:
           type: string
           description: Required when `action` is `put` (signed `Content-Type`).

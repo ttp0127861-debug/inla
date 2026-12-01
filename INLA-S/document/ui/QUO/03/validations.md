@@ -20,7 +20,7 @@ Hard guard nằm ngoài form: `!canSalesEditDraft(user)` → `/shared/forbidden`
 
 ## Mã trên URL
 
-`useQuotationCode()` đọc `:code`. Hợp lệ khi là mã `QUO-YYMMDD-XXX-NN` (`XXX` 3 chữ số, `NN` từ 01 đến 99) hoặc mã cũ `BG-` cộng ít nhất 6 chữ số. Không có code, hoặc không khớp: form render `null`.
+`useQuotationCode()` đọc `:code`. Hợp lệ khi là mã `QUO-YYMMDD-XXX-NN` (`XXX` 3 chữ số, `NN` từ 01 đến 99). Không có code, hoặc không khớp: form render `null`.
 
 ## Tải báo giá
 

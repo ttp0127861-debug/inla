@@ -104,9 +104,9 @@ foreach ($f in $files) {
 }
 
 # DUP_DRIFT: same skill name, different content
-# Intentional variants: inla-screen-ui-spec (full hub vs short pointer copy).
+# Intentional variants: none at the moment.
 # Lines allowed to differ per copy: the module-specific last line of plan-before-implement.
-$intentionalVariants = @('inla-screen-ui-spec')
+$intentionalVariants = @()
 $allowedDiffLine = '^Load this skill together with module rules\.'
 $md5 = [System.Security.Cryptography.MD5]::Create()
 function Get-NormalizedHash([string]$path) {

@@ -8,7 +8,7 @@ import {
 } from "aws-amplify/auth";
 import { canAccessPath, mapPermittedURLs } from "./routeAccess";
 
-export { canAccessPath, mapPermittedURLs } from "./routeAccess";
+export { canAccessPath, canEditForm, mapPermittedURLs } from "./routeAccess";
 
 export const cognitoConfig = {
   region: "ap-southeast-1",
@@ -67,14 +67,6 @@ const sectionsByRole: Record<string, string[]> = {
   /** Mirror EXECUTOR — Trưởng phòng Kế hoạch. Menu «Báo giá» chỉ ADMIN. */
   ACCOUNTING: ["overview", "tasks", "reports"],
 };
-
-/** Screen Inventory §9 — RPT-03 departments excludes SALES; other report tabs need reports section. */
-export function canAccessReportTab(role: string, path: string): boolean {
-  if (!sectionsFor(role).includes("reports")) return false;
-  const tab = path.replace(/\/$/, "") || path;
-  if (tab === "/reports/departments") return role !== "SALES";
-  return tab === "/reports" || tab.startsWith("/reports/");
-}
 
 export function sectionsFor(role: string): string[] {
   return sectionsByRole[role] ?? sectionsByRole.SALES;

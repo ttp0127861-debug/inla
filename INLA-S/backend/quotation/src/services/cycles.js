@@ -16,11 +16,6 @@ const EMPTY_PAYLOAD_INSERTS = [
       `INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [cycleId, quotationId]
     ),
-  (txn, cycleId, quotationId) =>
-    txn.query(
-      `INSERT INTO quotation_accounting_data (workflow_cycle_id, quotation_code) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-      [cycleId, quotationId]
-    ),
 ];
 
 function insertEmptyRolePayloads(txn, cycleId, quotationId) {

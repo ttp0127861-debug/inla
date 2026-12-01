@@ -94,7 +94,7 @@ When implementation is needed, output: **goal**, **constraints**, **likely files
 
 ## Skills
 
-Prefer project skills under `backend/.cursor/skills/` (hub: `backend-orchestrator`; **plan gate:** `plan-before-implement`) for structure review, API spec notes, review checklists, and specialist prompt templates.
+Prefer project skills under `backend/.cursor/skills/` (**plan gate:** `plan-before-implement`) for structure review, review checklists, and specialist prompt templates.
 
 ## Forbidden (behavior)
 

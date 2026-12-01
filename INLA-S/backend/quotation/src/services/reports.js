@@ -1,6 +1,6 @@
 const { query } = require("inla-s-db");
 const { getPrincipal, isSales } = require("../middleware/auth");
-const { DEPARTMENT_ROLES } = require("./access");
+const { NON_DRAFT_READER_ROLES } = require("./access");
 /**
  * Reporting period anchor (OQ-RPT-05/06 pending):
  * all RPT endpoints filter quotations by `quotations.created_at` in [fromDate, toDate] (inclusive calendar days, UTC).
@@ -20,7 +20,6 @@ const WORKFLOW_STATUS_ORDER = [
   "draft",
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
   "approved",
   "rejected",
@@ -46,7 +45,7 @@ function buildQuotationScope(event, filters) {
   if (role === "SALES") {
     params.push(username);
     where.push(`lower(q.sales_owner_username) = lower($${params.length})`);
-  } else if (DEPARTMENT_ROLES.has(role)) {
+  } else if (NON_DRAFT_READER_ROLES.has(role)) {
     where.push(`q.workflow_status <> 'draft'::workflow_status_enum`);
   }
 
@@ -125,14 +124,14 @@ async function getBusinessReport(event, filters) {
     `SELECT COALESCE(SUM(sub.final_quotation_value), 0)::float8 AS total_won_value
      FROM (
        SELECT DISTINCT ON (q.quotation_code)
-         acc.final_quotation_value
+         ec.final_quotation_value
        FROM quotations q
        JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
-       JOIN quotation_accounting_data acc ON acc.workflow_cycle_id = wc.id
+       JOIN quotation_executor_consolidation ec ON ec.workflow_cycle_id = wc.id
        WHERE ${whereSql}
          AND q.business_outcome = 'won'::business_outcome_enum
          AND q.workflow_status = 'approved'::workflow_status_enum
-         AND acc.final_quotation_value IS NOT NULL
+         AND ec.final_quotation_value IS NOT NULL
        ORDER BY q.quotation_code, wc.cycle_number DESC
      ) sub`,
     params

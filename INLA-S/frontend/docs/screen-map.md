@@ -29,7 +29,6 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 | QUO-05 — Chi tiết — Yêu cầu Sales | `/quotations/:code` | `QuotePages.tsx` → `QuoteDefaultDetailPage` / `QuoteRequestPage` (trong `QuotationDetailRoute`) | `QuotationLayout`, `TabRow`, `sales/SaleViewForm`, `LineItemsEditor` | `src/pages/quotation/quotationContext.tsx`, `src/api/quotations.ts`, `src/lib/lineItems.ts` |
 | QUO-06 — Chi tiết — QA (+ QUO-07 R&D trong cùng tab) | `/quotations/:code/qa` | `QuotePages.tsx` → `QuoteQaPage` | `QaLineItemsTable`, `QuoteDevelopmentMinutesPage` | `src/lib/qaRndLineData.ts`, `src/lib/quotationLineQaCache.ts`, `src/api/quotations.ts` |
 | QUO-08 — Chi tiết — EXECUTOR Tổng hợp | `/quotations/:code/consolidation` | `QuotePages.tsx` → `QuoteConsolidationPage` | `PriceFormatGrid`, `Field`, `WorkflowStatusBadge` | `src/api/quotations.ts`, `src/lib/quotationAccess.ts` |
-| QUO-09 — Chi tiết — Kế toán | `/quotations/:code/accounting` | `QuotePages.tsx` → `QuoteAccountingPage` | `Field`, `ViewOnlyField`, `Card` | `src/api/quotations.ts`, `src/lib/lineItems.ts` |
 | QUO-10 — Chi tiết — Phê duyệt | `/quotations/:code/approval` | `QuotePages.tsx` → `QuoteApprovalPage` | `Field`, `ViewOnlyField`, `Button` | `src/api/quotations.ts`, `src/lib/quotationAccess.ts` |
 | QUO-11 — Chi tiết — Tệp đính kèm | `/quotations/:code/files` | `QuotePages.tsx` → `QuoteFilesPage` | `SalesImageUpload`, `Dropzone`, `Badge` | `src/api/quotations.ts`, `src/lib/quotationAttachmentUpload.ts` |
 | QUO-12 — Chi tiết — Lịch sử (timeline) | `/quotations/:code/history` | `QuotePages.tsx` → `QuoteHistoryPage` | `Button`, `ListSkeleton` | `src/api/quotations.ts` (`getQuotationHistory`) |
@@ -37,7 +36,6 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 | QUO-17 — Quotation read-only snapshot | `/quotations/:code/revisions/:id` | `QuoteFlows.tsx` → `QuoteSnapshotPage` | `QuotationLayout`, `QuoteRequestPage` | `src/api/quotations.ts` |
 | QUO-17 — Quotation read-only snapshot | `/quotations/:code/snapshot` | `QuoteFlows.tsx` → `QuoteSnapshotPage` | *(cùng component như revisions/:id)* | `src/api/quotations.ts` |
 | HIS-04 — Lịch sử SLA theo task | `/quotations/:code/sla` | `src/pages/history/HistoryPages.tsx` → `SlaHistoryPage` | `QuoteChrome`, `DataTable` | `src/api/quotations.ts` *(tab mock — chưa API SLA riêng)* |
-| SHR-01 — Xác nhận Submit | `/quotations/:code/send` | `QuoteFlows.tsx` → `SendConfirmPage` | `Modal`, `QuoteRequestPage` | `src/api/quotations.ts` |
 | — — Redirect legacy R&D URL | `/quotations/:code/rnd` | `App.tsx` → `LegacyRndTabRedirect` | — | — |
 | TASK-07 — Danh sách công việc ưu tiên SLA | `/tasks` | `HistoryPages.tsx` → `TaskListPage` | `TaskPriorityTable`, `PageTitle` | `src/lib/taskInbox.ts`, `src/api/quotations.ts` |
 | CUS-01 — Danh sách khách hàng | `/customers` | `src/pages/customer/CustomerPages.tsx` → `CustomerListPage` | `DataTable`, `PageTitle`, `Modal` | `src/api/customers.ts`, `src/lib/useDistinctProvinces.ts` |

@@ -1,15 +1,6 @@
-# QUO-09 — Chi tiết — Kế toán
+# QUO-09 — Chi tiết — Kế toán (đã bỏ)
 
-| Screen ID | Route | Entry |
-|-----------|-------|--------|
-| QUO-09 | `/quotations/:code/accounting` | [validations.md](validations.md) |
+Bước Kế toán đã ra khỏi quy trình (2026-12-01). Route `/quotations/:code/accounting` và page không còn. ACCOUNTING chỉ đọc báo giá.
 
-Allow-list không cho group nào mở route này. `RequirePath` chặn trước page.
-
-## Tài liệu trong thư mục
-
-| File | Nội dung |
-|------|----------|
-| [validations.md](validations.md) | Guard kế toán, giá cuối, VAT |
-
-Route chung: [QUO/_shared/access-and-routing.md](../_shared/access-and-routing.md).
+Giá trị báo giá cuối, VAT, điều khoản thanh toán: xem [QUO-08](../08/validations.md).
+Spec: [2026-12-01-remove-accounting-and-tab-access.md](../../../spec-deltas/2026-12-01-remove-accounting-and-tab-access.md).

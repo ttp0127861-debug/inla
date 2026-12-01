@@ -224,7 +224,7 @@ export function QuotationLayout({ children, code: codeOverride }: { children: Re
         data-quote-sticky-tabs
         className="print-hide sticky -top-8 z-[200] -mx-6 border-b border-[var(--color-border)] bg-[var(--color-surface-background)] px-6 shadow-[0_1px_0_0_var(--color-border)] md:-mx-8 md:px-8"
       >
-        <TabRow tabs={quoteTabs(code, user?.groups ?? [])} />
+        <TabRow tabs={quoteTabs(code)} />
       </div>
       <div className="relative z-0 isolate pt-6">
         {error && !detail && !loading ? (

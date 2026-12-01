@@ -22,7 +22,6 @@ export function SharedIndexPage() {
     ["/shared/cancel", "Hủy báo giá"],
     ["/shared/outcome", "SHR-06 Kết quả kinh doanh"],
     ["/shared/resubmit-reason", "SHR-07 Lý do gửi lại"],
-    ["/quotations/BG-2026-001/send", "SHR-01 Gửi xử lý"],
     ["/shared/complete", "SHR-03 Hoàn thành task"],
     ["/shared/approve", "SHR-04 Phê duyệt"],
     ["/shared/reject", "SHR-05 Từ chối"],
@@ -135,7 +134,7 @@ export function PreviewPage() {
         <p className="text-center text-xs font-bold tracking-wide">CÔNG TY CỔ PHẦN BAO BÌ VÀ GIẢI PHÁP ĐÓNG GÓI INLA</p>
         <h2 className="mt-4 text-center font-[family-name:var(--font-serif)] text-2xl font-bold">BÁO GIÁ</h2>
         <p className="mt-2 text-sm">Kính gửi: Công ty CP Thực phẩm Á Châu</p>
-        <p className="text-sm">Ngày báo giá: 14/10/2026 · BG-2026-001</p>
+        <p className="text-sm">Ngày báo giá: 14/10/2026 · QUO-261014-963-01</p>
         <table className="mt-4 w-full text-sm">
           <thead><tr className="border-b"><th className="py-2 text-left">Hạng mục</th><th>Số lượng</th><th className="text-right">Thành tiền</th></tr></thead>
           <tbody>
@@ -150,16 +149,16 @@ export function PreviewPage() {
 export function ConflictPage() {
   return (
     <>
-      <PageTitle title="Chỉnh sửa báo giá nháp" kicker="BG-2026-001 · Bản nháp" />
+      <PageTitle title="Chỉnh sửa báo giá nháp" kicker="QUO-261014-963-01 · Bản nháp" />
       <Card>
         <Field label="Tên báo giá" value="Thùng carton thực phẩm tháng 10" />
         <div className="mt-4"><Field label="Số lượng dự kiến" value="25.000 sản phẩm" /></div>
       </Card>
-      <Modal title="Dữ liệu đã bị thay đổi" closeTo="/quotations/BG-2026-001">
+      <Modal title="Dữ liệu đã bị thay đổi" closeTo="/quotations/QUO-261014-963-01">
         <p className="text-sm">Người khác đã cập nhật dữ liệu này trong khi bạn đang chỉnh sửa.</p>
         <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/BG-2026-001" variant="text">Đóng</Button>
-          <Button to="/quotations/BG-2026-001">Tải lại</Button>
+          <Button to="/quotations/QUO-261014-963-01" variant="text">Đóng</Button>
+          <Button to="/quotations/QUO-261014-963-01">Tải lại</Button>
         </div>
       </Modal>
     </>
@@ -170,10 +169,10 @@ export function CancelQuotePage() {
   return (
     <>
       <QuoteRequestPage />
-      <Modal title="Xác nhận hủy báo giá" closeTo="/quotations/BG-2026-001">
+      <Modal title="Xác nhận hủy báo giá" closeTo="/quotations/QUO-261014-963-01">
         <p className="text-sm">Xác nhận chuyển báo giá nháp này sang trạng thái Đã hủy (CANCELLED)? Thao tác này không thể hoàn tác và báo giá đã hủy không thể gửi lại (Re-submit).</p>
         <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/BG-2026-001" variant="text">Quay lại</Button>
+          <Button to="/quotations/QUO-261014-963-01" variant="text">Quay lại</Button>
           <Button to="/quotations" variant="error">Hủy báo giá</Button>
         </div>
       </Modal>
@@ -185,11 +184,11 @@ export function ApprovePage() {
   return (
     <>
       <QuoteApprovalPage />
-      <Modal title="Xác nhận phê duyệt" closeTo="/quotations/BG-2026-001/approval">
+      <Modal title="Xác nhận phê duyệt" closeTo="/quotations/QUO-261014-963-01/approval">
         <p className="text-sm">Xác nhận phê duyệt báo giá này? Báo giá sẽ chuyển sang trạng thái đã phê duyệt.</p>
         <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/BG-2026-001/approval" variant="text">Hủy</Button>
-          <Button to="/quotations/BG-2026-001">Phê duyệt</Button>
+          <Button to="/quotations/QUO-261014-963-01/approval" variant="text">Hủy</Button>
+          <Button to="/quotations/QUO-261014-963-01">Phê duyệt</Button>
         </div>
       </Modal>
     </>
@@ -200,10 +199,10 @@ export function RejectPage() {
   return (
     <>
       <QuoteApprovalPage />
-      <Modal title="Từ chối phê duyệt" closeTo="/quotations/BG-2026-001/approval">
+      <Modal title="Từ chối phê duyệt" closeTo="/quotations/QUO-261014-963-01/approval">
         <Field label="Lý do từ chối" required as="textarea" placeholder="Nhập lý do từ chối" />
         <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/BG-2026-001/approval" variant="text">Hủy</Button>
+          <Button to="/quotations/QUO-261014-963-01/approval" variant="text">Hủy</Button>
           <Button to="/quotations/resubmit" variant="error">Từ chối</Button>
         </div>
       </Modal>
@@ -230,15 +229,15 @@ export function OutcomePage() {
   return (
     <>
       <QuoteRequestPage />
-      <Modal title="Cập nhật kết quả kinh doanh" closeTo="/quotations/BG-2026-001">
+      <Modal title="Cập nhật kết quả kinh doanh" closeTo="/quotations/QUO-261014-963-01">
         <div className="flex flex-col gap-2 text-sm">
           {["Đã gửi khách hàng", "Thành công (Won)", "Thất bại (Lost)"].map((item) => (
             <label key={item} className="flex items-center gap-2"><input type="radio" name="outcome" /> {item}</label>
           ))}
         </div>
         <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/BG-2026-001" variant="text">Hủy</Button>
-          <Button to="/quotations/BG-2026-001">Lưu</Button>
+          <Button to="/quotations/QUO-261014-963-01" variant="text">Hủy</Button>
+          <Button to="/quotations/QUO-261014-963-01">Lưu</Button>
         </div>
       </Modal>
     </>

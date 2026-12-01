@@ -12,7 +12,6 @@ const TASK_ROLE = {
   qa_review: "QA",
   rnd_review: "R&D",
   executor_consolidation: "EXECUTOR",
-  accounting_review: "ACCOUNTING",
   director_review: "DIRECTOR",
 };
 

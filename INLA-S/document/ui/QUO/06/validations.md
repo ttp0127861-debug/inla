@@ -6,9 +6,9 @@
 | Route | `/quotations/:code/qa` |
 | Code | `QuotePages.tsx` (`QuoteQaPage` và subcomponent QA/R&D trong file) |
 
-Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-routing.md). Route `/qa` và `/rnd` chỉ QA và R&D. Shell chặn `draft` trước khi form render.
+Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-routing.md). Mọi người xem được báo giá đều mở được tab; chỉ QA và R&D sửa form của mình. Shell chặn `draft` trước khi form render.
 
-`isAdmin` / `hasRole` trong file là helper cục bộ — khác `quotationAccess.viewerHasRole`. Xem mục helper trong file route chung.
+Role sửa form: `canEditForm` (`routeAccess.ts`), gọi qua `quotationAccess.ts`.
 
 ## Sửa, lưu, hoàn thành
 

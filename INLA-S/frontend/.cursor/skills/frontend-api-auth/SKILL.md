@@ -32,8 +32,7 @@ description: apiJsonRequest, Cognito session, 401/403 handling, role navigation.
 - `AuthUser`: email, username, name, initials, groups, role, level.
 - `groupOrder` and `homeByGroup` drive post-login landing paths.
 - `sectionsByRole` + `sectionsFor` control sidebar sections.
-- `canAccessPath` is the path matrix `RequirePath` calls today. Do not add a branch for a new route. Declare the URL guard on the route — see [frontend-architecture](../frontend-architecture/SKILL.md).
-- `canAccessReportTab` stays the report-tab check until that route declares its own guard.
+- Roles live in `src/auth/routeAccess.ts` only: `canAccessPath` (open a URL) and `canEditForm` (edit a quotation form). See [frontend-architecture](../frontend-architecture/SKILL.md).
 
 ## React auth (`src/auth/AuthContext.tsx`)
 
@@ -44,7 +43,7 @@ description: apiJsonRequest, Cognito session, 401/403 handling, role navigation.
 ## Route guards (`src/App.tsx`)
 
 - `RequireAuth` — redirects anonymous users to `/` with `from` state.
-- `RequirePath` — generic gate. It runs the guard the matched route declares and redirects to `/shared/forbidden` when that guard returns false. It does not grow per-screen path rules. Admin-only `/admin` stays on `RequireAdmin`.
+- `RequirePath` — generic gate: `canAccessPath(mapPermittedURLs(groups), path)`, otherwise `/shared/forbidden`. `/admin` patterns are listed for the ADMIN group only.
 - `IdleSessionMonitor` — session policy while authenticated.
 
 ## Session policy

@@ -30,7 +30,7 @@ User có thể bấm Lọc với tổ hợp bất kỳ; lỗi hiển thị qua `
 | Link edit draft | SALES owner + draft trong `quotationListLinkTo` |
 | Mở `/quotations` | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | Sidebar «Báo giá» | Chỉ `sectionsFor("ADMIN")`. Role khác không có mục này |
-| ADMIN | Không có `/quotations/:code/edit` hay `/send` trong allow-list |
+| ADMIN | Không có `/quotations/:code/edit` trong allow-list |
 
 ## DELETE nháp
 
@@ -43,7 +43,7 @@ User có thể bấm Lọc với tổ hợp bất kỳ; lỗi hiển thị qua `
 
 ## Enum tham chiếu (filter options)
 
-**WorkflowStatus:** `draft`, `qa_rnd_review`, `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected`, `cancelled`
+**WorkflowStatus:** `draft`, `qa_rnd_review`, `executor_consolidation`, `director_review`, `approved`, `rejected`, `cancelled`
 
 **BusinessOutcome:** `not_updated`, `sent_to_customer`, `won`, `lost`
 

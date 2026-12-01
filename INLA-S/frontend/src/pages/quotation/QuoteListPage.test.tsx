@@ -126,9 +126,9 @@ describe("QuoteListPage header actions", () => {
 });
 
 describe("QuoteListPage row icons", () => {
-  const ownDraft = listRow("BG-DRAFT", "draft", "user@example.com");
-  const otherDraft = listRow("BG-OTHER", "draft", "other@example.com");
-  const live = listRow("BG-LIVE", "approved", "other@example.com");
+  const ownDraft = listRow("QUO-261201-963-01", "draft", "user@example.com");
+  const otherDraft = listRow("QUO-261201-963-02", "draft", "other@example.com");
+  const live = listRow("QUO-261201-963-03", "approved", "other@example.com");
 
   afterEach(() => {
     cleanup();
@@ -146,37 +146,37 @@ describe("QuoteListPage row icons", () => {
 
   it("shows delete only on the SALES owner's draft and clone only on a non-draft", async () => {
     await renderRows(["SALES"], [ownDraft, otherDraft, live]);
-    expect(icons("BG-DRAFT").clone).not.toBeInTheDocument();
-    expect(icons("BG-DRAFT").delete).toBeInTheDocument();
-    expect(icons("BG-OTHER").clone).not.toBeInTheDocument();
-    expect(icons("BG-OTHER").delete).not.toBeInTheDocument();
-    expect(icons("BG-LIVE").clone).toHaveAttribute("href", "/quotations/clone?source=BG-LIVE");
-    expect(icons("BG-LIVE").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").delete).toBeInTheDocument();
+    expect(icons("QUO-261201-963-02").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-02").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-03").clone).toHaveAttribute("href", "/quotations/clone?source=QUO-261201-963-03");
+    expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
   });
 
   it("shows clone on a non-draft for ADMIN and no delete on a draft", async () => {
     await renderRows(["ADMIN"], [ownDraft, live]);
-    expect(icons("BG-DRAFT").clone).not.toBeInTheDocument();
-    expect(icons("BG-DRAFT").delete).not.toBeInTheDocument();
-    expect(icons("BG-LIVE").clone).toHaveAttribute("href", "/quotations/clone?source=BG-LIVE");
-    expect(icons("BG-LIVE").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-03").clone).toHaveAttribute("href", "/quotations/clone?source=QUO-261201-963-03");
+    expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
   });
 
   it("shows delete on an owned draft and clone on a non-draft when the user has both ADMIN and SALES", async () => {
     await renderRows(["ADMIN", "SALES"], [ownDraft, otherDraft, live]);
-    expect(icons("BG-DRAFT").delete).toBeInTheDocument();
-    expect(icons("BG-DRAFT").clone).not.toBeInTheDocument();
-    expect(icons("BG-OTHER").delete).not.toBeInTheDocument();
-    expect(icons("BG-OTHER").clone).not.toBeInTheDocument();
-    expect(icons("BG-LIVE").clone).toBeInTheDocument();
-    expect(icons("BG-LIVE").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").delete).toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-02").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-02").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-03").clone).toBeInTheDocument();
+    expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
   });
 
   it("shows neither row icon for QA", async () => {
     await renderRows(["QA"], [ownDraft, live]);
-    expect(icons("BG-DRAFT").clone).not.toBeInTheDocument();
-    expect(icons("BG-DRAFT").delete).not.toBeInTheDocument();
-    expect(icons("BG-LIVE").clone).not.toBeInTheDocument();
-    expect(icons("BG-LIVE").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").delete).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-03").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
   });
 });

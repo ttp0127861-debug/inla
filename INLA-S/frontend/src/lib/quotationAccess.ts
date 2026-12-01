@@ -1,4 +1,5 @@
 import type { AuthUser } from "../auth/cognito";
+import { canEditForm, type QuotationForm } from "../auth/routeAccess";
 import type { Quotation, QuotationDetailResponse, QuotationTask, TaskType, WorkflowStatus } from "../api/quotations";
 import { quoteHref } from "../pages/quotation/quotationContext";
 
@@ -117,7 +118,7 @@ export function canCloneQuotationFromList(
 
 /** Có nhóm SALES — tạo, sửa, lưu nháp, submit draft của mình. */
 export function canSalesEditDraft(user: AuthUser | null | undefined): boolean {
-  return viewerIsSales(user);
+  return Boolean(user && canEditForm(user.groups, "salesDraft"));
 }
 
 export function canSalesSaveQuotationDraft(user: AuthUser | null | undefined): boolean {
@@ -128,8 +129,21 @@ export function canAdminCancelQuotation(workflowStatus: WorkflowStatus): boolean
   return workflowStatus !== "cancelled";
 }
 
+/** Role part of a form, declared in `routeAccess`. ADMIN reads only. */
+function groupMayEdit(user: AuthUser | null | undefined, form: QuotationForm): boolean {
+  return Boolean(user && !viewerIsAdmin(user) && canEditForm(user.groups, form));
+}
+
+export function canAddQaPaperStructure(user: AuthUser | null | undefined): boolean {
+  return groupMayEdit(user, "qa");
+}
+
+export function canUploadRndFiles(user: AuthUser | null | undefined): boolean {
+  return groupMayEdit(user, "rnd");
+}
+
 export function canEditQaRndForm(detail: QuotationDetailResponse, user: AuthUser | null | undefined, role: "QA" | "R&D"): boolean {
-  if (!user || viewerIsAdmin(user) || !viewerHasRole(user, role)) return false;
+  if (!groupMayEdit(user, role === "QA" ? "qa" : "rnd")) return false;
   if (detail.quotation.workflowStatus !== "qa_rnd_review") return false;
   const taskType: TaskType = role === "QA" ? "qa_review" : "rnd_review";
   const task = findTask(detail.tasks, taskType);
@@ -138,23 +152,15 @@ export function canEditQaRndForm(detail: QuotationDetailResponse, user: AuthUser
 }
 
 export function canEditConsolidationForm(detail: QuotationDetailResponse, user: AuthUser | null | undefined): boolean {
-  if (!user || viewerIsAdmin(user) || !viewerHasRole(user, "EXECUTOR")) return false;
+  if (!groupMayEdit(user, "consolidation")) return false;
   if (detail.quotation.workflowStatus !== "executor_consolidation") return false;
   const task = findTask(detail.tasks, "executor_consolidation");
   if (!task) return true;
   return taskIsOpen(task);
 }
 
-export function canEditAccountingForm(detail: QuotationDetailResponse, user: AuthUser | null | undefined): boolean {
-  if (!user || viewerIsAdmin(user) || !viewerHasRole(user, "ACCOUNTING")) return false;
-  if (detail.quotation.workflowStatus !== "accounting_review") return false;
-  const task = findTask(detail.tasks, "accounting_review");
-  if (!task) return true;
-  return taskIsOpen(task);
-}
-
 export function canDirectorDecide(detail: QuotationDetailResponse, user: AuthUser | null | undefined): boolean {
-  if (!user || viewerIsAdmin(user) || !viewerHasRole(user, "DIRECTOR")) return false;
+  if (!groupMayEdit(user, "approval")) return false;
   if (detail.quotation.workflowStatus !== "director_review") return false;
   return taskIsOpen(findTask(detail.tasks, "director_review"));
 }

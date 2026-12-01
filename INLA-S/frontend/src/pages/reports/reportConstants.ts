@@ -7,7 +7,6 @@ const REPORT_DEPARTMENTS: TaskType[] = [
   "qa_review",
   "rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
 ];
 

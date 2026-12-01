@@ -4,7 +4,6 @@ const STATUS_FOR_TASK = {
   qa_review: "qa_rnd_review",
   rnd_review: "qa_rnd_review",
   executor_consolidation: "executor_consolidation",
-  accounting_review: "accounting_review",
   director_review: "director_review",
 };
 

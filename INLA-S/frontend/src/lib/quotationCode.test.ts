@@ -15,11 +15,9 @@ describe("isQuotationCode", () => {
     expect(isQuotationCode("quo-261201-963-01")).toBe(false);
   });
 
-  it("accepts a legacy BG code of at least six digits", () => {
-    expect(isQuotationCode("BG-261125039")).toBe(true);
-  });
-
-  it("rejects BG-YYMMDD-NNN", () => {
+  it("rejects every retired BG code", () => {
+    expect(isQuotationCode("BG-261125039")).toBe(false);
+    expect(isQuotationCode("BG-000001")).toBe(false);
     expect(isQuotationCode("BG-261130-114")).toBe(false);
     expect(isQuotationCode("BG-202601-001")).toBe(false);
   });

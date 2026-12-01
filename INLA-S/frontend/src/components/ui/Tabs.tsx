@@ -1,5 +1,4 @@
 import { NavLink } from "react-router-dom";
-import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
 
 export function TabRow({ tabs }: { tabs: { to: string; label: string; end?: boolean }[] }) {
   return (
@@ -26,18 +25,16 @@ export function TabRow({ tabs }: { tabs: { to: string; label: string; end?: bool
   );
 }
 
-export function quoteTabs(code: string, groups: readonly string[]): { to: string; label: string; end?: boolean }[] {
+/** Anyone who can open the quotation sees every tab; editing is decided by `canEditForm`. */
+export function quoteTabs(code: string): { to: string; label: string; end?: boolean }[] {
   const base = `/quotations/${encodeURIComponent(code)}`;
-  const permitted = mapPermittedURLs([...groups]);
-  const tabs: { to: string; label: string; end?: boolean }[] = [
+  return [
     { to: base, label: "Yêu cầu Sales", end: true },
     { to: `${base}/qa`, label: "Kỹ thuật (QA - R&D)" },
     { to: `${base}/consolidation`, label: "Tổng hợp" },
-    { to: `${base}/accounting`, label: "Kế toán" },
     { to: `${base}/approval`, label: "Phê duyệt" },
     { to: `${base}/history`, label: "Lịch sử" },
   ];
-  return tabs.filter((tab) => canAccessPath(permitted, tab.to));
 }
 
 export function customerTabs(code: string): { to: string; label: string; end?: boolean }[] {

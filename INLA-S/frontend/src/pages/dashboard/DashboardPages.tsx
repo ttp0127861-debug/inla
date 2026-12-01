@@ -38,7 +38,6 @@ import {
 const ACTIVE_WORKFLOW: WorkflowStatus[] = [
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
   "director_review",
 ];
 

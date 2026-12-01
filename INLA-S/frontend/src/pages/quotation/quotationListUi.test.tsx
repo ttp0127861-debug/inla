@@ -23,11 +23,11 @@ function renderIcons(status: WorkflowStatus, groups: string[], salesOwnerUsernam
   render(
     <MemoryRouter>
       <QuotationCloneCell
-        quotation={{ code: "BG-202601-001", workflowStatus: status }}
+        quotation={{ code: "QUO-260101-963-01", workflowStatus: status }}
         user={userWith(groups)}
       />
       <QuotationDraftDeleteCell
-        quotation={{ code: "BG-202601-001", workflowStatus: status, salesOwnerUsername }}
+        quotation={{ code: "QUO-260101-963-01", workflowStatus: status, salesOwnerUsername }}
         user={userWith(groups)}
         onRequestDelete={() => undefined}
       />
@@ -90,13 +90,13 @@ describe("list row clone and delete icons", () => {
 
   it.each(nonDraftStatuses)("shows only clone for SALES on %s", (status) => {
     renderIcons(status, ["SALES"], "other@example.com");
-    expect(cloneLink()).toHaveAttribute("href", "/quotations/clone?source=BG-202601-001");
+    expect(cloneLink()).toHaveAttribute("href", "/quotations/clone?source=QUO-260101-963-01");
     expect(deleteButton()).not.toBeInTheDocument();
   });
 
   it.each(nonDraftStatuses)("shows only clone for ADMIN on %s", (status) => {
     renderIcons(status, ["ADMIN"]);
-    expect(cloneLink()).toHaveAttribute("href", "/quotations/clone?source=BG-202601-001");
+    expect(cloneLink()).toHaveAttribute("href", "/quotations/clone?source=QUO-260101-963-01");
     expect(deleteButton()).not.toBeInTheDocument();
   });
 
@@ -139,28 +139,28 @@ describe("list row clone and delete icons", () => {
         <table>
           <tbody>
             <tr>
-              <td>BG-DRAFT</td>
+              <td>QUO-261201-963-01</td>
               <td>
                 <QuotationCloneCell
-                  quotation={{ code: "BG-DRAFT", workflowStatus: "draft" }}
+                  quotation={{ code: "QUO-261201-963-01", workflowStatus: "draft" }}
                   user={userWith(["SALES"])}
                 />
                 <QuotationDraftDeleteCell
-                  quotation={{ code: "BG-DRAFT", workflowStatus: "draft", salesOwnerUsername: ownerEmail }}
+                  quotation={{ code: "QUO-261201-963-01", workflowStatus: "draft", salesOwnerUsername: ownerEmail }}
                   user={userWith(["SALES"])}
                   onRequestDelete={() => undefined}
                 />
               </td>
             </tr>
             <tr>
-              <td>BG-LIVE</td>
+              <td>QUO-261201-963-03</td>
               <td>
                 <QuotationCloneCell
-                  quotation={{ code: "BG-LIVE", workflowStatus: "approved" }}
+                  quotation={{ code: "QUO-261201-963-03", workflowStatus: "approved" }}
                   user={userWith(["SALES"])}
                 />
                 <QuotationDraftDeleteCell
-                  quotation={{ code: "BG-LIVE", workflowStatus: "approved", salesOwnerUsername: ownerEmail }}
+                  quotation={{ code: "QUO-261201-963-03", workflowStatus: "approved", salesOwnerUsername: ownerEmail }}
                   user={userWith(["SALES"])}
                   onRequestDelete={() => undefined}
                 />
@@ -171,13 +171,13 @@ describe("list row clone and delete icons", () => {
       </MemoryRouter>,
     );
 
-    const draftRow = screen.getByRole("row", { name: /BG-DRAFT/ });
-    const liveRow = screen.getByRole("row", { name: /BG-LIVE/ });
+    const draftRow = screen.getByRole("row", { name: /QUO-261201-963-01/ });
+    const liveRow = screen.getByRole("row", { name: /QUO-261201-963-03/ });
     expect(within(draftRow).queryByRole("link", { name: "Sao chép" })).not.toBeInTheDocument();
     expect(within(draftRow).getByRole("button", { name: "Xóa nháp" })).toBeInTheDocument();
     expect(within(liveRow).getByRole("link", { name: "Sao chép" })).toHaveAttribute(
       "href",
-      "/quotations/clone?source=BG-LIVE",
+      "/quotations/clone?source=QUO-261201-963-03",
     );
     expect(within(liveRow).queryByRole("button", { name: "Xóa nháp" })).not.toBeInTheDocument();
   });

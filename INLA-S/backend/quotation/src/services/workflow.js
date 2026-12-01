@@ -1,12 +1,10 @@
 const WORKFLOW_BY_TASK_COMPLETE = {
-  executor_consolidation: "accounting_review",
-  accounting_review: "director_review",
+  executor_consolidation: "director_review",
 };
 
 function taskTypesForStatus(status) {
   if (status === "qa_rnd_review") return ["qa_review", "rnd_review"];
   if (status === "executor_consolidation") return ["executor_consolidation"];
-  if (status === "accounting_review") return ["accounting_review"];
   if (status === "director_review") return ["director_review"];
   return [];
 }

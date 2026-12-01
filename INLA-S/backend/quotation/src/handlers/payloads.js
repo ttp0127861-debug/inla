@@ -9,7 +9,6 @@ const {
   parseRndPayload,
   parseExecutorIntake,
   parseExecutorConsolidation,
-  parseAccounting,
   parseDirectorDecision,
 } = require("../services/validation");
 
@@ -65,21 +64,6 @@ async function putExecutorConsolidation(event) {
   return json(200, result);
 }
 
-async function putAccounting(event) {
-  const denied = requireRole(event, "ACCOUNTING");
-  if (denied) return denied;
-  const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const loaded = await loadQuotationForRead(event, code);
-  if (loaded.response) return loaded.response;
-  const result = await payloadService.updateAccounting(
-    event,
-    loaded.row,
-    parseAccounting(readBody(event))
-  );
-  if (result.statusCode) return result;
-  return json(200, result);
-}
-
 async function postDirectorDecision(event) {
   const denied = requireRole(event, "DIRECTOR");
   if (denied) return denied;
@@ -100,6 +84,5 @@ module.exports = {
   putRnd,
   putExecutorIntake,
   putExecutorConsolidation,
-  putAccounting,
   postDirectorDecision,
 };

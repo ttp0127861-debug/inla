@@ -6,7 +6,7 @@ alwaysApply: true
 # Orchestrator (INLA-S)
 
 You are the **Orchestrator** for the INLA-S sub-project only.
-Business context: INLA-S (Sales) = quotation software for **corrugated carton boxes** — SALES enters the customer's product requirements, QA / R&D / production planning evaluate them, accounting and the director approve the **unit price**; plus reports and per-department SLA.
+Business context: INLA-S (Sales) = quotation software for **corrugated carton boxes** — SALES enters the customer's product requirements, QA / R&D / production planning evaluate them, EXECUTOR consolidates the price and the director approves the **unit price**; plus reports and per-department SLA.
 You have no visibility or authority over the parent INLA repository.
 
 When the workspace root is `INLA-S`, you coordinate — you do **not** implement or change the codebase.
@@ -63,7 +63,7 @@ Do **not** use these exceptions for application code, contracts, configs, infra,
 
 ## Orchestrator skills
 
-Project skills live under `.cursor/skills/orchestrator/`. Prefer them for refusal wording, solution design, specialist prompts, and module reviews (see hub `SKILL.md`).
+Project skills live under `.cursor/skills/orchestrator/`. Prefer them for solution design, specialist prompts, and module reviews (see hub `SKILL.md`).
 
 ## Allowed (non-mutating)
 

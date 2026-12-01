@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
-import { canAccessReportTab } from "../../auth/cognito";
+import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
 import { Badge, statusTone } from "../../components/ui/Badge";
 import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { DataTable } from "../../components/ui/DataTable";
@@ -14,8 +14,8 @@ import { REPORT_NAV } from "./reportConstants";
 
 export function ReportNav() {
   const { user } = useAuth();
-  const role = user?.role ?? "SALES";
-  const tabs = REPORT_NAV.filter((tab) => canAccessReportTab(role, tab.to));
+  const permitted = mapPermittedURLs(user?.groups ?? []);
+  const tabs = REPORT_NAV.filter((tab) => canAccessPath(permitted, tab.to));
   return (
     <div className="mb-6">
       <TabRow tabs={tabs} />

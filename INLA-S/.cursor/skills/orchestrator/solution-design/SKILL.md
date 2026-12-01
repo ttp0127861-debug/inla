@@ -16,7 +16,7 @@ description: Design INLA-S (carton box quotation) features — architecture, tra
 | Backend sync | `contracts/change-request-backend.ts` (if present) |
 | Traceability | `backend/db/repo/document-index.md` |
 
-Do not edit these files from the orchestrator workspace. `document/` and `contracts/` are edited **manually by the user** — draft the proposed text in chat; `terraform/` and `backend/` changes go to the owning specialist via prompt.
+Do not edit these files from the orchestrator workspace. `document/` and `contracts/` are edited **manually by the user** — draft the proposed text in chat (exception: `document/ui/` may be written by the **frontend** agent); `terraform/` and `backend/` changes go to the owning specialist via prompt.
 
 ## Design conversation workflow
 

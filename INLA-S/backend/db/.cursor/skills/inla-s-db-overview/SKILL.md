@@ -48,7 +48,7 @@ Other backend Lambdas `require` this package and must **not** create their own `
 
 ## Writable scope
 
-Agents with workspace root `backend/db` edit **only** this tree. See rule **Workspace boundary** in `db.mdc` and skill `inla-s-db-scope`.
+Agents with workspace root `backend/db` edit **only** this tree. See rule **Workspace boundary** in `db.mdc`.
 
 ## Deeper skills
 

@@ -3,7 +3,8 @@ const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { QUOTATION_HEADER_JOINS, QUOTATION_HEADER_DISPLAY_COLUMNS } = require("./headerImages");
 
-const DEPARTMENT_ROLES = new Set(["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR"]);
+/** Read every quotation except drafts. A draft is visible to its SALES owner only. */
+const NON_DRAFT_READER_ROLES = new Set(["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR", "ADMIN"]);
 
 const SELECT_QUOTATION = `
   SELECT q.*,
@@ -12,11 +13,11 @@ const SELECT_QUOTATION = `
          wc.cycle_type,
          wc.submitted_at AS cycle_submitted_at,
          wc.resubmit_reason,
-         ad.final_quotation_value AS accounting_final_quotation_value
+         ec.final_quotation_value AS consolidation_final_quotation_value
   FROM quotations q
   ${QUOTATION_HEADER_JOINS}
   LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
-  LEFT JOIN quotation_accounting_data ad ON ad.workflow_cycle_id = q.current_cycle_id
+  LEFT JOIN quotation_executor_consolidation ec ON ec.workflow_cycle_id = q.current_cycle_id
 `;
 
 function sameSalesOwner(row, username) {
@@ -32,9 +33,8 @@ function salesOwnerMismatch(row, username) {
 
 function canReadQuotation(event, row) {
   const { role, username } = getPrincipal(event);
-  if (role === "ADMIN") return true;
   if (role === "SALES") return sameSalesOwner(row, username);
-  if (DEPARTMENT_ROLES.has(role)) return row.workflow_status !== "draft";
+  if (NON_DRAFT_READER_ROLES.has(role)) return row.workflow_status !== "draft";
   return false;
 }
 
@@ -43,7 +43,7 @@ function appendReadScopeWhere(event, where, params, alias = "q") {
   if (role === "SALES") {
     params.push(username);
     where.push(`lower(${alias}.sales_owner_username) = lower($${params.length})`);
-  } else if (DEPARTMENT_ROLES.has(role)) {
+  } else if (NON_DRAFT_READER_ROLES.has(role)) {
     where.push(`${alias}.workflow_status <> 'draft'::workflow_status_enum`);
   }
   return { where, params };
@@ -110,6 +110,6 @@ module.exports = {
   appendReadScopeWhere,
   sameSalesOwner,
   salesOwnerMismatch,
-  DEPARTMENT_ROLES,
+  NON_DRAFT_READER_ROLES,
   SELECT_QUOTATION,
 };

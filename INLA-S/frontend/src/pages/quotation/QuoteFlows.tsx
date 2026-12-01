@@ -8,7 +8,6 @@ import {
   resubmitSubmit,
   similarByCustomer,
   similarByProduct,
-  submitQuotation,
   quotationsErrorMessage,
   type Quotation,
 } from "../../api/quotations";
@@ -277,43 +276,3 @@ export function RevisionDrawerPage() {
   return null;
 }
 
-export function SendConfirmPage() {
-  const code = useQuotationCode();
-  const navigate = useNavigate();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const confirm = async () => {
-    if (!code) return;
-    setPending(true);
-    setError(null);
-    try {
-      const next = await submitQuotation(code);
-      navigate(quoteHref(next.quotation.code));
-    } catch (submitError: unknown) {
-      setError(quotationsErrorMessage(submitError));
-      setPending(false);
-    }
-  };
-
-  if (!code) return null;
-
-  return (
-    <>
-      <QuotationLayout>
-        <QuoteRequestPage />
-      </QuotationLayout>
-      <Modal title="Xác nhận gửi xử lý" closeTo={quoteHref(code)}>
-        <p className="text-sm">Báo giá sẽ chuyển sang QA và R&D để đánh giá kỹ thuật.</p>
-        {error ? <p className="mt-3 text-sm text-[#b91c1c]">{error}</p> : null}
-        <div className="mt-6 flex justify-end gap-3">
-          <Button to={quoteHref(code)} variant="text">
-            Hủy
-          </Button>
-          <Button disabled={pending} onClick={() => void confirm()}>
-            Gửi xử lý
-          </Button>
-        </div>
-      </Modal>
-    </>
-  );
-}

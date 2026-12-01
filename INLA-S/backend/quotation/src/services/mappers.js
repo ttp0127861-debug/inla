@@ -162,8 +162,8 @@ function mapQuotation(row) {
     cancelledAt: row.cancelled_at ?? undefined,
     cancelledBy: row.cancelled_by ?? undefined,
     finalQuotationValue:
-      row.accounting_final_quotation_value != null
-        ? Number(row.accounting_final_quotation_value)
+      row.consolidation_final_quotation_value != null
+        ? Number(row.consolidation_final_quotation_value)
         : undefined,
   };
   if (row.id != null) mapped.id = row.id;
@@ -281,6 +281,9 @@ function mapExecutorConsolidation(row) {
   return {
     deliveryTerms: row.delivery_terms,
     consolidationNote: row.consolidation_note,
+    paymentTerms: row.payment_terms,
+    vatRate: row.vat_rate != null ? Number(row.vat_rate) : 10,
+    finalQuotationValue: row.final_quotation_value != null ? Number(row.final_quotation_value) : null,
   };
 }
 
@@ -288,16 +291,6 @@ function mapLineItem(row) {
   return mapLineItemAggregateFromDb(row);
 }
 
-function mapAccounting(row) {
-  if (!row) return null;
-  return {
-    paymentTerms: row.payment_terms,
-    vatRate: row.vat_rate != null ? Number(row.vat_rate) : 10,
-    financialAdjustment: row.financial_adjustment,
-    finalQuotationValue: row.final_quotation_value != null ? Number(row.final_quotation_value) : null,
-    accountingNote: row.accounting_note,
-  };
-}
 
 
 function mapTask(row) {
@@ -429,7 +422,6 @@ module.exports = {
   mapExecutorIntake,
   mapExecutorConsolidation,
   mapLineItem,
-  mapAccounting,
   mapDirectorData,
   mapQaLineRow,
   mapRndLineRow,

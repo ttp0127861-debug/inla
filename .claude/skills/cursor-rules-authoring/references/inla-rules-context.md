@@ -23,11 +23,10 @@ Nạp file này khi review/sửa `.cursor/rules/*.mdc` hoặc `.cursor/skills/**
 - **Đường dẫn:** tương đối từ root `INLA/` (vd. `INLA-S/backend/quotation`) hoặc từ workspace agent (vd. `../../contracts/...`). Không dùng đường dẫn tuyệt đối theo máy.
 - **Mỗi agent = một workspace.** Mỗi rule agent có: identity, write scope, read scope, câu từ chối nguyên văn, implementation gate, tech stack, forbidden.
 - **Mỗi đường dẫn ghi được có đúng một agent sở hữu** (hoặc «user làm tay»).
-- **Nhiều sub-project (INLA-S, sau này INLA-Q, INLA-M):** `INLA/.cursor/` chỉ chứa rule/skill **chung** cho mọi sub-project; rule/skill riêng nằm trong `INLA-<X>/…/.cursor/`. Không thêm nội dung riêng INLA-S vào `INLA/.cursor/` (hub `inla-screen-ui-spec` hiện còn ở đó — chưa chuyển). `check-rules.ps1` § MODULE_COVERAGE đang hard-code `INLA-S/` — mở rộng khi có sub-project mới.
+- **Nhiều sub-project (INLA-S, sau này INLA-Q, INLA-M):** `INLA/.cursor/` chỉ chứa rule/skill **chung** cho mọi sub-project; rule/skill riêng nằm trong `INLA-<X>/…/.cursor/`. Không thêm nội dung riêng INLA-S vào `INLA/.cursor/`. `check-rules.ps1` § MODULE_COVERAGE đang hard-code `INLA-S/` — mở rộng khi có sub-project mới.
 - **Tiết kiệm token:** mô tả skill (`description`) **một dòng**, dạng «làm gì. Use when/for … — từ khóa VI», ~100–180 ký tự (mô tả được gửi mỗi request). Rule luôn bật **không** liệt kê lại danh sách skill — chỉ ghi skill **bắt buộc** kèm điều kiện. Nội dung chi tiết đặt trong skill, không đặt trong rule `alwaysApply: true`.
 - **Bản chuẩn của file bị chép nhiều nơi:**
   - `plan-before-implement` → `INLA-S/backend/.cursor/skills/plan-before-implement/SKILL.md`; bản trong `db/ users/ customer/ quotation/` giống hệt; bản `s3/` chỉ khác dòng cuối.
-  - `inla-screen-ui-spec` → bản đầy đủ `./.cursor/skills/inla-screen-ui-spec/`; bản `INLA-S/.cursor/skills/inla-screen-ui-spec/` là bản rút gọn trỏ về hub; `references/screen-folder-layout.md` hai bản giữ cùng nội dung (bản INLA-S thêm tiền tố đường dẫn khác).
   - Sửa bản chuẩn → đồng bộ bản chép trong **cùng** thay đổi.
 
 ## Bảng agent
@@ -43,23 +42,25 @@ Nạp file này khi review/sửa `.cursor/rules/*.mdc` hoặc `.cursor/skills/**
 | S3 | `INLA-S/backend/s3/` | `s3.mdc` | `backend/s3/**` | Tôi là agent của backend s3, tôi không thể chỉnh sửa file nằm ngoài scope! |
 | Frontend | `INLA-S/frontend/` | `rules/00-frontend-scope.mdc`, `01-implement-plan-gate.mdc`, `frontend-specialist.mdc`, `bm02-editor-regression-gate.mdc` | `frontend/**` | Tôi là agent của frontend, tôi không thể chỉnh sửa file nằm ngoài scope! |
 | Terraform | `INLA-S/terraform/` | `terraform.mdc` | `terraform/**` | Tôi là agent của terraform, tôi không thể chỉnh sửa file nằm ngoài scope! |
-| (chỉ khi workspace = `INLA/`) | `INLA/` | `confirm-before-act.mdc`, `inla-screen-description.mdc` | — | — |
+| (chỉ khi workspace = `INLA/`) | `INLA/` | `confirm-before-act.mdc` | — | — |
 
 `INLA-S/frontend/.cursor/frontend.mdc` (DEPRECATED) đã xóa khỏi bản nguồn (2026-11-27) — có trong `cleanup-removed-cursor-files.ps1`; không trỏ tới nó.
 
 ## Quyết định đã chốt (2026-11-27) — không đề xuất lại
 
 - **Bỏ Figma:** skill `frontend-ui-figma` → **`frontend-ui`** (token/Tailwind/component). Tham chiếu hình ảnh = màn hình hiện có + `src/components/ui/` + `docs/screens.md`. Không thêm lại Figma; cấu hình MCP Figma user tự gỡ.
-- **`contracts/` và `document/`** là tài liệu chung — **user làm tay**. Mọi agent chỉ đọc; dùng SYNC xong thì liệt kê block đã dùng để user tự xóa; `sync-contract.ps1` do user chạy. `inla-screen-ui-spec` chỉ xuất nội dung trong chat theo file đích, user tự lưu.
+- **`contracts/` và `document/`** là tài liệu chung — **user làm tay**; ngoại lệ: agent frontend được ghi `document/ui/` (rule frontend 02). Agent khác chỉ đọc; dùng SYNC xong thì liệt kê block đã dùng để user tự xóa; `sync-contract.ps1` do user chạy.
 - **Bỏ `backend/api-spec.yaml` chung.** Mỗi module (users/customer/quotation/s3) sở hữu `openapi.yaml` = hợp đồng duy nhất; không agent nào chạy `api-spec:merge`. File thật `api-spec.yaml`, `scripts/merge-api-spec.mjs`, script trong `backend/package.json` vẫn còn trong repo — rules ghi «legacy, không đọc/chạy».
 - **Hợp đồng chéo module:** frontend đọc `../backend/<module>/openapi.yaml` (skill `frontend-api-contract`) khi đổi tên/xóa field, đổi validation/constraint, thêm/đổi API call; backend ghi «Frontend impact». Customer/quotation/s3 đọc `../db/SCHEMA.md` trước SQL; db liệt kê module bị ảnh hưởng. **Không có CI**; không dùng guard tự động.
 - **Plan gate Terraform 2 lớp:** `terraform.mdc` § Implementation gate + skill `terraform-plan-gate` (bản riêng): lớp 1 duyệt kế hoạch trước khi sửa `.tf`; lớp 2 duyệt tóm tắt `terraform plan` (nêu destroy/replace) trước mỗi `apply`/`destroy`/`import`/state. Đóng gói zip Lambda do user làm.
 - **Test frontend:** skill `frontend-testing` (Vitest + RTL, mock `src/api/`, mỗi regression đã sửa → 1 test; không E2E). Gate yêu cầu `npm test` **khi script tồn tại**. Repo chưa có test. **Chỉ dùng test**, không thêm tài liệu hành vi màn hình (không đề xuất lại kiểu `frontend-screen-contract`).
 - **File/ảnh:** `backend/s3` là module **duy nhất** thao tác file/ảnh (presign PUT/GET, xóa object). Module khác chỉ lưu/trả **`storageKey`**. Frontend dùng lại presigned GET trong cùng phiên trang tới khi hết hạn; cấm lưu bền. Trước mọi presign PUT/GET và xóa object, s3 chạy **query EXISTS** trên bảng cha qua `inla-s-db` (SALES chỉ chủ sở hữu, không thấy → 404). **Không UUID trong key; trùng tên → ghi đè là cố ý.** Key do **client tạo**; định dạng + quy tắc `fileName` (NFC, giữ tiếng Việt) chỉ ở `s3-storage-access` § Storage key conventions. Upload dùng **presigned PUT có ký `ContentLength`**, giới hạn **10 MB/file** (hằng số trong s3, ghi README; frontend chặn trước). **Quyền:** ai sửa được dữ liệu của section thì upload/xóa file section đó, đúng giai đoạn đó — GET: mọi role đọc được quotation (SALES chỉ của mình); section SALES: SALES chủ khi còn sửa được; QA/R&D: đúng role khi task dòng đó đang mở; ADMIN chỉ xem; quotation đã chốt/hủy: không ai upload/xóa (`s3-auth-access` bước 4).
-- **`inla-screen-description.mdc`:** `alwaysApply: false` + `description`. Rule này và `confirm-before-act.mdc` chỉ hiệu lực khi workspace = `INLA/`; agent ở workspace con dựa vào skill/rule riêng.
+- **Mã báo giá (2026-12-01):** chỉ `QUO-YYMMDD-XXX-NN`; `BG-…` bỏ hẳn, không hỗ trợ mã cũ.
+- **Đã xóa (2026-12-01, user duyệt):** rule `inla-screen-description`; skill `inla-screen-ui-spec` (2 bản), `refuse-code-edits`, `backend-orchestrator`, `backend-api-spec`, `inla-s-db-scope` — trùng rule luôn bật hoặc đã được thay bằng `frontend-screen-ui-spec`. Không thêm lại. Tài liệu màn hình `document/ui` do agent frontend viết.
+- **`confirm-before-act.mdc`** chỉ hiệu lực khi workspace = `INLA/`; agent ở workspace con dựa vào skill/rule riêng.
 - **Ngoại lệ Small change:** lệnh rõ, diff ≤ 10 dòng, trong write scope, không chạm hợp đồng chéo module, không xóa file → làm luôn, báo file/dòng. Ghi trong `plan-before-implement` (6 bản), `01-implement-plan-gate.mdc`, và gate của `users/customer/s3/db/quotation.mdc` (db: không áp cho migration/SCHEMA/SQL). Terraform không áp dụng.
 - **Quyền đọc:** customer/s3 chỉ đọc danh sách pre-approved; db/customer/s3 chỉ đọc contract khi task nhắc SYNC/env.
-- **Frontend:** không nhắc skill `inla-screen-ui-spec`; template plan ở skill `frontend-plan-template`. Sửa màn quotation (UX/validation/business rule) theo skill `frontend-quotation-change`: một mối quan tâm mỗi task, yêu cầu dạng bảng + «Không đổi», test trước cho rule, rule đặt ở hàm thuần `src/lib/`, refactor tách riêng.
+- **Frontend:** template plan ở skill `frontend-plan-template`. Sửa màn quotation (UX/validation/business rule) theo skill `frontend-quotation-change`: một mối quan tâm mỗi task, yêu cầu dạng bảng + «Không đổi», test trước cho rule, rule đặt ở hàm thuần `src/lib/`, refactor tách riêng.
 - **Bản đồ màn hình frontend:** dữ liệu ở `frontend/docs/screen-map.md` (trong repo, agent frontend sinh từ code và cập nhật khi đổi route/page) — **không** đặt dữ liệu trong skill vì giải nén bản nguồn sẽ ghi đè. Skill `frontend-screen-map` chỉ chứa cách dùng/quy tắc. Đây là mục lục chỉ đường (màn → route → file chính), **không** phải tài liệu hành vi màn hình (user đã bỏ loại đó).
 
 ## Cần kiểm tra trong repo / user chưa chốt
@@ -72,4 +73,4 @@ Nạp file này khi review/sửa `.cursor/rules/*.mdc` hoặc `.cursor/skills/**
 
 ## Chấp nhận
 
-- `check-rules.ps1` báo 2 BROKEN_LINK `../../../document/ui/README.md` trong `INLA-S/.cursor/skills/inla-screen-ui-spec/SKILL.md` — link đúng, file chỉ có trong repo thật.
+- (không có)

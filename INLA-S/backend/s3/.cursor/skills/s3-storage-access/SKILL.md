@@ -65,7 +65,7 @@ Field name everywhere: **`storageKey`**. The **client derives** the key; this mo
 - A new domain (e.g. customer images) must get its format added to this table **first** (ask the user) — do not invent one in code.
 - **No UUID / unique segment.** Uploading the same `fileName` to the same `{code}/{lineNumber}/{section}` **overwrites** the existing object — this is intended. Do not add random ids to keys.
 - Segments (quotation):
-  - `{code}`: `BG-######` or `BG-yymmdd-NNN` (both formats valid).
+  - `{code}`: `QUO-YYMMDD-XXX-NN` only (`BG-…` is retired).
   - `{lineNumber}`: positive integer.
   - `{section}`: allowed values **need checking in the code** (quotation attachments / ATT rules) — list them here once confirmed; until then ask the user, do not invent.
 - **`fileName` rule (client sanitizes, server validates the same rule):**

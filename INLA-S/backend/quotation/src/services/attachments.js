@@ -13,7 +13,6 @@ const SECTION_ROLE = {
   rnd: "R&D",
   executor_intake: "EXECUTOR",
   executor_consolidation: "EXECUTOR",
-  accounting: "ACCOUNTING",
 };
 
 function assertSectionRole(section, role) {

@@ -1,7 +1,7 @@
 import type { QuotationLineItemSales } from "../api/quotations";
 import { emptyBm02LineItemDraft, type Bm02LineItemDraft } from "../lib/bm02LineItems";
 
-export const TEST_QUOTATION_CODE = "BG-202601-001";
+export const TEST_QUOTATION_CODE = "QUO-260101-963-01";
 
 /** Hàng tối thiểu để expand và sửa field trên summary (draft). */
 /** Đủ field để `invalidFieldsForBm02Row` trống (tab validation). */

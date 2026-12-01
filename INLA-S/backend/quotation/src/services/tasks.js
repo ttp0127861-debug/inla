@@ -1,8 +1,8 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
-const { WORKFLOW_BY_TASK_COMPLETE } = require("./workflow");
-const { computeSlaAlertState } = require("./sla");
+const { WORKFLOW_BY_TASK_COMPLETE, taskTypesForStatus } = require("./workflow");
+const { computeSlaAlertState, slaHoursForTask } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
 const { validateConsolidationLinePrices } = require("./lineItems");
@@ -14,7 +14,6 @@ const STATUS_FOR_TASK = {
   qa_review: "qa_rnd_review",
   rnd_review: "qa_rnd_review",
   executor_consolidation: "executor_consolidation",
-  accounting_review: "accounting_review",
   director_review: "director_review",
 };
 
@@ -104,20 +103,31 @@ async function validateComplete(row, taskType) {
   if (taskType === "executor_consolidation") {
     const lineErr = await validateConsolidationLinePrices(quotationCode(row));
     if (lineErr) return lineErr;
-  }
-
-  if (taskType === "accounting_review") {
     const data = await query(
-      `SELECT final_quotation_value FROM quotation_accounting_data WHERE workflow_cycle_id = $1`,
+      `SELECT final_quotation_value FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`,
       [row.current_cycle_id]
     );
     const val = data.rows[0]?.final_quotation_value;
     if (val == null || Number(val) < 0) {
-      return fail(400, "VALIDATION_ERROR", "finalQuotationValue is required to complete accounting.");
+      return fail(400, "VALIDATION_ERROR", "finalQuotationValue is required to complete consolidation.");
     }
   }
 
   return null;
+}
+
+/** Task row for the stage that `moved` just entered; the SLA clock starts on entry. */
+function nextTaskCte(taskType, cycleParam, hoursParam) {
+  return `next_task AS (
+             INSERT INTO quotation_tasks (
+               quotation_code, cycle_id, task_type, task_status, sla_duration_hours,
+               sla_started_at, sla_deadline_at
+             )
+             SELECT moved.quotation_code, $${cycleParam}, '${taskType}'::task_type_enum, 'pending'::task_status_enum,
+               $${hoursParam}::numeric, now(), now() + ($${hoursParam}::numeric * interval '1 hour')
+             FROM moved
+             ON CONFLICT (cycle_id, task_type) DO NOTHING
+           )`;
 }
 
 async function completeTask(event, row, taskType) {
@@ -184,31 +194,42 @@ async function completeTask(event, row, taskType) {
                    AND t.task_status != 'completed'::task_status_enum
                )
              RETURNING q.quotation_code AS quotation_code
-           )
+           ),
+           ${nextTaskCte("executor_consolidation", 3, 5)}
            INSERT INTO quotation_workflow_events (
              quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
            )
            SELECT $1, $3, 'qa_rnd_review'::workflow_status_enum, 'executor_consolidation'::workflow_status_enum,
              'task_complete'::workflow_action_type_enum, $2, $4
            FROM moved`,
-          [quotationCode(row), username, row.current_cycle_id, role]
+          [quotationCode(row), username, row.current_cycle_id, role, slaHoursForTask("executor_consolidation", row.cycle_type)]
         )
       );
     } else if (nextStatus) {
+      const [nextTaskType] = taskTypesForStatus(nextStatus);
       stmts.push(
         txn.query(
           `WITH moved AS (
              UPDATE quotations q SET workflow_status = $4::workflow_status_enum
              WHERE q.quotation_code = $1 AND q.workflow_status = $3::workflow_status_enum
              RETURNING q.quotation_code AS quotation_code
-           )
+           ),
+           ${nextTaskCte(nextTaskType, 5, 7)}
            INSERT INTO quotation_workflow_events (
              quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
            )
            SELECT $1, $5, $3::workflow_status_enum, $4::workflow_status_enum,
              'task_complete'::workflow_action_type_enum, $2, $6
            FROM moved`,
-          [quotationCode(row), username, fromStatus, nextStatus, row.current_cycle_id, role]
+          [
+            quotationCode(row),
+            username,
+            fromStatus,
+            nextStatus,
+            row.current_cycle_id,
+            role,
+            slaHoursForTask(nextTaskType, row.cycle_type),
+          ]
         )
       );
     }

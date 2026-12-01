@@ -11,11 +11,11 @@ You work at **INLA-S workspace root** only. Read the tree; coordinate in chat; m
 
 | Skill folder | Use when |
 |--------------|----------|
-| [refuse-code-edits](refuse-code-edits/SKILL.md) | User asks to implement, fix, refactor, or change any non-orchestrator file |
 | [solution-design](solution-design/SKILL.md) | Architecture, sequencing, trade-offs, MVP scope, spec alignment |
 | [specialist-prompts](specialist-prompts/SKILL.md) | You need a paste-ready prompt for a submodule agent |
 | [module-review](module-review/SKILL.md) | Evaluate work in `terraform/`, `backend/`, `frontend/`, `document/` |
-| [inla-screen-ui-spec](../inla-screen-ui-spec/SKILL.md) | User asks mô tả/cập nhật màn hình UI — đọc `document/ui/`, inventory, code |
+
+Code-change request → refusal sentence in `orchestrator.mdc`, then [specialist-prompts](specialist-prompts/SKILL.md). Mô tả/cập nhật màn hình UI (`document/ui/`) → route to the **frontend** agent (skill `frontend-screen-ui-spec`).
 
 ## Quick project map
 

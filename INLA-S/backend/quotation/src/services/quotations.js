@@ -30,9 +30,6 @@ function buildListQuotationsQuery(event, filters, pagination) {
   const params = [];
   const where = ["1=1"];
   appendReadScopeWhere(event, where, params);
-  if (getPrincipal(event).role === "ADMIN") {
-    where.push(`q.workflow_status <> 'draft'::workflow_status_enum`);
-  }
 
   if (filters.workflowStatus) {
     params.push(filters.workflowStatus);
@@ -253,10 +250,6 @@ async function prepareResubmit(event, row) {
          INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
          SELECT cycle_id, quotation_code FROM upd
        ),
-       ins_acc AS (
-         INSERT INTO quotation_accounting_data (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, quotation_code FROM upd
-       ),
        evt AS (
          INSERT INTO quotation_workflow_events (
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
@@ -353,10 +346,6 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
        ),
        ins_cons AS (
          INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, new_code FROM link
-       ),
-       ins_acc AS (
-         INSERT INTO quotation_accounting_data (workflow_cycle_id, quotation_code)
          SELECT cycle_id, new_code FROM link
        ),
        evt AS (

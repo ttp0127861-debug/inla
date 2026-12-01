@@ -8,11 +8,12 @@ info:
     HTTP API v2 → Lambda `src/index.handler` via `event.routeKey`. Path `{code}` = `QUO-YYMMDD-XXX-NN`. JSON camelCase.
 
     **Read scope:** SALES — own quotations (`lower(salesOwnerUsername)`); QA/R&D/EXECUTOR/ACCOUNTING/DIRECTOR — all except `draft`;
-    ADMIN — all including `draft` on read-by-code APIs (`GET /quotations/{code}` and related reads).
-    **`GET /quotations`:** ADMIN excludes `draft` as well (same visibility as department roles). Out-of-scope reads → **404**.
+    ADMIN — all except `draft`. A `draft` is readable by its SALES owner only (list, by-code reads, tasks, reports, similar). Out-of-scope reads → **404**.
     **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/outcome; department roles edit open tasks at matching stages only;
-    **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only. **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
+    **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only, non-draft (a draft is **404** for ADMIN). **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
     Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with parallel QA/R&D tasks (no `executor_intake`).
+    **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `director_review` → `approved` / `rejected`. Each stage opens its task with an SLA on entry.
+    **ACCOUNTING** is a read-only role with no workflow task.
 
     **Env:** optional `ATTACHMENTS_ENABLED=true` for ATT minimums on task complete. File upload presign is **not** served by this module.
 servers:
@@ -65,7 +66,7 @@ paths:
       description: |
         Base row from **`quotations`** plus **`customerName`** via read-only joins:
         `customers` (draft `customer_id`) or `quotation_customer_images` (`customer_snapshot_id`).
-        Cycle type, accounting value, `clonedFromSnapshotId`, and `currentCycleId` are **not** on this response.
+        Cycle type, final value, `clonedFromSnapshotId`, and `currentCycleId` are **not** on this response.
 
         Filter `q` matches **`quotation_code`** or customer **name** (partial, case-insensitive). `cycleType` is not supported.
 
@@ -73,12 +74,12 @@ paths:
         QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, and ADMIN — every quotation except `draft` (no owner filter).
 
         **Sort** (then `createdAt` descending, then `code` ascending):
-        - SALES: `draft`, `approved`, `rejected`, `director_review`, `accounting_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `director_review`, `accounting_review`, `approved`, `rejected`, `cancelled`
-        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `director_review`, `accounting_review`, `approved`, `rejected`, `cancelled`
-        - ACCOUNTING: `accounting_review`, `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
-        - DIRECTOR: `director_review`, `approved`, `rejected`, `accounting_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `director_review`, `accounting_review`, `approved`, `rejected`, `cancelled`
+        - SALES: `draft`, `approved`, `rejected`, `director_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `director_review`, `approved`, `rejected`, `cancelled`
+        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
+        - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
+        - DIRECTOR: `director_review`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
       parameters:
         - $ref: "#/components/parameters/ListQuotationQuery"
         - $ref: "#/components/parameters/WorkflowStatus"
@@ -467,7 +468,7 @@ paths:
         **R&D (`rnd_review`):** each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
         `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
 
-        Consolidation: **unitPrice on every line item** (LIN-07). Accounting: `finalQuotationValue`.
+        Consolidation: **unitPrice on every line item** (LIN-07) and `finalQuotationValue`; completing it moves to `director_review`.
         Attachment minimums (QA/R&D/consolidation) apply when `ATTACHMENTS_ENABLED=true`.
         QA+RND → `executor_consolidation` only when both tasks complete (one workflow transition event).
       responses:
@@ -602,30 +603,12 @@ paths:
     put:
       operationId: updateExecutorConsolidation
       tags: [RoleData]
-      summary: EXECUTOR consolidation header (EXC-05/06) and per-line price/remark (LIN-07/09)
+      summary: EXECUTOR consolidation header (EXC-05/06, final value, VAT, payment terms) and per-line price/remark (LIN-07/09)
       requestBody:
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/ExecutorConsolidationPayload"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "500": { $ref: "#/components/responses/InternalError" }
-  /quotations/{code}/accounting:
-    parameters:
-      - $ref: "#/components/parameters/QuotationCode"
-    put:
-      operationId: updateAccountingData
-      tags: [RoleData]
       responses:
         "200":
           content:
@@ -1017,7 +1000,6 @@ components:
           - qa_review
           - rnd_review
           - executor_consolidation
-          - accounting_review
           - director_review
     Query:
       name: q
@@ -1092,7 +1074,6 @@ components:
           - qa_review
           - rnd_review
           - executor_consolidation
-          - accounting_review
           - director_review
   schemas:
     ReportPeriodMeta:
@@ -1219,7 +1200,6 @@ components:
         - cancelled
         - qa_rnd_review
         - executor_consolidation
-        - accounting_review
         - director_review
         - approved
         - rejected
@@ -1286,7 +1266,7 @@ components:
         finalQuotationValue:
           type: number
           nullable: true
-          description: From current cycle `quotation_accounting_data` when present (`GET /quotations/{code}` joins only).
+          description: From current cycle `quotation_executor_consolidation` when the read joins it.
     SalesData:
       type: object
       description: |
@@ -1871,6 +1851,19 @@ components:
         consolidationNote:
           type: string
           description: EXC-06
+        paymentTerms:
+          type: string
+          nullable: true
+          maxLength: 500
+        vatRate:
+          type: number
+          minimum: 0
+          description: Percent; defaults to 10.
+        finalQuotationValue:
+          type: number
+          nullable: true
+          minimum: 0
+          description: Entered by EXECUTOR; required to complete consolidation. Never computed from unit price and quantity.
     ExecutorConsolidationPayload:
       allOf:
         - $ref: "#/components/schemas/ExecutorConsolidationData"
@@ -1910,6 +1903,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuotationLineItemSummary"
+        executorConsolidation:
+          allOf:
+            - $ref: "#/components/schemas/ExecutorConsolidationData"
+          nullable: true
     QuotationLineItemSummary:
       type: object
       required: [lineNumber, itemName, fluteType, quantity]
@@ -2093,8 +2090,6 @@ components:
           type: object
         executorConsolidation:
           $ref: "#/components/schemas/ExecutorConsolidationData"
-        accountingData:
-          type: object
         directorData:
           $ref: "#/components/schemas/DirectorData"
         customerSnapshot:
@@ -2206,7 +2201,6 @@ components:
             - qa_review
             - rnd_review
             - executor_consolidation
-            - accounting_review
             - director_review
         taskStatus:
           type: string
@@ -2747,7 +2741,6 @@ components:
         - rnd
         - executor_intake
         - executor_consolidation
-        - accounting
       description: Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`.
     ConfirmAttachmentRequest:
       type: object

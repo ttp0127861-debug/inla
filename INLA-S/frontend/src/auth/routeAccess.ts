@@ -69,7 +69,7 @@ const adminPatterns = [
   "/admin/sla/history",
 ] as const;
 
-/** Detail tabs of one quotation. Dedicated edit routes are listed on the role that owns them. */
+/** Every tab of one quotation. Who may edit a form on a tab is `formEditGroups`. */
 const quotationViewPattern = "/quotations/:code/*";
 
 /** Create flows. Clone is also listed on ADMIN; new and resubmit stay on SALES only. */
@@ -80,23 +80,33 @@ const quotationCreatePattern = [
 ] as const;
 
 /**
- * QA / R&D edit form. `/rnd` redirects to `/qa`;
- * it stays separate so the view pattern cannot open it.
+ * Forms inside a quotation. Opening a tab needs no role beyond viewing the
+ * quotation; these lists say which group may edit the form on it. The page adds
+ * the record conditions (status, open task, owner).
  */
-const qaRndEditPatterns = [
-  "/quotations/:code/qa",
-  "/quotations/:code/rnd",
-] as const;
+export type QuotationForm = "salesDraft" | "qa" | "rnd" | "consolidation" | "approval";
+
+const formEditGroups: Record<QuotationForm, readonly string[]> = {
+  salesDraft: ["SALES"],
+  qa: ["QA"],
+  rnd: ["R&D"],
+  consolidation: ["EXECUTOR"],
+  approval: ["DIRECTOR"],
+};
+
+export function canEditForm(groups: readonly string[], form: QuotationForm): boolean {
+  return formEditGroups[form].some((group) => groups.includes(group));
+}
 
 /**
  * QUO-01 list. Every known group may open this exact path.
  * The sidebar item stays on ADMIN only (`sectionsFor` in cognito.ts).
- * `/quotations/:code/accounting` and the QA / R&D edit routes stay in the catalog
+ * `/quotations/:code/accounting` and `/send` no longer exist; they stay in the catalog
  * so the view pattern does not open them.
  * Draft, owner, and workflow status stay on the page and the API.
  */
 const quotationListPattern = "/quotations";
-const blockedQuotationPatterns = ["/quotations/:code/accounting"] as const;
+const blockedQuotationPatterns = ["/quotations/:code/accounting", "/quotations/:code/send"] as const;
 const permittedByGroup: Record<string, readonly string[]> = {
   ADMIN: [
     "/dashboard/admin",
@@ -113,7 +123,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/dashboard/director",
     quotationListPattern,
     quotationViewPattern,
-    "/quotations/:code/approval",
     ...reportPatterns,
     ...profileAndSharedPatterns,
   ],
@@ -121,7 +130,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/dashboard/executor",
     quotationListPattern,
     quotationViewPattern,
-    "/quotations/:code/consolidation",
     ...taskPatterns,
     ...reportPatterns,
     ...profileAndSharedPatterns,
@@ -134,7 +142,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/quotations/similar-product",
     "/quotations/similar-customer",
     "/quotations/:code/edit",
-    "/quotations/:code/send",
     ...customerPatterns,
     ...profileAndSharedPatterns,
   ],
@@ -142,7 +149,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/dashboard/qa",
     quotationListPattern,
     quotationViewPattern,
-    ...qaRndEditPatterns,
     ...taskPatterns,
     ...profileAndSharedPatterns,
   ],
@@ -150,7 +156,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/dashboard/rnd",
     quotationListPattern,
     quotationViewPattern,
-    ...qaRndEditPatterns,
     ...taskPatterns,
     ...profileAndSharedPatterns,
   ],

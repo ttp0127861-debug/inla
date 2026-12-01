@@ -54,7 +54,7 @@ Text/RO
 Có
 System
 System
-`BG-yymmdd-NNN`, tối đa 999 trong ngày. Chi tiết: spec delta 2026-11-16-quotation-header.
+`QUO-YYMMDD-XXX-NN`, tối đa 99 báo giá mỗi Sales trong ngày. Chi tiết: spec delta 2026-11-16-quotation-header.
 SYS-02
 Sales phụ trách
 salesOwner

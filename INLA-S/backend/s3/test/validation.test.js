@@ -94,18 +94,18 @@ test("parsePresignRequest rejects invalid action", () => {
   });
 });
 
-const QUOTATION_KEY = "quotations/BG-2024-001/3/sales/bao-gia.pdf";
+const QUOTATION_KEY = "quotations/QUO-261201-963-01/3/sales/bao-gia.pdf";
 
 test("assertSafeObjectKey accepts quotation-style path", () => {
   assert.equal(assertSafeObjectKey(QUOTATION_KEY), true);
-  assert.equal(assertSafeObjectKey("quotations/BG-99/12/executor_intake/line item (2).pdf"), true);
+  assert.equal(assertSafeObjectKey("quotations/QUO-261201-963-02/12/executor_intake/line item (2).pdf"), true);
 });
 
 test("assertSafeObjectKey rejects traversal and bad separators", () => {
   assert.equal(assertSafeObjectKey("../quotations/x"), false);
   assert.equal(assertSafeObjectKey("quotations/../secret"), false);
   assert.equal(assertSafeObjectKey("/quotations/x"), false);
-  assert.equal(assertSafeObjectKey("quotations\\BG-1\\x.pdf"), false);
+  assert.equal(assertSafeObjectKey("quotations\\QUO-261201-963-01\\x.pdf"), false);
 });
 
 test("parsePresignRequest accepts quotation-style objectKey", () => {
