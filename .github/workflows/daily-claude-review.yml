@@ -1,0 +1,36 @@
+name: Daily Claude Web App Review
+
+on:
+  schedule:
+    # 01:00 UTC = 08:00 sáng giờ Việt Nam (UTC+7)
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  daily-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Claude Code Review & Create 3 Issues
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: "--model sonnet --allowedTools Bash(gh issue list:*),Bash(gh issue create:*),Read,Glob,Grep"
+          prompt: |
+            Bạn là Senior Full-stack Engineer. Hãy review codebase của web app này và tìm ra đúng 3 đề xuất cải thiện có giá trị thực tế cao nhất (ưu tiên: lỗi tiềm ẩn, hiệu năng, UX/UI, bảo mật, hoặc tái cấu trúc code).
+
+            Quy trình bắt buộc:
+            1. Chạy lệnh `gh issue list --limit 30 --state all` để kiểm tra các issue đã có, tuyệt đối KHÔNG tạo đề xuất trùng lặp.
+            2. Đọc file `.github/claude-issue-template.md` để lấy đúng format quy định.
+            3. Khảo sát code trong repo (tập trung vào các file quan trọng, không sửa code).
+            4. Dùng lệnh `gh issue create` để tạo đúng 3 GitHub Issues riêng biệt bằng tiếng Việt.
+               - Tiêu đề có tiền tố `[Daily Review]`
+               - Nội dung tuân thủ 100% cấu trúc trong `.github/claude-issue-template.md`.
