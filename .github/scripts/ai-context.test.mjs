@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ctx from './ai-context.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+const plan = ctx.scanPlan(tracked, root);
 
 test('every scan path, rule and skill in the map exists', () => {
   for (const area of ctx.AREAS) {
-    for (const file of [...area.scan, ...area.rules, ...area.skills]) {
+    for (const file of [...area.scan, ...area.refs, ...area.rules, ...area.skills]) {
       assert.ok(existsSync(join(root, file)), `${area.id}: ${file}`);
     }
   }
@@ -20,13 +23,41 @@ test('plan-gate and write-scope rules are never injected', () => {
   assert.doesNotMatch(files, /plan-gate|plan-before|plan-template|frontend-scope|write-scope/);
 });
 
-test('the daily scan rotates through every area and changes at midnight in Vietnam', () => {
+test('the daily scan rotates through every part and changes at midnight in Vietnam', () => {
   const seen = new Set();
-  for (let d = 1; d <= 6; d += 1) seen.add(ctx.areaOfDay(new Date(Date.UTC(2026, 11, d, 15))).id);
-  assert.equal(seen.size, 6);
-  const before = ctx.areaOfDay(new Date('2026-12-01T16:59:00Z')).id;
-  const after = ctx.areaOfDay(new Date('2026-12-01T17:01:00Z')).id;
+  for (let d = 1; d <= plan.length; d += 1) seen.add(ctx.scanOfDay(plan, new Date(Date.UTC(2026, 11, d, 15))).title);
+  assert.equal(seen.size, plan.length);
+  const before = ctx.scanOfDay(plan, new Date('2026-12-01T16:59:00Z')).title;
+  const after = ctx.scanOfDay(plan, new Date('2026-12-01T17:01:00Z')).title;
   assert.notEqual(before, after);
+});
+
+test('the plan covers every source file once, and every prompt fits', () => {
+  const files = plan.flatMap((s) => s.files);
+  assert.equal(new Set(files).size, files.length);
+  const expected = tracked.filter((f) => ctx.isSource(f) && ctx.AREAS.some((a) => a.scan.some((p) => f.startsWith(p))));
+  assert.deepEqual([...files].sort(), expected.sort());
+  for (const scan of plan) {
+    assert.ok(scan.files.length > 0, scan.title);
+    assert.ok(Buffer.byteLength(ctx.scanText(scan, tracked, root)) < ctx.PROMPT_BYTES, scan.title);
+  }
+});
+
+test('a scan carries AGENTS.md, contracts and numbered code, but no tests or migrations', () => {
+  const scan = plan.find((s) => s.title.startsWith('Backend — users'));
+  const text = ctx.scanText(scan, tracked, root);
+  assert.match(text, /Quyết định đã chốt/);
+  assert.match(text, /<file path="INLA-S\/backend\/db\/SCHEMA\.md">\n1\| /);
+  assert.match(text, /<file path="INLA-S\/backend\/users\/src\/[^"]+">\n1\| /);
+  for (const bad of ['a/x.test.ts', 'INLA-S/backend/db/migrations/1.sql', 'a/dist/x.js', '.env', 'x.tfstate', 'x.tfvars']) assert.equal(ctx.isSource(bad), false, bad);
+});
+
+test('a typed folder is scanned alone; an empty or oversized one is refused', () => {
+  const scan = ctx.scanOfScope('./INLA-S/backend/s3/', tracked, root);
+  assert.ok(scan.files.every((f) => f.startsWith('INLA-S/backend/s3/')));
+  assert.deepEqual(scan.areas.map((a) => a.id), ['backend-s3']);
+  assert.throws(() => ctx.scanOfScope('khong-co', tracked, root), /Không có file/);
+  assert.throws(() => ctx.scanOfScope('INLA-S', tracked, root), /quá lớn/);
 });
 
 test('paths map to the area that owns them', () => {

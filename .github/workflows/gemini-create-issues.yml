@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: 'Thư mục cần quét (để trống = vùng của hôm nay)'
+        description: 'Thư mục cần quét (để trống = phần của hôm nay)'
         required: false
         default: ''
 
@@ -30,8 +30,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Install Gemini CLI
-        run: npm install -g @google/gemini-cli
       - name: Build prompt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,7 +38,7 @@ jobs:
       - name: Scan
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }} # để trống = flash
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }} # để trống = gemini-3.8-flash; điền mã model của Gemini API
         run: node .github/scripts/ai-issues-cli.mjs run-gemini "$RUNNER_TEMP/prompt.md" "$RUNNER_TEMP/findings.json"
       - uses: actions/upload-artifact@v7
         with:

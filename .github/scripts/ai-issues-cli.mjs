@@ -36,24 +36,36 @@ const commands = {
   'gemini-prompt'(promptFile, outFile) {
     const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));
     const manual = (process.env.SCOPE ?? '').trim();
-    const area = ctx.areaOfDay();
-    const areas = manual ? ctx.areasFor([manual.endsWith('/') ? manual : `${manual}/`]) : [area];
-    const scope = manual || `${area.title}\n${area.scan.map((p) => `- ${p}`).join('\n')}`;
-    console.log('Phạm vi:', scope);
-    writeFileSync(
-      outFile,
-      `${readFileSync(promptFile, 'utf8')}\n## Phạm vi quét\n${scope}\n${ctx.contextText(areas)}\n## Issue đã có (mở và đóng)\n${JSON.stringify(rows, null, 1)}\n`,
-    );
+    const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
+    const scan = manual ? ctx.scanOfScope(manual, tracked) : ctx.scanOfDay(ctx.scanPlan(tracked));
+    const prompt = `${readFileSync(promptFile, 'utf8')}\n${ctx.scanText(scan, tracked)}\n## Issue đã có (mở và đóng)\n${JSON.stringify(rows)}\n`;
+    console.log(`Phạm vi: ${scan.title} — ${scan.files.length} file, prompt ${Math.round(Buffer.byteLength(prompt) / 1000)} KB`);
+    writeFileSync(outFile, prompt);
   },
 
   'run-gemini'(promptFile, outFile) {
-    const input = readFileSync(promptFile, 'utf8');
+    const bodyFile = `${outFile}.request`;
+    writeFileSync(
+      bodyFile,
+      JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: readFileSync(promptFile, 'utf8') }] }],
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 65536 },
+      }),
+    );
+    // One try = one request. curl, because fetch gives up after 5 minutes without an answer. The key goes through stdin.
     const call = (model) => {
+      if (!/^[\w.-]+$/.test(model)) throw new Error(`Tên model không hợp lệ: ${model}`);
       console.log(`Gọi Gemini (${model})...`);
-      const args = ['--skip-trust', '--approval-mode', 'default', '--output-format', 'json', '-m', model, '-p', 'Làm đúng hướng dẫn ở trên. Chỉ trả về mảng JSON.'];
-      const run = spawnSync('gemini', args, { ...opts, input, timeout: 15 * 60 * 1000, killSignal: 'SIGKILL' });
-      if (run.error && run.error.code !== 'ETIMEDOUT') throw run.error;
-      return { ok: run.status === 0, stdout: run.stdout ?? '', text: `${run.error?.code ?? ''}\n${run.stdout ?? ''}\n${run.stderr ?? ''}` };
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const args = ['-sS', '--max-time', '900', '--keepalive-time', '30', '--config', '-', '-H', 'Content-Type: application/json', '--data-binary', `@${bodyFile}`, '-w', '\n%{http_code}', url];
+      const run = spawnSync('curl', args, { ...opts, input: `header = "x-goog-api-key: ${process.env.GEMINI_API_KEY.trim()}"\n` });
+      if (run.error) throw run.error;
+      const cutAt = run.stdout.lastIndexOf('\n');
+      const stdout = run.stdout.slice(0, cutAt);
+      const status = run.stdout.slice(cutAt + 1).trim();
+      const ok = run.status === 0 && status === '200';
+      if (ok) console.log('Token:', JSON.stringify(/"usageMetadata":\s*(\{[\s\S]*?\n {2}\})/.exec(stdout)?.[1]?.replace(/\s+/g, ' ') ?? '?'));
+      return { ok, stdout, text: `${run.status === 0 ? `code: ${status}` : ''}\n${run.stderr}\n${stdout}` };
     };
     const pause = (minutes, reason) => {
       console.log(`::warning::Gemini chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-300)}`);

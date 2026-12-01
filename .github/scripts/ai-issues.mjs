@@ -50,11 +50,15 @@ export function neutralizeMentions(text) {
     .join('');
 }
 
-/** Gemini `--output-format json` envelope -> array of findings. Throws when the answer is not usable. */
+/** Gemini `generateContent` response -> array of findings. Throws when the answer is not usable. */
 export function parseGemini(raw) {
-  const envelope = JSON.parse(raw);
-  if (envelope.error) throw new Error(`Gemini error: ${JSON.stringify(envelope.error)}`);
-  const text = String(envelope.response ?? '');
+  const response = JSON.parse(raw);
+  if (response.error) throw new Error(`Gemini error: ${JSON.stringify(response.error)}`);
+  const candidate = response.candidates?.[0];
+  if (candidate?.finishReason !== 'STOP') {
+    throw new Error(`Gemini dừng giữa chừng: ${candidate?.finishReason ?? JSON.stringify(response.promptFeedback ?? {})}`);
+  }
+  const text = (candidate.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
   const start = text.indexOf('[');
   const end = text.lastIndexOf(']');
   if (start < 0 || end < start) throw new Error('Gemini answer has no JSON array');
@@ -72,23 +76,24 @@ export function parseGemini(raw) {
   return items;
 }
 
-/** Model and wait (minutes) before each try. Any other preferred model falls back to flash. */
+/** The free tier allows 20 requests a day for this model; each try is one request. */
+export const GEMINI_MODEL = 'gemini-3.8-flash';
+/** Model and wait (minutes) before each try: the preferred model first, then the fallbacks once each. */
 export function geminiTries(preferred) {
-  const model = preferred || 'flash';
-  const tries = (name, waits) => waits.map((wait) => ({ model: name, wait }));
-  return model === 'flash' ? tries('flash', [0, 2, 5, 10]) : [...tries(model, [0, 2, 5]), ...tries('flash', [5, 5])];
+  const [first, ...rest] = new Set([preferred || GEMINI_MODEL, GEMINI_MODEL, 'gemini-flash-latest']);
+  return [...[0, 2, 5].map((wait) => ({ model: first, wait })), ...rest.map((model) => ({ model, wait: 5 }))];
 }
 
-/** This key cannot use the model today: no quota for it, or the daily quota is used up. Waiting is useless. */
+/** This key cannot use the model today: unknown model, no quota, or the daily quota is used up. Waiting is useless. */
 export function isExhausted(text) {
-  return /\blimit:\s*0\b|PerDay|daily quota|TerminalQuotaError|(?:retry in|reset after) \d+h/i.test(text);
+  return /"?code"?:\s*404\b|\blimit:\s*0\b|PerDay|daily quota|TerminalQuotaError|(?:retry in|reset after) \d+h/i.test(text);
 }
 
 /** Worth another try: overload, rate limit, server error, timeout. Bad key or bad request is not. */
 export function isTransient(text) {
   const code = Number(/"?code"?:\s*(\d{3})\b/.exec(text)?.[1] ?? 0);
   if (code) return code === 429 || code >= 500;
-  return /high demand|overloaded|UNAVAILABLE|RESOURCE_EXHAUSTED|ETIMEDOUT|ECONNRESET|fetch failed/i.test(text);
+  return /high demand|overloaded|UNAVAILABLE|RESOURCE_EXHAUSTED|curl: \(\d+\)/i.test(text);
 }
 
 /** `call(model)` -> { ok, stdout, text }. Returns the first usable findings; throws when tries run out. */
@@ -119,7 +124,7 @@ export function scanWithRetry(call, pause, tries = geminiTries()) {
       throw new Error(`Gemini lỗi, không thử lại (lần ${calls}, ${model}):\n${last}`);
     }
   }
-  const quota = exhausted.size ? ` Key hết hạn mức hoặc không có quyền dùng: ${[...exhausted].join(', ')}.` : '';
+  const quota = exhausted.size ? ` Model hết hạn mức, không có quyền dùng hoặc không tồn tại: ${[...exhausted].join(', ')}.` : '';
   throw new Error(`Gemini vẫn lỗi sau ${calls} lần.${quota}\n${last}`);
 }
 
