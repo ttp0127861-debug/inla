@@ -151,6 +151,7 @@ Không có breadcrumb đa cấp / link từng segment — chỉ **một nhãn** 
 - `<main>`: `flex-1`, `min-h-0`, `min-w-0`, `overflow-x-clip`, `overflow-y-auto` — **scroll dọc ở đây**, không scroll cả window.
 - Padding nội dung màn: **`px-6 py-8 pb-6`**, từ `md:` **`px-8`**.
 - Tab báo giá (`sticky -top-8`) kéo lên đúng bằng `py-8` để khi cuộn không còn khe giữa header và tab — form SKU không lọt vào dải đó.
+- BM02 sticky `top` (thead, summary, thanh cuộn ngang) tính trong scrollport của `main`: chiều cao tab cộng `top` của tab. Không dùng tọa độ viewport (`main.top + chiều cao tab`) làm `top` — dòng summary đang mở sẽ freeze thấp hơn tab đúng bằng chiều cao header.
 - Render `<Outlet />` — mỗi page (QUO-01, CUS-01, dashboard, …) chỉ định nghĩa phần **bên trong** `main`.
 
 **Quy ước màn con:** không lặp sidebar/header; dùng `PageTitle`, `Card`, `DataTable`, modal overlay full viewport (vẫn nằm trong `main` DOM tree trừ khi `fixed` toàn màn).

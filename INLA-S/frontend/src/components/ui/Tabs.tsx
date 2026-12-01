@@ -35,7 +35,6 @@ export function quoteTabs(code: string, groups: readonly string[]): { to: string
     { to: `${base}/consolidation`, label: "Tổng hợp" },
     { to: `${base}/accounting`, label: "Kế toán" },
     { to: `${base}/approval`, label: "Phê duyệt" },
-    { to: `${base}/files`, label: "Tệp đính kèm" },
     { to: `${base}/history`, label: "Lịch sử" },
   ];
   return tabs.filter((tab) => canAccessPath(permitted, tab.to));

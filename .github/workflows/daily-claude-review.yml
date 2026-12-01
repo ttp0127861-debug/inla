@@ -18,6 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Record start time
+        id: start
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Run Claude Code Review & Create 3 Issues
         uses: anthropics/claude-code-action@v1
         with:
@@ -25,8 +29,8 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           claude_args: |
             --model sonnet
-            --max-turns 30
-            --allowedTools "Bash(gh issue list:*),Bash(gh issue create:*),Read,Glob,Grep"
+            --max-turns 60
+            --allowedTools "Bash(gh issue list:*),Bash(gh issue create:*),Read,Write,Glob,Grep"
           prompt: |
             Bạn là Senior Full-stack Engineer. Hãy review codebase của web app này và tìm ra đúng 3 đề xuất cải thiện có giá trị thực tế cao nhất (ưu tiên: lỗi tiềm ẩn, hiệu năng, UX/UI, bảo mật, hoặc tái cấu trúc code).
 
@@ -37,3 +41,24 @@ jobs:
             4. Dùng lệnh `gh issue create` để tạo đúng 3 GitHub Issues riêng biệt bằng tiếng Việt.
                - Tiêu đề có tiền tố `[Daily Review]`
                - Nội dung tuân thủ 100% cấu trúc trong `.github/claude-issue-template.md`.
+               - Với mỗi issue: dùng tool Write ghi nội dung ra `.daily-review/issue-N.md` (N = 1, 2, 3), rồi chạy từng lệnh riêng: `gh issue create --title "[Daily Review] ..." --body-file .daily-review/issue-N.md`.
+               - KHÔNG dùng `--body`, heredoc, pipe hay nối lệnh; tiêu đề không chứa backtick, dấu `$` hoặc dấu nháy kép.
+               - Chỉ được ghi file trong thư mục `.daily-review/`.
+
+      - name: Verify 3 issues were created
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START_TIME: ${{ steps.start.outputs.time }}
+        run: |
+          count=0
+          for attempt in 1 2 3; do
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/issues?state=all&sort=created&direction=desc&per_page=100" \
+              --jq '[.[] | select(.pull_request == null and (.title | startswith("[Daily Review]")) and .created_at >= env.START_TIME)] | length')
+            if [ "$count" -ge 3 ]; then break; fi
+            sleep 10
+          done
+          echo "Số issue [Daily Review] vừa tạo: $count"
+          if [ "$count" -lt 3 ]; then
+            echo "::error::Chỉ tạo được $count/3 issue. Kiểm tra Issues đã bật trong Settings của repo và log của Claude."
+            exit 1
+          fi

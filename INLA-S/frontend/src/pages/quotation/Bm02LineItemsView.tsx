@@ -34,6 +34,12 @@ import {
 } from "../../lib/bm02QuantityUnits";
 import { BM02_FIELD_META } from "../../lib/bm02FieldMeta";
 import {
+  bm02StickyStackAnchor,
+  bm02SummaryStickyTopPx,
+  quoteCssStickyTopPx,
+  quotePageStickyTopPx,
+} from "../../lib/bm02StickyTop";
+import {
   LAMINATION_NONE,
   LAMINATION_OPTIONS,
   MOISTURE_RESISTANCE_NONE,
@@ -289,23 +295,27 @@ function summaryRowHeightAt(heights: number[], index: number): number {
 }
 
 /**
- * Viewport Y của đáy tab khi tab đã dính sát header.
- * Tab dùng `-top-8` để phủ `py-8` của `main`, nên mép dính = `main.top + chiều cao tab`
- * (không cộng thêm padding). Sticky BM02 bám viewport vì bảng có overflow-x.
+ * Hai tọa độ của đáy tab khi tab đã dính sát header.
+ * `viewportPx` so với `getBoundingClientRect` (neo freeze).
+ * `cssPx` là `top` sticky trong scrollport `main`: chiều cao tab + `top` âm của tab
+ * (`-top-8` hủy `py-8`). Không đưa tọa độ viewport vào CSS `top`.
  */
-function useQuotePageStickyTopPx(enabled: boolean): number {
-  const [px, setPx] = useState(0);
+function useQuotePageStickyTops(enabled: boolean): { viewportPx: number; cssPx: number } {
+  const [tops, setTops] = useState({ viewportPx: 0, cssPx: 0 });
   useEffect(() => {
     if (!enabled) {
-      setPx(0);
+      setTops({ viewportPx: 0, cssPx: 0 });
       return;
     }
     const measure = () => {
       const tabBar = document.querySelector<HTMLElement>("[data-quote-sticky-tabs]");
       const main = tabBar?.closest("main");
-      const mainTop = main ? Math.round(main.getBoundingClientRect().top) : 0;
-      const tabH = tabBar ? Math.round(tabBar.getBoundingClientRect().height) : 0;
-      setPx(mainTop + (tabH > 0 ? tabH : 48));
+      const mainTop = main ? main.getBoundingClientRect().top : 0;
+      const tabH = tabBar ? tabBar.getBoundingClientRect().height : 0;
+      const parsedTop = tabBar ? Number.parseFloat(getComputedStyle(tabBar).top) : 0;
+      const viewportPx = quotePageStickyTopPx(mainTop, tabH);
+      const cssPx = quoteCssStickyTopPx(tabH, Number.isFinite(parsedTop) ? parsedTop : 0);
+      setTops((prev) => (prev.viewportPx === viewportPx && prev.cssPx === cssPx ? prev : { viewportPx, cssPx }));
     };
     measure();
     const tabBar = document.querySelector<HTMLElement>("[data-quote-sticky-tabs]");
@@ -319,19 +329,19 @@ function useQuotePageStickyTopPx(enabled: boolean): number {
       window.removeEventListener("resize", measure);
     };
   }, [enabled]);
-  return px;
+  return tops;
 }
 
 function stackTopForSummary(
-  pageStickyTopPx: number,
+  stickyTopPx: number,
   theadPx: number,
   heights: number[],
   index: number,
   chromeBelowHeadPx = 0,
 ): number {
-  let top = pageStickyTopPx + theadPx + chromeBelowHeadPx;
-  for (let i = 0; i < index; i += 1) top += summaryRowHeightAt(heights, i);
-  return top;
+  const prior: number[] = [];
+  for (let i = 0; i < index; i += 1) prior.push(summaryRowHeightAt(heights, i));
+  return bm02SummaryStickyTopPx(stickyTopPx, theadPx, chromeBelowHeadPx, prior);
 }
 
 /** Visible slice of the table intersecting the browser viewport (page scroll, no inner vertical scroll). */
@@ -361,8 +371,7 @@ function recomputeBm02ScrollState(
 
   const containerTop = container.getBoundingClientRect().top;
   const containerBottom = bm02ViewportClip(container).bottom;
-  // pageStickyTopPx là Y viewport của đáy tab, cùng hệ với containerTop.
-  const stackAnchor = Math.max(containerTop, pageStickyTopPx);
+  const stackAnchor = bm02StickyStackAnchor(containerTop, pageStickyTopPx);
   let stackBottom = stackAnchor + theadPx + chromeBelowHeadPx;
   let frozenCount = 0;
 
@@ -2355,7 +2364,7 @@ export function Bm02LineItemsView({
   const ensureQuotationForUpload = undefined;
   const salesDraftSurface = false;
   const useSalesDraftChrome = salesDraftSurface && !disabled;
-  const pageStickyTopPx = useQuotePageStickyTopPx(!useSalesDraftChrome);
+  const { viewportPx: pageStickyTopPx, cssPx: cssStickyTopPx } = useQuotePageStickyTops(!useSalesDraftChrome);
   const bm02ShellRef = useRef<HTMLDivElement | null>(null);
   const verticalScrollRef = useRef<HTMLDivElement | null>(null);
   const hScrollProxyRef = useRef<HTMLDivElement | null>(null);
@@ -2783,14 +2792,19 @@ export function Bm02LineItemsView({
           style={
             {
               ["--bm02-thead-px" as string]: `${theadPx > 0 ? theadPx : 40}px`,
-              ["--bm02-page-sticky-top" as string]: `${pageStickyTopPx}px`,
+              ["--bm02-page-sticky-top" as string]: `${cssStickyTopPx}px`,
             } as CSSProperties
           }
         >
           <div className="bm02-table-scroll-track" style={{ minWidth: "100%", width: summaryTableMinW }}>
             <table
               className="bm02-summary-head-table w-full table-fixed border-separate border-spacing-0 text-left text-xs"
-              style={{ minWidth: summaryTableMinW }}
+              style={{
+                minWidth: summaryTableMinW,
+                position: "sticky",
+                top: cssStickyTopPx,
+                zIndex: THEAD_Z,
+              }}
             >
               <Bm02MainTableColGroup showActions={showActions} />
               <TableMainHead
@@ -2798,7 +2812,7 @@ export function Bm02LineItemsView({
                 showRequiredInHeader={!disabled}
                 theadRef={theadRef}
                 pinLefts={pinLefts}
-                pageStickyTopPx={pageStickyTopPx}
+                pageStickyTopPx={cssStickyTopPx}
               />
             </table>
             {hScrollOverlay ? (
@@ -2826,6 +2840,13 @@ export function Bm02LineItemsView({
                 const isOpen = expanded.has(row.lineNumber);
                 const freezeInStack = theadPx > 0 && index < frozenSummaryCount;
                 const stackTopPx = stackTopForSummary(
+                  cssStickyTopPx,
+                  theadPx,
+                  summaryRowHeights,
+                  index,
+                  summaryChromeBelowHeadPx,
+                );
+                const stackViewportPx = stackTopForSummary(
                   pageStickyTopPx,
                   theadPx,
                   summaryRowHeights,
@@ -2833,7 +2854,7 @@ export function Bm02LineItemsView({
                   summaryChromeBelowHeadPx,
                 );
                 const summaryTop = summaryRowMeasureRefs.current[index]?.getBoundingClientRect().top ?? 0;
-                const isPinned = freezeInStack && Math.abs(summaryTop - stackTopPx) < 2;
+                const isPinned = freezeInStack && Math.abs(summaryTop - stackViewportPx) < 2;
                 const highlighted = activeDetailIndex === index;
                 const skuBlockEnd = !isOpen;
                 const showCollapsedDetailHint = bm02ShowCollapsedDetailHint(row, disabled, isOpen);

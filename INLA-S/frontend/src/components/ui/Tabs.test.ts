@@ -6,20 +6,20 @@ function labels(groups: string[]): string[] {
 }
 
 describe("quoteTabs", () => {
-  const viewLabels = ["Yêu cầu Sales", "Tệp đính kèm", "Lịch sử"];
+  const viewLabels = ["Yêu cầu Sales", "Lịch sử"];
 
   it("shows view tabs for SALES and hides edit tabs of other roles", () => {
     expect(labels(["SALES"])).toEqual(viewLabels);
   });
 
   it("adds the QA tab for QA and R&D", () => {
-    expect(labels(["QA"])).toEqual(["Yêu cầu Sales", "Kỹ thuật (QA - R&D)", "Tệp đính kèm", "Lịch sử"]);
-    expect(labels(["R&D"])).toEqual(["Yêu cầu Sales", "Kỹ thuật (QA - R&D)", "Tệp đính kèm", "Lịch sử"]);
+    expect(labels(["QA"])).toEqual(["Yêu cầu Sales", "Kỹ thuật (QA - R&D)", "Lịch sử"]);
+    expect(labels(["R&D"])).toEqual(["Yêu cầu Sales", "Kỹ thuật (QA - R&D)", "Lịch sử"]);
   });
 
   it("adds Tổng hợp for EXECUTOR and Phê duyệt for DIRECTOR", () => {
-    expect(labels(["EXECUTOR"])).toEqual(["Yêu cầu Sales", "Tổng hợp", "Tệp đính kèm", "Lịch sử"]);
-    expect(labels(["DIRECTOR"])).toEqual(["Yêu cầu Sales", "Phê duyệt", "Tệp đính kèm", "Lịch sử"]);
+    expect(labels(["EXECUTOR"])).toEqual(["Yêu cầu Sales", "Tổng hợp", "Lịch sử"]);
+    expect(labels(["DIRECTOR"])).toEqual(["Yêu cầu Sales", "Phê duyệt", "Lịch sử"]);
   });
 
   it("hides the Kế toán tab for ACCOUNTING and for every other group", () => {
@@ -33,7 +33,6 @@ describe("quoteTabs", () => {
       "Yêu cầu Sales",
       "Kỹ thuật (QA - R&D)",
       "Tổng hợp",
-      "Tệp đính kèm",
       "Lịch sử",
     ]);
   });

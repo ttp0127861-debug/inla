@@ -22,7 +22,8 @@ A bug in view-only often **does not** appear on create/edit and vice versa. Do n
 
 - [ ] **Navigation:** On view quotation tab — sidebar menu, quote tabs, Hủy / links still work (no UI freeze).
 - [ ] **View:** Expand/collapse SKU ×3 — sales fields from GET; attachments **one** GET per line per session (re-expand = no new GET if cached). (auto: `Bm02LineItemsEditor.test.tsx`)
-- [ ] **View:** Page scroll + horizontal SKU proxy bar still behave (frozen summary, proxy under thead).
+- [ ] **View:** Page scroll + horizontal SKU proxy bar still behave (frozen summary, proxy under thead). Freeze anchor is the viewport Y of the tab bottom; CSS `top` is the scrollport offset (`tab height + tab top`, not that viewport Y) so the active summary sits under the tabs (auto: `bm02StickyTop.test.ts`). The painted result — form stays under the tabs and does not cover the header — stays manual (jsdom has no layout).
+- [ ] **View:** Sales attachment row shows file size and upload time; edit/create shows size only. (auto: `AttachmentItemCard.test.tsx`, `SalesImageUpload.test.tsx`)
 - [ ] **Draft create/edit:** Add row, expand, edit field — `onChange` parent still works; no mass collapse on add row. (auto: `Bm02LineItemsEditor.test.tsx`)
 - [ ] `npm test` (when the script exists)
 - [ ] `npm run build`
@@ -42,6 +43,8 @@ A bug in view-only often **does not** appear on create/edit and vice versa. Do n
 4. **`syncScrollState` ↔ `hScrollOverlay` loop** — do not put `hScrollOverlay` in `useCallback` deps if the same path calls `setHScrollOverlay` with a new object each time; bail-out when width/scrollWidth unchanged; read overlay via ref if needed for `chromeBelowHeadPx`. (auto: `Bm02LineItemsEditor.test.tsx` — chỉ bắt “Maximum update depth” trên render view, không thay scroll/layout)
 5. **Unconditional `setState` in scroll sync** — bail when `frozenCount` / `activeIndex` unchanged to avoid render storms.
 6. **View-only relying on parent `onChange`** — lazy sales merge must update **editor-visible state** when `disabled` (internal cache / display rows), not only `onChange(mergedRows)`. (auto: `Bm02LineItemsEditor.test.tsx`)
+7. **View sticky top mixes viewport Y into CSS `top`** — the freeze anchor is the viewport Y of the tab bottom (`main.top + tab height`, fallback 48), compared with `getBoundingClientRect`. CSS `top` is `quoteCssStickyTopPx` (tab height + the tab's own `top`). Do not pass the viewport Y to `top`; that freezes the active summary a header-height too low. (auto: `bm02StickyTop.test.ts`)
+8. **View sales attachment omits upload time, or edit shows it** — view lists size and `uploadedAt`; draft/create lists size only. (auto: `AttachmentItemCard.test.tsx`, `SalesImageUpload.test.tsx`)
 
 ## Minimal diff discipline
 
