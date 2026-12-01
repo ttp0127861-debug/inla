@@ -59,7 +59,7 @@ const commands = {
       console.log(`::warning::Gemini chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-300)}`);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, minutes * 60 * 1000);
     };
-    const { model, items } = lib.scanWithRetry(call, pause);
+    const { model, items } = lib.scanWithRetry(call, pause, lib.geminiTries(process.env.GEMINI_MODEL));
     const { kept, dropped } = lib.withEvidence(items);
     for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
     writeFileSync(outFile, JSON.stringify(kept));

@@ -72,14 +72,17 @@ export function parseGemini(raw) {
   return items;
 }
 
-/** Model and wait (minutes) before each try. Pro first; flash only when pro stays overloaded. */
-export const GEMINI_TRIES = [
-  { model: 'pro', wait: 0 },
-  { model: 'pro', wait: 2 },
-  { model: 'pro', wait: 5 },
-  { model: 'flash', wait: 5 },
-  { model: 'flash', wait: 5 },
-];
+/** Model and wait (minutes) before each try. Any other preferred model falls back to flash. */
+export function geminiTries(preferred) {
+  const model = preferred || 'flash';
+  const tries = (name, waits) => waits.map((wait) => ({ model: name, wait }));
+  return model === 'flash' ? tries('flash', [0, 2, 5, 10]) : [...tries(model, [0, 2, 5]), ...tries('flash', [5, 5])];
+}
+
+/** This key cannot use the model today: no quota for it, or the daily quota is used up. Waiting is useless. */
+export function isExhausted(text) {
+  return /\blimit:\s*0\b|PerDay|daily quota|TerminalQuotaError|(?:retry in|reset after) \d+h/i.test(text);
+}
 
 /** Worth another try: overload, rate limit, server error, timeout. Bad key or bad request is not. */
 export function isTransient(text) {
@@ -89,11 +92,17 @@ export function isTransient(text) {
 }
 
 /** `call(model)` -> { ok, stdout, text }. Returns the first usable findings; throws when tries run out. */
-export function scanWithRetry(call, pause, tries = GEMINI_TRIES) {
+export function scanWithRetry(call, pause, tries = geminiTries()) {
+  const exhausted = new Set();
+  let calls = 0;
   let last = '';
-  for (const [index, { model, wait }] of tries.entries()) {
-    if (wait) pause(wait, last);
+  let skipWait = false;
+  for (const { model, wait } of tries) {
+    if (exhausted.has(model)) continue;
+    if (wait && !skipWait) pause(wait, last);
+    skipWait = false;
     const run = call(model);
+    calls += 1;
     if (run.ok) {
       try {
         return { model, items: parseGemini(run.stdout) };
@@ -103,9 +112,15 @@ export function scanWithRetry(call, pause, tries = GEMINI_TRIES) {
       }
     }
     last = run.text.trim().split('\n').slice(-12).join('\n');
-    if (!isTransient(run.text)) throw new Error(`Gemini lỗi, không thử lại (lần ${index + 1}, ${model}):\n${last}`);
+    if (isExhausted(run.text)) {
+      exhausted.add(model);
+      skipWait = true;
+    } else if (!isTransient(run.text)) {
+      throw new Error(`Gemini lỗi, không thử lại (lần ${calls}, ${model}):\n${last}`);
+    }
   }
-  throw new Error(`Gemini vẫn lỗi sau ${tries.length} lần:\n${last}`);
+  const quota = exhausted.size ? ` Key hết hạn mức hoặc không có quyền dùng: ${[...exhausted].join(', ')}.` : '';
+  throw new Error(`Gemini vẫn lỗi sau ${calls} lần.${quota}\n${last}`);
 }
 
 /** Keep findings whose every cited location is a real file and line. */

@@ -33,6 +33,13 @@ test('Gemini: errors, a missing array and incomplete findings throw', () => {
 
 const overload = { ok: false, stdout: '', text: 'Error\n  cause: { code: 503, message: "This model is currently experiencing high demand." }' };
 
+const noQuota = { ok: false, stdout: '', text: 'code: 429, Quota exceeded for metric: free_tier_input_token_count, limit: 0, model: gemini-3.1-pro' };
+
+test('Gemini tries: flash by default, another model falls back to flash', () => {
+  for (const model of [undefined, '', 'flash']) assert.deepEqual([...new Set(lib.geminiTries(model).map((t) => t.model))], ['flash']);
+  assert.deepEqual(lib.geminiTries('pro').map((t) => t.model), ['pro', 'pro', 'pro', 'flash', 'flash']);
+});
+
 test('Gemini retry: overload waits, falls back to flash, then succeeds', () => {
   const used = [];
   const waits = [];
@@ -40,10 +47,27 @@ test('Gemini retry: overload waits, falls back to flash, then succeeds', () => {
     used.push(model);
     return used.length < 4 ? overload : { ok: true, stdout: envelope('[]'), text: '' };
   };
-  const result = lib.scanWithRetry(call, (minutes) => waits.push(minutes));
+  const result = lib.scanWithRetry(call, (minutes) => waits.push(minutes), lib.geminiTries('pro'));
   assert.deepEqual(used, ['pro', 'pro', 'pro', 'flash']);
   assert.deepEqual(waits, [2, 5, 5]);
   assert.deepEqual(result, { model: 'flash', items: [] });
+});
+
+test('Gemini retry: a model without quota is skipped without waiting', () => {
+  const used = [];
+  const waits = [];
+  const call = (model) => (used.push(model), model === 'pro' ? noQuota : { ok: true, stdout: envelope('[]'), text: '' });
+  assert.equal(lib.scanWithRetry(call, (m) => waits.push(m), lib.geminiTries('pro')).model, 'flash');
+  assert.deepEqual(used, ['pro', 'flash']);
+  assert.deepEqual(waits, []);
+  assert.throws(() => lib.scanWithRetry(() => noQuota, () => assert.fail('waited')), /sau 1 lần.*hạn mức.*flash/);
+});
+
+test('Gemini retry: a per-minute limit is waited out, a daily one is not', () => {
+  assert.equal(lib.isExhausted('code: 429 GenerateRequestsPerMinutePerProjectPerModel-FreeTier, limit: 10, retry in 34s'), false);
+  assert.equal(lib.isTransient('code: 429 GenerateRequestsPerMinutePerProjectPerModel-FreeTier'), true);
+  assert.equal(lib.isExhausted('code: 429 GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit: 250'), true);
+  assert.equal(lib.isExhausted('TerminalQuotaError: You have exhausted your daily quota on this model.'), true);
 });
 
 test('Gemini retry: an unusable answer is tried again; a bad key is not; endless overload fails', () => {
@@ -54,7 +78,7 @@ test('Gemini retry: an unusable answer is tried again; a bad key is not; endless
   const badKey = () => ((calls += 1), { ok: false, stdout: '', text: '{"error":{"code": 400,"message":"API key not valid"}}' });
   assert.throws(() => lib.scanWithRetry(badKey, () => {}), /không thử lại/);
   assert.equal(calls, 1);
-  assert.throws(() => lib.scanWithRetry(() => overload, () => {}), /sau 5 lần/);
+  assert.throws(() => lib.scanWithRetry(() => overload, () => {}), /sau 4 lần/);
 });
 
 test('at most 10 new issues, in order', () => {
