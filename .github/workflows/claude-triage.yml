@@ -2,7 +2,7 @@ name: Claude Triage Issues
 
 on:
   schedule:
-    - cron: '0 23 * * *' # 06:00 giờ Việt Nam
+    - cron: '37 23 * * *' # 06:37 giờ Việt Nam
   workflow_dispatch:
 
 permissions:

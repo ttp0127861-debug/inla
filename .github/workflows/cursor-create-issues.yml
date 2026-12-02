@@ -2,7 +2,7 @@ name: Cursor Scan Issues
 
 on:
   schedule:
-    - cron: '0 15 * * *' # 22:00 giờ Việt Nam
+    - cron: '13 15 * * *' # 22:13 giờ Việt Nam
   workflow_dispatch:
     inputs:
       scope:

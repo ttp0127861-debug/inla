@@ -2,7 +2,7 @@ name: Gemini Scan Issues
 
 on:
   schedule:
-    - cron: '0 15 * * *' # 22:00 giờ Việt Nam
+    - cron: '41 15 * * *' # 22:41 giờ Việt Nam
   workflow_dispatch:
     inputs:
       scope:
