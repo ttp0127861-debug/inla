@@ -676,15 +676,19 @@ export function lineItemFieldLabel(field: string): string {
 }
 
 /** Banner khi lưu nháp bị chặn vì một dòng SKU thiếu hoặc sai. */
-export function bm02DraftSaveBlockedMessage(errors: LineItemValidation[]): string {
+export function bm02DraftSaveBlockedMessage(
+  errors: LineItemValidation[],
+  rows?: Pick<Bm02LineItemDraft, "lineNumber">[],
+): string {
   const first = errors[0];
   const fields = first?.fields.map(lineItemFieldLabel).join(", ") ?? "";
   if (!first || !fields) return "Sửa lỗi BM02 trước khi lưu nháp.";
-  return `SKU dòng ${first.lineNumber}: thiếu/sai ${fields}.`;
+  const pos = rows ? rows.findIndex((r) => r.lineNumber === first.lineNumber) + 1 : 0;
+  return `SKU dòng ${pos > 0 ? pos : first.lineNumber}: thiếu/sai ${fields}.`;
 }
 
 export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInput[] {
-  return drafts.map((row, index) => {
+  return drafts.map((row) => {
     const innerFull = tripletFull(row.innerLengthMm, row.innerWidthMm, row.innerHeightMm);
     const outerFull = tripletFull(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm);
     const innerL = innerFull ? numPositive(row.innerLengthMm)! : null;
@@ -698,8 +702,8 @@ export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInpu
   const heightMm = innerFull ? innerH! : outerH!;
 
     return {
-      lineNumber: index + 1,
-      itemCode: row.itemCode.trim() || defaultSkuCode(index + 1),
+      lineNumber: row.lineNumber,
+      itemCode: row.itemCode.trim() || defaultSkuCode(row.lineNumber),
       fgCode: row.fgCode.trim() || undefined,
       sapCode: row.sapCode.trim() || undefined,
       itemName: row.itemName.trim(),

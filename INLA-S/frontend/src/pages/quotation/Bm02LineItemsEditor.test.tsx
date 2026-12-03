@@ -37,11 +37,13 @@ function EditorHarness({
   surface,
   initialRows,
   onChangeSpy,
+  maxSavedLineNumber,
   children,
 }: {
   surface: Surface;
   initialRows?: Bm02LineItemDraft[];
   onChangeSpy?: (rows: Bm02LineItemDraft[]) => void;
+  maxSavedLineNumber?: number;
   children?: ReactNode;
 }) {
   const [rows, setRows] = useState(() => initialRows ?? [summaryReadyBm02Row(1)]);
@@ -62,6 +64,7 @@ function EditorHarness({
             setRows(next);
           }}
           quotationCode={null}
+          maxSavedLineNumber={maxSavedLineNumber}
           attachmentCycleId="cycle-test-1"
         />
       )}
@@ -102,6 +105,69 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await waitFor(() => {
       expect(lineExpandButtons(false).length).toBeGreaterThan(0);
     });
+  });
+
+  it("draft: xóa dòng giữa giữ lineNumber [1,3], thêm dòng được 4, dòng khác vẫn mở", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2), summaryReadyBm02Row(3)]}
+      />,
+    );
+    await user.click(lineExpandButtons(true)[0]!);
+    const openBefore = lineExpandButtons(false).length;
+    expect(openBefore).toBe(1);
+
+    await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[1]!);
+    let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([1, 3]);
+    expect(lineExpandButtons(false).length).toBe(openBefore);
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+    last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 4]);
+  });
+
+  it("draft: thêm dòng 3 rồi xóa, thêm lại ra 4 dù maxSavedLineNumber thấp", async () => {
+    for (const saved of [0, 2]) {
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      const { unmount } = render(
+        <EditorHarness
+          surface="draft"
+          onChangeSpy={onChange}
+          initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2)]}
+          maxSavedLineNumber={saved}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+      let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+      expect(last.map((r) => r.lineNumber)).toEqual([1, 2, 3]);
+      await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[2]!);
+      await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+      last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+      expect(last.map((r) => r.lineNumber)).toEqual([1, 2, 4]);
+      unmount();
+    }
+  });
+
+  it("draft: maxSavedLineNumber chặn tái dùng số dòng đã lưu", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Bm02LineItemsEditor
+        rows={[summaryReadyBm02Row(1), summaryReadyBm02Row(3)]}
+        onChange={onChange}
+        maxSavedLineNumber={5}
+        quotationCode={null}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+    const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 6]);
   });
 
   it("draft/create surface: sửa field gọi onChange", async () => {
