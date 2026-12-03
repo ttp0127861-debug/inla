@@ -2,8 +2,10 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { mapLineItem } = require("./mappers");
 const {
-  lineInsertWithChildCteSql,
-  lineInsertBindParams,
+  lineHeaderInsertSql,
+  lineHeaderInsertParams,
+  lineSalesUpsertSql,
+  lineSalesUpsertParams,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
   LINE_ITEMS_FLAT_SELECT,
@@ -167,10 +169,6 @@ const LINE_CHILD_DELETE_TABLES = [
   "quotation_line_items_sales",
   "quotation_line_director",
   "quotation_line_execution",
-  "quotation_line_sales_package_spec",
-  "quotation_line_sales_manufactural_spec",
-  "quotation_line_sales_technical_spec",
-  "quotation_line_sales_product_spec",
 ];
 
 function lineItemDeleteStatements(txn, quotationCode) {
@@ -184,9 +182,8 @@ function lineItemDeleteStatements(txn, quotationCode) {
 function lineItemReplaceStatements(txn, quotationCode, lines) {
   const stmts = lineItemDeleteStatements(txn, quotationCode);
   for (const line of lines) {
-    stmts.push(
-      txn.query(lineInsertWithChildCteSql(), [quotationCode, ...lineInsertBindParams(line)])
-    );
+    stmts.push(txn.query(lineHeaderInsertSql(), lineHeaderInsertParams(quotationCode, line)));
+    stmts.push(txn.query(lineSalesUpsertSql(), lineSalesUpsertParams(quotationCode, line)));
   }
   return stmts;
 }
