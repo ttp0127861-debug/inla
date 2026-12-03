@@ -58,6 +58,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const editCode = useQuotationCode();
   const { user } = useAuth();
   const [form, setForm] = useState<SalesFormState>(() => ({ ...emptySalesForm }));
+  const [maxSavedLineNumber, setMaxSavedLineNumber] = useState(0);
   const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
   const [customerDrawerFormKey, setCustomerDrawerFormKey] = useState(0);
   const [contactDrawerOpen, setContactDrawerOpen] = useState(false);
@@ -134,6 +135,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
           additionalRequirements: detail.salesData?.additionalRequirements ?? "",
         };
         setForm(loadedForm);
+        setMaxSavedLineNumber(Math.max(0, ...loadedForm.lineItems.map((r) => r.lineNumber)));
         setBaselineSignature(salesFormCanonical(loadedForm));
         setClonedFromSnapshotId(detail.quotation.clonedFromSnapshotId);
         setDraftCycleId(detail.quotation.currentCycleId ?? undefined);
@@ -303,7 +305,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       return;
     }
     if (lineErrors.length) {
-      setError(bm02DraftSaveBlockedMessage(lineErrors));
+      setError(bm02DraftSaveBlockedMessage(lineErrors, form.lineItems));
       return;
     }
     setPending(true);
@@ -522,6 +524,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                   ) : (
                     <LineItemsEditor
                       rows={form.lineItems}
+                      maxSavedLineNumber={maxSavedLineNumber}
                       disabled={!canMutate}
                       onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
                       quotationCode={mode === "edit" ? editCode : createDraftCode}

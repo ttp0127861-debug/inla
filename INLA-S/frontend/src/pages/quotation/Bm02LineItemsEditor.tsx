@@ -357,6 +357,13 @@ function recomputeBm02ScrollState(
   return { frozenCount, activeIndex };
 }
 
+function omitLine<T>(prev: Record<number, T>, line: number): Record<number, T> {
+  if (!(line in prev)) return prev;
+  const next = { ...prev };
+  delete next[line];
+  return next;
+}
+
 type LineSalesLoadState = "idle" | "loading" | "loaded" | "error";
 
 type Props = {
@@ -371,6 +378,8 @@ type Props = {
   ensureQuotationForUpload?: () => Promise<string | null>;
   /** Override GET `.../line-items/{n}/sales` (default: `getQuotationLineItemSales(quotationCode, n)`). */
   loadLineSalesDetail?: (lineNumber: number) => Promise<QuotationLineItemSales>;
+  /** Số dòng lớn nhất đã lưu ở server (sửa nháp); dòng mới không tái dùng số này. */
+  maxSavedLineNumber?: number;
 };
 
 function DetailValueSkeleton({ className = "" }: { className?: string }) {
@@ -1146,7 +1155,7 @@ function Bm02SummaryCells({
         {
           key: "num",
           className: `font-medium align-middle ${idxCol}`,
-          content: row.lineNumber,
+          content: index + 1,
         },
         {
           key: "fg",
@@ -2208,6 +2217,7 @@ export function Bm02LineItemsEditor({
   formValidForUpload = false,
   ensureQuotationForUpload,
   loadLineSalesDetail,
+  maxSavedLineNumber,
 }: Props) {
   const useSalesDraftChrome = true;
   const pageStickyTopPx = 0;
@@ -2555,27 +2565,22 @@ export function Bm02LineItemsEditor({
   };
 
   const addRow = () => {
-    onChange([...rows, emptyBm02LineItemDraft(rows.length + 1)]);
+    const next = Math.max(0, maxSavedLineNumber ?? 0, ...rows.map((r) => r.lineNumber)) + 1;
+    onChange([...rows, emptyBm02LineItemDraft(next)]);
   };
 
   const removeRow = (index: number) => {
     if (rows.length <= 1) return;
     const removedLine = rows[index]?.lineNumber;
-    onChange(
-      rows
-        .filter((_, i) => i !== index)
-        .map((row, i) => ({
-          ...row,
-          lineNumber: i + 1,
-          itemCode: emptyBm02LineItemDraft(i + 1).itemCode,
-        })),
-    );
+    onChange(rows.filter((_, i) => i !== index));
     if (removedLine != null) {
       setExpanded((prev) => {
         const next = new Set(prev);
         next.delete(removedLine);
         return next;
       });
+      setLineSalesLoad((prev) => omitLine(prev, removedLine));
+      setAttachmentsByLine((prev) => omitLine(prev, removedLine));
     }
   };
 
