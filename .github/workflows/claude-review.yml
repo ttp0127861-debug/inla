@@ -38,6 +38,7 @@ jobs:
   # Không có quyền ghi; Claude chỉ có công cụ đọc và không có token GitHub.
   # Script, prompt và rule lấy từ main (trusted/), code PR nằm ở pr/ và coi là dữ liệu không tin cậy.
   review:
+    name: review PR #${{ matrix.pr.number }}
     needs: select
     if: needs.select.outputs.prs != '[]'
     runs-on: ubuntu-latest
@@ -91,7 +92,7 @@ jobs:
           for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
             npm ci --prefix "pr/INLA-S/$dir" --no-audit --no-fund
           done
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
       - name: Run checks
