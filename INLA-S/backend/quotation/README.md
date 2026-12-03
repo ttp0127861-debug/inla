@@ -74,6 +74,7 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | PUT | /quotations/{code}/line-items/{lineNumber}/qa | `PUT /quotations/{code}/line-items/{lineNumber}/qa` |
 | GET | /quotations/{code}/line-items/{lineNumber}/rnd | `GET /quotations/{code}/line-items/{lineNumber}/rnd` |
 | PUT | /quotations/{code}/line-items/{lineNumber}/rnd | `PUT /quotations/{code}/line-items/{lineNumber}/rnd` |
+| POST | /quotations | `POST /quotations` |
 | PUT | /quotations/{code} | `PUT /quotations/{code}` |
 | POST | /quotations/{code}/cancel | `POST /quotations/{code}/cancel` |
 | POST | /quotations/{code}/submit | `POST /quotations/{code}/submit` |

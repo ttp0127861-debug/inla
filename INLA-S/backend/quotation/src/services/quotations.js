@@ -1,6 +1,6 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
-const { getPrincipal, isSales, isAdmin } = require("../middleware/auth");
+const { getPrincipal, claimsOf, isSales, isAdmin } = require("../middleware/auth");
 const { hasActiveSalesRelation } = require("./references");
 const { mapQuotation, mapQuotationTableRow } = require("./mappers");
 const { SELECT_QUOTATION, fetchQuotationRow, appendReadScopeWhere } = require("./access");
@@ -23,6 +23,7 @@ const { assertDraftQuotationEditable } = require("../lib/workflowLocks");
 const { lineChildInsertCtes } = require("./cycles");
 const { buildQuotationDetail } = require("./aggregate");
 const { lineItemReplaceStatements } = require("./lineItems");
+const { lineInsertWithChildCteSql, lineInsertBindParams } = require("./lineItemBm02");
 const { quotationCode } = require("../lib/quotationKey");
 const { listOrderBySql } = require("./quotationListOrder");
 
@@ -160,6 +161,71 @@ async function updateDraftQuotation(event, row, data) {
   });
 
   return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
+}
+
+async function createDraftQuotation(event, data) {
+  const check = await assertCustomerAndContactForSales(event, data.customerId, data.contactId);
+  if (check.response) return check.response;
+
+  const { username } = getPrincipal(event);
+  const userId = claimsOf(event)?.sub ?? "";
+  const codeRes = await query(`SELECT public.next_quotation_code($1, $2) AS code`, [username, userId]);
+  const code = codeRes.rows[0].code;
+  const salesSets = salesUpdateSets(data.sales);
+  const cycleSelect = `SELECT id, quotation_code FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`;
+
+  await runWithRequestContext(event, (txn) => {
+    const stmts = [
+      txn.query(
+        `INSERT INTO quotations (
+           quotation_code, sales_owner_username, customer_id, contact_id, created_by,
+           customer_code, customer_name, contact_full_name
+         )
+         SELECT $1, $2, $3, $4, $2, c.code, c.name, cc.full_name
+         FROM customers c, customer_contacts cc
+         WHERE c.id = $3 AND cc.id = $4`,
+        [code, username, data.customerId, data.contactId]
+      ),
+      txn.query(
+        `INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type) VALUES ($1, 1, 'new')`,
+        [code]
+      ),
+      txn.query(
+        `UPDATE quotations SET current_cycle_id =
+           (SELECT id FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1)
+         WHERE quotation_code = $1`,
+        [code]
+      ),
+      txn.query(
+        `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code) ${cycleSelect}`,
+        [code]
+      ),
+    ];
+    if (salesSets.sets.length) {
+      stmts.push(
+        txn.query(
+          `UPDATE quotation_sales_data SET ${salesSets.sets.join(", ")}, updated_at = now()
+           WHERE quotation_code = $${salesSets.params.length + 1}`,
+          [...salesSets.params, code]
+        )
+      );
+    }
+    for (const table of [
+      "quotation_development_minutes",
+      "quotation_executor_intake",
+      "quotation_executor_consolidation",
+    ]) {
+      stmts.push(
+        txn.query(`INSERT INTO ${table} (workflow_cycle_id, quotation_code) ${cycleSelect}`, [code])
+      );
+    }
+    for (const line of data.lineItems) {
+      stmts.push(txn.query(lineInsertWithChildCteSql(), [code, ...lineInsertBindParams(line)]));
+    }
+    return stmts;
+  });
+
+  return buildQuotationDetail(await fetchQuotationRow(code));
 }
 
 async function cancelQuotation(event, row) {
@@ -419,6 +485,7 @@ module.exports = {
   listQuotations,
   listQuotationsForCustomer,
   updateDraftQuotation,
+  createDraftQuotation,
   cancelQuotation,
   prepareResubmit,
   cloneQuotation,

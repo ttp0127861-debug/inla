@@ -11,8 +11,8 @@ const reports = require("./handlers/reports");
 const developmentMinutes = require("./handlers/developmentMinutes");
 const lineItems = require("./handlers/lineItems");
 
-exports.handler = async (event) => {
-  try {
+async function route(event) {
+  {
     if (!isDatabaseConfigured()) {
       return fail(500, "INTERNAL_ERROR", "DATABASE_URL is not configured.");
     }
@@ -23,6 +23,7 @@ exports.handler = async (event) => {
     const key = event.routeKey;
     if (key === "GET /tasks") return tasks.listInbox(event);
     if (key === "GET /quotations") return quotations.list(event);
+    if (key === "POST /quotations") return quotations.create(event);
     if (key === "GET /quotations/{code}") return quotations.get(event);
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/sales")
       return lineItems.getSales(event);
@@ -69,6 +70,12 @@ exports.handler = async (event) => {
     if (key === "GET /reports/resubmit") return reports.resubmit(event);
 
     return fail(404, "NOT_FOUND", "Route not found.");
+  }
+}
+
+exports.handler = async (event) => {
+  try {
+    return await route(event);
   } catch (error) {
     if (error.name === "ValidationError") return fail(400, "VALIDATION_ERROR", error.message);
     return mapError(error);

@@ -12,6 +12,7 @@ const quotationService = require("../services/quotations");
 const { submitQuotation } = require("../services/submit");
 const {
   parseUpdateQuotationDraft,
+  parseCreateQuotationDraft,
   parseListFilters,
   parseQuotationCodeParam,
   parseResubmitSubmit,
@@ -42,6 +43,17 @@ async function removeDraft(event) {
   const result = await hardDeleteDraftQuotation(event, loaded.row);
   if (result?.statusCode) return result;
   return noContent();
+}
+
+async function create(event) {
+  const denied = requireSales(event);
+  if (denied) return denied;
+  const result = await quotationService.createDraftQuotation(
+    event,
+    parseCreateQuotationDraft(readBody(event))
+  );
+  if (result.statusCode) return result;
+  return json(201, result);
 }
 
 async function updateDraft(event) {
@@ -134,6 +146,7 @@ async function patchOutcome(event) {
 }
 
 module.exports = {
+  create,
   list,
   get,
   removeDraft,

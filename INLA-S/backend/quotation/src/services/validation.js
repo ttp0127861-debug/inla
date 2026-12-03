@@ -526,6 +526,16 @@ function parseUpdateQuotationDraft(body) {
   return { customerId, contactId, sales, lineItems };
 }
 
+function parseCreateQuotationDraft(body) {
+  const customerId = cleanUuid(body?.customerId);
+  if (!customerId) throw invalid("customerId");
+  const contactId = cleanUuid(body?.contactId);
+  if (!contactId) throw invalid("contactId");
+  const sales = parseSalesFields(body, { required: false });
+  const lineItems = body.lineItems !== undefined ? parseLineItemsForDraft(body.lineItems) : [];
+  return { customerId, contactId, sales, lineItems };
+}
+
 function parseTaskInboxFilters(query) {
   const slaAlertState = cleanEnum(query?.slaAlertState, SLA_ALERT_STATES);
   if (query?.slaAlertState && !slaAlertState) throw invalid("slaAlertState");
@@ -832,6 +842,7 @@ function parseExecutorConsolidation(body) {
 
 module.exports = {
   parseUpdateQuotationDraft,
+  parseCreateQuotationDraft,
   parseListFilters,
   parseReportFilters,
   parseTaskInboxFilters,
