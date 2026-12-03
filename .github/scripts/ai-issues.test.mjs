@@ -261,8 +261,16 @@ test('claude state labels: exactly one kept', () => {
   const args = lib.claudeStateArgs('manual');
   assert.deepEqual(args.slice(-2), ['--add-label', 'manual']);
   assert.ok(!args.slice(0, -2).includes('manual'));
-  for (const l of ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'blocked', 'ready']) assert.ok(args.includes(l));
-  assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr']);
+  for (const l of ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'blocked', 'ready']) assert.ok(args.includes(l));
+  assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr'] && lib.LABELS['claude-answered']);
+});
+
+test('secret leaks: full value or URL password, empty secrets ignored', () => {
+  const url = 'postgresql://reader:s3cr3t-pass-123@ep-x.neon.tech/inla?sslmode=require';
+  assert.deepEqual(lib.leakedSecrets('ok, không có gì', [url, '', undefined]), []);
+  assert.equal(lib.leakedSecrets(`DATABASE_URL=${url}`, [url]).length, 2);
+  assert.deepEqual(lib.leakedSecrets('mật khẩu s3cr3t-pass-123', [url]), ['s3cr3t-pass-123']);
+  assert.deepEqual(lib.leakedSecrets('bucket inla-s-dev-x', ['not a url']), []);
 });
 
 test('issue status: query per issue, Todo by name or planned category', () => {

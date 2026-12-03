@@ -1,6 +1,6 @@
 // Commands used by the workflows. Every child process gets an argument array: no shell, no interpolation.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
@@ -276,6 +276,16 @@ const commands = {
     const finish = (status, reason, extra = {}) =>
       writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason, ...extra }));
     const manualFlow = lib.usesManualFlow(agent);
+    // Secret the agent could read (env of this step); nothing containing it leaves the job.
+    const secrets = [process.env.DATABASE_URL_DEV_READONLY];
+    // Comment kết quả (.ai-comment.md): bỏ khỏi thay đổi, workflow publish đăng lên issue.
+    let comment = '';
+    if (manualFlow && existsSync(lib.COMMENT_FILE)) {
+      comment = readFileSync(lib.COMMENT_FILE, 'utf8').trim().slice(0, lib.MAX_COMMENT);
+      rmSync(lib.COMMENT_FILE);
+      if (lib.leakedSecrets(comment, secrets).length) return finish('failed', 'Comment của agent chứa secret, đã bỏ.');
+      if (comment) writeFileSync(join(dir, 'comment.md'), comment);
+    }
     if (manualFlow && existsSync(lib.BLOCKED_FILE)) {
       const blocked = lib.parseBlocked(readFileSync(lib.BLOCKED_FILE, 'utf8'), number);
       if (blocked) return finish('blocked', blocked.reason, { dependsOn: blocked.dependsOn });
@@ -286,10 +296,14 @@ const commands = {
     }
     git('add', '-A');
     const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
-    if (!paths.length) return finish('failed', `${agentName} không tạo thay đổi nào.`);
+    if (!paths.length) {
+      if (comment) return finish('answered', 'Không có thay đổi code; kết quả ở comment.');
+      return finish('failed', `${agentName} không tạo thay đổi nào.`);
+    }
     const bad = lib.forbiddenPaths(paths, agent);
     if (bad.length) return finish(manualFlow ? 'manual' : 'failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
     const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff'], { maxBuffer: opts.maxBuffer });
+    if (lib.leakedSecrets(patch.toString('utf8'), secrets).length) return finish('failed', 'Thay đổi chứa secret, đã bỏ.');
     writeFileSync(join(dir, 'change.patch'), patch);
     const checks = [
       ...lib.checksFor(paths).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
@@ -308,7 +322,7 @@ const commands = {
   'codex-publish'(root, numbers) {
     ensureLabels();
     const base = git('rev-parse', 'HEAD').trim();
-    // Claude Code: mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-failed, manual, blocked).
+    // Claude Code: mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-answered, claude-failed, manual, blocked).
     const manualFlow = lib.usesManualFlow(agent);
     const comment = (number, text) =>
       gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
@@ -346,6 +360,16 @@ const commands = {
       const handle = () => {
         const file = join(dir, 'result.json');
         const result = existsSync(file) ? json(file) : { status: 'failed', reason: `Job ${agentName} lỗi hoặc hết thời gian, xem log.` };
+        // Kết quả kiểm tra/xác nhận agent ghi (.ai-comment.md), đăng trước label trạng thái.
+        const notes = join(dir, 'comment.md');
+        if (manualFlow && existsSync(notes)) {
+          const text = readFileSync(notes, 'utf8').trim().slice(0, lib.MAX_COMMENT);
+          if (text) comment(number, `**Kết quả của ${agentName}:**\n\n${text}`);
+        }
+        if (result.status === 'answered' && manualFlow) {
+          edit(number, lib.claudeStateArgs('claude-answered'));
+          return comment(number, `${result.reason} Xem lại rồi tự đóng issue, hoặc gắn lại label \`${agent}\` để làm tiếp.`);
+        }
         if (result.status === 'manual' && manualFlow) return manual(result.reason);
         if (result.status === 'blocked' && manualFlow) return blocked(result);
         if (result.status !== 'ok') return fail(result.reason);

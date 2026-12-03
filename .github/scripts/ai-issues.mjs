@@ -19,6 +19,7 @@ export const LABELS = {
   blocked: ['bfbfbf', 'Chờ issue khác làm xong'],
   'claude-working': ['fef2c0', 'Claude Code đang làm'],
   'claude-pr': ['0e8a16', 'Claude Code đã mở PR'],
+  'claude-answered': ['1d76db', 'Claude Code đã comment kết quả, không có thay đổi code; người xem và đóng issue'],
   'claude-review-failed': ['f97316', 'Claude review không đạt, cần sửa PR'],
   'claude-resolve': ['2ea44f', 'Claude review đạt, PR đã merge'],
   P0: ['b60205', 'Ưu tiên 0 - khẩn cấp'],
@@ -77,7 +78,7 @@ export const terraformChecks = (roots) =>
   );
 
 /** Claude Code: labels that describe where an issue stands. Exactly one is kept after each step. */
-export const CLAUDE_STATE_LABELS = ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'manual', 'blocked', 'ready'];
+export const CLAUDE_STATE_LABELS = ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'manual', 'blocked', 'ready'];
 export const claudeStateArgs = (label) => [
   ...CLAUDE_STATE_LABELS.filter((l) => l !== label).flatMap((l) => ['--remove-label', l]),
   '--add-label',
@@ -313,6 +314,27 @@ export const usesManualFlow = (agent) => agent === 'claude';
 export const MANUAL_FILE = '.ai-manual.md';
 /** File agent ghi ở gốc repo khi issue phụ thuộc issue khác chưa làm: {"dependsOn": [số issue], "reason": "..."}. */
 export const BLOCKED_FILE = '.ai-blocked.json';
+/** File agent ghi ở gốc repo: kết quả kiểm tra/xác nhận, workflow đăng thành comment issue (không commit). */
+export const COMMENT_FILE = '.ai-comment.md';
+export const MAX_COMMENT = 6000;
+
+/** Secret values (and the password inside a connection URL) that occur in `text`; empty when none. */
+export function leakedSecrets(text, secrets) {
+  const s = String(text ?? '');
+  const values = [];
+  for (const raw of secrets) {
+    const v = String(raw ?? '').trim();
+    if (!v) continue;
+    values.push(v);
+    try {
+      const password = decodeURIComponent(new URL(v).password);
+      if (password.length >= 8) values.push(password);
+    } catch {
+      // not a URL
+    }
+  }
+  return values.filter((v) => s.includes(v));
+}
 
 /** Priority 0 (khẩn cấp) .. 3 (thấp). Label P0-P3 trước, rồi dòng Priority trong body; không có thì 3. */
 export const DEFAULT_PRIORITY = 3;

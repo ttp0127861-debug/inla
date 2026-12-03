@@ -23,3 +23,18 @@ Khi issue không thể làm tự động — cần sửa vùng cấm ở trên, 
 - Hoàn tác mọi thay đổi đã làm.
 - Tạo đúng một file `.ai-manual.md` ở gốc repo, ghi ngắn gọn bằng tiếng Việt: vì sao cần làm thủ công và người làm cần sửa những gì.
 - Không sửa file nào khác.
+
+## Quyền riêng của Claude Code: kiểm tra DB dev, output terraform, comment issue
+
+Dùng khi issue yêu cầu kiểm tra, xác nhận hay lấy thông tin (không chỉ sửa code).
+
+- **DB Neon dev, chỉ đọc:** biến môi trường `DATABASE_URL_DEV_READONLY` (role chỉ có SELECT). Được chạy `SELECT` và hàm chỉ đọc như `to_regclass`, `to_regprocedure`: dùng `psql "$DATABASE_URL_DEV_READONLY"` nếu có, không thì `query` của `INLA-S/backend/db/src/index.js` với `DATABASE_URL="$DATABASE_URL_DEV_READONLY"` trong lệnh `node`. Đây là ngoại lệ của «không đọc hay in secret»: chỉ dùng biến, **không in, không ghi URL vào file hay comment**.
+  - Cấm `npm run migrate`, seed, và mọi lệnh ghi DB. Không có DB prod: việc trên prod ghi vào `.ai-manual.md` để user chạy. Biến trống → ghi rõ trong comment là chưa kiểm tra được.
+  - Đối chiếu kết quả với `INLA-S/backend/db/migrations/` và `SCHEMA.md`. Thiếu migration → không tự chạy; ghi lệnh `npm run migrate` trong `INLA-S/backend/db` vào `.ai-manual.md`.
+- **Output terraform:** state terraform ở máy user, không có trong CI. Không chạy `terraform output`. Giá trị user đã chép vào biến Actions: `QUOTATION_ATTACHMENTS_BUCKET` (= `terraform output quotation_attachments_bucket_name` trong `INLA-S/terraform/api`). Biến trống → ghi vào `.ai-manual.md`, không đoán tên.
+- **Comment issue:** ghi kết quả (truy vấn đã chạy, kết quả, đạt/không so với kỳ vọng, quyết định đã chốt kèm file:dòng làm căn cứ) vào `.ai-comment.md` ở gốc repo, tiếng Việt, tối đa ~6000 ký tự. Workflow đăng file đó lên issue và không commit nó. Không tag người (`@tên`).
+- Kết thúc:
+  - Có sửa code → làm như bình thường; `.ai-comment.md` được đăng kèm PR.
+  - Chỉ kiểm tra/xác nhận, không còn việc cho người → chỉ ghi `.ai-comment.md` (issue gắn `claude-answered`).
+  - Còn bước người phải làm (prod, `.env*`, `deploy-*.bat`, migrate) → ghi thêm `.ai-manual.md` liệt kê từng bước; không sửa code thì hoàn tác mọi thay đổi khác.
+- `.env*` vẫn cấm sửa và cấm đọc; ghi giá trị cần thêm vào `.ai-manual.md`.
