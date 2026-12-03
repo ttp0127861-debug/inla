@@ -11,7 +11,7 @@ const { loadQuotationLanding } = require("../services/quotationLanding");
 const quotationService = require("../services/quotations");
 const { submitQuotation } = require("../services/submit");
 const {
-  parseUpdateQuotationDraft,
+  parseDraftSave,
   parseListFilters,
   parseQuotationCodeParam,
   parseResubmitSubmit,
@@ -53,7 +53,7 @@ async function updateDraft(event) {
   const updated = await quotationService.updateDraftQuotation(
     event,
     loaded.row,
-    parseUpdateQuotationDraft(readBody(event))
+    parseDraftSave(readBody(event))
   );
   if (updated.statusCode) return updated;
   return json(200, updated);

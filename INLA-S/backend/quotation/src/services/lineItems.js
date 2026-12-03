@@ -2,10 +2,6 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { mapLineItem } = require("./mappers");
 const {
-  lineHeaderInsertSql,
-  lineHeaderInsertParams,
-  lineSalesUpsertSql,
-  lineSalesUpsertParams,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
   LINE_ITEMS_FLAT_SELECT,
@@ -162,36 +158,6 @@ function validateLineItemsForSubmit(rows) {
   return null;
 }
 
-const LINE_CHILD_DELETE_TABLES = [
-  "quotation_line_items_rnd_print_plates",
-  "quotation_line_items_qa",
-  "quotation_line_items_rnd",
-  "quotation_line_items_sales",
-  "quotation_line_director",
-  "quotation_line_execution",
-];
-
-function lineItemDeleteStatements(txn, quotationCode) {
-  const stmts = LINE_CHILD_DELETE_TABLES.map((table) =>
-    txn.query(`DELETE FROM ${table} WHERE quotation_code = $1`, [quotationCode])
-  );
-  stmts.push(txn.query(`DELETE FROM quotation_line_items WHERE quotation_code = $1`, [quotationCode]));
-  return stmts;
-}
-
-function lineItemReplaceStatements(txn, quotationCode, lines) {
-  const stmts = lineItemDeleteStatements(txn, quotationCode);
-  for (const line of lines) {
-    stmts.push(txn.query(lineHeaderInsertSql(), lineHeaderInsertParams(quotationCode, line)));
-    stmts.push(txn.query(lineSalesUpsertSql(), lineSalesUpsertParams(quotationCode, line)));
-  }
-  return stmts;
-}
-
-async function replaceLineItems(event, quotationCode, lines) {
-  await runWithRequestContext(event, (txn) => lineItemReplaceStatements(txn, quotationCode, lines));
-}
-
 async function applyConsolidationLinePatches(event, quotationCode, patches) {
   if (!patches?.length) return null;
   const results = await runWithRequestContext(event, (txn) =>
@@ -241,8 +207,6 @@ module.exports = {
   fetchLineItemRows,
   validateSalesLineRow,
   validateLineItemsForSubmit,
-  lineItemReplaceStatements,
-  replaceLineItems,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
   applyConsolidationLinePatches,
