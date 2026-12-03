@@ -1,5 +1,7 @@
-import { skeletonCell, type SkeletonPreset } from "./Skeleton";
-import { tableShellClass, TableHead } from "./tableShell";
+import { type SkeletonPreset } from "./Skeleton";
+import { skeletonCell } from "./skeletonCell";
+import { TableHead } from "./tableShell";
+import { tableShellClass } from "./tableShellClass";
 
 export function DataTableSkeleton({
   columns,

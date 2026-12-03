@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 type FieldSalesInfoButtonProps = {
@@ -112,8 +112,4 @@ export function FieldSalesInlineHint({ salesValue }: { salesValue: string }) {
       Sales: {text}
     </p>
   );
-}
-
-export function qaFieldSalesTrailing(fieldLabel: string, salesValue: string): ReactNode {
-  return <FieldSalesInfoButton fieldLabel={fieldLabel} salesValue={salesValue} />;
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { LineItem } from "../../api/quotations";
 import type { QaLinePayload } from "../../lib/qaRndLineData";
 import { QaRndExpandableTableShell, type QaRndSummaryColumn } from "./QaRndExpandableTableShell";
-import { truncateSummary } from "./quoteQaShared";
+import { truncateSummary } from "./quoteQaHelpers";
 
 type QaLineItemsTableProps = {
   lines: LineItem[];

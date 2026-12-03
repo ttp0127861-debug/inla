@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
 import { homeFor, sectionsFor } from "../../auth/cognito";
 import { Logo } from "./Logo";
@@ -62,9 +62,12 @@ export function Sidebar() {
   );
   const [adminOpen, setAdminOpen] = useState(() => adminChildActive);
 
-  useEffect(() => {
+  // Vào một trang con của Quản trị → mở nhóm, ngay trong render.
+  const [adminActiveBefore, setAdminActiveBefore] = useState(adminChildActive);
+  if (adminActiveBefore !== adminChildActive) {
+    setAdminActiveBefore(adminChildActive);
     if (adminChildActive) setAdminOpen(true);
-  }, [adminChildActive]);
+  }
 
   return (
     <aside className="flex h-full w-[var(--sidebar-width)] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-[var(--color-border)] bg-white px-4 pb-6 pt-5">

@@ -15,12 +15,8 @@ import { Field } from "../../components/ui/Field";
 import { provinceComboboxOptions, useDistinctProvinces } from "../../lib/useDistinctProvinces";
 import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
 import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
-import {
-  ContactFormFields,
-  contactFormTouched,
-  validateContactForm,
-  type ContactFormFieldKey,
-} from "./customerContactForm";
+import { ContactFormFields, type ContactFormFieldKey } from "./customerContactForm";
+import { contactFormTouched, validateContactForm } from "./customerContactValidation";
 import { customerFormIcons } from "./customerFormIcons";
 import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
 import {

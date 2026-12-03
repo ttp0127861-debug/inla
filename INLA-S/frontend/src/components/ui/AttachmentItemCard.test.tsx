@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AttachmentItemCard, formatAttachmentBytes } from "./AttachmentItemCard";
+import { AttachmentItemCard } from "./AttachmentItemCard";
+import { formatAttachmentBytes } from "./attachmentFormat";
 
 const UPLOADED_AT = "2026-12-01T07:10:00.000Z";
 

@@ -60,37 +60,36 @@ export function SalesImageUpload({
   embedded,
 }: Props) {
   const [activeCode, setActiveCode] = useState<string | null>(quotationCode);
-  const [images, setImages] = useState<QuotationAttachment[]>([]);
+  const [images, setImages] = useState<QuotationAttachment[]>(() => attachmentsCache ?? []);
   const [clientFiles, setClientFiles] = useState<ClientAttachment[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(
+    () => attachmentsCache === undefined && Boolean(quotationCode) && lineNumber != null,
+  );
   const [busyCount, setBusyCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const imagesRef = useRef(images);
-  imagesRef.current = images;
-  const clientFilesRef = useRef(clientFiles);
-  clientFilesRef.current = clientFiles;
   const onAttachmentsCacheRef = useRef(onAttachmentsCache);
-  onAttachmentsCacheRef.current = onAttachmentsCache;
-
+  // Cập nhật ref sau commit, không ghi ref trong render.
   useEffect(() => {
+    imagesRef.current = images;
+    onAttachmentsCacheRef.current = onAttachmentsCache;
+  });
+
+  // Mã báo giá từ props đổi → đồng bộ activeCode ngay trong render.
+  const [syncedCode, setSyncedCode] = useState(quotationCode);
+  if (quotationCode !== syncedCode) {
+    setSyncedCode(quotationCode);
     setActiveCode(quotationCode);
-  }, [quotationCode]);
+  }
 
   const uploadEnabled = Boolean(activeCode && canMutate && formValidForUpload);
   const listCount = images.length + clientFiles.length;
   const uploadReady = formValidForUpload && Boolean(activeCode || ensureQuotationCode);
 
+  // Phần đồng bộ (xóa danh sách / bật loading) chạy trong render ở khối dưới; ở đây chỉ GET.
   const reload = useCallback(() => {
-    if (!activeCode) {
-      setImages([]);
-      return;
-    }
-    if (lineNumber == null) {
-      setImages([]);
-      return;
-    }
-    setLoading(true);
+    if (!activeCode || lineNumber == null) return;
     listSalesLineAttachments(activeCode, lineNumber)
       .then((result) => {
         const salesAttachments = result.attachments.filter(
@@ -106,13 +105,28 @@ export function SalesImageUpload({
       });
   }, [activeCode, lineNumber]);
 
-  useEffect(() => {
+  // Cache, mã hoặc dòng đổi → trong render: có cache thì dùng cache; thiếu mã/dòng thì xóa danh sách;
+  // còn lại bật loading để effect GET.
+  const [cacheAppliedFor, setCacheAppliedFor] = useState({ attachmentsCache, activeCode, lineNumber });
+  if (
+    cacheAppliedFor.attachmentsCache !== attachmentsCache ||
+    cacheAppliedFor.activeCode !== activeCode ||
+    cacheAppliedFor.lineNumber !== lineNumber
+  ) {
+    setCacheAppliedFor({ attachmentsCache, activeCode, lineNumber });
     if (attachmentsCache !== undefined) {
       setImages(attachmentsCache);
       setLoading(false);
       setError(null);
-      return;
+    } else if (!activeCode || lineNumber == null) {
+      setImages([]);
+    } else {
+      setLoading(true);
     }
+  }
+
+  useEffect(() => {
+    if (attachmentsCache !== undefined) return;
     reload();
   }, [reload, attachmentsCache, lineNumber]);
 

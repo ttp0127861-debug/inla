@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quoteTabs } from "./Tabs";
+import { quoteTabs } from "./tabLinks";
 
 describe("quoteTabs", () => {
   it("lists every tab for anyone who can open the quotation, without an accounting tab", () => {

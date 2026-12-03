@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
-import { QuotationLayout } from "./quotationContext";
+import { QuotationLayout } from "./QuotationLayout";
 
 const auth = vi.hoisted(() => ({ user: null as AuthUser | null }));
 const getQuotation = vi.hoisted(() => vi.fn());

@@ -25,11 +25,7 @@ import { Modal } from "../../components/ui/Modal";
 import { FILTER_EMPTY_HINT } from "../../components/ui/Skeleton";
 import { roleDisplayLabel } from "../../lib/roleLabels";
 import { IconEdit, IconKeyReset, IconLock, IconReplace } from "./adminUserIcons";
-
-const levels = [
-  { value: "staff", label: "Nhân viên" },
-  { value: "manager", label: "Quản lý" },
-];
+import { levels, levelLabel } from "./levelLabel";
 
 const enabledOptions = [
   { value: "true", label: "Hoạt động" },
@@ -67,10 +63,6 @@ const emptyForm: AccountForm = {
   level: "staff",
   enabled: "true",
 };
-
-export function levelLabel(level: string): string {
-  return levels.find((item) => item.value === level)?.label || level || "—";
-}
 
 function statusLabel(status: string): string {
   return cognitoStatus[status] || status || "—";
@@ -253,21 +245,22 @@ export function UserListBody() {
         rows={visible.map((account) => {
             const self = sameAccount(user?.email, account);
             return [
-              <span className="flex items-center gap-2">
+              <span key="name" className="flex items-center gap-2">
                 <span className="grid h-8 w-8 place-items-center rounded-full bg-[var(--color-avatar)] text-xs font-bold">{initialsFrom(account.name || account.email)}</span>
                 {account.name || "—"}
               </span>,
               account.email || account.username,
               account.phoneNumber || "—",
-              account.role ? <Badge tone="brand">{roleDisplayLabel(account.role)}</Badge> : "—",
+              account.role ? <Badge key="role" tone="brand">{roleDisplayLabel(account.role)}</Badge> : "—",
               levelLabel(account.level),
               <AccountStatusIcon
+                key="status"
                 enabled={account.enabled}
                 cognitoStatusKey={account.status || "UNKNOWN"}
                 enabledText={enabledLabel(account.enabled)}
                 cognitoText={statusLabel(account.status)}
               />,
-              <span className="flex flex-wrap items-center gap-1">
+              <span key="actions" className="flex flex-wrap items-center gap-1">
                 <IconAction label="Sửa" to={userHref(account.username, "edit")} icon={<IconEdit />} />
                 <IconAction label="Đặt lại mật khẩu" to={userHref(account.username, "reset")} icon={<IconKeyReset />} />
                 {self ? null : (
@@ -685,7 +678,7 @@ export function SlaConfigPage({ modal }: { modal?: "edit" | "history" }) {
         columns={["Tên công đoạn", "Vai trò phụ trách", "Thời gian luồng Mới (giờ)", "Thời gian luồng Re-submit (giờ)", "Ngày hiệu lực", "Thao tác"]}
         rows={sla.map((row) => [
           row[0], row[1], row[2], row[3], row[4],
-          <Link to="/admin/sla/edit" className="font-semibold text-[var(--color-action-primary)]">Sửa</Link>,
+          <Link key="edit" to="/admin/sla/edit" className="font-semibold text-[var(--color-action-primary)]">Sửa</Link>,
         ])}
       />
       {modal === "edit" ? (

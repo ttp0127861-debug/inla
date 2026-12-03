@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { useAuth } from "./auth/AuthContext";
+import { AuthProvider } from "./auth/AuthProvider";
 import { canAccessPath, mapPermittedURLs } from "./auth/cognito";
 import { AppShell } from "./components/ui/AppShell";
 import { ToastHost } from "./components/ui/ToastHost";
@@ -22,7 +23,7 @@ import {
 } from "./pages/customer/CustomerPages";
 import { DashAdminPage, DashDirectorPage, DashExecutorPage, DashQaPage, DashRndPage, DashSalesPage, ProfilePage } from "./pages/dashboard/DashboardPages";
 import { SlaHistoryPage, TaskListPage } from "./pages/history/HistoryPages";
-import { QuotationDetailRoute } from "./pages/quotation/quotationContext";
+import { QuotationDetailRoute } from "./pages/quotation/QuotationLayout";
 import {
   QuoteApprovalPage,
   QuoteConsolidationPage,
