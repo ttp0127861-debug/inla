@@ -30,6 +30,7 @@ const {
   lineDeleteStatements,
 } = require("./lineItemBm02");
 const { quotationCode } = require("../lib/quotationKey");
+const { salesAttachmentSyncStatements } = require("./attachments");
 const { listOrderBySql } = require("./quotationListOrder");
 
 function buildListQuotationsQuery(event, filters, pagination) {
@@ -157,6 +158,17 @@ async function updateDraftQuotation(event, row, data) {
   const dbNumbers = new Set(existing.rows.map((r) => Number(r.line_number)));
   const bodyNumbers = new Set(data.lineItems.map((l) => l.lineNumber));
   const toDelete = [...dbNumbers].filter((n) => !bodyNumbers.has(n));
+  const existingAtt = await query(
+    `SELECT * FROM quotation_attachments WHERE quotation_code = $1 AND section = 'sales'::attachment_section_enum`,
+    [code]
+  );
+  const attByLine = new Map();
+  for (const r of existingAtt.rows) {
+    const n = Number(r.line_number);
+    if (!attByLine.has(n)) attByLine.set(n, []);
+    attByLine.get(n).push(r);
+  }
+  const { username } = getPrincipal(event);
 
   const results = await runWithRequestContext(event, (txn) => {
     const stmts = [
@@ -187,6 +199,17 @@ async function updateDraftQuotation(event, row, data) {
       if (line.includesSalesDetail) {
         stmts.push(txn.query(lineSalesUpsertSql(), lineSalesUpsertParams(code, flat)));
       }
+    }
+    for (const line of data.lineItems) {
+      stmts.push(
+        ...salesAttachmentSyncStatements(txn, {
+          code,
+          lineNumber: line.lineNumber,
+          desired: line.attachments,
+          existingRows: dbNumbers.has(line.lineNumber) ? attByLine.get(line.lineNumber) || [] : [],
+          username,
+        })
+      );
     }
     return stmts;
   });

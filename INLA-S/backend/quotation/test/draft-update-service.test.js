@@ -112,3 +112,16 @@ test("UPDATE quotations trả 0 row → 409", async () => {
   const res = await updateDraftQuotation({}, row, parse({}, []));
   assert.equal(res.statusCode, 409);
 });
+
+test("attachments: INSERT sync đứng sau INSERT dòng; dòng bị xóa không sinh câu sync", async () => {
+  setup([1, 2]);
+  const data = parse({}, [
+    { lineNumber: 5, includesSalesDetail: false, attachments: [{ fileName: "a.png", mimeType: "image/png", size: 5 }] },
+  ]);
+  await updateDraftQuotation({ __principal: { username: "u@x.vn", role: "SALES" } }, row, data);
+  const sqls = rwrCalls[0];
+  const lineIns = sqls.findIndex((c) => /INSERT INTO quotation_line_items \(/.test(c.text) && c.params[1] === 5);
+  const attIns = sqls.findIndex((c) => /INSERT INTO quotation_attachments/.test(c.text));
+  assert.ok(lineIns >= 0 && attIns > lineIns);
+  assert.equal(sqls.filter((c) => /quotation_attachments/.test(c.text) && c.params[1] !== 5 && !/DELETE/.test(c.text)).length, 0);
+});
