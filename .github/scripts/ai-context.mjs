@@ -73,6 +73,17 @@ export const AREAS = [
     rules: [`${BE}db/.cursor/rules/db.mdc`],
     skills: ['inla-s-db-overview', 'inla-s-db-client', 'inla-s-db-schema'].map((s) => beSkill('db', s)),
   },
+  {
+    // Chỉ Claude Code được sửa terraform. `terraform/` ở gốc (repo GitHub) chưa có rule riêng.
+    id: 'terraform',
+    title: 'Terraform — INLA-S (AWS)',
+    refs: [],
+    scan: [],
+    match: ['INLA-S/terraform/'],
+    rules: ['INLA-S/terraform/.cursor/rules/terraform.mdc'],
+    // Không chèn terraform-plan-gate: cần người duyệt plan, không hợp lần chạy tự động.
+    skills: ['terraform'].map((s) => `INLA-S/terraform/.cursor/skills/${s}/SKILL.md`),
+  },
 ];
 
 /** Whole prompt, in bytes. About 3 bytes per token, so ~180K tokens: under the free tier's 250K per minute. */

@@ -13,8 +13,10 @@ on:
 permissions: {}
 
 # Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
-# Issue cần làm tay (Claude ghi .ai-manual.md, hoặc thay đổi chạm vùng cấm) được gắn label `manual`.
-# Làm xong: mở PR (Closes #N) và gỡ mọi label của issue; issue đóng khi PR được merge.
+# Bắt đầu làm: gỡ label dùng để tìm ra issue, gắn `claude-working`.
+# Xử lý xong, issue giữ đúng một label trạng thái:
+#   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ), `claude-failed`, `manual` (cần người làm), `blocked`.
+# Khác Codex: Claude được sửa terraform (trừ state/tfvars/.terraform), kiểm tra bằng fmt/init -backend=false/validate.
 # Priority: label P0 (cao nhất) .. P3, không có thì là P3; issue priority cao được chọn và làm trước.
 # Phụ thuộc code/test chưa có (Claude ghi .ai-blocked.json): issue được phụ thuộc lên 1 bậc, issue này gắn `blocked`.
 # Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
@@ -33,7 +35,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      issues: read
+      issues: write # gỡ label lookup, gắn claude-working
       pull-requests: read
     outputs:
       issues: ${{ steps.select.outputs.issues }}
@@ -81,7 +83,7 @@ jobs:
         run: |
           cp -r .github/scripts "$RUNNER_TEMP/scripts"
           node .github/scripts/ai-issues-cli.mjs codex-prompt "$ISSUE" .github/prompts/codex-implement.md "$RUNNER_TEMP/prompt.md" \
-            .github/prompts/claude-implement-manual.md
+            .github/prompts/claude-implement.md
       - name: Install dependencies
         run: |
           for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
@@ -89,6 +91,10 @@ jobs:
           done
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code
+      # Cho Claude và bước kiểm tra chạy terraform fmt/validate. Không có credential cloud.
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
       # Như safety-strategy drop-sudo của Codex: agent không được dùng sudo.
       - name: Drop sudo
         run: |

@@ -242,6 +242,29 @@ test('claude selection: highest priority first, blocked skipped; codex keeps num
   assert.deepEqual(lib.selectForCodex(issues, [], 10, 'codex'), [2, 3, 4, 5]);
 });
 
+test('terraform: Claude may edit it, Codex may not, secrets stay forbidden', () => {
+  const paths = ['INLA-S/terraform/api/main.tf', 'terraform/github.tf', 'INLA-S/terraform/terraform.tfstate', 'terraform/x.tfvars', 'INLA-S/terraform/.terraform/p'];
+  assert.deepEqual(lib.forbiddenPaths(paths, 'codex'), paths);
+  assert.deepEqual(lib.forbiddenPaths(paths, 'claude'), paths.slice(2));
+  assert.deepEqual(lib.forbiddenPaths(['INLA-S/terraform/.cursor/rules/terraform.mdc', '.github/x.yml'], 'claude').length, 2);
+});
+
+test('terraform roots: nearest dir with a lock file, else the file dir', () => {
+  const roots = new Set(['INLA-S/terraform', 'INLA-S/terraform/api', 'terraform']);
+  const paths = ['INLA-S/terraform/api/lambda/main.tf', 'INLA-S/terraform/outputs.tf', 'terraform/github.tf', 'INLA-S/frontend/a.ts', 'INLA-S/terraform/README.md'];
+  assert.deepEqual(lib.terraformRoots(paths, (d) => roots.has(d)), ['INLA-S/terraform', 'INLA-S/terraform/api', 'terraform']);
+  assert.deepEqual(lib.terraformRoots(['INLA-S/terraform/new/x.tf'], () => false), ['INLA-S/terraform/new']);
+  assert.deepEqual(lib.terraformChecks(['terraform']).map((c) => c.args[0]), ['fmt', 'init', 'validate']);
+});
+
+test('claude state labels: exactly one kept', () => {
+  const args = lib.claudeStateArgs('manual');
+  assert.deepEqual(args.slice(-2), ['--add-label', 'manual']);
+  assert.ok(!args.slice(0, -2).includes('manual'));
+  for (const l of ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'blocked', 'ready']) assert.ok(args.includes(l));
+  assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr']);
+});
+
 test('blocked file: only other positive issue numbers', () => {
   assert.deepEqual(lib.parseBlocked('{"dependsOn":[7,"8",7,9,-1,1.5],"reason":"r"}', 9), { dependsOn: [7, 8], reason: 'r' });
   assert.equal(lib.parseBlocked('{"dependsOn":[9]}', 9), null);

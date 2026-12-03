@@ -17,15 +17,24 @@ export const LABELS = {
   'claude-failed': ['d93f0b', 'Claude Code không làm được'],
   manual: ['8b5cf6', 'Cần người làm thủ công'],
   blocked: ['bfbfbf', 'Chờ issue khác làm xong'],
+  'claude-working': ['fef2c0', 'Claude Code đang làm'],
+  'claude-pr': ['0e8a16', 'Claude Code đã mở PR'],
   P0: ['b60205', 'Ưu tiên 0 - khẩn cấp'],
   P1: ['d93f0b', 'Ưu tiên 1 - cao'],
   P2: ['fbca04', 'Ưu tiên 2 - trung bình'],
   P3: ['c2e0c6', 'Ưu tiên 3 - thấp (mặc định)'],
 };
 
-/** Paths an automated change must not touch: terraform, migrations, .github, plus agent config and env files. */
+/** Terraform code: forbidden for Codex, allowed for Claude Code (state, tfvars and .terraform/ stay forbidden). */
+const TERRAFORM = /(^|\/)terraform\//i;
+export const canEditTerraform = (agent) => agent === 'claude';
+
+/** Paths an automated change must not touch: terraform, migrations, .github, plus agent config, env and terraform secrets. */
 const FORBIDDEN = [
-  /(^|\/)terraform\//i,
+  TERRAFORM,
+  /\.tfstate(\.|$)/i,
+  /\.tfvars(\.json)?$/i,
+  /(^|\/)\.terraform\//i,
   /(^|\/)migrations\//i,
   /^\.github\//i,
   /(^|\/)\.(claude|cursor|codex|gemini)\//i,
@@ -33,7 +42,45 @@ const FORBIDDEN = [
   /(^|\/)\.gitmodules$/i,
   /(^|\/)\.env(\.|$)/i,
 ];
-export const forbiddenPaths = (paths) => paths.filter((p) => FORBIDDEN.some((re) => re.test(p)));
+export const forbiddenPaths = (paths, agent = 'codex') =>
+  paths.filter((p) => FORBIDDEN.some((re) => re.test(p) && !(re === TERRAFORM && canEditTerraform(agent))));
+
+/** Terraform root dirs to check for changed paths: nearest ancestor for which `isRoot(dir)` holds, else the file's dir. */
+export function terraformRoots(paths, isRoot) {
+  const roots = new Set();
+  for (const p of paths.filter((x) => TERRAFORM.test(x) && /\.(tf|hcl)$/i.test(x))) {
+    const parts = p.split('/').slice(0, -1);
+    let dir = parts.join('/');
+    for (let n = parts.length; n > 0; n--) {
+      const candidate = parts.slice(0, n).join('/');
+      if (isRoot(candidate)) {
+        dir = candidate;
+        break;
+      }
+      if (/^terraform$/i.test(parts[n - 1])) break;
+    }
+    roots.add(dir);
+  }
+  return [...roots].sort();
+}
+
+/** fmt, init (no backend, lock file unchanged) and validate for each terraform root. */
+export const terraformChecks = (roots) =>
+  roots.flatMap((dir) =>
+    [
+      ['fmt', '-check', '-recursive'],
+      ['init', '-backend=false', '-input=false', '-lockfile=readonly'],
+      ['validate', '-no-color'],
+    ].map((args) => ({ dir, cmd: 'terraform', args, label: `terraform ${args[0]}` })),
+  );
+
+/** Claude Code: labels that describe where an issue stands. Exactly one is kept after each step. */
+export const CLAUDE_STATE_LABELS = ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'manual', 'blocked', 'ready'];
+export const claudeStateArgs = (label) => [
+  ...CLAUDE_STATE_LABELS.filter((l) => l !== label).flatMap((l) => ['--remove-label', l]),
+  '--add-label',
+  label,
+];
 
 export const normalize = (text) =>
   String(text)
