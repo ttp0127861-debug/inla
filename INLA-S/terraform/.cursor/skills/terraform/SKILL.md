@@ -16,7 +16,7 @@ description: Terraform stacks (iam, infra, api), root outputs, AWS conventions, 
 
 **Apply order:** `iam` → configure `inla-admin` CLI profile → `infra` → **user** packages Lambda zips, then `api` → root `terraform apply` (outputs only).
 
-**Gate:** every edit and every `apply` goes through [terraform-plan-gate](../terraform-plan-gate/SKILL.md) — plan approved before editing, `terraform plan` output approved before each apply.
+**Gate:** follow [terraform-plan-gate](../terraform-plan-gate/SKILL.md) — edit `.tf` directly (no plan approval), `terraform plan` output approved before each apply.
 
 **Tech:** Terraform `>= 1.17.0, < 2.0.0`, AWS provider ~> 5.0, `random` provider in infra for seed password.
 

@@ -20,7 +20,7 @@ Prompt chủ yếu là **hỏi agent có hiểu không** (hoặc tương đươn
 | Chỉ hỏi hiểu / ý là gì / confirm understanding | Confirm + chờ approve — **không** làm |
 | «Làm đi», «implement», «update rule…» (lệnh rõ) | Theo plan gate / scope như bình thường |
 | Hỏi hiểu **và** «làm luôn» trong cùng câu | Làm được — không chỉ confirm |
-| Lệnh rõ, thay đổi nhỏ (diff ≤ 10 dòng, chỉ trong scope module, không chạm hợp đồng chéo module, không xóa file) | Làm luôn, báo file/dòng đã đổi — theo ngoại lệ **Small change** trong plan gate của agent (`plan-before-implement`, `01-implement-plan-gate.mdc`). Không áp dụng cho terraform |
+| Lệnh rõ, thay đổi nhỏ (diff ≤ 10 dòng, chỉ trong scope module, không chạm hợp đồng chéo module, không xóa file) | Làm luôn, báo file/dòng đã đổi — theo ngoại lệ **Small change** trong plan gate của agent (`plan-before-implement`, `01-implement-plan-gate.mdc`). Terraform: sửa `.tf` không cần duyệt plan; chỉ `apply`/`destroy`/`import`/state cần duyệt tóm tắt `terraform plan` (`terraform-plan-gate`) |
 
 ## Lỗi cần tránh
 
