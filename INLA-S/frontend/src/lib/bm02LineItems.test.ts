@@ -11,6 +11,7 @@ import {
   invalidFieldsForBm02Row,
   lineItemsFromDetail,
   lineItemsToDraftInput,
+  validateBm02DraftFormat,
   lineItemsToInput,
   mergeLineSalesDetailIntoRow,
   paperStructureLayersComplete,
@@ -286,5 +287,27 @@ describe("lineItemsToDraftInput", () => {
     const row = bm02LineItemFromApi({ lineNumber: 1, itemName: "x", quantity: 1 } as never);
     expect(row.salesDetailLoaded).toBe(false);
     expect(mergeLineSalesDetailIntoRow(row, mockLineItemSales(1)).salesDetailLoaded).toBe(true);
+  });
+
+  it("dòng landing null itemName/fluteType/quantity: không lỗi định dạng, body gửi null", () => {
+    const row = bm02LineItemFromApi({ lineNumber: 1, itemName: null, fluteType: null, quantity: null } as never);
+    expect(validateBm02DraftFormat([row])).toEqual([]);
+    const [out] = lineItemsToDraftInput([row]);
+    expect(out!.quantity).toBeNull();
+    expect(out!.itemName).toBeNull();
+  });
+});
+
+describe("lineNumber ổn định", () => {
+  it("lineItemsToInput giữ lineNumber của dòng", () => {
+    const inputs = lineItemsToInput([validBm02Row(1), validBm02Row(3)]);
+    expect(inputs.map((i) => i.lineNumber)).toEqual([1, 3]);
+  });
+
+  it("banner lưu nháp dùng thứ tự hiển thị", () => {
+    const rows = [{ lineNumber: 1 }, { lineNumber: 3 }];
+    expect(bm02DraftSaveBlockedMessage([{ lineNumber: 3, fields: ["quantity"] }], rows)).toBe(
+      "SKU dòng 2: thiếu/sai SL.",
+    );
   });
 });

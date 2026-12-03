@@ -440,7 +440,7 @@ function bm02LineItemFromFlat(item: LineItemFlatView): Bm02LineItemDraft {
     itemCode: item.itemCode ?? defaultSkuCode(item.lineNumber),
     fgCode: item.fgCode ?? "",
     sapCode: item.sapCode ?? "",
-    itemName: item.itemName,
+    itemName: item.itemName ?? "",
     innerLengthMm: strField(item.innerLengthMm ?? item.lengthMm),
     innerWidthMm: strField(item.innerWidthMm ?? item.widthMm),
     innerHeightMm: strField(item.innerHeightMm ?? item.heightMm),
@@ -448,14 +448,14 @@ function bm02LineItemFromFlat(item: LineItemFlatView): Bm02LineItemDraft {
     outerWidthMm: strField(item.outerWidthMm),
     outerHeightMm: strField(item.outerHeightMm),
     layerCount: strField(item.layerCount),
-    fluteType: item.fluteType,
+    fluteType: item.fluteType ?? "",
     burstWithDriverNote: item.burstWithDriverNote ?? "",
     burstWithoutDriverNote: item.burstWithoutDriverNote ?? "",
     compressionStrengthNote: item.compressionStrengthNote ?? "",
     productWeightG: strField(item.productWeightG),
     printColorCount: item.printColorCount != null ? String(item.printColorCount) : "0",
     paperStructureNote: item.paperStructureNote ?? "",
-    quantity: String(item.quantity),
+    quantity: item.quantity != null ? String(item.quantity) : "",
     quantityUnit: normalizeQuantityUnit(item.quantityUnit),
     productionVolume: item.productionVolume != null ? String(item.productionVolume) : "",
     productionVolumeUnit:
@@ -682,11 +682,15 @@ export function lineItemFieldLabel(field: string): string {
 }
 
 /** Banner khi lưu nháp bị chặn vì một dòng SKU thiếu hoặc sai. */
-export function bm02DraftSaveBlockedMessage(errors: LineItemValidation[]): string {
+export function bm02DraftSaveBlockedMessage(
+  errors: LineItemValidation[],
+  rows?: Pick<Bm02LineItemDraft, "lineNumber">[],
+): string {
   const first = errors[0];
   const fields = first?.fields.map(lineItemFieldLabel).join(", ") ?? "";
   if (!first || !fields) return "Sửa lỗi BM02 trước khi lưu nháp.";
-  return `SKU dòng ${first.lineNumber}: thiếu/sai ${fields}.`;
+  const pos = rows ? rows.findIndex((r) => r.lineNumber === first.lineNumber) + 1 : 0;
+  return `SKU dòng ${pos > 0 ? pos : first.lineNumber}: thiếu/sai ${fields}.`;
 }
 
 /** Ghi chú dòng đã trim; rỗng → null. */
@@ -799,11 +803,15 @@ export function validateBm02DraftFormat(rows: Bm02LineItemDraft[]): LineItemVali
 }
 
 /** Banner khi Lưu nháp bị chặn vì sai định dạng. */
-export function bm02DraftFormatBlockedMessage(errors: LineItemValidation[]): string {
+export function bm02DraftFormatBlockedMessage(
+  errors: LineItemValidation[],
+  rows?: Pick<Bm02LineItemDraft, "lineNumber">[],
+): string {
   const first = errors[0];
   const fields = first?.fields.map(lineItemFieldLabel).join(", ") ?? "";
   if (!first || !fields) return "Sửa dữ liệu sai định dạng trước khi lưu nháp.";
-  return `SKU dòng ${first.lineNumber}: sai định dạng ${fields}.`;
+  const pos = rows ? rows.findIndex((r) => r.lineNumber === first.lineNumber) + 1 : 0;
+  return `SKU dòng ${pos > 0 ? pos : first.lineNumber}: sai định dạng ${fields}.`;
 }
 
 /** Body từng SKU của Lưu nháp (OpenAPI `DraftLineItemInput`). Giữ `lineNumber`, không ép giá trị bằng `!`. */
@@ -870,7 +878,7 @@ export function lineItemsToDraftInput(rows: Bm02LineItemDraft[]): DraftLineItemI
 }
 
 export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInput[] {
-  return drafts.map((row, index) => {
+  return drafts.map((row) => {
     const innerFull = tripletFull(row.innerLengthMm, row.innerWidthMm, row.innerHeightMm);
     const outerFull = tripletFull(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm);
     const innerL = innerFull ? numPositive(row.innerLengthMm)! : null;
@@ -884,8 +892,8 @@ export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInpu
   const heightMm = innerFull ? innerH! : outerH!;
 
     return {
-      lineNumber: index + 1,
-      itemCode: row.itemCode.trim() || defaultSkuCode(index + 1),
+      lineNumber: row.lineNumber,
+      itemCode: row.itemCode.trim() || defaultSkuCode(row.lineNumber),
       fgCode: row.fgCode.trim() || undefined,
       sapCode: row.sapCode.trim() || undefined,
       itemName: row.itemName.trim(),
