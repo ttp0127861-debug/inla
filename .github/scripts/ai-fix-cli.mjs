@@ -31,6 +31,35 @@ function attempt(what, fn) {
   }
 }
 
+const BOT = ['-c', 'user.name=claude-bot[bot]', '-c', 'user.email=claude-bot[bot]@users.noreply.github.com'];
+
+/**
+ * Merge origin/main into the PR checkout as a local commit, so Claude works on main's latest code.
+ * Conflicts are committed with their markers for Claude to resolve. Returns `{ mainSha, base, conflicts }`;
+ * `mainSha` is null when the branch already contains main.
+ */
+function mergeMain(prDir) {
+  const git = (...args) => execFileSync('git', ['-C', prDir, ...BOT, ...args], opts);
+  const mainSha = git('rev-parse', 'origin/main').trim();
+  if (spawnSync('git', ['-C', prDir, 'merge-base', '--is-ancestor', mainSha, 'HEAD']).status === 0) return { mainSha: null, conflicts: [] };
+  const r = spawnSync('git', ['-C', prDir, ...BOT, 'merge', '--no-ff', '--no-edit', '-m', fix.MERGE_MESSAGE, mainSha], opts);
+  let conflicts = [];
+  if (r.status !== 0) {
+    conflicts = git('diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
+    if (!conflicts.length) throw new Error(`git merge main lỗi: ${String(r.stderr || r.stdout).split('\n')[0]}`);
+    git('add', '-A');
+    git('commit', '--quiet', '--no-verify', '-m', `${fix.MERGE_MESSAGE} (conflict chưa giải quyết)`);
+  }
+  return { mainSha, base: git('rev-parse', 'HEAD').trim(), conflicts };
+}
+
+/** Tree of the automatic merge of two commits (conflicted files keep their markers). */
+function mergeTree(a, b) {
+  const r = spawnSync('git', ['merge-tree', '--write-tree', '--no-messages', a, b], opts);
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git merge-tree lỗi: ${String(r.stderr).split('\n')[0]}`);
+  return r.stdout.split('\n')[0].trim();
+}
+
 const ISSUES_QUERY = `query($owner: String!, $name: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     issues(first: 50, after: $cursor, states: OPEN) {
@@ -70,9 +99,13 @@ const commands = {
   },
 
   // Fix job, before Claude. `prDir` is the PR checkout, `trusted` the main checkout with prompt and rules.
-  prompt(prJson, prDir, trusted, promptFile, outFile) {
+  // Merges origin/main into the checkout first (local commit, never pushed from here) and writes what it did to `mergeFile`.
+  prompt(prJson, prDir, trusted, promptFile, outFile, mergeFile) {
     const pr = JSON.parse(prJson);
     const git = (...args) => execFileSync('git', ['-C', prDir, ...args], opts);
+    const merge = mergeMain(prDir);
+    writeFileSync(mergeFile, JSON.stringify(merge));
+    if (merge.mainSha) console.log(`Đã merge main ${merge.mainSha.slice(0, 7)}; conflict: ${merge.conflicts.join(', ') || '(không có)'}`);
     const paths = git('diff', '--name-only', '--no-renames', '-z', `origin/main...${pr.sha}`).split('\0').filter(Boolean);
     const meta = JSON.parse(gh(['api', `repos/${repo}/pulls/${Number(pr.number)}`]));
     const issues = pr.issues.map((n) => JSON.parse(gh(['api', `repos/${repo}/issues/${Number(n)}`])));
@@ -97,6 +130,7 @@ const commands = {
       `${readFileSync(promptFile, 'utf8')}\n${terraform}\n## AGENTS.md (bản trên main)\n\n${readFileSync(join(trusted, 'AGENTS.md'), 'utf8')}\n${rules}\n` +
       issues.map((i) => `<issue number="${i.number}">\n# ${i.title}\n\n${i.body ?? ''}\n</issue>\n`).join('\n') +
       `\n<pull_request number="${pr.number}" branch="${pr.branch}">\n# ${meta.title}\n\n${meta.body ?? ''}\n</pull_request>\n` +
+      fix.mergePromptText(merge) +
       `\n## File PR đã đổi so với main\n${paths.map((p) => `- ${p}`).join('\n') || '(không có)'}\n` +
       `\n## Comment (cũ → mới)\n\n${fix.commentsText(comments)}\n`;
     writeFileSync(outFile, text);
@@ -104,23 +138,30 @@ const commands = {
   },
 
   // Fix job, after Claude, without secrets. Runs in the PR checkout; writes change.patch and result.json.
-  collect(prJson, outDir) {
+  collect(prJson, outDir, mergeFile) {
     const pr = JSON.parse(prJson);
     mkdirSync(outDir, { recursive: true });
     const git = (...args) => execFileSync('git', args, opts);
+    const merge = existsSync(mergeFile) ? json(mergeFile) : {};
+    // Claude's own change is measured against the merge commit (main + PR, conflict markers included).
+    const base = merge.base ?? pr.sha;
+    const mergeInfo = merge.mainSha ? { mainSha: merge.mainSha, conflicts: merge.conflicts ?? [] } : {};
     const finish = (status, reason, extra = {}) =>
-      writeFileSync(join(outDir, 'result.json'), JSON.stringify({ pr: pr.number, status, reason, ...extra }));
+      writeFileSync(join(outDir, 'result.json'), JSON.stringify({ pr: pr.number, status, reason, ...mergeInfo, ...extra }));
     const summary = existsSync(SUMMARY_FILE) ? readFileSync(SUMMARY_FILE, 'utf8').trim().slice(0, 3000) : '';
     rmSync(SUMMARY_FILE, { force: true });
     for (const file of [lib.MANUAL_FILE, lib.BLOCKED_FILE]) {
       if (existsSync(file)) return finish('manual', readFileSync(file, 'utf8').trim().slice(0, 3000) || 'Claude báo cần làm thủ công.');
     }
     git('add', '-A');
-    // So với commit của PR, kể cả khi Claude đã tự commit.
-    const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z', pr.sha).split('\0').filter(Boolean);
+    // So với commit merge (hoặc commit của PR khi không merge), kể cả khi Claude đã tự commit.
+    const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z', base).split('\0').filter(Boolean);
     if (!paths.length) return finish('failed', 'Claude Code không tạo thay đổi nào.', { summary });
     const bad = lib.forbiddenPaths(paths, pr.agent);
     if (bad.length) return finish('manual', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`, { summary });
+    const left = (merge.conflicts ?? []).filter((f) => existsSync(f) && fix.hasConflictMarkers(readFileSync(f, 'utf8')));
+    if (left.length) return finish('failed', `Còn conflict marker: ${left.join(', ')}`, { summary });
+    // Patch so với commit của PR: gồm cả phần merge main, để publish dựng lại đúng cây cuối.
     const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff', pr.sha], { maxBuffer: opts.maxBuffer });
     writeFileSync(join(outDir, 'change.patch'), patch);
     // Kiểm tra theo mọi file PR đã đổi, không chỉ phần vừa sửa.
@@ -169,18 +210,41 @@ const commands = {
             const head = git('rev-parse', 'FETCH_HEAD').trim();
             if (head !== pr.sha) throw new Error(`Nhánh ${pr.branch} đã có commit mới sau khi chọn (${head.slice(0, 7)}); chạy lại workflow.`);
             git('checkout', '--quiet', '--force', '-B', 'ai-fix', head);
+            // mainSha từ artifact không tin được: phải là commit đã có trên main.
+            const mainSha = r.mainSha == null ? null : String(r.mainSha);
+            if (mainSha != null) {
+              if (!/^[0-9a-f]{40}$/.test(mainSha)) throw new Error('mainSha không hợp lệ.');
+              git('fetch', '--quiet', 'origin', 'refs/heads/main');
+              if (spawnSync('git', ['merge-base', '--is-ancestor', mainSha, 'FETCH_HEAD']).status !== 0) throw new Error('mainSha không thuộc main.');
+            }
             git('apply', '--index', join(dir, 'change.patch'));
-            const entries = git('diff', '--cached', '--raw', '--no-renames', '-z').split('\0').filter(Boolean);
+            const final = git('write-tree').trim();
+            // Vùng cấm và mode chỉ xét phần Claude sửa: so với cây merge tự động (có conflict marker), không tính code của main.
+            const baseline = mainSha ? mergeTree(head, mainSha) : head;
+            const entries = git('diff', '--raw', '--no-renames', '-z', baseline, final).split('\0').filter(Boolean);
             const paths = entries.filter((e) => !e.startsWith(':'));
             if (!paths.length) throw new Error('Patch rỗng.');
             const bad = lib.forbiddenPaths(paths, pr.agent);
             if (bad.length) throw new Error(`Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
             const modes = entries.filter((e) => e.startsWith(':')).map((e) => e.split(' ')[1]);
             if (modes.some((m) => m === '120000' || m === '160000')) throw new Error('Thay đổi chứa symlink hoặc submodule.');
-            git('commit', '--quiet', '--no-verify', '-m', `fix: address review comments on PR #${pr.number}\n\nIssue ${pr.issues.map((n) => `#${n}`).join(', ')}`);
+            const issuesLine = `Issue ${pr.issues.map((n) => `#${n}`).join(', ')}`;
+            let commit;
+            if (mainSha) {
+              // Commit merge thật (cha thứ hai là main) để GitHub hết báo conflict.
+              const msg = `${fix.MERGE_MESSAGE} and address review comments on PR #${pr.number}\n\n${issuesLine}`;
+              commit = git('commit-tree', final, '-p', head, '-p', mainSha, '-m', msg).trim();
+            } else {
+              git('commit', '--quiet', '--no-verify', '-m', `fix: address review comments on PR #${pr.number}\n\n${issuesLine}`);
+              commit = 'HEAD';
+            }
             // Không force: nhánh đổi giữa chừng thì push lỗi, không ghi đè.
-            git('push', '--quiet', 'origin', `HEAD:refs/heads/${pr.branch}`);
-            comment(pr.number, `**Claude Code đã sửa theo comment review.**\n\n${result.summary || '(không có tóm tắt)'}\n\n## Kiểm tra tự động\n${result.checks}`);
+            git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.branch}`);
+            const conflicts = (Array.isArray(r.conflicts) ? r.conflicts : []).map((f) => `\`${clip(f, 200)}\``).slice(0, 50);
+            const mergeNote = mainSha
+              ? `\n\n## Merge main\nĐã merge \`main\` (${mainSha.slice(0, 7)}). ${conflicts.length ? `Đã giải quyết conflict: ${conflicts.join(', ')}.` : 'Không có conflict.'}`
+              : '';
+            comment(pr.number, `**Claude Code đã sửa theo comment review.**\n\n${result.summary || '(không có tóm tắt)'}${mergeNote}\n\n## Kiểm tra tự động\n${result.checks}`);
             console.log(`PR #${pr.number}: đã push lên ${pr.branch}`);
           } catch (error) {
             result.status = 'failed';
