@@ -136,7 +136,63 @@ async function softDeleteAttachment(event, row, attachmentId) {
   return { ok: true };
 }
 
+/**
+ * Lưu nháp: statements syncing one line's sales attachments to the desired final set.
+ * `desired` undefined → keep as is. `existingRows` = all sales rows of the line (incl. soft-deleted).
+ */
+function salesAttachmentSyncStatements(txn, { code, lineNumber, desired, existingRows, username }) {
+  if (desired === undefined) return [];
+  const byName = new Map((existingRows || []).map((r) => [r.attachment, r]));
+  const wanted = new Set(desired.map((d) => d.fileName));
+  const pk = `quotation_code = $1 AND line_number = $2 AND section = 'sales'::attachment_section_enum AND attachment = $3`;
+  const stmts = [];
+  for (const d of desired) {
+    const objectKey = expectedStorageKey(code, lineNumber, "sales", d.fileName);
+    const row = byName.get(d.fileName);
+    if (!row) {
+      stmts.push(
+        txn.query(
+          `INSERT INTO quotation_attachments (
+             quotation_code, line_number, section, attachment, object_key, mime_type, file_size_bytes, uploaded_by
+           ) VALUES ($1,$2,'sales'::attachment_section_enum,$3,$4,$5,$6,$7)`,
+          [code, lineNumber, d.fileName, objectKey, d.mimeType, d.size, username]
+        )
+      );
+    } else if (row.deleted_at) {
+      stmts.push(
+        txn.query(
+          `UPDATE quotation_attachments
+           SET deleted_at = NULL, object_key = $4, mime_type = $5, file_size_bytes = $6, uploaded_by = $7, uploaded_at = now()
+           WHERE ${pk}`,
+          [code, lineNumber, d.fileName, objectKey, d.mimeType, d.size, username]
+        )
+      );
+    } else if (Number(row.file_size_bytes) !== d.size || row.mime_type !== d.mimeType) {
+      stmts.push(
+        txn.query(
+          `UPDATE quotation_attachments
+           SET mime_type = $4, file_size_bytes = $5, uploaded_by = $6, uploaded_at = now()
+           WHERE ${pk}`,
+          [code, lineNumber, d.fileName, d.mimeType, d.size, username]
+        )
+      );
+    }
+  }
+  for (const row of existingRows || []) {
+    if (!row.deleted_at && !wanted.has(row.attachment)) {
+      stmts.push(
+        txn.query(
+          `UPDATE quotation_attachments SET deleted_at = now() WHERE ${pk} AND deleted_at IS NULL`,
+          [code, lineNumber, row.attachment]
+        )
+      );
+    }
+  }
+  return stmts;
+}
+
 module.exports = {
+  salesAttachmentSyncStatements,
   confirmUpload,
   softDeleteAttachment,
   expectedStorageKey,
