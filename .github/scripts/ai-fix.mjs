@@ -129,3 +129,25 @@ export function replaceLabelsArgs(labels, label) {
   const names = labels.map((l) => (typeof l === 'string' ? l : l.name));
   return [...names.filter((n) => n !== label).flatMap((n) => ['--remove-label', n]), '--add-label', label];
 }
+
+export const MERGE_MESSAGE = 'Merge main into PR branch';
+
+/** Prompt section for the merge of main done before Claude runs. */
+export function mergePromptText({ mainSha, conflicts = [] } = {}) {
+  if (!mainSha) return '';
+  if (!conflicts.length) {
+    return `\n## Đã merge main\n\nWorkflow đã merge \`main\` (${mainSha.slice(0, 7)}) vào nhánh này, không có conflict. Code mới của main (gồm sửa lint) là chuẩn; không hoàn tác.\n`;
+  }
+  return (
+    `\n## Conflict với main — giải quyết trước tiên\n\n` +
+    `Workflow đã merge \`main\` (${mainSha.slice(0, 7)}) vào nhánh này. Các file sau còn conflict marker (\`<<<<<<<\`, \`=======\`, \`>>>>>>>\`):\n\n` +
+    `${conflicts.map((f) => `- \`${f}\``).join('\n')}\n\n` +
+    '- Giữ ý định của PR **và** code mới của main (gồm sửa lint); không bỏ hẳn một bên khi hai bên cùng cần.\n' +
+    '- Code main đã có sẵn phần PR làm (hàm, route, parser mới) thì dùng bản của main, sửa chỗ gọi của PR cho khớp.\n' +
+    '- Xóa hết marker; file phải chạy được, test/lint/build xanh.\n' +
+    '- Conflict chạm nghiệp vụ mà không tự quyết được: làm theo mục «Không sửa được» (`.ai-manual.md`).\n'
+  );
+}
+
+/** True when text still holds a git conflict marker line. */
+export const hasConflictMarkers = (text) => /^(<{7}|>{7})( |$)/m.test(String(text));

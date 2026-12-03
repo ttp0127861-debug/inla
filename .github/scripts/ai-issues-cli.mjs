@@ -267,7 +267,12 @@ const commands = {
           .map((i) => `- #${i.number} P${lib.priorityOf(i)}: ${lib.neutralizeMentions(i.title)}`)
           .join('\n') || '(không có)'}\n`
       : '';
-    writeFileSync(outFile, `${prompt}\n${rules}\n${open}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
+    // Comment của người có quyền ghi (bổ sung, chốt quyết định); không lấy comment bot để không nạp lại kết quả cũ.
+    const comments = issue.comments ? ctx.commentsText(list(`issues/${issue.number}/comments?per_page=100`)) : '';
+    writeFileSync(
+      outFile,
+      `${prompt}\n${rules}\n${open}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n${comments}</issue>\n`,
+    );
   },
 
   // Runs after the agent in the job without write access. Writes change.patch and result.json.
@@ -326,8 +331,9 @@ const commands = {
     const manualFlow = lib.usesManualFlow(agent);
     const comment = (number, text) =>
       gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
-    for (const number of JSON.parse(numbers).map(Number)) {
-      const dir = join(root, `${agent}-${number}`);
+    const list = JSON.parse(numbers).map(Number);
+    for (const number of list) {
+      const dir = ctx.artifactDir(root, `${agent}-${number}`, list.length);
       const fail = (reason) => {
         edit(number, manualFlow ? lib.claudeStateArgs(`${agent}-failed`) : ['--add-label', `${agent}-failed`, '--remove-label', agent]);
         const retry = manualFlow

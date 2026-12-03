@@ -7,7 +7,11 @@ const stubs = {
   "inla-s-db": {
     query: async (text, params) => {
       calls.push({ text, params });
-      throw new Error("query must not be reached");
+      if (/next_quotation_code/.test(text)) return { rows: [{ code: "QUO-260101-123-01" }] };
+      if (/FROM customer_contacts|customer_sales_relations|FROM customers/.test(text)) {
+        return { rows: [{ id: "x", customer_id: "11111111-1111-4111-8111-111111111111" }] };
+      }
+      throw new Error("query must not be reached: " + text);
     },
     runWithRequestContext: async () => {
       throw new Error("txn must not be reached");

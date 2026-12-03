@@ -93,3 +93,18 @@ test('replaceLabelsArgs removes everything, adds label', () => {
     '--remove-label', 'P1', '--remove-label', 'claude-review-failed', '--add-label', 'claude-pr',
   ]);
 });
+
+test('mergePromptText: nothing without a merge, conflict list when there are conflicts', () => {
+  assert.equal(fix.mergePromptText({}), '');
+  assert.match(fix.mergePromptText({ mainSha: 'a'.repeat(40) }), /không có conflict/);
+  const text = fix.mergePromptText({ mainSha: 'b'.repeat(40), conflicts: ['INLA-S/x.ts'] });
+  assert.match(text, /Conflict với main/);
+  assert.match(text, /`INLA-S\/x\.ts`/);
+});
+
+test('hasConflictMarkers', () => {
+  assert.equal(fix.hasConflictMarkers('a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> main\n'), true);
+  assert.equal(fix.hasConflictMarkers('a\n>>>>>>>\n'), true);
+  assert.equal(fix.hasConflictMarkers('const s = "<<<<<<< not at line start";\n'), false);
+  assert.equal(fix.hasConflictMarkers('=======\n'), false);
+});

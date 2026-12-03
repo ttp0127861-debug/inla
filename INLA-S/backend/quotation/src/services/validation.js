@@ -502,42 +502,6 @@ function parseConsolidationLineItemPatch(item, index) {
   };
 }
 
-function parseUpdateQuotationDraft(body) {
-  const customerId = body.customerId !== undefined ? cleanUuid(body.customerId) : undefined;
-  let contactId;
-  if (body.contactId !== undefined) {
-    if (body.contactId === null) contactId = null;
-    else {
-      contactId = cleanUuid(body.contactId);
-      if (!contactId) throw invalid("contactId");
-    }
-  }
-  const sales = parseSalesFields(body, { required: false });
-  const lineItems = body.lineItems !== undefined ? parseLineItemsForDraft(body.lineItems) : undefined;
-  const hasSales = Object.values(sales).some((v) => v !== undefined);
-  const hasLineItems = lineItems !== undefined;
-  if (body.customerId !== undefined && !customerId) throw invalid("customerId");
-  if (
-    customerId === undefined &&
-    contactId === undefined &&
-    !hasSales &&
-    !hasLineItems
-  ) {
-    throw invalid("body");
-  }
-  return { customerId, contactId, sales, lineItems };
-}
-
-function parseCreateQuotationDraft(body) {
-  const customerId = cleanUuid(body?.customerId);
-  if (!customerId) throw invalid("customerId");
-  const contactId = cleanUuid(body?.contactId);
-  if (!contactId) throw invalid("contactId");
-  const sales = parseSalesFields(body, { required: false });
-  const lineItems = body.lineItems !== undefined ? parseLineItemsForDraft(body.lineItems) : [];
-  return { customerId, contactId, sales, lineItems };
-}
-
 const DRAFT_MAX_LINES = 200;
 const DRAFT_MAX_ATTACHMENTS = 5;
 const DRAFT_FILE_NAME_FORBIDDEN = /[\/\\?#%*:|"<>]/;
@@ -1021,8 +985,6 @@ function parseExecutorConsolidation(body) {
 module.exports = {
   parseDraftSave,
   isValidStorageFileName,
-  parseUpdateQuotationDraft,
-  parseCreateQuotationDraft,
   parseListFilters,
   parseReportFilters,
   parseTaskInboxFilters,

@@ -6,7 +6,6 @@ const { mapQuotation, mapQuotationTableRow } = require("./mappers");
 const { SELECT_QUOTATION, fetchQuotationRow, appendReadScopeWhere } = require("./access");
 const { assertCustomerAndContactForSales } = require("./references");
 const {
-  salesUpdateSets,
   SALES_DATA_COPY_COLUMN_LIST,
   salesDataCopySelectList,
 } = require("./sqlHelpers");
@@ -22,9 +21,16 @@ const { copyLineItemsInsertSql, resubmitCopyLineItemsSql } = require("./lineItem
 const { assertDraftQuotationEditable } = require("../lib/workflowLocks");
 const { lineChildInsertCtes } = require("./cycles");
 const { buildQuotationDetail } = require("./aggregate");
-const { lineItemReplaceStatements } = require("./lineItems");
-const { lineInsertWithChildCteSql, lineInsertBindParams } = require("./lineItemBm02");
+const {
+  lineHeaderInsertSql,
+  lineHeaderInsertParams,
+  lineHeaderUpdateSql,
+  lineSalesUpsertSql,
+  lineSalesUpsertParams,
+  lineDeleteStatements,
+} = require("./lineItemBm02");
 const { quotationCode } = require("../lib/quotationKey");
+const { salesAttachmentSyncStatements } = require("./attachments");
 const { listOrderBySql } = require("./quotationListOrder");
 
 function buildListQuotationsQuery(event, filters, pagination) {
@@ -117,50 +123,101 @@ async function listQuotationsForCustomer(event, customerCode, pagination) {
   };
 }
 
+const DRAFT_HEADER_COLUMNS = [
+  ["printingDescription", "printing_description"],
+  ["deliveryLocation", "delivery_location"],
+  ["desiredDeliveryTime", "desired_delivery_time"],
+  ["salesNote", "sales_note"],
+  ["additionalRequirements", "additional_requirements"],
+];
+
+function draftHeaderUpsert(txn, row, header) {
+  const cols = DRAFT_HEADER_COLUMNS.filter(([k]) => header?.[k] !== undefined);
+  if (!cols.length) return null;
+  const list = cols.map(([, c]) => c).join(", ");
+  const ph = cols.map((_, i) => `$${i + 3}`).join(", ");
+  const sets = cols.map(([, c]) => `${c} = EXCLUDED.${c}`).join(", ");
+  return txn.query(
+    `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code, ${list})
+     VALUES ($1, $2, ${ph})
+     ON CONFLICT (workflow_cycle_id) DO UPDATE SET ${sets}, updated_at = now()`,
+    [row.current_cycle_id, quotationCode(row), ...cols.map(([k]) => header[k])]
+  );
+}
+
 async function updateDraftQuotation(event, row, data) {
   const cycle = await query(`SELECT submitted_at FROM workflow_cycles WHERE id = $1`, [row.current_cycle_id]);
   const lock = assertDraftQuotationEditable(row.workflow_status, cycle.rows[0]?.submitted_at);
   if (lock) return lock;
 
-  const customerId = data.customerId ?? row.customer_id;
-  const contactId = data.contactId !== undefined ? data.contactId : row.contact_id;
-  const check = await assertCustomerAndContactForSales(event, customerId, contactId);
+  const check = await assertCustomerAndContactForSales(event, data.customerId, data.contactId);
   if (check.response) return check.response;
 
-  const salesSets = salesUpdateSets(data.sales);
-  const salesParams = [...salesSets.params, row.current_cycle_id];
+  const code = quotationCode(row);
+  const existing = await query(`SELECT line_number FROM quotation_line_items WHERE quotation_code = $1`, [code]);
+  const dbNumbers = new Set(existing.rows.map((r) => Number(r.line_number)));
+  const bodyNumbers = new Set(data.lineItems.map((l) => l.lineNumber));
+  const toDelete = [...dbNumbers].filter((n) => !bodyNumbers.has(n));
+  const existingAtt = await query(
+    `SELECT * FROM quotation_attachments WHERE quotation_code = $1 AND section = 'sales'::attachment_section_enum`,
+    [code]
+  );
+  const attByLine = new Map();
+  for (const r of existingAtt.rows) {
+    const n = Number(r.line_number);
+    if (!attByLine.has(n)) attByLine.set(n, []);
+    attByLine.get(n).push(r);
+  }
+  const { username } = getPrincipal(event);
 
-  await runWithRequestContext(event, (txn) => {
-    const stmts = [];
-    if (data.customerId !== undefined || data.contactId !== undefined) {
+  const results = await runWithRequestContext(event, (txn) => {
+    const stmts = [
+      txn.query(
+        `UPDATE quotations SET customer_id = $1, contact_id = $2,
+           customer_code = c.code, customer_name = c.name, contact_full_name = cc.full_name
+         FROM customers c, customer_contacts cc
+         WHERE c.id = $1 AND cc.id = $2
+           AND quotations.quotation_code = $3
+           AND quotations.workflow_status = 'draft'::workflow_status_enum
+         RETURNING quotations.quotation_code`,
+        [data.customerId, data.contactId, code]
+      ),
+    ];
+    const headerStmt = draftHeaderUpsert(txn, row, data.header);
+    if (headerStmt) stmts.push(headerStmt);
+
+    for (const n of toDelete) {
       stmts.push(
-        txn.query(
-          `UPDATE quotations SET customer_id = $1, contact_id = $2
-           WHERE quotation_code = $3 AND workflow_status = 'draft'::workflow_status_enum`,
-          [customerId, contactId, quotationCode(row)]
-        )
+        txn.query(`DELETE FROM quotation_attachments WHERE quotation_code = $1 AND line_number = $2`, [code, n]),
+        ...lineDeleteStatements(txn, code, n)
       );
     }
-    if (salesSets.sets.length) {
+    for (const line of data.lineItems) {
+      const flat = { lineNumber: line.lineNumber, ...line.header, ...(line.includesSalesDetail ? line.sales : {}) };
+      const headerSql = dbNumbers.has(line.lineNumber) ? lineHeaderUpdateSql() : lineHeaderInsertSql();
+      stmts.push(txn.query(headerSql, lineHeaderInsertParams(code, flat)));
+      if (line.includesSalesDetail) {
+        stmts.push(txn.query(lineSalesUpsertSql(), lineSalesUpsertParams(code, flat)));
+      }
+    }
+    for (const line of data.lineItems) {
       stmts.push(
-        txn.query(
-          `UPDATE quotation_sales_data SET ${salesSets.sets.join(", ")}, updated_at = now()
-           WHERE workflow_cycle_id = $${salesParams.length}`,
-          salesParams
-        )
+        ...salesAttachmentSyncStatements(txn, {
+          code,
+          lineNumber: line.lineNumber,
+          desired: line.attachments,
+          existingRows: dbNumbers.has(line.lineNumber) ? attByLine.get(line.lineNumber) || [] : [],
+          username,
+        })
       );
     }
-    if (data.lineItems !== undefined) {
-      stmts.push(
-        ...lineItemReplaceStatements(txn, quotationCode(row), data.lineItems)
-      );
-    }
-    return stmts.length
-      ? stmts
-      : [txn.query(`SELECT $1::text AS quotation_code`, [quotationCode(row)])];
+    return stmts;
   });
 
-  return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
+  if (!results?.[0]?.rows?.length) {
+    return fail(409, "CONFLICT", "Only draft quotations can be updated.");
+  }
+  return buildQuotationDetail(await fetchQuotationRow(code));
 }
 
 async function createDraftQuotation(event, data) {
@@ -171,7 +228,6 @@ async function createDraftQuotation(event, data) {
   const userId = claimsOf(event)?.sub ?? "";
   const codeRes = await query(`SELECT public.next_quotation_code($1, $2) AS code`, [username, userId]);
   const code = codeRes.rows[0].code;
-  const salesSets = salesUpdateSets(data.sales);
   const cycleSelect = `SELECT id, quotation_code FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`;
 
   await runWithRequestContext(event, (txn) => {
@@ -197,19 +253,15 @@ async function createDraftQuotation(event, data) {
         [code]
       ),
       txn.query(
-        `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code) ${cycleSelect}`,
-        [code]
+        `INSERT INTO quotation_sales_data (
+           workflow_cycle_id, quotation_code, printing_description, delivery_location,
+           desired_delivery_time, sales_note, additional_requirements
+         )
+         SELECT id, quotation_code, $2, $3, $4, $5, $6 FROM workflow_cycles
+         WHERE quotation_code = $1 AND cycle_number = 1`,
+        [code, ...DRAFT_HEADER_COLUMNS.map(([k]) => data.header?.[k] ?? null)]
       ),
     ];
-    if (salesSets.sets.length) {
-      stmts.push(
-        txn.query(
-          `UPDATE quotation_sales_data SET ${salesSets.sets.join(", ")}, updated_at = now()
-           WHERE quotation_code = $${salesSets.params.length + 1}`,
-          [...salesSets.params, code]
-        )
-      );
-    }
     for (const table of [
       "quotation_development_minutes",
       "quotation_executor_intake",
@@ -220,7 +272,21 @@ async function createDraftQuotation(event, data) {
       );
     }
     for (const line of data.lineItems) {
-      stmts.push(txn.query(lineInsertWithChildCteSql(), [code, ...lineInsertBindParams(line)]));
+      const flat = { lineNumber: line.lineNumber, ...line.header, ...(line.includesSalesDetail ? line.sales : {}) };
+      stmts.push(txn.query(lineHeaderInsertSql(), lineHeaderInsertParams(code, flat)));
+      // Tạo mới: luôn có row sales (rỗng nếu includesSalesDetail = false).
+      stmts.push(txn.query(lineSalesUpsertSql(), lineSalesUpsertParams(code, flat)));
+    }
+    for (const line of data.lineItems) {
+      stmts.push(
+        ...salesAttachmentSyncStatements(txn, {
+          code,
+          lineNumber: line.lineNumber,
+          desired: line.attachments,
+          existingRows: [],
+          username,
+        })
+      );
     }
     return stmts;
   });
