@@ -219,6 +219,33 @@ test('agents: codex by default, claude has its own branches', () => {
   assert.equal(lib.usesManualFlow('claude'), true);
   assert.equal(lib.usesManualFlow('codex'), false);
   assert.ok(lib.LABELS.manual);
+});
+
+test('priority: label first, then a filled Priority row, else P3', () => {
+  assert.equal(lib.priorityOf({ labels: [{ name: 'P1' }], body: '| Priority | `P0 - Khẩn cấp` |' }), 1);
+  assert.equal(lib.priorityOf({ labels: [], body: '| **Độ ưu tiên (Priority)** | `P2 - Trung bình` |' }), 2);
+  assert.equal(lib.priorityOf({ body: '| Priority | `P0` / `P1` / `P2` / `P3` |' }), 3);
+  assert.equal(lib.priorityOf({}), 3);
+  assert.deepEqual(lib.raisePriority({ labels: [{ name: 'P2' }] }).args, ['--remove-label', 'P2', '--add-label', 'P1']);
+  assert.deepEqual(lib.raisePriority({ labels: [] }).args, ['--add-label', 'P2']);
+  assert.deepEqual(lib.raisePriority({ labels: ['P0'] }).args, ['--add-label', 'P0']);
+});
+
+test('claude selection: highest priority first, blocked skipped; codex keeps number order', () => {
+  const issues = [
+    { number: 2, user: { login: lib.BOT }, labels: [] },
+    { number: 3, user: { login: lib.BOT }, labels: [{ name: 'P1' }] },
+    { number: 4, user: { login: lib.BOT }, labels: [{ name: 'P0' }, { name: 'blocked' }] },
+    { number: 5, user: { login: lib.BOT }, labels: [{ name: 'P2' }] },
+  ];
+  assert.deepEqual(lib.selectForCodex(issues, [], 10, 'claude'), [3, 5, 2]);
+  assert.deepEqual(lib.selectForCodex(issues, [], 10, 'codex'), [2, 3, 4, 5]);
+});
+
+test('blocked file: only other positive issue numbers', () => {
+  assert.deepEqual(lib.parseBlocked('{"dependsOn":[7,"8",7,9,-1,1.5],"reason":"r"}', 9), { dependsOn: [7, 8], reason: 'r' });
+  assert.equal(lib.parseBlocked('{"dependsOn":[9]}', 9), null);
+  assert.equal(lib.parseBlocked('not json', 9), null);
   const issues = [
     { number: 2, user: { login: lib.BOT } },
     { number: 3, user: { login: lib.BOT } },

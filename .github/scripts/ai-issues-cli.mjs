@@ -229,15 +229,27 @@ const commands = {
     if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
     const prompt = [promptFile, ...extraFiles].map((f) => readFileSync(f, 'utf8')).join('\n');
     const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)), { skills: true });
-    writeFileSync(outFile, `${prompt}\n${rules}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
+    // Claude Code: danh sách issue mở để chỉ ra issue mà issue này phụ thuộc vào.
+    const open = lib.usesManualFlow(agent)
+      ? `## Issue đang mở (P0 cao nhất, mặc định P3)\n${issuesOf('state=open')
+          .filter((i) => i.number !== issue.number)
+          .map((i) => `- #${i.number} P${lib.priorityOf(i)}: ${lib.neutralizeMentions(i.title)}`)
+          .join('\n') || '(không có)'}\n`
+      : '';
+    writeFileSync(outFile, `${prompt}\n${rules}\n${open}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
   },
 
   // Runs after the agent in the job without write access. Writes change.patch and result.json.
   'codex-collect'(number, dir) {
     mkdirSync(dir, { recursive: true });
-    const finish = (status, reason) =>
-      writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason }));
+    const finish = (status, reason, extra = {}) =>
+      writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason, ...extra }));
     const manualFlow = lib.usesManualFlow(agent);
+    if (manualFlow && existsSync(lib.BLOCKED_FILE)) {
+      const blocked = lib.parseBlocked(readFileSync(lib.BLOCKED_FILE, 'utf8'), number);
+      if (blocked) return finish('blocked', blocked.reason, { dependsOn: blocked.dependsOn });
+      return finish('manual', `${lib.BLOCKED_FILE} không hợp lệ hoặc không có issue phụ thuộc.`);
+    }
     if (manualFlow && existsSync(lib.MANUAL_FILE)) {
       return finish('manual', readFileSync(lib.MANUAL_FILE, 'utf8').trim() || 'Agent báo issue cần làm thủ công.');
     }
@@ -272,10 +284,28 @@ const commands = {
         const text = `**Cần làm thủ công.** ${agentName} không tự làm issue này: ${String(reason).slice(0, 1500)}`;
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
+      // Phụ thuộc code/test chưa có: nâng priority của issue được phụ thuộc lên 1 bậc, issue này chờ (`blocked`).
+      const blocked = (result) => {
+        const raised = [];
+        for (const dep of lib.parseBlocked(JSON.stringify(result), number)?.dependsOn ?? []) {
+          attempt(`Nâng priority #${dep}`, () => {
+            const target = JSON.parse(gh(['api', `repos/${repo}/issues/${dep}`]));
+            if (target.pull_request || target.state !== 'open') return;
+            const { next, args } = lib.raisePriority(target);
+            edit(dep, args);
+            raised.push(`#${dep} → P${next}`);
+          });
+        }
+        if (!raised.length) return manual(`Phụ thuộc issue không còn mở: ${result.reason}`);
+        edit(number, ['--add-label', 'blocked', '--remove-label', agent, '--remove-label', `${agent}-failed`]);
+        const text = `**Chờ issue khác.** ${String(result.reason).slice(0, 1500)}\n\nĐã nâng priority: ${raised.join(', ')}. Làm xong thì gỡ label \`blocked\` và gắn lại \`${agent}\`.`;
+        gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
+      };
       attempt(`Xử lý issue #${number}`, () => {
         const file = join(dir, 'result.json');
         const result = existsSync(file) ? json(file) : { status: 'failed', reason: `Job ${agentName} lỗi hoặc hết thời gian, xem log.` };
         if (result.status === 'manual' && lib.usesManualFlow(agent)) return manual(result.reason);
+        if (result.status === 'blocked' && lib.usesManualFlow(agent)) return blocked(result);
         if (result.status !== 'ok') return fail(result.reason);
         const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
         const branch = lib.branchFor(number, agent);

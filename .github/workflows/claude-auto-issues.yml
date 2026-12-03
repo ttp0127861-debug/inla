@@ -15,6 +15,8 @@ permissions: {}
 # Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
 # Issue cần làm tay (Claude ghi .ai-manual.md, hoặc thay đổi chạm vùng cấm) được gắn label `manual`.
 # Làm xong: mở PR (Closes #N) và gỡ mọi label của issue; issue đóng khi PR được merge.
+# Priority: label P0 (cao nhất) .. P3, không có thì là P3; issue priority cao được chọn và làm trước.
+# Phụ thuộc code/test chưa có (Claude ghi .ai-blocked.json): issue được phụ thuộc lên 1 bậc, issue này gắn `blocked`.
 # Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
 # Label khác dùng group riêng để không đẩy mất lần chạy đang chờ.
 concurrency:

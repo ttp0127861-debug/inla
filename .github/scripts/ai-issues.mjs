@@ -16,6 +16,11 @@ export const LABELS = {
   claude: ['d4a373', 'Giao Claude Code làm'],
   'claude-failed': ['d93f0b', 'Claude Code không làm được'],
   manual: ['8b5cf6', 'Cần người làm thủ công'],
+  blocked: ['bfbfbf', 'Chờ issue khác làm xong'],
+  P0: ['b60205', 'Ưu tiên 0 - khẩn cấp'],
+  P1: ['d93f0b', 'Ưu tiên 1 - cao'],
+  P2: ['fbca04', 'Ưu tiên 2 - trung bình'],
+  P3: ['c2e0c6', 'Ưu tiên 3 - thấp (mặc định)'],
 };
 
 /** Paths an automated change must not touch: terraform, migrations, .github, plus agent config and env files. */
@@ -257,6 +262,43 @@ export const AGENTS = { codex: 'Codex', claude: 'Claude Code' };
 export const usesManualFlow = (agent) => agent === 'claude';
 /** File agent ghi ở gốc repo khi issue cần làm thủ công; nội dung là lý do. */
 export const MANUAL_FILE = '.ai-manual.md';
+/** File agent ghi ở gốc repo khi issue phụ thuộc issue khác chưa làm: {"dependsOn": [số issue], "reason": "..."}. */
+export const BLOCKED_FILE = '.ai-blocked.json';
+
+/** Priority 0 (khẩn cấp) .. 3 (thấp). Label P0-P3 trước, rồi dòng Priority trong body; không có thì 3. */
+export const DEFAULT_PRIORITY = 3;
+const labelNames = (issue) => (issue.labels ?? []).map((l) => (typeof l === 'string' ? l : l.name));
+export function priorityOf(issue) {
+  const fromLabels = labelNames(issue)
+    .map((n) => /^P([0-3])$/i.exec(n)?.[1])
+    .filter(Boolean)
+    .map(Number);
+  if (fromLabels.length) return Math.min(...fromLabels);
+  // Template chưa điền liệt kê cả P0..P3 trên một dòng: chỉ nhận khi dòng có đúng một giá trị.
+  const line = String(issue.body ?? '').split(/\r?\n/).find((l) => /priority/i.test(l)) ?? '';
+  const fromBody = [...new Set([...line.matchAll(/\bP([0-3])\b/g)].map((m) => Number(m[1])))];
+  return fromBody.length === 1 ? fromBody[0] : DEFAULT_PRIORITY;
+}
+/** Label edits that raise an issue's priority one step (never above P0). */
+export function raisePriority(issue) {
+  const next = Math.max(0, priorityOf(issue) - 1);
+  const old = labelNames(issue).filter((n) => /^P[0-3]$/i.test(n) && n.toUpperCase() !== `P${next}`);
+  return { next, args: [...old.flatMap((n) => ['--remove-label', n]), '--add-label', `P${next}`] };
+}
+
+/** Agent's .ai-blocked.json (untrusted): open issue numbers other than `self`, at most 5. */
+export function parseBlocked(text, self) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const dependsOn = [...new Set((Array.isArray(data?.dependsOn) ? data.dependsOn : []).map(Number))]
+    .filter((n) => Number.isInteger(n) && n > 0 && n !== Number(self))
+    .slice(0, 5);
+  return dependsOn.length ? { dependsOn, reason: String(data.reason ?? '').slice(0, 1500) } : null;
+}
 export function agentOf(name) {
   const agent = String(name ?? '').trim() || 'codex';
   if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Agent không hợp lệ: ${agent}`);
@@ -275,12 +317,14 @@ export function codexLabels(text, fallback = 'codex') {
   return labels.length ? labels : [fallback];
 }
 
-/** Issues with one of the agent's labels, trusted, without an open PR from that agent. */
+/** Issues with one of the agent's labels, trusted, without an open PR from that agent. Claude: highest priority first, `blocked` skipped. */
 export function selectForCodex(issues, openBranches, max = 10, agent = 'codex') {
   const busy = new Set(openBranches);
+  const byPriority = usesManualFlow(agent);
   return issues
     .filter((i) => !i.pull_request && trustedAuthor(i) && !busy.has(branchFor(i.number, agent)))
-    .sort((a, b) => a.number - b.number)
+    .filter((i) => !byPriority || !labelNames(i).includes('blocked'))
+    .sort((a, b) => (byPriority ? priorityOf(a) - priorityOf(b) : 0) || a.number - b.number)
     .slice(0, max)
     .map((i) => i.number);
 }
