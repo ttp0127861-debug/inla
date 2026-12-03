@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
@@ -145,5 +145,23 @@ describe("DashSalesPage quotation list", () => {
 
     const table = await screen.findByRole("table");
     expect(within(table).getAllByRole("link").map((link) => link.textContent)).toEqual(["QUO-200101-963-01", "QUO-260601-963-01"]);
+  });
+
+  it("tải lại trang 1 khi có inla:draft-saved và gỡ listener khi unmount", async () => {
+    vi.stubGlobal("IntersectionObserver", MockObserver);
+    listQuotations.mockResolvedValue(page([row("QUO-261201-963-01")], 1, 1));
+    renderSales();
+    await screen.findByRole("link", { name: "QUO-261201-963-01" });
+    expect(listQuotations).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent("inla:draft-saved", { detail: { code: "X" } }));
+    });
+    await waitFor(() => expect(listQuotations).toHaveBeenCalledTimes(2));
+    expect(listQuotations).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 });
+
+    cleanup();
+    window.dispatchEvent(new CustomEvent("inla:draft-saved", { detail: { code: "X" } }));
+    expect(listQuotations).toHaveBeenCalledTimes(2);
   });
 });

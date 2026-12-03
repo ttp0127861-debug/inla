@@ -1,3 +1,4 @@
+import { useDraftSavedListener } from "../../lib/draftSaveQueue";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -176,6 +177,9 @@ export function QuoteListPage() {
     setError(null);
   }
 
+  const [reloadTick, setReloadTick] = useState(0);
+  useDraftSavedListener(() => setReloadTick((n) => n + 1));
+
   useEffect(() => {
     let active = true;
     listQuotations({
@@ -198,7 +202,7 @@ export function QuoteListPage() {
     return () => {
       active = false;
     };
-  }, [applied]);
+  }, [applied, reloadTick]);
 
   return (
     <>
