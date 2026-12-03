@@ -13,6 +13,7 @@ on:
 permissions: {}
 
 # Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
+# Chọn issue theo label, chỉ giữ issue có Status = Todo trong GitHub Projects (đọc bằng GH_PAT).
 # Bắt đầu làm: gỡ label dùng để tìm ra issue, gắn `claude-working`.
 # Xử lý xong, issue giữ đúng một label trạng thái:
 #   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ), `claude-failed`, `manual` (cần người làm), `blocked`.
@@ -43,9 +44,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Check secrets
+        env:
+          HAS_PAT: ${{ secrets.GH_PAT != '' }}
+        run: '[ "$HAS_PAT" = true ] || { echo "::error::Thiếu secret GH_PAT (cần quyền đọc Projects)"; exit 1; }'
+      # Chỉ chọn issue có Status = Todo trong GitHub Projects.
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          PROJECT_STATUS: Todo
           CODEX_LABELS: ${{ inputs.labels }}
         run: node .github/scripts/ai-issues-cli.mjs select-codex
 

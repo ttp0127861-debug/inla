@@ -212,8 +212,25 @@ const commands = {
     for (const label of labels) {
       for (const i of issuesOf(`state=open&labels=${encodeURIComponent(label)}`)) byNumber.set(i.number, i);
     }
-    const issues = [...byNumber.values()];
+    let issues = [...byNumber.values()];
     console.log(`Label: ${labels.join(', ')} — ${issues.length} issue mở.`);
+    // Claude Code: chỉ issue có Status (GitHub Projects) = PROJECT_STATUS. GITHUB_TOKEN không đọc được project của user → GH_PAT.
+    const wanted = (process.env.PROJECT_STATUS ?? '').trim();
+    if (lib.usesManualFlow(agent) && wanted && issues.length) {
+      const [owner, name] = repo.split('/');
+      const query = lib.projectStatusQuery(issues.map((i) => i.number));
+      const answer = gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`], {
+        env: { ...process.env, GH_TOKEN: process.env.GH_PAT },
+      });
+      const statuses = lib.projectStatuses(JSON.parse(answer));
+      issues = issues.filter((i) => {
+        const values = statuses.get(i.number) ?? [];
+        if (lib.hasStatus(values, wanted)) return true;
+        console.log(`Bỏ qua #${i.number}: Status = ${values.join(', ') || '(không thuộc project nào)'}`);
+        return false;
+      });
+      console.log(`Status ${wanted}: ${issues.length} issue.`);
+    }
     const branches = list('pulls?state=open&per_page=100').map((p) => p.head.ref);
     for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
       console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);

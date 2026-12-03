@@ -333,6 +333,32 @@ export function raisePriority(issue) {
   return { next, args: [...old.flatMap((n) => ['--remove-label', n]), '--add-label', `P${next}`] };
 }
 
+/** GraphQL query for the Projects (v2) Status of some issues, one alias per issue. */
+export function projectStatusQuery(numbers) {
+  const items = numbers
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0)
+    .map(
+      (n) =>
+        `i${n}: issue(number: ${n}) { projectItems(first: 20) { nodes { project { title } ` +
+        `fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } }`,
+    );
+  return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${items.join(' ')} } }`;
+}
+
+/** Issue number -> Status values from the answer to projectStatusQuery (one per project the issue is in). */
+export function projectStatuses(data) {
+  const out = new Map();
+  for (const [key, issue] of Object.entries(data?.data?.repository ?? {})) {
+    const values = (issue?.projectItems?.nodes ?? []).map((n) => n?.fieldValueByName?.name).filter(Boolean);
+    out.set(Number(key.slice(1)), values);
+  }
+  return out;
+}
+
+/** True when the issue has `wanted` as Status in at least one project (case-insensitive). */
+export const hasStatus = (values, wanted) => values.some((v) => v.trim().toLowerCase() === wanted.trim().toLowerCase());
+
 /** Agent's .ai-blocked.json (untrusted): open issue numbers other than `self`, at most 5. */
 export function parseBlocked(text, self) {
   let data;
