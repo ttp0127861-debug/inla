@@ -44,6 +44,17 @@ async function removeDraft(event) {
   return noContent();
 }
 
+async function create(event) {
+  const denied = requireSales(event);
+  if (denied) return denied;
+  const result = await quotationService.createDraftQuotation(
+    event,
+    parseDraftSave(readBody(event))
+  );
+  if (result.statusCode) return result;
+  return json(201, result);
+}
+
 async function updateDraft(event) {
   const denied = requireSales(event);
   if (denied) return denied;
@@ -134,6 +145,7 @@ async function patchOutcome(event) {
 }
 
 module.exports = {
+  create,
   list,
   get,
   removeDraft,
