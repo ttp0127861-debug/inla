@@ -214,19 +214,20 @@ const commands = {
     }
     let issues = [...byNumber.values()];
     console.log(`Label: ${labels.join(', ')} — ${issues.length} issue mở.`);
-    // Claude Code: chỉ issue có Status (GitHub Projects) = PROJECT_STATUS. GITHUB_TOKEN không đọc được project của user → GH_PAT.
-    const wanted = (process.env.PROJECT_STATUS ?? '').trim();
+    // Claude Code: chỉ issue có status (issue status của GitHub, như Claude Review) = ISSUE_STATUS.
+    const wanted = (process.env.ISSUE_STATUS ?? '').trim();
     if (lib.usesManualFlow(agent) && wanted && issues.length) {
       const [owner, name] = repo.split('/');
-      const query = lib.projectStatusQuery(issues.map((i) => i.number));
-      const answer = gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`], {
-        env: { ...process.env, GH_TOKEN: process.env.GH_PAT },
-      });
-      const statuses = lib.projectStatuses(JSON.parse(answer));
+      const query = lib.issueStatusQuery(issues.map((i) => i.number));
+      const answer = gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]);
+      const statuses = lib.issueStatuses(JSON.parse(answer));
+      if ([...statuses.values()].every((s) => s == null)) {
+        console.log('::warning::Không đọc được status của issue nào. Repo đã bật issue status chưa?');
+      }
       issues = issues.filter((i) => {
-        const values = statuses.get(i.number) ?? [];
-        if (lib.hasStatus(values, wanted)) return true;
-        console.log(`Bỏ qua #${i.number}: Status = ${values.join(', ') || '(không thuộc project nào)'}`);
+        const status = statuses.get(i.number) ?? null;
+        if (lib.hasStatus(status, wanted)) return true;
+        console.log(`Bỏ qua #${i.number}: status = ${status?.name ?? '(trống)'}`);
         return false;
       });
       console.log(`Status ${wanted}: ${issues.length} issue.`);

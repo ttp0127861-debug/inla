@@ -265,25 +265,27 @@ test('claude state labels: exactly one kept', () => {
   assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr']);
 });
 
-test('project status: query per issue, Todo in any project', () => {
-  const query = lib.projectStatusQuery([22, 'x', 30]);
-  assert.match(query, /i22: issue\(number: 22\)/);
+test('issue status: query per issue, Todo by name or planned category', () => {
+  const query = lib.issueStatusQuery([22, 'x', 30]);
+  assert.match(query, /i22: issue\(number: 22\) \{ status/);
   assert.match(query, /i30: issue\(number: 30\)/);
   assert.doesNotMatch(query, /number: x|NaN/);
-  const statuses = lib.projectStatuses({
+  const statuses = lib.issueStatuses({
     data: {
       repository: {
-        i22: { projectItems: { nodes: [{ fieldValueByName: { name: 'Todo' } }, { fieldValueByName: null }] } },
-        i30: { projectItems: { nodes: [] } },
+        i22: { status: { name: 'Todo', category: { key: 'planned' } } },
+        i30: { status: null },
         i31: null,
       },
     },
   });
-  assert.deepEqual(statuses.get(22), ['Todo']);
-  assert.deepEqual(statuses.get(30), []);
-  assert.deepEqual(statuses.get(31), []);
-  assert.equal(lib.hasStatus(['In Progress', 'todo '], 'Todo'), true);
-  assert.equal(lib.hasStatus(['Done'], 'Todo'), false);
+  assert.deepEqual(statuses.get(22), { name: 'Todo', category: 'planned' });
+  assert.equal(statuses.get(30), null);
+  assert.equal(statuses.get(31), null);
+  assert.equal(lib.hasStatus({ name: ' todo ', category: 'planned' }, 'Todo'), true);
+  assert.equal(lib.hasStatus({ name: 'Cần làm', category: 'planned' }, 'Todo'), true);
+  assert.equal(lib.hasStatus({ name: 'In review', category: 'started' }, 'Todo'), false);
+  assert.equal(lib.hasStatus(null, 'Todo'), false);
 });
 
 test('blocked file: only other positive issue numbers', () => {
