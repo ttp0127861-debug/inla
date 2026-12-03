@@ -153,7 +153,7 @@ const commands = {
 
     const results = new Map();
     for (const pr of selection.prs) {
-      const dir = join(root, `fix-${pr.number}`);
+      const dir = ctx.artifactDir(root, `fix-${pr.number}`, selection.prs.length);
       let r;
       try {
         r = json(join(dir, 'result.json'));

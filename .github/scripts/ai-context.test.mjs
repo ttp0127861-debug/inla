@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ctx from './ai-context.mjs';
@@ -96,4 +97,16 @@ test('context carries rules, and skills only on request', () => {
   assert.doesNotMatch(rules, /SKILL\.md"/);
   assert.match(full, /quotation-lambda-patterns\/SKILL\.md"/);
   assert.equal(ctx.contextText([], { root }), '');
+});
+
+test('artifactDir: one artifact is extracted into root, several into root/<name>', () => {
+  const root = mkdtempSync(join(tmpdir(), 'artifact-'));
+  try {
+    assert.equal(ctx.artifactDir(root, 'review-87', 1), root);
+    assert.equal(ctx.artifactDir(root, 'review-87', 2), join(root, 'review-87'));
+    mkdirSync(join(root, 'review-87'));
+    assert.equal(ctx.artifactDir(root, 'review-87', 1), join(root, 'review-87'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -326,8 +326,9 @@ const commands = {
     const manualFlow = lib.usesManualFlow(agent);
     const comment = (number, text) =>
       gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
-    for (const number of JSON.parse(numbers).map(Number)) {
-      const dir = join(root, `${agent}-${number}`);
+    const list = JSON.parse(numbers).map(Number);
+    for (const number of list) {
+      const dir = ctx.artifactDir(root, `${agent}-${number}`, list.length);
       const fail = (reason) => {
         edit(number, manualFlow ? lib.claudeStateArgs(`${agent}-failed`) : ['--add-label', `${agent}-failed`, '--remove-label', agent]);
         const retry = manualFlow

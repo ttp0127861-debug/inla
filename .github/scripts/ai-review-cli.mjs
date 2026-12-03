@@ -160,7 +160,7 @@ const commands = {
     }
     const results = {};
     for (const pr of selection.prs) {
-      const dir = join(root, `review-${pr.number}`);
+      const dir = ctx.artifactDir(root, `review-${pr.number}`, selection.prs.length);
       const read = (file) => {
         try {
           return existsSync(join(dir, file)) ? json(join(dir, file)) : undefined;

@@ -215,3 +215,13 @@ export function contextText(areas, { skills = false, root = '.' } = {}) {
     `${body}\n`
   );
 }
+
+/**
+ * Folder of one job's artifact after `actions/download-artifact` with `pattern`. Several matches
+ * land in `root/<name>`, but a single match is extracted straight into `root`. Fall back to `root`
+ * only when exactly one artifact was expected, so files are never credited to the wrong item.
+ */
+export function artifactDir(root, name, expected) {
+  const dir = join(root, name);
+  return expected === 1 && !existsSync(dir) ? root : dir;
+}
