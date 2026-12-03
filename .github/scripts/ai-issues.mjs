@@ -15,6 +15,7 @@ export const LABELS = {
   'codex-failed': ['d93f0b', 'Codex không làm được'],
   claude: ['d4a373', 'Giao Claude Code làm'],
   'claude-failed': ['d93f0b', 'Claude Code không làm được'],
+  manual: ['8b5cf6', 'Cần người làm thủ công'],
 };
 
 /** Paths an automated change must not touch: terraform, migrations, .github, plus agent config and env files. */
@@ -252,6 +253,10 @@ export function parseVerdict(raw, number) {
 
 /** Agents that implement issues; each has its own label, `<agent>-failed` label and branch prefix. */
 export const AGENTS = { codex: 'Codex', claude: 'Claude Code' };
+/** Claude Code: issue cần làm tay thì gắn `manual`; làm xong thì gỡ mọi label của issue. Codex giữ cách cũ. */
+export const usesManualFlow = (agent) => agent === 'claude';
+/** File agent ghi ở gốc repo khi issue cần làm thủ công; nội dung là lý do. */
+export const MANUAL_FILE = '.ai-manual.md';
 export function agentOf(name) {
   const agent = String(name ?? '').trim() || 'codex';
   if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Agent không hợp lệ: ${agent}`);

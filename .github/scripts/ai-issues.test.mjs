@@ -216,6 +216,9 @@ test('agents: codex by default, claude has its own branches', () => {
   assert.equal(lib.agentOf(undefined), 'codex');
   assert.equal(lib.agentOf('claude'), 'claude');
   assert.throws(() => lib.agentOf('gemini'));
+  assert.equal(lib.usesManualFlow('claude'), true);
+  assert.equal(lib.usesManualFlow('codex'), false);
+  assert.ok(lib.LABELS.manual);
   const issues = [
     { number: 2, user: { login: lib.BOT } },
     { number: 3, user: { login: lib.BOT } },

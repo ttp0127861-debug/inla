@@ -13,6 +13,8 @@ on:
 permissions: {}
 
 # Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
+# Issue cần làm tay (Claude ghi .ai-manual.md, hoặc thay đổi chạm vùng cấm) được gắn label `manual`.
+# Làm xong: mở PR (Closes #N) và gỡ mọi label của issue; issue đóng khi PR được merge.
 # Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
 # Label khác dùng group riêng để không đẩy mất lần chạy đang chờ.
 concurrency:
@@ -76,7 +78,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp -r .github/scripts "$RUNNER_TEMP/scripts"
-          node .github/scripts/ai-issues-cli.mjs codex-prompt "$ISSUE" .github/prompts/codex-implement.md "$RUNNER_TEMP/prompt.md"
+          node .github/scripts/ai-issues-cli.mjs codex-prompt "$ISSUE" .github/prompts/codex-implement.md "$RUNNER_TEMP/prompt.md" \
+            .github/prompts/claude-implement-manual.md
       - name: Install dependencies
         run: |
           for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do

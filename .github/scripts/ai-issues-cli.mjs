@@ -223,10 +223,11 @@ const commands = {
     console.log('Issue sẽ làm:', numbers.join(', ') || '(không có)');
   },
 
-  'codex-prompt'(number, promptFile, outFile) {
+  // Prompt files after the first are appended to it (e.g. agent-specific rules).
+  'codex-prompt'(number, promptFile, outFile, ...extraFiles) {
     const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
     if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
-    const prompt = readFileSync(promptFile, 'utf8');
+    const prompt = [promptFile, ...extraFiles].map((f) => readFileSync(f, 'utf8')).join('\n');
     const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)), { skills: true });
     writeFileSync(outFile, `${prompt}\n${rules}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
   },
@@ -236,11 +237,15 @@ const commands = {
     mkdirSync(dir, { recursive: true });
     const finish = (status, reason) =>
       writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason }));
+    const manualFlow = lib.usesManualFlow(agent);
+    if (manualFlow && existsSync(lib.MANUAL_FILE)) {
+      return finish('manual', readFileSync(lib.MANUAL_FILE, 'utf8').trim() || 'Agent báo issue cần làm thủ công.');
+    }
     git('add', '-A');
     const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
     if (!paths.length) return finish('failed', `${agentName} không tạo thay đổi nào.`);
     const bad = lib.forbiddenPaths(paths);
-    if (bad.length) return finish('failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
+    if (bad.length) return finish(manualFlow ? 'manual' : 'failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
     const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff'], { maxBuffer: opts.maxBuffer });
     writeFileSync(join(dir, 'change.patch'), patch);
     const checks = lib.checksFor(paths);
@@ -262,9 +267,15 @@ const commands = {
         const text = `**${agentName} chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`${agent}\` hoặc chạy tay workflow với label của issue để thử lại.`;
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
+      const manual = (reason) => {
+        edit(number, ['--add-label', 'manual', '--remove-label', agent, '--remove-label', `${agent}-failed`]);
+        const text = `**Cần làm thủ công.** ${agentName} không tự làm issue này: ${String(reason).slice(0, 1500)}`;
+        gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
+      };
       attempt(`Xử lý issue #${number}`, () => {
         const file = join(dir, 'result.json');
         const result = existsSync(file) ? json(file) : { status: 'failed', reason: `Job ${agentName} lỗi hoặc hết thời gian, xem log.` };
+        if (result.status === 'manual' && lib.usesManualFlow(agent)) return manual(result.reason);
         if (result.status !== 'ok') return fail(result.reason);
         const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
         const branch = lib.branchFor(number, agent);
@@ -286,7 +297,11 @@ const commands = {
         const body = `${agentName} tự động làm theo issue.\n\n## Kiểm tra tự động\n${String(result.reason).slice(0, 3000)}\n\nCloses #${number}\n`;
         gh(['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', '-'], { input: lib.neutralizeMentions(body) });
         // Done: closing the PR must not restart the agent. Adding its label again does.
-        edit(number, ['--remove-label', agent, '--remove-label', `${agent}-failed`, '--remove-label', 'ready']);
+        // Claude Code: gỡ mọi label của issue; issue đóng khi PR (Closes #N) được merge.
+        const done = lib.usesManualFlow(agent)
+          ? issue.labels.map((l) => (typeof l === 'string' ? l : l.name))
+          : [agent, `${agent}-failed`, 'ready'];
+        if (done.length) edit(number, done.flatMap((l) => ['--remove-label', l]));
       });
     }
   },
