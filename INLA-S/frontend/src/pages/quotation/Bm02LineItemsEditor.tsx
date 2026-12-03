@@ -2244,6 +2244,20 @@ export function Bm02LineItemsEditor({
   rowsRef.current = rows;
   const displayRows = rows;
 
+  // Mốc lineNumber lớn nhất từng thấy trong phiên; chỉ reset khi sang một mã báo giá khác
+  // (null -> mã nháp vừa tạo ngầm thì giữ).
+  const maxSeenLineRef = useRef(0);
+  const seenQuotationCodeRef = useRef<string | null>(quotationCode);
+  if (seenQuotationCodeRef.current !== quotationCode) {
+    if (seenQuotationCodeRef.current != null) maxSeenLineRef.current = 0;
+    seenQuotationCodeRef.current = quotationCode;
+  }
+  maxSeenLineRef.current = Math.max(
+    maxSeenLineRef.current,
+    maxSavedLineNumber ?? 0,
+    ...rows.map((r) => r.lineNumber),
+  );
+
   useEffect(() => {
     setAttachmentsByLine({});
     setLineSalesLoad({});
@@ -2565,7 +2579,7 @@ export function Bm02LineItemsEditor({
   };
 
   const addRow = () => {
-    const next = Math.max(0, maxSavedLineNumber ?? 0, ...rows.map((r) => r.lineNumber)) + 1;
+    const next = Math.max(0, maxSeenLineRef.current, maxSavedLineNumber ?? 0, ...rows.map((r) => r.lineNumber)) + 1;
     onChange([...rows, emptyBm02LineItemDraft(next)]);
   };
 
