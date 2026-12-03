@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "passes", "problems"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["pass", "fail"] },
+    "summary": { "type": "string" },
+    "passes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "verdict", "notes"],
+        "properties": {
+          "name": { "type": "string", "enum": ["correctness", "security", "consistency"] },
+          "verdict": { "type": "string", "enum": ["pass", "fail"] },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pass", "location", "problem", "fix"],
+        "properties": {
+          "pass": { "type": "string", "enum": ["correctness", "security", "consistency"] },
+          "location": { "type": "string" },
+          "problem": { "type": "string" },
+          "fix": { "type": "string" }
+        }
+      }
+    }
+  }
+}

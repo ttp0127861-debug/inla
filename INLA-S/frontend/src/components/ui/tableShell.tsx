@@ -1,7 +1,3 @@
-export function tableShellClass(): string {
-  return "overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white shadow-[var(--shadow-card)]";
-}
-
 export function TableHead({ columns, wrapCells = true }: { columns: string[]; wrapCells?: boolean }) {
   const thClass = wrapCells
     ? "px-6 py-3 font-semibold whitespace-normal break-words [overflow-wrap:anywhere]"

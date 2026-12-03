@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import type { LineItem, QuotationLineItemSales } from "../../api/quotations";
-import { FieldSalesInlineHint, qaFieldSalesTrailing } from "../../components/ui/FieldSalesInfoButton";
+import { FieldSalesInlineHint } from "../../components/ui/FieldSalesInfoButton";
+import { qaFieldSalesTrailing } from "../../components/ui/qaFieldSalesTrailing";
 import { EditableOrViewField } from "../../components/ui/ViewOnlyField";
 import { salesReferenceForQaField, type QaSalesFieldKey } from "../../lib/qaSalesFieldReference";
 

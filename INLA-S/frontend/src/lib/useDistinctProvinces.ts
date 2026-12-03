@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ApiCustomer } from "../api/customers";
 
 export function distinctProvincesFrom(customers: readonly ApiCustomer[]): string[] {
@@ -21,11 +21,13 @@ export function mergeProvinceCustomers(existing: ApiCustomer[], incoming: ApiCus
 
 export function useDistinctProvinces(customers: ApiCustomer[] | null): string[] {
   const [accumulated, setAccumulated] = useState<ApiCustomer[]>([]);
+  const [mergedFrom, setMergedFrom] = useState<ApiCustomer[] | null>(null);
 
-  useEffect(() => {
-    if (!customers?.length) return;
-    setAccumulated((prev) => mergeProvinceCustomers(prev, customers));
-  }, [customers]);
+  // Gộp ngay trong render khi danh sách đổi, thay cho setState trong effect.
+  if (customers !== mergedFrom) {
+    setMergedFrom(customers);
+    if (customers?.length) setAccumulated((prev) => mergeProvinceCustomers(prev, customers));
+  }
 
   return useMemo(() => distinctProvincesFrom(accumulated), [accumulated]);
 }

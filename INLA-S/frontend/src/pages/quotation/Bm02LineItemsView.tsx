@@ -302,11 +302,14 @@ function summaryRowHeightAt(heights: number[], index: number): number {
  */
 function useQuotePageStickyTops(enabled: boolean): { viewportPx: number; cssPx: number } {
   const [tops, setTops] = useState({ viewportPx: 0, cssPx: 0 });
+  // Tắt đo → về 0 ngay trong render (thay cho setState trong effect).
+  const [measuredWhen, setMeasuredWhen] = useState(enabled);
+  if (measuredWhen !== enabled) {
+    setMeasuredWhen(enabled);
+    if (!enabled) setTops({ viewportPx: 0, cssPx: 0 });
+  }
   useEffect(() => {
-    if (!enabled) {
-      setTops({ viewportPx: 0, cssPx: 0 });
-      return;
-    }
+    if (!enabled) return;
     const measure = () => {
       const tabBar = document.querySelector<HTMLElement>("[data-quote-sticky-tabs]");
       const main = tabBar?.closest("main");
@@ -366,8 +369,8 @@ function recomputeBm02ScrollState(
   summaryHeights: number[],
   summaryEls: (HTMLTableRowElement | null)[],
   detailEls: Map<number, HTMLElement>,
-): { frozenCount: number; activeIndex: number } {
-  if (theadPx <= 0) return { frozenCount: 0, activeIndex: -1 };
+): { frozenCount: number; activeIndex: number; pinnedKey: string } {
+  if (theadPx <= 0) return { frozenCount: 0, activeIndex: -1, pinnedKey: "" };
 
   const containerTop = container.getBoundingClientRect().top;
   const containerBottom = bm02ViewportClip(container).bottom;
@@ -401,7 +404,15 @@ function recomputeBm02ScrollState(
     }
   }
 
-  return { frozenCount, activeIndex };
+  // Dòng tóm tắt đang dính đúng vị trí sticky (đo DOM ở đây, không đo trong render).
+  const pinned: number[] = [];
+  for (let i = 0; i < frozenCount; i += 1) {
+    const summaryTop = summaryEls[i]?.getBoundingClientRect().top ?? 0;
+    const stackViewportPx = stackTopForSummary(pageStickyTopPx, theadPx, summaryHeights, i, chromeBelowHeadPx);
+    if (Math.abs(summaryTop - stackViewportPx) < 2) pinned.push(i);
+  }
+
+  return { frozenCount, activeIndex, pinnedKey: pinned.join(",") };
 }
 
 type LineSalesLoadState = "idle" | "loading" | "loaded" | "error";
@@ -941,11 +952,15 @@ function Bm02BoxCategorySelect({
     }
   }, [disabled, value, onChange]);
 
+  // Đóng danh sách → bỏ mô tả đang hover, ngay trong render.
+  const [openBefore, setOpenBefore] = useState(open);
+  if (openBefore !== open) {
+    setOpenBefore(open);
+    if (!open) setHoveredValue(null);
+  }
+
   useEffect(() => {
-    if (!open) {
-      setHoveredValue(null);
-      return;
-    }
+    if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       if (rootRef.current?.contains(event.target as Node)) return;
       setOpen(false);
@@ -2351,6 +2366,9 @@ function ExpandedRowPanel({
   );
 }
 
+/** View chỉ đọc: onChange cố định để useCallback không đổi mỗi render. */
+const noopLineItemsChange: (next: Bm02LineItemDraft[]) => void = () => {};
+
 export function Bm02LineItemsView({
   rows,
   quotationCode = null,
@@ -2358,7 +2376,7 @@ export function Bm02LineItemsView({
   loadLineSalesDetail,
 }: Props) {
   const disabled = true;
-  const onChange: (next: Bm02LineItemDraft[]) => void = () => {};
+  const onChange = noopLineItemsChange;
   const canUploadImages = false;
   const formValidForUpload = false;
   const ensureQuotationForUpload = undefined;
@@ -2381,6 +2399,11 @@ export function Bm02LineItemsView({
   const [summaryRowHeights, setSummaryRowHeights] = useState<number[]>([]);
   const [frozenSummaryCount, setFrozenSummaryCount] = useState(0);
   const [activeDetailIndex, setActiveDetailIndex] = useState(-1);
+  const [pinnedSummaryKey, setPinnedSummaryKey] = useState("");
+  const pinnedSummaryIndexes = useMemo(
+    () => new Set(pinnedSummaryKey ? pinnedSummaryKey.split(",").map(Number) : []),
+    [pinnedSummaryKey],
+  );
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
   const [lineSalesLoad, setLineSalesLoad] = useState<Record<number, LineSalesLoadState>>({});
   const [lineSalesDetailByLine, setLineSalesDetailByLine] = useState<
@@ -2388,7 +2411,10 @@ export function Bm02LineItemsView({
   >({});
   const [attachmentsByLine, setAttachmentsByLine] = useState<Record<number, QuotationAttachment[]>>({});
   const rowsRef = useRef(rows);
-  rowsRef.current = rows;
+  // Ref cập nhật sau commit (layout effect chạy trước mọi effect đọc ref), không ghi ref trong render.
+  useLayoutEffect(() => {
+    rowsRef.current = rows;
+  });
   const displayRows = useMemo(() => {
     if (!disabled) return rows;
     return rows.map((row) => {
@@ -2397,14 +2423,20 @@ export function Bm02LineItemsView({
     });
   }, [rows, disabled, lineSalesDetailByLine]);
 
-  useEffect(() => {
+  // Đổi mã báo giá → reset toàn bộ theo mã ngay trong render (gate: chỉ reset theo quotationCode).
+  const [stateForCode, setStateForCode] = useState(quotationCode);
+  if (stateForCode !== quotationCode) {
+    setStateForCode(quotationCode);
     setLineSalesDetailByLine({});
     setAttachmentsByLine({});
     setLineSalesLoad({});
     setExpanded(new Set());
-  }, [quotationCode]);
+  }
 
-  useEffect(() => {
+  // lineKey đổi → chỉ bỏ số dòng đã xóa, ngay trong render (gate: không reset toàn bộ theo lineKey).
+  const [prunedForLineKey, setPrunedForLineKey] = useState(lineKey);
+  if (prunedForLineKey !== lineKey) {
+    setPrunedForLineKey(lineKey);
     const lineNumbers = new Set(
       lineKey
         .split(",")
@@ -2439,9 +2471,11 @@ export function Bm02LineItemsView({
     setLineSalesDetailByLine(pruneLineRecord);
     setAttachmentsByLine(pruneLineRecord);
     setLineSalesLoad(pruneLineRecord);
-  }, [lineKey]);
+  }
   const lineSalesLoadRef = useRef(lineSalesLoad);
-  lineSalesLoadRef.current = lineSalesLoad;
+  useLayoutEffect(() => {
+    lineSalesLoadRef.current = lineSalesLoad;
+  });
   const [collapsedDetailHint, setCollapsedDetailHint] = useState<{
     lineNumber: number;
     top: number;
@@ -2463,7 +2497,9 @@ export function Bm02LineItemsView({
     scrollWidth: number;
   } | null>(null);
   const hScrollOverlayRef = useRef(hScrollOverlay);
-  hScrollOverlayRef.current = hScrollOverlay;
+  useLayoutEffect(() => {
+    hScrollOverlayRef.current = hScrollOverlay;
+  });
 
   useEffect(() => {
     summaryRowMeasureRefs.current.length = rows.length;
@@ -2471,11 +2507,15 @@ export function Bm02LineItemsView({
 
   const measureSummaryHeights = theadPx > 0;
 
+  // Ngừng đo chiều cao dòng → xóa số đo ngay trong render.
+  const [measuredHeightsWhen, setMeasuredHeightsWhen] = useState(measureSummaryHeights);
+  if (measuredHeightsWhen !== measureSummaryHeights) {
+    setMeasuredHeightsWhen(measureSummaryHeights);
+    if (!measureSummaryHeights) setSummaryRowHeights([]);
+  }
+
   useEffect(() => {
-    if (!measureSummaryHeights) {
-      setSummaryRowHeights([]);
-      return;
-    }
+    if (!measureSummaryHeights) return;
     const measureAll = () => {
       setSummaryRowHeights(
         summaryRowMeasureRefs.current.map((rowEl) =>
@@ -2583,6 +2623,7 @@ export function Bm02LineItemsView({
     );
     setFrozenSummaryCount((prev) => (prev === next.frozenCount ? prev : next.frozenCount));
     setActiveDetailIndex((prev) => (prev === next.activeIndex ? prev : next.activeIndex));
+    setPinnedSummaryKey((prev) => (prev === next.pinnedKey ? prev : next.pinnedKey));
     updateHorizontalScrollChrome(next.activeIndex);
   }, [
     useSalesDraftChrome,
@@ -2846,15 +2887,7 @@ export function Bm02LineItemsView({
                   index,
                   summaryChromeBelowHeadPx,
                 );
-                const stackViewportPx = stackTopForSummary(
-                  pageStickyTopPx,
-                  theadPx,
-                  summaryRowHeights,
-                  index,
-                  summaryChromeBelowHeadPx,
-                );
-                const summaryTop = summaryRowMeasureRefs.current[index]?.getBoundingClientRect().top ?? 0;
-                const isPinned = freezeInStack && Math.abs(summaryTop - stackViewportPx) < 2;
+                const isPinned = freezeInStack && pinnedSummaryIndexes.has(index);
                 const highlighted = activeDetailIndex === index;
                 const skuBlockEnd = !isOpen;
                 const showCollapsedDetailHint = bm02ShowCollapsedDetailHint(row, disabled, isOpen);

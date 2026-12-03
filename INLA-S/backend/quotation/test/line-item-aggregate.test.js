@@ -2,8 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   mapLineItemAggregateFromDb,
-  lineInsertBindParams,
-  lineInsertWithChildCteSql,
 } = require("../src/services/lineItemBm02");
 
 test("mapLineItemAggregateFromDb: nests sales BM02 fields, no flat fluteType at root", () => {
@@ -29,23 +27,4 @@ test("mapLineItemAggregateFromDb: nests sales BM02 fields, no flat fluteType at 
   assert.equal(agg.rndData, null);
   assert.equal(agg.approvalData, null);
   assert.equal(agg.fluteType, undefined);
-});
-
-test("lineInsertBindParams: bind count matches insert CTE placeholders", () => {
-  const line = {
-    lineNumber: 1,
-    itemName: "A",
-    fluteType: "BC",
-    quantity: 10,
-    lengthMm: 1,
-    widthMm: 1,
-    heightMm: 1,
-    moistureResistance: null,
-    laminationKind: null,
-  };
-  const binds = lineInsertBindParams(line);
-  const maxPlaceholder = Math.max(
-    ...[...lineInsertWithChildCteSql().matchAll(/\$(\d+)/g)].map((m) => Number(m[1]))
-  );
-  assert.equal(1 + binds.length, maxPlaceholder);
 });

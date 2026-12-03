@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
-import { SkeletonBar, skeletonCell, type SkeletonPreset } from "./Skeleton";
+import { SkeletonBar, type SkeletonPreset } from "./Skeleton";
+import { skeletonCell } from "./skeletonCell";
 import { DEFAULT_TABLE_EMPTY_MESSAGE, TableEmptyRow } from "./TableEmptyState";
-import { tableShellClass, TableHead } from "./tableShell";
+import { TableHead } from "./tableShell";
+import { tableShellClass } from "./tableShellClass";
 
 export function DataTable({
   columns,

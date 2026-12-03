@@ -650,49 +650,6 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
-  /quotations/{code}/line-items/{lineNumber}/attachments/sales:
-    parameters:
-      - $ref: "#/components/parameters/QuotationCode"
-      - name: lineNumber
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 1
-    get:
-      operationId: listSalesLineAttachments
-      tags: [Attachments]
-      summary: List sales attachments for one line
-      description: |
-        Same list as the former `GET /quotations/{code}/attachments` filtered to this line and `section=sales`.
-        `cycleId` is not a parameter. Pagination query `page` and `pageSize` still apply.
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/PageSize"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [attachments, page, pageSize, total]
-                properties:
-                  attachments:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Attachment"
-                  page:
-                    type: integer
-                    default: 1
-                  pageSize:
-                    type: integer
-                    default: 20
-                  total:
-                    type: integer
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/attachments/confirm:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -1972,6 +1929,13 @@ components:
         lineNumber:
           type: integer
           minimum: 1
+        attachments:
+          type: array
+          description: |
+            Files of section `sales` for this line, not soft-deleted, sorted by `uploadedAt` descending.
+            Read from the database only (no S3 call). Not paginated (max 5).
+          items:
+            $ref: "#/components/schemas/Attachment"
         boxCategory:
           type: string
           nullable: true

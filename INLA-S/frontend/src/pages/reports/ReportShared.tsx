@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
-import { Badge, statusTone } from "../../components/ui/Badge";
+import { Badge } from "../../components/ui/Badge";
+import { statusTone } from "../../components/ui/badgeTone";
 import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { DataTable } from "../../components/ui/DataTable";
 import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
@@ -98,11 +99,11 @@ export function OperationsDetailTable({ rows, loading }: { rows: OpsDetailRow[];
       skeletonCells={["link", "barWide", "barNarrow", "pill", "pill", "barNarrow"]}
       columns={["Mã Báo giá", "Khách hàng", "Loại vòng", "Trạng thái workflow", "Trạng thái SLA", "Thời gian đã xử lý"]}
       rows={rows.map((row) => [
-        <QuoteCodeLink code={row.code} />,
+        <QuoteCodeLink key="code" code={row.code} />,
         row.customerName,
-        <CycleTypeBadge cycleType={row.cycleType} />,
-        <WorkflowStatusBadge status={row.workflowStatus} />,
-        <SlaIndicatorBadge state={row.slaState} />,
+        <CycleTypeBadge key="cycle" cycleType={row.cycleType} />,
+        <WorkflowStatusBadge key="workflow" status={row.workflowStatus} />,
+        <SlaIndicatorBadge key="sla" state={row.slaState} />,
         row.processedLabel,
       ])}
     />
@@ -121,12 +122,11 @@ export function DonutChart({
   centerLabel: string;
 }) {
   const total = segments.reduce((sum, item) => sum + item.value, 0) || 1;
-  let cursor = 0;
   const gradient = segments
-    .map((segment) => {
-      const start = (cursor / total) * 100;
-      cursor += segment.value;
-      const end = (cursor / total) * 100;
+    .map((segment, index) => {
+      const before = segments.slice(0, index).reduce((sum, item) => sum + item.value, 0);
+      const start = (before / total) * 100;
+      const end = ((before + segment.value) / total) * 100;
       return `${segment.color} ${start}% ${end}%`;
     })
     .join(", ");

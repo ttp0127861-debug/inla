@@ -1,21 +1,21 @@
 ---
 name: terraform-plan-gate
-description: Two-layer gate — plan approved before editing .tf, terraform plan approved before apply/destroy/import. Use for any infra change — sửa terraform, apply.
+description: Terraform gate — edit .tf directly (no plan approval), terraform plan approved before apply/destroy/import. Use for any infra change — sửa terraform, apply.
 ---
 
 # Terraform plan gate
 
 `apply` changes real AWS resources. Some edits force **destroy + recreate** (e.g. replacing a Cognito user pool loses all users; deleting a bucket loses files). Never edit and apply in one step.
 
-## Layer 1 — implementation plan (before editing `.tf`)
+## Step 1 — edit `.tf` (no approval needed)
 
 1. **Understand** — read only the stack(s) involved and the hub skill [terraform](../terraform/SKILL.md) (`../terraform/references/`). No repo-wide scan.
 2. **Clarify** — unclear scope, naming, or which stack → stop and ask with options (Recommended first).
-3. **Plan** — reply with the template below. **No** write/delete/mutating commands in this turn.
-4. **Approve** — wait for explicit approval (approve, OK, làm đi, triển khai…). Then edit.
+3. **Edit** — change the `.tf` files directly; no plan approval. Then run `terraform fmt` and `terraform validate` in each affected stack.
+4. **Report** — reply with the summary below. It is information for the user, not a request for approval to edit.
 
 ```markdown
-## Implementation plan (Terraform)
+## Change summary (Terraform)
 
 ### Goal
 [One sentence]
@@ -34,13 +34,13 @@ description: Two-layer gate — plan approved before editing .tf, terraform plan
 - Data loss / downtime / IAM widening / cost
 
 ### Verify
-terraform fmt -check; terraform validate; terraform plan (per stack)
+terraform fmt -check; terraform validate (done) · terraform plan (per stack, before apply)
 
-### Approval
-Reply **approve** to edit files. Apply needs a second approval after `terraform plan`.
+### Next
+Apply needs approval of the `terraform plan` summary (step 2).
 ```
 
-## Layer 2 — plan output (before `apply` / `destroy` / `import` / state commands)
+## Step 2 — plan output (before `apply` / `destroy` / `import` / state commands)
 
 1. Run `terraform plan` in each affected stack (after edits, `init` if needed).
 2. Summarize for the user:
@@ -53,6 +53,6 @@ Reply **approve** to edit files. Apply needs a second approval after `terraform 
 
 ## Approval rules
 
-- Layer 1 approval does **not** approve apply.
-- "apply luôn", "skip plan" do not bypass layer 2 when the plan shows **destroy or replace** — restate those resources and ask once more.
-- Read-only tasks (review, explain, `plan`, `output`, `validate`, `fmt -check`) skip both layers.
+- Editing `.tf` needs no approval; a request to edit does **not** approve apply.
+- "apply luôn", "skip plan" do not bypass step 2 when the plan shows **destroy or replace** — restate those resources and ask once more.
+- Read-only tasks (review, explain, `plan`, `output`, `validate`, `fmt -check`) skip the gate.

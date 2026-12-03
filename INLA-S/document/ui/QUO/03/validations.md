@@ -8,7 +8,7 @@
 
 Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-routing.md).
 
-Rule dùng chung với tạo mới (ai được sửa, khách/liên hệ, dirty, BM02, ba ngưỡng nút, lưu nháp, lưu & xử lý, upload, hủy, banner): [QUO-02](../02/validations.md).
+Rule dùng chung với tạo mới (ai được sửa, khách/liên hệ, dirty, BM02, ba ngưỡng nút, lưu nháp, lưu & xử lý, đính kèm file, hủy, banner/toast): [QUO-02](../02/validations.md).
 
 Các mục dưới đây chỉ có trên edit.
 
@@ -23,6 +23,8 @@ Hard guard nằm ngoài form: `!canSalesEditDraft(user)` → `/shared/forbidden`
 `useQuotationCode()` đọc `:code`. Hợp lệ khi là mã `QUO-YYMMDD-XXX-NN` (`XXX` 3 chữ số, `NN` từ 01 đến 99). Không có code, hoặc không khớp: form render `null`.
 
 ## Tải báo giá
+
+Nếu hàng đợi lưu nền đang lưu mã này: hiện *"Đang lưu bản nháp…"* (skeleton) và chỉ gọi `getQuotation` khi job xong.
 
 Edit bắt đầu `loading`. Đang tải: `aria-busy` *"Đang tải báo giá"*, skeleton khách hàng và BM02. **Hủy** thành nút disabled, không phải link. **Lưu nháp** / **Lưu & xử lý** cũng khóa (`formHydrating`).
 
@@ -50,14 +52,11 @@ Effect load hủy khi unmount (`active = false`).
 
 ## Lưu nháp trên edit
 
-Cùng các check với create ([QUO-02](../02/validations.md)), gồm catalog validation dòng BM02. Khác ở bước ghi:
+Cùng các check và hàng đợi với create ([QUO-02](../02/validations.md), mục «Lưu nháp»): validation định dạng, không dùng catalog submit. Khác ở bước ghi:
 
-- `updateQuotationDraft(editCode, body)`.
-- Cập nhật `clonedFromSnapshotId` và `currentCycleId` từ response.
-- Chốt baseline = canonical form hiện tại.
-- Banner *"Đã lưu nháp."* Ở lại `/quotations/{code}/edit`. Không `navigate`.
-
-`CONFLICT` xử lý giống create: banner lỗi API và banner phiên bản đã thay đổi. Không có nút tải lại.
+- `PUT /quotations/{code}` gửi mọi SKU.
+- Dòng chưa mở (chưa tải sales) gửi `includesSalesDetail: false` để giữ nguyên dữ liệu sales đã lưu.
+- Chuyển về dashboard (`homeFor(groups)`) ngay, không chờ API. Không còn baseline hay banner tại chỗ; kết quả báo bằng toast.
 
 ## Lưu & xử lý trên edit
 
@@ -65,7 +64,7 @@ Cùng các check với create ([QUO-02](../02/validations.md)), gồm catalog va
 
 ## Upload
 
-`quotationCode` truyền vào `LineItemsEditor` là `editCode`. `ensureQuotationForUpload` trả mã đó, không gọi `createQuotation`.
+Theo mục «Đính kèm file trên form nháp» của [QUO-02](../02/validations.md): chọn file chỉ vào danh sách chờ; upload chạy trong hàng đợi, song song với `PUT /quotations/{code}`.
 
 ## Test cover edit
 
@@ -75,4 +74,9 @@ Cùng các check với create ([QUO-02](../02/validations.md)), gồm catalog va
 - Route `/quotations/QUO-261201-963-01/edit`.
 - Kỳ vọng `navigate("/quotations/QUO-261201-963-01", { replace: true })`.
 
-Không có test cho: code URL không hợp lệ (render `null`), owner → forbidden, 404/403, hydrate, lưu nháp ở lại trang, hay submit từ edit. Hai case create và test model nằm ở [QUO-02](../02/validations.md).
+Case mới (thêm ở T11–T18):
+
+- Dòng chưa mở không ghi đè sales (`includesSalesDetail: false`).
+- Màn sửa chờ job đang lưu mã đó rồi mới gọi `getQuotation`.
+
+Không có test cho: code URL không hợp lệ (render `null`), owner → forbidden, 404/403, hydrate, hay submit từ edit. Hai case create và test model nằm ở [QUO-02](../02/validations.md).

@@ -1,0 +1,140 @@
+name: Claude Review PRs
+
+on:
+  schedule:
+    - cron: '47 0 * * *' # 07:47 giờ Việt Nam
+  workflow_dispatch:
+
+permissions: {}
+
+# Gom issue đang ở status «In review» (status có sẵn của GitHub issue), review các PR mở đóng issue đó (Closes #N).
+# Review 3 lượt bằng skill của repo: inla-code-review, inla-security-review, inla-cross-module-consistency.
+# Đạt: squash merge PR, đóng issue, xóa mọi label (giữ P0–P3), gắn `claude-resolve`.
+# Không đạt: comment yêu cầu sửa vào issue và PR, đổi status issue về Todo, xóa mọi label (giữ P0–P3), gắn `claude-review-failed`.
+# Chỉ xét issue và PR của bot hoặc người có quyền ghi repo; PR phải vào main, không phải draft, không từ fork.
+concurrency:
+  group: claude-review
+  cancel-in-progress: false
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.select.outputs.prs }}
+      selection: ${{ steps.select.outputs.selection }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ai-review-cli.mjs select
+
+  # Không có quyền ghi; Claude chỉ có công cụ đọc và không có token GitHub.
+  # Script, prompt và rule lấy từ main (trusted/), code PR nằm ở pr/ và coi là dữ liệu không tin cậy.
+  review:
+    name: review PR #${{ matrix.pr.number }}
+    needs: select
+    if: needs.select.outputs.prs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        pr: ${{ fromJSON(needs.select.outputs.prs) }}
+    env:
+      PR: ${{ toJSON(matrix.pr) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.pr.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_CLAUDE: ${{ secrets.CLAUDE_REVIEW_OAUTH_TOKEN != '' }}
+        run: '[ "$HAS_CLAUDE" = true ] || { echo "::error::Thiếu secret CLAUDE_REVIEW_OAUTH_TOKEN"; exit 1; }'
+      - name: Keep a copy of the trusted scripts
+        run: cp -r trusted/.github "$RUNNER_TEMP/trusted-github"
+      - name: Build prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" prompt "$PR" pr trusted "$RUNNER_TEMP/trusted-github/prompts/claude-review.md" "$RUNNER_TEMP/out"
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      # Skill review (inla-code-review, inla-security-review, inla-cross-module-consistency) lấy từ main, cài ở cấp user.
+      # Claude chạy với --setting-sources user nên không nạp .claude/ của PR.
+      - name: Install review skills from main
+        run: |
+          mkdir -p "$HOME/.claude/skills"
+          for skill in inla-code-review inla-security-review inla-cross-module-consistency; do
+            test -f "trusted/.claude/skills/$skill/SKILL.md" || { echo "::error::Thiếu skill $skill trên main"; exit 1; }
+            cp -r "trusted/.claude/skills/$skill" "$HOME/.claude/skills/"
+          done
+      # Claude chạy trước khi cài dependencies hay chạy code của PR, để code PR không đụng được tới token.
+      - name: Review with Claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_REVIEW_OAUTH_TOKEN }}
+          CLAUDE_REVIEW_MODEL: ${{ vars.CLAUDE_REVIEW_MODEL }} # để trống = opus
+        run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" claude pr "$RUNNER_TEMP/trusted-github/prompts/claude-review.schema.json" "$RUNNER_TEMP/out"
+      - name: Install dependencies
+        run: |
+          for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
+            npm ci --prefix "pr/INLA-S/$dir" --no-audit --no-fund
+          done
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: Run checks
+        run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" checks "$PR" pr "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: review-${{ matrix.pr.number }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+
+  apply:
+    needs: [select, review]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.prs != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: review-*
+          path: ${{ runner.temp }}/results
+      - name: Merge or send back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SELECTION: ${{ needs.select.outputs.selection }}
+        run: node .github/scripts/ai-review-cli.mjs apply "$RUNNER_TEMP/results"

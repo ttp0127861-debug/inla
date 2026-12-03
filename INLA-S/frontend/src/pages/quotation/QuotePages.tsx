@@ -67,15 +67,8 @@ import {
 } from "./QaMetricSalesField";
 import { RndFluteKindField } from "./RndFluteKindField";
 import { PalletDiagramBlock } from "./PalletDiagramBlock";
-import {
-  LineCollapseToggle,
-  patchQaLine,
-  patchRndLine,
-  PRINT_TITLES,
-  qaRndAnalysisToggleClass,
-  qaRndFakeLinkLabelClass,
-  qaRndNestedSectionToggleClass,
-} from "./quoteQaShared";
+import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, qaRndNestedSectionToggleClass } from "./quoteQaShared";
+import { patchQaLine, patchRndLine, PRINT_TITLES } from "./quoteQaHelpers";
 import {
   putQuotationLineItemQa,
   putQuotationLineItemRnd,
@@ -115,22 +108,13 @@ import {
   validateQaLines,
   validateRndLines,
 } from "../../lib/qaRndLineData";
-import { consolidationLinePayload, PriceFormatGrid, pricesFromLineItems } from "./PriceFormatGrid";
-import {
-  QuotationLayout,
-  quoteHref,
-  useQuotationContext,
-  useQuotationDetail,
-  useQuotationDetailWhenReady,
-} from "./quotationContext";
+import { PriceFormatGrid } from "./PriceFormatGrid";
+import { consolidationLinePayload, pricesFromLineItems } from "./priceFormatGridPayload";
+import { quoteHref, useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
+import { QuotationLayout } from "./QuotationLayout";
 import { QuoteRequestViewLoading } from "./QuoteRequestViewLoading";
-import {
-  businessOutcomeListCell,
-  QuotationCloneCell,
-  QuotationCodeLink,
-  QuotationDeleteDraftDialog,
-  QuotationDraftDeleteCell,
-} from "./quotationListUi";
+import { QuotationCloneCell, QuotationCodeLink, QuotationDeleteDraftDialog, QuotationDraftDeleteCell } from "./quotationListUi";
+import { businessOutcomeListCell } from "./quotationListHelpers";
 import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import {
   canDirectorDecide,
@@ -144,6 +128,7 @@ import {
 import { nullIfBlank } from "./sales/salesDraftFormModel";
 import { SaleQuoteForm } from "./sales/SaleQuoteForm";
 import { SaleViewForm } from "./sales/SaleViewForm";
+import { isAdmin } from "./quoteGroups";
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -161,10 +146,6 @@ function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: s
   const toneClass =
     tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
   return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
-}
-
-export function isAdmin(groups: string[]): boolean {
-  return groups.includes("ADMIN");
 }
 
 type ListFilters = {
@@ -187,10 +168,16 @@ export function QuoteListPage() {
   const [draft, setDraft] = useState<ListFilters>(emptyFilters);
   const [applied, setApplied] = useState<ListFilters>(emptyFilters);
 
-  useEffect(() => {
-    let active = true;
+  // Bộ lọc áp dụng đổi → bật lại loading ngay trong render, không set trong effect.
+  const [loadingFor, setLoadingFor] = useState(applied);
+  if (loadingFor !== applied) {
+    setLoadingFor(applied);
     setLoading(true);
     setError(null);
+  }
+
+  useEffect(() => {
+    let active = true;
     listQuotations({
       q: applied.q || undefined,
       workflowStatus: (applied.workflowStatus || undefined) as WorkflowStatus | undefined,
@@ -1135,9 +1122,8 @@ function QuoteQaPageBody() {
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
   const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() => buildQaLineState(detail));
   const [rndLineRows, setRndLineRows] = useState<RndLinePayload[]>(() => buildRndLineState(detail));
-  const [minutes, setMinutes] = useState<DevelopmentMinutes | null>(() =>
-    detail.developmentMinutes ? flattenMinutes(detail.developmentMinutes) : null,
-  );
+  // Biên bản nạp khi mở nội dung R&D (loadDevelopmentMinutes); lúc mount luôn là null.
+  const [minutes, setMinutes] = useState<DevelopmentMinutes | null>(null);
   const [minutesReady, setMinutesReady] = useState(false);
   const [expandedLines, setExpandedLines] = useState<Set<number>>(() => new Set());
   const [salesByLine, setSalesByLine] = useState<Record<number, QuotationLineItemSales>>({});
@@ -1146,6 +1132,22 @@ function QuoteQaPageBody() {
   const developmentMinutesLoadCodeRef = useRef<string | null>(null);
   const prevQuotationCodeRef = useRef<string | null>(null);
   const qaHydrateInFlightRef = useRef<Set<number>>(new Set());
+  const [printKind, setPrintKind] = useState<"qa" | "rnd" | null>(null);
+  const [printLineNumber, setPrintLineNumber] = useState<number | null>(null);
+
+  // Đổi mã báo giá → reset state theo mã ngay trong render; effect chỉ xóa cache và ref.
+  const [stateForCode, setStateForCode] = useState(code);
+  if (stateForCode !== code) {
+    setStateForCode(code);
+    setExpandedLines(new Set());
+    setSalesByLine({});
+    setDirtyQaLines(new Set());
+    setDirtyRndLines(new Set());
+    setPrintLineNumber(null);
+    setPrintKind(null);
+    setMinutesReady(false);
+    setMinutes(null);
+  }
 
   useEffect(() => {
     const previous = prevQuotationCodeRef.current;
@@ -1155,13 +1157,7 @@ function QuoteQaPageBody() {
       clearQuotationLineRndCache(previous);
     }
     prevQuotationCodeRef.current = code;
-    setExpandedLines(new Set());
-    setSalesByLine({});
-    setDirtyQaLines(new Set());
-    setDirtyRndLines(new Set());
     qaHydrateInFlightRef.current = new Set();
-    setPrintLineNumber(null);
-    setPrintKind(null);
   }, [code]);
 
   const applyQaRowFromDetail = useCallback(
@@ -1282,8 +1278,6 @@ function QuoteQaPageBody() {
     [hydrateLineOnExpand],
   );
 
-  const [printKind, setPrintKind] = useState<"qa" | "rnd" | null>(null);
-  const [printLineNumber, setPrintLineNumber] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1296,15 +1290,16 @@ function QuoteQaPageBody() {
   const qaFormEditable = qaLineFormEditable(detail, canEditQa);
   const rndFormEditable = rndLineFormEditable(detail, canEditRnd);
 
-  useEffect(() => {
+  // Detail mới → dựng lại dòng QA/R&D ngay trong render.
+  const [lineRowsForDetail, setLineRowsForDetail] = useState(detail);
+  if (lineRowsForDetail !== detail) {
+    setLineRowsForDetail(detail);
     setQaLineRows(buildQaLineState(detail));
     setRndLineRows(buildRndLineState(detail));
-  }, [detail]);
+  }
 
   useEffect(() => {
     developmentMinutesLoadCodeRef.current = null;
-    setMinutesReady(false);
-    setMinutes(null);
   }, [code]);
 
   const loadDevelopmentMinutes = useCallback(() => {
@@ -1327,7 +1322,10 @@ function QuoteQaPageBody() {
       });
   }, [code, detail.developmentMinutes]);
 
-  useEffect(() => {
+  // Danh sách dòng đổi → bỏ số dòng không còn, ngay trong render.
+  const [prunedForLines, setPrunedForLines] = useState(lines);
+  if (prunedForLines !== lines) {
+    setPrunedForLines(lines);
     const nums = new Set(lines.map((l) => l.lineNumber));
     const prune = (prev: Set<number>) => {
       const kept = new Set([...prev].filter((lineNumber) => nums.has(lineNumber)));
@@ -1337,7 +1335,7 @@ function QuoteQaPageBody() {
     setExpandedLines(prune);
     setDirtyQaLines(prune);
     setDirtyRndLines(prune);
-  }, [lines]);
+  }
 
   const canPersistQa =
     canEditQa &&

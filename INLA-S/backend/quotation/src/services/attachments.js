@@ -59,41 +59,6 @@ async function lineBelongsToQuotation(code, lineNumber) {
   return result.rows.length > 0;
 }
 
-async function listAttachments(row, { lineNumber, section }, pagination) {
-  const code = quotationCode(row);
-  const params = [code];
-  const where = ["quotation_code = $1", "deleted_at IS NULL"];
-  if (lineNumber != null) {
-    params.push(lineNumber);
-    where.push(`line_number = $${params.length}`);
-  }
-  if (section) {
-    params.push(section);
-    where.push(`section = $${params.length}::attachment_section_enum`);
-  }
-  const whereSql = where.join(" AND ");
-  const countResult = await query(
-    `SELECT count(*)::int AS total FROM quotation_attachments WHERE ${whereSql}`,
-    params
-  );
-  params.push(pagination.pageSize);
-  const limitIdx = params.length;
-  params.push(pagination.offset);
-  const offsetIdx = params.length;
-  const result = await query(
-    `SELECT * FROM quotation_attachments WHERE ${whereSql}
-     ORDER BY uploaded_at DESC
-     LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
-    params
-  );
-  return {
-    attachments: result.rows.map(mapAttachment),
-    page: pagination.page,
-    pageSize: pagination.pageSize,
-    total: countResult.rows[0].total,
-  };
-}
-
 async function confirmUpload(event, row, body) {
   const code = quotationCode(row);
   if (!storageKeyMatchesQuotation(body.storageKey, code, body.lineNumber, body.section, body.fileName)) {
@@ -172,7 +137,6 @@ async function softDeleteAttachment(event, row, attachmentId) {
 }
 
 module.exports = {
-  listAttachments,
   confirmUpload,
   softDeleteAttachment,
   expectedStorageKey,

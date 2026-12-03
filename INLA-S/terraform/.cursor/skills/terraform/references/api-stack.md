@@ -39,7 +39,7 @@ Single **HTTP API** (API Gateway v2) with Cognito JWT authorizer, four Lambdas:
 
 - Route: `POST /storage/presign` (JWT authorizer, same HTTP API).
 - S3 Lambda env: `ATTACHMENTS_BUCKET` (attachments bucket id), `ALLOWED_KEY_PREFIXES`; **`DATABASE_URL` required by the backend s3 rules** (needs checking in the repo).
-- Backend s3 rules also expect presign GET and delete-object routes (paths from `backend/s3/openapi.yaml`) — not present here yet; **needs checking in the repo**, add only via the plan gate.
+- Backend s3 rules also expect presign GET and delete-object routes (paths from `backend/s3/openapi.yaml`) — not present here yet; **needs checking in the repo**; apply only via the plan gate.
 
 ## Deploy flow
 

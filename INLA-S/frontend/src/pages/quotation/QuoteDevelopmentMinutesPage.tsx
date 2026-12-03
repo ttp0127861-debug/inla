@@ -85,10 +85,16 @@ function QuoteDevelopmentMinutesPageBody() {
   const qaLineMirror = buildQaLineState(detail);
   const rndLineMirror = buildRndLineState(detail);
 
-  useEffect(() => {
-    let active = true;
+  // Mã hoặc biên bản trong detail đổi → bật lại loading ngay trong render, không set trong effect.
+  const [loadingFor, setLoadingFor] = useState({ code, source: detail.developmentMinutes });
+  if (loadingFor.code !== code || loadingFor.source !== detail.developmentMinutes) {
+    setLoadingFor({ code, source: detail.developmentMinutes });
     setLoading(true);
     setError(null);
+  }
+
+  useEffect(() => {
+    let active = true;
     getDevelopmentMinutes(code)
       .then((result) => {
         if (!active) return;

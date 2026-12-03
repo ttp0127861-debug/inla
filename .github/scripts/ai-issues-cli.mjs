@@ -1,6 +1,6 @@
 // Commands used by the workflows. Every child process gets an argument array: no shell, no interpolation.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
@@ -212,59 +212,166 @@ const commands = {
     for (const label of labels) {
       for (const i of issuesOf(`state=open&labels=${encodeURIComponent(label)}`)) byNumber.set(i.number, i);
     }
-    const issues = [...byNumber.values()];
+    let issues = [...byNumber.values()];
     console.log(`Label: ${labels.join(', ')} — ${issues.length} issue mở.`);
+    // Claude Code: chỉ issue có status (issue status của GitHub, như Claude Review) = ISSUE_STATUS.
+    const wanted = (process.env.ISSUE_STATUS ?? '').trim();
+    if (lib.usesManualFlow(agent) && wanted && issues.length) {
+      const [owner, name] = repo.split('/');
+      const query = lib.issueStatusQuery(issues.map((i) => i.number));
+      const answer = gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]);
+      const statuses = lib.issueStatuses(JSON.parse(answer));
+      if ([...statuses.values()].every((s) => s == null)) {
+        console.log('::warning::Không đọc được status của issue nào. Repo đã bật issue status chưa?');
+      }
+      issues = issues.filter((i) => {
+        const status = statuses.get(i.number) ?? null;
+        if (lib.hasStatus(status, wanted)) return true;
+        console.log(`Bỏ qua #${i.number}: status = ${status?.name ?? '(trống)'}`);
+        return false;
+      });
+      console.log(`Status ${wanted}: ${issues.length} issue.`);
+    }
     const branches = list('pulls?state=open&per_page=100').map((p) => p.head.ref);
     for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
       console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);
     }
     const numbers = lib.selectForCodex(issues, branches, 10, agent);
+    // Claude Code: bắt đầu làm thì gỡ label đã dùng để tìm ra issue và gắn `claude-working`.
+    if (lib.usesManualFlow(agent) && numbers.length) {
+      ensureLabels();
+      for (const n of numbers) {
+        const have = (byNumber.get(n).labels ?? []).map((l) => (typeof l === 'string' ? l : l.name));
+        const lookup = labels.filter((l) => have.includes(l));
+        try {
+          edit(n, [...lookup.flatMap((l) => ['--remove-label', l]), '--add-label', 'claude-working']);
+        } catch (error) {
+          console.log(`::warning::Không đổi được label #${n}: ${String(error.stderr || error.message).split('\n')[0]}`);
+        }
+      }
+    }
     output('issues', JSON.stringify(numbers));
     console.log('Issue sẽ làm:', numbers.join(', ') || '(không có)');
   },
 
-  'codex-prompt'(number, promptFile, outFile) {
+  // Prompt files after the first are appended to it (e.g. agent-specific rules).
+  'codex-prompt'(number, promptFile, outFile, ...extraFiles) {
     const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
     if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
-    const prompt = readFileSync(promptFile, 'utf8');
+    const prompt = [promptFile, ...extraFiles].map((f) => readFileSync(f, 'utf8')).join('\n');
     const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)), { skills: true });
-    writeFileSync(outFile, `${prompt}\n${rules}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
+    // Claude Code: danh sách issue mở để chỉ ra issue mà issue này phụ thuộc vào.
+    const open = lib.usesManualFlow(agent)
+      ? `## Issue đang mở (P0 cao nhất, mặc định P3)\n${issuesOf('state=open')
+          .filter((i) => i.number !== issue.number)
+          .map((i) => `- #${i.number} P${lib.priorityOf(i)}: ${lib.neutralizeMentions(i.title)}`)
+          .join('\n') || '(không có)'}\n`
+      : '';
+    writeFileSync(outFile, `${prompt}\n${rules}\n${open}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
   },
 
   // Runs after the agent in the job without write access. Writes change.patch and result.json.
   'codex-collect'(number, dir) {
     mkdirSync(dir, { recursive: true });
-    const finish = (status, reason) =>
-      writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason }));
+    const finish = (status, reason, extra = {}) =>
+      writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason, ...extra }));
+    const manualFlow = lib.usesManualFlow(agent);
+    // Secret the agent could read (env of this step); nothing containing it leaves the job.
+    const secrets = [process.env.DATABASE_URL_DEV_READONLY];
+    // Comment kết quả (.ai-comment.md): bỏ khỏi thay đổi, workflow publish đăng lên issue.
+    let comment = '';
+    if (manualFlow && existsSync(lib.COMMENT_FILE)) {
+      comment = readFileSync(lib.COMMENT_FILE, 'utf8').trim().slice(0, lib.MAX_COMMENT);
+      rmSync(lib.COMMENT_FILE);
+      if (lib.leakedSecrets(comment, secrets).length) return finish('failed', 'Comment của agent chứa secret, đã bỏ.');
+      if (comment) writeFileSync(join(dir, 'comment.md'), comment);
+    }
+    if (manualFlow && existsSync(lib.BLOCKED_FILE)) {
+      const blocked = lib.parseBlocked(readFileSync(lib.BLOCKED_FILE, 'utf8'), number);
+      if (blocked) return finish('blocked', blocked.reason, { dependsOn: blocked.dependsOn });
+      return finish('manual', `${lib.BLOCKED_FILE} không hợp lệ hoặc không có issue phụ thuộc.`);
+    }
+    if (manualFlow && existsSync(lib.MANUAL_FILE)) {
+      return finish('manual', readFileSync(lib.MANUAL_FILE, 'utf8').trim() || 'Agent báo issue cần làm thủ công.');
+    }
     git('add', '-A');
     const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
-    if (!paths.length) return finish('failed', `${agentName} không tạo thay đổi nào.`);
-    const bad = lib.forbiddenPaths(paths);
-    if (bad.length) return finish('failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
+    if (!paths.length) {
+      if (comment) return finish('answered', 'Không có thay đổi code; kết quả ở comment.');
+      return finish('failed', `${agentName} không tạo thay đổi nào.`);
+    }
+    const bad = lib.forbiddenPaths(paths, agent);
+    if (bad.length) return finish(manualFlow ? 'manual' : 'failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
     const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff'], { maxBuffer: opts.maxBuffer });
+    if (lib.leakedSecrets(patch.toString('utf8'), secrets).length) return finish('failed', 'Thay đổi chứa secret, đã bỏ.');
     writeFileSync(join(dir, 'change.patch'), patch);
-    const checks = lib.checksFor(paths);
+    const checks = [
+      ...lib.checksFor(paths).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
+      ...(lib.canEditTerraform(agent)
+        ? lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(d, '.terraform.lock.hcl'))))
+        : []),
+    ];
     const failed = checks.filter(
-      (c) => spawnSync('npm', ['run', c.script], { cwd: c.dir, stdio: 'inherit', timeout: 15 * 60 * 1000 }).status !== 0,
+      (c) => spawnSync(c.cmd, c.args, { cwd: c.dir, stdio: 'inherit', timeout: 15 * 60 * 1000 }).status !== 0,
     );
-    if (failed.length) return finish('failed', `Kiểm tra không đạt: ${failed.map((c) => `${c.dir} (${c.script})`).join(', ')}`);
-    finish('ok', checks.map((c) => `- [x] \`${c.dir}\`: \`npm run ${c.script}\``).join('\n') || '- Phần này chưa có kiểm tra tự động.');
+    if (failed.length) return finish('failed', `Kiểm tra không đạt: ${failed.map((c) => `${c.dir} (${c.label})`).join(', ')}`);
+    finish('ok', checks.map((c) => `- [x] \`${c.dir}\`: \`${c.label}\``).join('\n') || '- Phần này chưa có kiểm tra tự động.');
   },
 
   // Has write access; everything under `root` is untrusted data produced by the agent job.
   'codex-publish'(root, numbers) {
     ensureLabels();
     const base = git('rev-parse', 'HEAD').trim();
+    // Claude Code: mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-answered, claude-failed, manual, blocked).
+    const manualFlow = lib.usesManualFlow(agent);
+    const comment = (number, text) =>
+      gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
     for (const number of JSON.parse(numbers).map(Number)) {
       const dir = join(root, `${agent}-${number}`);
       const fail = (reason) => {
-        edit(number, ['--add-label', `${agent}-failed`, '--remove-label', agent]);
-        const text = `**${agentName} chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`${agent}\` hoặc chạy tay workflow với label của issue để thử lại.`;
+        edit(number, manualFlow ? lib.claudeStateArgs(`${agent}-failed`) : ['--add-label', `${agent}-failed`, '--remove-label', agent]);
+        const retry = manualFlow
+          ? `Gắn lại label \`${agent}\` để thử lại.`
+          : `Gắn lại label \`${agent}\` hoặc chạy tay workflow với label của issue để thử lại.`;
+        comment(number, `**${agentName} chưa làm được.** ${String(reason).slice(0, 1500)}\n\n${retry}`);
+      };
+      const manual = (reason) => {
+        edit(number, lib.claudeStateArgs('manual'));
+        const text = `**Cần làm thủ công.** ${agentName} không tự làm issue này: ${String(reason).slice(0, 1500)}`;
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
-      attempt(`Xử lý issue #${number}`, () => {
+      // Phụ thuộc code/test chưa có: nâng priority của issue được phụ thuộc lên 1 bậc, issue này chờ (`blocked`).
+      const blocked = (result) => {
+        const raised = [];
+        for (const dep of lib.parseBlocked(JSON.stringify(result), number)?.dependsOn ?? []) {
+          attempt(`Nâng priority #${dep}`, () => {
+            const target = JSON.parse(gh(['api', `repos/${repo}/issues/${dep}`]));
+            if (target.pull_request || target.state !== 'open') return;
+            const { next, args } = lib.raisePriority(target);
+            edit(dep, args);
+            raised.push(`#${dep} → P${next}`);
+          });
+        }
+        if (!raised.length) return manual(`Phụ thuộc issue không còn mở: ${result.reason}`);
+        edit(number, lib.claudeStateArgs('blocked'));
+        const text = `**Chờ issue khác.** ${String(result.reason).slice(0, 1500)}\n\nĐã nâng priority: ${raised.join(', ')}. Làm xong thì gỡ label \`blocked\` và gắn lại \`${agent}\`.`;
+        gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
+      };
+      const handle = () => {
         const file = join(dir, 'result.json');
         const result = existsSync(file) ? json(file) : { status: 'failed', reason: `Job ${agentName} lỗi hoặc hết thời gian, xem log.` };
+        // Kết quả kiểm tra/xác nhận agent ghi (.ai-comment.md), đăng trước label trạng thái.
+        const notes = join(dir, 'comment.md');
+        if (manualFlow && existsSync(notes)) {
+          const text = readFileSync(notes, 'utf8').trim().slice(0, lib.MAX_COMMENT);
+          if (text) comment(number, `**Kết quả của ${agentName}:**\n\n${text}`);
+        }
+        if (result.status === 'answered' && manualFlow) {
+          edit(number, lib.claudeStateArgs('claude-answered'));
+          return comment(number, `${result.reason} Xem lại rồi tự đóng issue, hoặc gắn lại label \`${agent}\` để làm tiếp.`);
+        }
+        if (result.status === 'manual' && manualFlow) return manual(result.reason);
+        if (result.status === 'blocked' && manualFlow) return blocked(result);
         if (result.status !== 'ok') return fail(result.reason);
         const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
         const branch = lib.branchFor(number, agent);
@@ -273,7 +380,7 @@ const commands = {
           git('apply', '--index', join(dir, 'change.patch'));
           const entries = git('diff', '--cached', '--raw', '--no-renames', '-z').split('\0').filter(Boolean);
           const modes = entries.filter((e) => e.startsWith(':')).map((e) => e.split(' ')[1]);
-          const bad = lib.forbiddenPaths(entries.filter((e) => !e.startsWith(':')));
+          const bad = lib.forbiddenPaths(entries.filter((e) => !e.startsWith(':')), agent);
           if (bad.length) throw new Error(`Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
           if (modes.some((m) => m === '120000' || m === '160000')) throw new Error('Thay đổi chứa symlink hoặc submodule.');
         } catch (error) {
@@ -286,7 +393,24 @@ const commands = {
         const body = `${agentName} tự động làm theo issue.\n\n## Kiểm tra tự động\n${String(result.reason).slice(0, 3000)}\n\nCloses #${number}\n`;
         gh(['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', '-'], { input: lib.neutralizeMentions(body) });
         // Done: closing the PR must not restart the agent. Adding its label again does.
-        edit(number, ['--remove-label', agent, '--remove-label', `${agent}-failed`, '--remove-label', 'ready']);
+        if (!manualFlow) return edit(number, ['--remove-label', agent, '--remove-label', `${agent}-failed`, '--remove-label', 'ready']);
+        // Claude Code: gỡ mọi label của issue và gắn `claude-pr`; issue đóng khi PR (Closes #N) được merge.
+        const old = issue.labels.map((l) => (typeof l === 'string' ? l : l.name)).filter((l) => l !== 'claude-pr');
+        edit(number, [...old.flatMap((l) => ['--remove-label', l]), '--add-label', 'claude-pr']);
+      };
+      attempt(`Xử lý issue #${number}`, () => {
+        if (!manualFlow) return handle();
+        try {
+          handle();
+        } catch (error) {
+          // Lỗi giữa chừng (commit, push, tạo PR, API): vẫn gắn `claude-failed` để không mất dấu issue.
+          try {
+            fail(`Lỗi khi mở PR: ${String(error.stderr || error.message).split('\n')[0]}`);
+          } catch {
+            // Báo lỗi gốc ở dưới.
+          }
+          throw error;
+        }
       });
     }
   },

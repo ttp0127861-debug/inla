@@ -27,6 +27,8 @@ const {
   INK_COVERAGE_BANDS,
   cleanMoistureResistance,
   cleanLaminationKind,
+  cleanQuantityUnit,
+  cleanProductionVolumeUnit,
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
 } = require("./bm02LineLiterals");
@@ -526,6 +528,182 @@ function parseUpdateQuotationDraft(body) {
   return { customerId, contactId, sales, lineItems };
 }
 
+const DRAFT_MAX_LINES = 200;
+const DRAFT_MAX_ATTACHMENTS = 5;
+const DRAFT_FILE_NAME_FORBIDDEN = /[\/\\?#%*:|"<>]/;
+
+/** Storage fileName rule (s3-storage-access § Storage key conventions). Server never rewrites names. */
+function isValidStorageFileName(name) {
+  if (typeof name !== "string") return false;
+  if (name.length < 1 || name.length > 120) return false;
+  if (name !== name.normalize("NFC")) return false;
+  if (/\s/.test(name)) return false;
+  if (DRAFT_FILE_NAME_FORBIDDEN.test(name)) return false;
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(name)) return false;
+  if (name.includes("--")) return false;
+  if (name === "." || name === ".." || name.startsWith(".")) return false;
+  const dot = name.lastIndexOf(".");
+  if (dot < 1 || dot === name.length - 1) return false;
+  const ext = name.slice(dot + 1);
+  return ext === ext.toLowerCase();
+}
+
+const isBlank = (v) => v === undefined || v === null || v === "";
+
+/** Optional value: blank -> null; present but malformed -> ValidationError. */
+function draftOpt(value, field, cleaner) {
+  if (isBlank(value)) return null;
+  const r = cleaner(value);
+  if (r === null || r === undefined) throw invalid(field);
+  return r;
+}
+
+const DRAFT_LINE_HEADER_FIELDS = {
+  itemName: (v) => cleanText(v, 500),
+  fgCode: (v) => cleanText(v, 100),
+  fluteType: (v) => cleanText(v, 100),
+  layerCount: (v) => cleanInt(v, 1),
+  quantity: (v) => cleanInt(v, 1),
+  quantityUnit: cleanQuantityUnit,
+  productionVolume: (v) => cleanInt(v, 1),
+  productionVolumeUnit: cleanProductionVolumeUnit,
+  innerLengthMm: (v) => cleanDecimal(v, 0.0001),
+  innerWidthMm: (v) => cleanDecimal(v, 0.0001),
+  innerHeightMm: (v) => cleanDecimal(v, 0.0001),
+  outerLengthMm: (v) => cleanDecimal(v, 0.0001),
+  outerWidthMm: (v) => cleanDecimal(v, 0.0001),
+  outerHeightMm: (v) => cleanDecimal(v, 0.0001),
+};
+
+const text500 = (v) => cleanText(v, 500);
+const DRAFT_LINE_SALES_FIELDS = {
+  unitsPerBundle: (v) => cleanInt(v, 1),
+  bundlesPerPallet: (v) => cleanInt(v, 1),
+  productWeightG: (v) => cleanInt(v, 1),
+  printColorCount: (v) => {
+    const n = cleanInt(v, 0);
+    return n != null && n > 7 ? null : n;
+  },
+  inkCoverageBand: (v) => cleanEnum(v, INK_COVERAGE_BANDS),
+  moistureResistance: cleanMoistureResistance,
+  moistureResistanceTc: (v) => cleanDecimal(v, 0.0001),
+  laminationKind: cleanLaminationKind,
+  boxCategory: (v) => cleanText(v, 200),
+  boxStyle: (v) => cleanText(v, 200),
+  paperStructure1: text500,
+  paperStructure2: text500,
+  paperStructure3: text500,
+  paperStructure4: text500,
+  paperStructure5: text500,
+  paperStructure6: text500,
+  paperStructure7: text500,
+  laminationSpec: text500,
+  outerCoating: text500,
+  outerCoatingSpec: text500,
+  deliveryLocation: text500,
+  burstWithDriverNote: (v) => cleanText(v, 2000),
+  compressionStrengthNote: (v) => cleanText(v, 2000),
+  salesLineNote: (v) => cleanText(v, 4000),
+};
+const DRAFT_LINE_BOOL_FIELDS = [
+  "palletStackStrapped",
+  "palletStackUnstrapped",
+  "palletColumnStrap",
+  "shrinkWrap",
+  "noShrinkWrap",
+];
+
+function parseDraftAttachments(value, index) {
+  const field = `lineItems[${index}].attachments`;
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > DRAFT_MAX_ATTACHMENTS) throw invalid(field);
+  const seen = new Set();
+  return value.map((a) => {
+    if (!a || typeof a !== "object" || Array.isArray(a)) throw invalid(field);
+    const { fileName, mimeType, size } = a;
+    if (!isValidStorageFileName(fileName)) throw invalid(field);
+    if (typeof mimeType !== "string" || !mimeType.trim()) throw invalid(field);
+    if (!Number.isInteger(size) || size < 1) throw invalid(field);
+    if (seen.has(fileName)) throw invalid(field);
+    seen.add(fileName);
+    validateAttachmentFile(fileName, mimeType, size);
+    return { fileName, mimeType, size };
+  });
+}
+
+function parseDraftLine(item, index, seenNumbers) {
+  const at = `lineItems[${index}]`;
+  if (!item || typeof item !== "object" || Array.isArray(item)) throw invalid(at);
+  const lineNumber = item.lineNumber;
+  if (!Number.isInteger(lineNumber) || lineNumber < 1) {
+    // accept numeric strings of digits too
+    const n = typeof lineNumber === "string" && /^\d+$/.test(lineNumber.trim()) ? Number(lineNumber) : NaN;
+    if (!Number.isInteger(n) || n < 1) throw invalid(`${at}.lineNumber`);
+  }
+  const num = Number(lineNumber);
+  if (seenNumbers.has(num)) throw invalid(`${at}.lineNumber`);
+  seenNumbers.add(num);
+
+  const header = {};
+  for (const [k, fn] of Object.entries(DRAFT_LINE_HEADER_FIELDS)) {
+    header[k] = draftOpt(item[k], `${at}.${k}`, fn);
+  }
+
+  let includesSalesDetail = true;
+  if (item.includesSalesDetail !== undefined) {
+    if (typeof item.includesSalesDetail !== "boolean") throw invalid(`${at}.includesSalesDetail`);
+    includesSalesDetail = item.includesSalesDetail;
+  }
+
+  let sales;
+  if (includesSalesDetail) {
+    sales = {};
+    for (const [k, fn] of Object.entries(DRAFT_LINE_SALES_FIELDS)) {
+      sales[k] = draftOpt(item[k], `${at}.${k}`, fn);
+    }
+    for (const k of DRAFT_LINE_BOOL_FIELDS) {
+      sales[k] = draftOpt(item[k], `${at}.${k}`, cleanBool) ?? false;
+    }
+    validatePackagingFlags(sales, index);
+    if (sales.moistureResistance == null || sales.moistureResistance === MOISTURE_RESISTANCE_NONE) {
+      sales.moistureResistanceTc = null;
+    }
+    if (sales.laminationKind == null || sales.laminationKind === LAMINATION_KIND_NONE) {
+      sales.laminationSpec = null;
+    }
+    if (!sales.printColorCount) sales.inkCoverageBand = null;
+  }
+
+  const attachments = parseDraftAttachments(item.attachments, index);
+  return { lineNumber: num, header, includesSalesDetail, sales, attachments };
+}
+
+/** Body for POST /quotations and PUT /quotations/{code} (Lưu nháp): everything optional except ids/lineNumber; format-only checks. */
+function parseDraftSave(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
+  const customerId = cleanUuid(body.customerId);
+  if (!customerId) throw invalid("customerId");
+  const contactId = cleanUuid(body.contactId);
+  if (!contactId) throw invalid("contactId");
+
+  const headerSpec = {
+    printingDescription: 4000,
+    deliveryLocation: 500,
+    desiredDeliveryTime: 200,
+    salesNote: 4000,
+    additionalRequirements: 4000,
+  };
+  const header = {};
+  for (const [k, max] of Object.entries(headerSpec)) {
+    header[k] = body[k] === undefined ? undefined : draftOpt(body[k], k, (v) => cleanText(v, max));
+  }
+
+  if (!Array.isArray(body.lineItems) || body.lineItems.length > DRAFT_MAX_LINES) throw invalid("lineItems");
+  const seen = new Set();
+  const lineItems = body.lineItems.map((item, i) => parseDraftLine(item, i, seen));
+  return { customerId, contactId, header, lineItems };
+}
+
 function parseTaskInboxFilters(query) {
   const slaAlertState = cleanEnum(query?.slaAlertState, SLA_ALERT_STATES);
   if (query?.slaAlertState && !slaAlertState) throw invalid("slaAlertState");
@@ -831,6 +1009,8 @@ function parseExecutorConsolidation(body) {
 }
 
 module.exports = {
+  parseDraftSave,
+  isValidStorageFileName,
   parseUpdateQuotationDraft,
   parseListFilters,
   parseReportFilters,

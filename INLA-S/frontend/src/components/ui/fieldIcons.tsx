@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { FieldStrokeIcon } from "./FieldStrokeIcon";
 
 export type FieldIconKind =
   | "text"
@@ -22,30 +23,6 @@ export type FieldIconKind =
   | "select"
   | "default"
   | "checkbox";
-
-export function FieldStrokeIcon({
-  children,
-  size = "md",
-}: {
-  children: ReactNode;
-  size?: "sm" | "md" | "lg";
-}) {
-  const dim = size === "sm" ? "h-4 w-4" : size === "lg" ? "h-8 w-8" : "h-5 w-5";
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`${dim} shrink-0`}
-      aria-hidden
-    >
-      {children}
-    </svg>
-  );
-}
 
 const I = FieldStrokeIcon;
 
@@ -223,128 +200,126 @@ export function resolveFieldIcon(options: {
   return fieldIcons[inferFieldIconKind(options)];
 }
 
-const Q = ({ children }: { children: ReactNode }) => <FieldStrokeIcon size="lg">{children}</FieldStrokeIcon>;
-
 /** Domain icons for QA/R&D/minutes (stroke); raster assets unchanged. */
 export const qaIcons = {
   result: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M8 4h8v2H8z" />
       <path d="M8 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1" />
       <path d="m9 13 2 2 4-4" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   note: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M7 3h8l5 5v13H7z" />
       <path d="M15 3v5h5M8 13h8M8 17h5" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   burst: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z" />
       <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   compression: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M12 3v6M9 6l3 3 3-3" />
       <path d="M12 21v-6M9 18l3-3 3 3" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   weight: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M12 3v3" />
       <path d="M5 8h14" />
       <path d="M7 8 4 15h6L7 8zM17 8l-3 7h6l-3-7z" />
       <path d="M12 6v15" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   kcg: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M12 3.5 14.8 9l6 .9-4.4 4.2 1 5.9L12 17.2 6.6 20l1-5.9L3.2 9.9 9.2 9z" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   proposal: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
       <path d="m13.5 6.5 3 3" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   plate: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <rect x="4" y="6" width="16" height="12" rx="2" />
       <path d="M8 10h8M8 14h5" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   die: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M5 4h14v6H5z" />
       <path d="M8 10v10M16 10v10M8 15h8" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   plan: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M5 7h6M5 12h14M5 17h10" />
       <path d="m14 5 3 2-3 2M19 15l-3 2 3 2" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   glue: <img src="/icons/dan.png" alt="" className="h-8 w-8 object-contain" />,
   staple: <img src="/icons/ghim.png" alt="" className="h-8 w-8 object-contain" />,
   box: <img src="/icons/be.png" alt="" className="h-8 w-8 object-contain" />,
   film: <img src="/icons/can-mang.png" alt="" className="h-8 w-8 object-contain" />,
   flute: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M3 15c2-4 4-4 6 0s4 4 6 0 4-4 6 0" />
       <path d="M3 19h18" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   crease: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M5 6h14M5 12h14M5 18h14" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   sheet: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <rect x="4" y="5" width="16" height="14" rx="1" />
       <path d="M8 9h8M8 13h5" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   bundle: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M4 8h16v10H4z" />
       <path d="M8 8V6h8v2M12 8v10" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   pallet: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M4 8h16v6H4z" />
       <path d="M6 14v3M12 14v3M18 14v3M4 17h16" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   edge: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M8 5v14M16 5v14" />
       <path d="M4 8h4M16 8h4M4 16h4M16 16h4" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   angle: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M5 19h14" />
       <path d="M5 19 16 7" />
       <path d="M8 19a5 5 0 0 1 4-4" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   water: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M12 3s5 5.2 5 9a5 5 0 0 1-10 0c0-3.8 5-9 5-9z" />
       <path d="M9 14h6" />
-    </Q>
+    </FieldStrokeIcon>
   ),
   paper: (
-    <Q>
+    <FieldStrokeIcon size="lg">
       <path d="M7 3h7l5 5v13H7z" />
       <path d="M14 3v5h5M9 13h6M9 17h4" />
-    </Q>
+    </FieldStrokeIcon>
   ),
 };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Field } from "../../components/ui/Field";
 import { qaRndFakeLinkLabelClass } from "./quoteQaShared";
 import {
@@ -34,10 +34,10 @@ export function PalletDiagramBlock({
   disabled,
   onPatch,
 }: PalletDiagramBlockProps) {
-  const [imgError, setImgError] = useState(false);
-  useEffect(() => {
-    setImgError(false);
-  }, [cartonsPerLayer, palletLayers]);
+  // Lỗi ảnh gắn với cặp (số thùng/lớp, số lớp); đổi cặp thì thử tải lại ảnh.
+  const imgKey = `${cartonsPerLayer ?? ""}x${palletLayers ?? ""}`;
+  const [failedImgKey, setFailedImgKey] = useState<string | null>(null);
+  const imgError = failedImgKey === imgKey;
   const showDiagram = palletDiagramVisible(cartonsPerLayer, palletLayers);
   const wrapCaption = palletWrapCaption(palletWrapRounds);
 
@@ -106,7 +106,7 @@ export function PalletDiagramBlock({
               src={palletDiagramImageSrc(cartonsPerLayer, palletLayers)}
               alt="Sơ đồ xếp pallet"
               className="max-h-64 w-full max-w-2xl rounded border border-[var(--color-border)] bg-white object-contain"
-              onError={() => setImgError(true)}
+              onError={() => setFailedImgKey(imgKey)}
             />
           ) : import.meta.env.DEV ? (
             <p className="text-sm text-amber-800">
