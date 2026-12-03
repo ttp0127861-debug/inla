@@ -209,6 +209,19 @@ test('codex labels: manual input, codex by default', () => {
   assert.deepEqual(lib.codexLabels(undefined), ['codex']);
   assert.deepEqual(lib.codexLabels(' , '), ['codex']);
   assert.deepEqual(lib.codexLabels('bug, enhancement,bug'), ['bug', 'enhancement']);
+  assert.deepEqual(lib.codexLabels('', 'claude'), ['claude']);
+});
+
+test('agents: codex by default, claude has its own branches', () => {
+  assert.equal(lib.agentOf(undefined), 'codex');
+  assert.equal(lib.agentOf('claude'), 'claude');
+  assert.throws(() => lib.agentOf('gemini'));
+  const issues = [
+    { number: 2, user: { login: lib.BOT } },
+    { number: 3, user: { login: lib.BOT } },
+  ];
+  // A Codex PR does not block Claude, only Claude's own PR does.
+  assert.deepEqual(lib.selectForCodex(issues, ['codex/issue-2', 'claude/issue-3'], 10, 'claude'), [2]);
 });
 
 test('checks follow the touched parts', () => {

@@ -16,6 +16,9 @@ const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const edit = (number, args, extra = {}) => gh(['issue', 'edit', String(number), ...args], extra);
 // Label Claude duyệt: `triage` (issue AI quét tạo) hoặc label nhập khi chạy tay workflow.
 const triageLabel = (process.env.TRIAGE_LABEL ?? '').trim() || 'triage';
+// Agent làm issue (lệnh codex-*): `codex` (mặc định) hoặc `claude`. Quyết định label, nhánh và tên trong comment/PR.
+const agent = lib.agentOf(process.env.AI_AGENT);
+const agentName = lib.AGENTS[agent];
 
 const errors = [];
 /** Run one item; a failure is reported and fails the job at the end, but the other items still run. */
@@ -201,10 +204,10 @@ const commands = {
     console.log(`Từ chối ${plan.rejected.length}, codex ${plan.codex.length}, ready ${plan.ready.length}.`);
   },
 
-  // ---------------------------------------------------------------- Codex
+  // ---------------------------------------------------------------- Codex / Claude Code (AI_AGENT)
   'select-codex'() {
-    // Gắn label `codex`: chỉ issue `codex`. Chạy tay: issue có ít nhất một label nhập vào (API `labels=a,b` là AND nên hỏi từng label).
-    const labels = lib.codexLabels(process.env.CODEX_LABELS);
+    // Gắn label của agent: chỉ issue có label đó. Chạy tay: issue có ít nhất một label nhập vào (API `labels=a,b` là AND nên hỏi từng label).
+    const labels = lib.codexLabels(process.env.CODEX_LABELS, agent);
     const byNumber = new Map();
     for (const label of labels) {
       for (const i of issuesOf(`state=open&labels=${encodeURIComponent(label)}`)) byNumber.set(i.number, i);
@@ -215,7 +218,7 @@ const commands = {
     for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
       console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);
     }
-    const numbers = lib.selectForCodex(issues, branches);
+    const numbers = lib.selectForCodex(issues, branches, 10, agent);
     output('issues', JSON.stringify(numbers));
     console.log('Issue sẽ làm:', numbers.join(', ') || '(không có)');
   },
@@ -228,14 +231,14 @@ const commands = {
     writeFileSync(outFile, `${prompt}\n${rules}\n<issue number="${issue.number}">\n# ${issue.title}\n\n${issue.body ?? ''}\n</issue>\n`);
   },
 
-  // Runs after Codex in the job without write access. Writes change.patch and result.json.
+  // Runs after the agent in the job without write access. Writes change.patch and result.json.
   'codex-collect'(number, dir) {
     mkdirSync(dir, { recursive: true });
     const finish = (status, reason) =>
       writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason }));
     git('add', '-A');
     const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
-    if (!paths.length) return finish('failed', 'Codex không tạo thay đổi nào.');
+    if (!paths.length) return finish('failed', `${agentName} không tạo thay đổi nào.`);
     const bad = lib.forbiddenPaths(paths);
     if (bad.length) return finish('failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
     const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff'], { maxBuffer: opts.maxBuffer });
@@ -248,23 +251,23 @@ const commands = {
     finish('ok', checks.map((c) => `- [x] \`${c.dir}\`: \`npm run ${c.script}\``).join('\n') || '- Phần này chưa có kiểm tra tự động.');
   },
 
-  // Has write access; everything under `root` is untrusted data produced by the Codex job.
+  // Has write access; everything under `root` is untrusted data produced by the agent job.
   'codex-publish'(root, numbers) {
     ensureLabels();
     const base = git('rev-parse', 'HEAD').trim();
     for (const number of JSON.parse(numbers).map(Number)) {
-      const dir = join(root, `codex-${number}`);
+      const dir = join(root, `${agent}-${number}`);
       const fail = (reason) => {
-        edit(number, ['--add-label', 'codex-failed', '--remove-label', 'codex']);
-        const text = `**Codex chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`codex\` hoặc chạy tay workflow với label của issue để thử lại.`;
+        edit(number, ['--add-label', `${agent}-failed`, '--remove-label', agent]);
+        const text = `**${agentName} chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`${agent}\` hoặc chạy tay workflow với label của issue để thử lại.`;
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
       attempt(`Xử lý issue #${number}`, () => {
         const file = join(dir, 'result.json');
-        const result = existsSync(file) ? json(file) : { status: 'failed', reason: 'Job Codex lỗi hoặc hết thời gian, xem log.' };
+        const result = existsSync(file) ? json(file) : { status: 'failed', reason: `Job ${agentName} lỗi hoặc hết thời gian, xem log.` };
         if (result.status !== 'ok') return fail(result.reason);
         const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
-        const branch = lib.branchFor(number);
+        const branch = lib.branchFor(number, agent);
         git('checkout', '--quiet', '--force', '-B', branch, base);
         try {
           git('apply', '--index', join(dir, 'change.patch'));
@@ -279,11 +282,11 @@ const commands = {
         }
         git('commit', '--quiet', '--no-verify', '-m', `fix: resolve issue #${number}\n\n${issue.title}`);
         git('push', '--quiet', '--force', 'origin', `${branch}:${branch}`);
-        const title = `Codex #${number}: ${issue.title}`.slice(0, 240);
-        const body = `Codex tự động làm theo issue.\n\n## Kiểm tra tự động\n${String(result.reason).slice(0, 3000)}\n\nCloses #${number}\n`;
+        const title = `${agentName} #${number}: ${issue.title}`.slice(0, 240);
+        const body = `${agentName} tự động làm theo issue.\n\n## Kiểm tra tự động\n${String(result.reason).slice(0, 3000)}\n\nCloses #${number}\n`;
         gh(['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', '-'], { input: lib.neutralizeMentions(body) });
-        // Done: closing the PR must not restart Codex. Adding `codex` again does.
-        edit(number, ['--remove-label', 'codex', '--remove-label', 'codex-failed', '--remove-label', 'ready']);
+        // Done: closing the PR must not restart the agent. Adding its label again does.
+        edit(number, ['--remove-label', agent, '--remove-label', `${agent}-failed`, '--remove-label', 'ready']);
       });
     }
   },

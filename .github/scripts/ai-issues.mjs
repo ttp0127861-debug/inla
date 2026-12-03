@@ -13,6 +13,8 @@ export const LABELS = {
   codex: ['5319e7', 'Giao Codex làm'],
   rejected: ['b60205', 'Claude từ chối'],
   'codex-failed': ['d93f0b', 'Codex không làm được'],
+  claude: ['d4a373', 'Giao Claude Code làm'],
+  'claude-failed': ['d93f0b', 'Claude Code không làm được'],
 };
 
 /** Paths an automated change must not touch: terraform, migrations, .github, plus agent config and env files. */
@@ -248,23 +250,31 @@ export function parseVerdict(raw, number) {
   return { ...v, number };
 }
 
-/** Only issues written by the pipeline bot or by people with write access may reach Codex. */
+/** Agents that implement issues; each has its own label, `<agent>-failed` label and branch prefix. */
+export const AGENTS = { codex: 'Codex', claude: 'Claude Code' };
+export function agentOf(name) {
+  const agent = String(name ?? '').trim() || 'codex';
+  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Agent không hợp lệ: ${agent}`);
+  return agent;
+}
+
+/** Only issues written by the pipeline bot or by people with write access may reach an agent. */
 export const trustedAuthor = (issue) =>
   issue.user?.login === BOT || ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(issue.author_association);
 
-export const branchFor = (number) => `codex/issue-${number}`;
+export const branchFor = (number, agent = 'codex') => `${agent}/issue-${number}`;
 
-/** Labels Codex works on: comma-separated input of a manual run, `codex` when empty. */
-export function codexLabels(text) {
+/** Labels an agent works on: comma-separated input of a manual run, the agent's own label when empty. */
+export function codexLabels(text, fallback = 'codex') {
   const labels = [...new Set(String(text ?? '').split(',').map((l) => l.trim()).filter(Boolean))];
-  return labels.length ? labels : ['codex'];
+  return labels.length ? labels : [fallback];
 }
 
-/** Issues with one of the Codex labels, trusted, without an open PR. */
-export function selectForCodex(issues, openBranches, max = 10) {
+/** Issues with one of the agent's labels, trusted, without an open PR from that agent. */
+export function selectForCodex(issues, openBranches, max = 10, agent = 'codex') {
   const busy = new Set(openBranches);
   return issues
-    .filter((i) => !i.pull_request && trustedAuthor(i) && !busy.has(branchFor(i.number)))
+    .filter((i) => !i.pull_request && trustedAuthor(i) && !busy.has(branchFor(i.number, agent)))
     .sort((a, b) => a.number - b.number)
     .slice(0, max)
     .map((i) => i.number);
