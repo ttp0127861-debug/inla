@@ -118,13 +118,13 @@ paths:
     put:
       operationId: updateQuotationDraft
       tags: [Quotations]
-      summary: Update draft (SALES owner)
+      summary: Lưu nháp — upsert mọi SKU theo lineNumber (SALES owner)
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateQuotationDraftRequest"
+              $ref: "#/components/schemas/QuotationDraftSaveRequest"
       responses:
         "200":
           content:
@@ -1830,25 +1830,63 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/LineItemConsolidationPatch"
-    UpdateQuotationDraftRequest:
-      allOf:
-        - type: object
-          properties:
-            customerId:
-              type: string
-              format: uuid
-            contactId:
-              type: string
-              format: uuid
-              nullable: true
-            lineItems:
-              type: array
-              description: |
-                **Full replace** of line items on the current cycle when present (Sales owner, unsubmitted cycle).
-                Omitted = unchanged. `[]` removes all lines. `unitPrice` is ignored on this route.
-              items:
-                $ref: "#/components/schemas/LineItemSalesInput"
-        - $ref: "#/components/schemas/SalesData"
+    QuotationDraftSaveRequest:
+      type: object
+      required: [customerId, contactId, lineItems]
+      description: |
+        Lưu nháp (PUT `/quotations/{code}`, SALES owner, draft chưa submit). Body là **toàn bộ tập dòng SKU**.
+        Dòng có trong DB nhưng vắng trong body bị xóa (kèm attachment rows); dòng mới được thêm; dòng trùng `lineNumber` được cập nhật (upsert).
+        Chỉ kiểm tra định dạng; field trống/`null` được lưu NULL. Field header vắng = giữ nguyên, `null` = xóa.
+      properties:
+        customerId: { type: string, format: uuid }
+        contactId: { type: string, format: uuid }
+        printingDescription: { type: string, nullable: true, maxLength: 4000 }
+        deliveryLocation: { type: string, nullable: true, maxLength: 500 }
+        desiredDeliveryTime: { type: string, nullable: true, maxLength: 200 }
+        salesNote: { type: string, nullable: true, maxLength: 4000 }
+        additionalRequirements: { type: string, nullable: true, maxLength: 4000 }
+        lineItems:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/DraftLineItemInput"
+    DraftLineItemInput:
+      type: object
+      required: [lineNumber]
+      description: |
+        Một SKU của Lưu nháp. `lineNumber` (số nguyên ≥ 1, duy nhất trong body) là danh tính ổn định của SKU.
+        `includesSalesDetail: false` (dòng chưa mở trên màn sửa) → backend chỉ ghi phần header dòng và **giữ nguyên**
+        `quotation_line_items_sales`. Mặc định `true` = ghi đè toàn bộ phần sales (field vắng → NULL/false).
+        Field header và sales dùng cùng tên/định dạng như `LineItemSalesInput`, mọi field tùy chọn.
+      properties:
+        lineNumber: { type: integer, minimum: 1 }
+        includesSalesDetail: { type: boolean, default: true }
+        itemName: { type: string, nullable: true, maxLength: 500 }
+        fgCode: { type: string, nullable: true, maxLength: 100 }
+        fluteType: { type: string, nullable: true, maxLength: 100 }
+        layerCount: { type: integer, nullable: true, minimum: 1 }
+        quantity: { type: integer, nullable: true, minimum: 1 }
+        quantityUnit: { type: string, nullable: true }
+        productionVolume: { type: integer, nullable: true, minimum: 1 }
+        productionVolumeUnit: { type: string, nullable: true }
+        innerLengthMm: { type: number, nullable: true }
+        innerWidthMm: { type: number, nullable: true }
+        innerHeightMm: { type: number, nullable: true }
+        outerLengthMm: { type: number, nullable: true }
+        outerWidthMm: { type: number, nullable: true }
+        outerHeightMm: { type: number, nullable: true }
+        attachments:
+          type: array
+          maxItems: 5
+          description: Tệp đính kèm sales của SKU (đồng bộ ở bước riêng; phần xử lý nằm ngoài PUT này).
+          items:
+            type: object
+            required: [fileName, mimeType, size]
+            properties:
+              fileName: { type: string }
+              mimeType: { type: string }
+              size: { type: integer, minimum: 1 }
+      additionalProperties: true
     QuotationLandingResponse:
       type: object
       required: [quotation, lineItems]
