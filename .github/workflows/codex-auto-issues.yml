@@ -3,11 +3,16 @@ name: Codex Implement Issues
 on:
   issues:
     types: [labeled]
-  workflow_dispatch: # làm mọi issue đang có label codex
+  workflow_dispatch:
+    inputs:
+      labels:
+        description: 'Làm issue có một trong các label này, cách nhau dấu phẩy (để trống = codex)'
+        required: false
+        default: ''
 
 permissions: {}
 
-# Một lần chạy làm mọi issue `codex` chưa có PR, nên chỉ cần giữ một lần chạy chờ.
+# Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
 # Label khác dùng group riêng để không đẩy mất lần chạy đang chờ.
 concurrency:
   group: ${{ (github.event_name == 'issues' && github.event.label.name != 'codex') && format('skip-{0}', github.run_id) || 'codex' }}
@@ -31,6 +36,7 @@ jobs:
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          CODEX_LABELS: ${{ inputs.labels }}
         run: node .github/scripts/ai-issues-cli.mjs select-codex
 
   # Không có quyền ghi repo; API key chỉ đi qua proxy của codex-action.

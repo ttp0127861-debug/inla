@@ -14,6 +14,8 @@ const issuesOf = (query) => list(`issues?${query}&per_page=100`).filter((i) => !
 const output = (key, value) => appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const edit = (number, args, extra = {}) => gh(['issue', 'edit', String(number), ...args], extra);
+// Label Claude duyệt: `triage` (issue AI quét tạo) hoặc label nhập khi chạy tay workflow.
+const triageLabel = (process.env.TRIAGE_LABEL ?? '').trim() || 'triage';
 
 const errors = [];
 /** Run one item; a failure is reported and fails the job at the end, but the other items still run. */
@@ -129,15 +131,17 @@ const commands = {
   // ---------------------------------------------------------------- Claude
   'export-triage'(dir) {
     mkdirSync(dir, { recursive: true });
-    const issues = issuesOf('state=open&labels=triage')
-      .filter((i) => i.user.login === lib.BOT)
+    // `triage`: chỉ issue bot tạo. Label khác: issue của bot hoặc người có quyền ghi.
+    const fromAuthor = triageLabel === 'triage' ? (i) => i.user.login === lib.BOT : lib.trustedAuthor;
+    const issues = issuesOf(`state=open&labels=${encodeURIComponent(triageLabel)}`)
+      .filter(fromAuthor)
       .sort((a, b) => a.number - b.number)
       .slice(0, 20);
     for (const { number, title, body } of issues) {
       writeFileSync(join(dir, `${number}.json`), JSON.stringify({ number, title, body: body ?? '' }));
     }
     output('count', issues.length);
-    console.log(`${issues.length} issue chờ duyệt.`);
+    console.log(`${issues.length} issue chờ duyệt (label ${triageLabel}).`);
   },
 
   'run-claude'(dir, schemaFile, promptFile, outDir) {
@@ -173,7 +177,7 @@ const commands = {
 
     for (const v of plan.rejected) {
       attempt(`Từ chối #${v.number}`, () => {
-        edit(v.number, ['--add-label', 'rejected', '--remove-label', 'triage']);
+        edit(v.number, ['--add-label', 'rejected', '--remove-label', triageLabel]);
         const comment = lib.neutralizeMentions(`**Claude từ chối.** ${v.reason}`);
         gh(['issue', 'close', String(v.number), '--reason', 'not planned', '--comment', comment]);
       });
@@ -182,7 +186,7 @@ const commands = {
     const enrich = (v) => {
       const body = `${lib.neutralizeMentions(v.body)}\n${v.id ? `\n${lib.marker(v.id)}\n` : ''}`;
       const title = lib.neutralizeMentions(v.title).slice(0, 240);
-      edit(v.number, ['--title', title, '--body-file', '-', '--add-label', 'ready', '--remove-label', 'triage'], { input: body });
+      edit(v.number, ['--title', title, '--body-file', '-', '--add-label', 'ready', '--remove-label', triageLabel], { input: body });
     };
     for (const v of plan.ready) attempt(`Enrich #${v.number}`, () => enrich(v));
     for (const v of plan.codex) {
@@ -199,7 +203,14 @@ const commands = {
 
   // ---------------------------------------------------------------- Codex
   'select-codex'() {
-    const issues = issuesOf('state=open&labels=codex');
+    // Gắn label `codex`: chỉ issue `codex`. Chạy tay: issue có ít nhất một label nhập vào (API `labels=a,b` là AND nên hỏi từng label).
+    const labels = lib.codexLabels(process.env.CODEX_LABELS);
+    const byNumber = new Map();
+    for (const label of labels) {
+      for (const i of issuesOf(`state=open&labels=${encodeURIComponent(label)}`)) byNumber.set(i.number, i);
+    }
+    const issues = [...byNumber.values()];
+    console.log(`Label: ${labels.join(', ')} — ${issues.length} issue mở.`);
     const branches = list('pulls?state=open&per_page=100').map((p) => p.head.ref);
     for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
       console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);
@@ -245,7 +256,7 @@ const commands = {
       const dir = join(root, `codex-${number}`);
       const fail = (reason) => {
         edit(number, ['--add-label', 'codex-failed', '--remove-label', 'codex']);
-        const text = `**Codex chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`codex\` để thử lại.`;
+        const text = `**Codex chưa làm được.** ${String(reason).slice(0, 1500)}\n\nGắn lại label \`codex\` hoặc chạy tay workflow với label của issue để thử lại.`;
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
       attempt(`Xử lý issue #${number}`, () => {

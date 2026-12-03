@@ -205,6 +205,12 @@ test('codex selection: trusted authors only, no PR yet, in order', () => {
   assert.deepEqual(lib.selectForCodex(issues, ['codex/issue-4']), [2, 5]);
 });
 
+test('codex labels: manual input, codex by default', () => {
+  assert.deepEqual(lib.codexLabels(undefined), ['codex']);
+  assert.deepEqual(lib.codexLabels(' , '), ['codex']);
+  assert.deepEqual(lib.codexLabels('bug, enhancement,bug'), ['bug', 'enhancement']);
+});
+
 test('checks follow the touched parts', () => {
   assert.deepEqual(lib.checksFor(['INLA-S/frontend/src/a.ts']).map((c) => c.script), ['test', 'lint', 'build']);
   assert.deepEqual(lib.checksFor(['INLA-S/backend/db/src/index.js']).map((c) => c.dir), ['INLA-S/backend/quotation']);

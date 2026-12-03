@@ -254,7 +254,13 @@ export const trustedAuthor = (issue) =>
 
 export const branchFor = (number) => `codex/issue-${number}`;
 
-/** Issues labelled codex, trusted, without an open PR. */
+/** Labels Codex works on: comma-separated input of a manual run, `codex` when empty. */
+export function codexLabels(text) {
+  const labels = [...new Set(String(text ?? '').split(',').map((l) => l.trim()).filter(Boolean))];
+  return labels.length ? labels : ['codex'];
+}
+
+/** Issues with one of the Codex labels, trusted, without an open PR. */
 export function selectForCodex(issues, openBranches, max = 10) {
   const busy = new Set(openBranches);
   return issues

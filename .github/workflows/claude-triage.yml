@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '37 23 * * *' # 06:37 giờ Việt Nam
   workflow_dispatch:
+    inputs:
+      label:
+        description: 'Label cần duyệt (để trống = triage)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
         id: collect
         env:
           GH_TOKEN: ${{ github.token }}
+          TRIAGE_LABEL: ${{ inputs.label }}
         run: node .github/scripts/ai-issues-cli.mjs export-triage "$RUNNER_TEMP/issues"
       - name: Install Claude Code CLI
         if: steps.collect.outputs.count != '0'
@@ -52,4 +58,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_PAT: ${{ secrets.GH_PAT }}
+          TRIAGE_LABEL: ${{ inputs.label }}
         run: node .github/scripts/ai-issues-cli.mjs apply-triage "$RUNNER_TEMP/verdicts"
