@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSyn
 import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
+import * as tf from './ai-terraform.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
@@ -313,7 +314,7 @@ const commands = {
     const checks = [
       ...lib.checksFor(paths).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
       ...(lib.canEditTerraform(agent)
-        ? lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(d, '.terraform.lock.hcl'))))
+        ? tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(d, '.terraform.lock.hcl')))))
         : []),
     ];
     const failed = checks.filter(
