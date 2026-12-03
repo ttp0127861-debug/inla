@@ -1,17 +1,20 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationAttachment } from "../../api/quotations";
+import { presignedDownloadUrl } from "../../api/storage";
 import { SalesImageUpload } from "./SalesImageUpload";
 
 vi.mock("../../api/quotations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/quotations")>();
   return {
     ...actual,
-    listSalesLineAttachments: vi.fn(),
     deleteAttachment: vi.fn(),
     uploadAttachmentFile: vi.fn(),
   };
 });
+
+vi.mock("../../api/storage", () => ({ presignedDownloadUrl: vi.fn() }));
 
 const UPLOADED_AT = "2026-12-01T07:10:00.000Z";
 
@@ -45,6 +48,7 @@ function uploadedAtLabel(iso: string): string {
 describe("SalesImageUpload attachment list", () => {
   beforeEach(() => {
     cleanup();
+    vi.mocked(presignedDownloadUrl).mockReset();
   });
 
   it("view shows size and upload time", () => {
@@ -78,5 +82,33 @@ describe("SalesImageUpload attachment list", () => {
     expect(screen.getByText("yeu-cau-khach.pdf")).toBeInTheDocument();
     expect(screen.getAllByText("24.0 KB")).toHaveLength(1);
     expect(screen.queryByText(uploadedAtLabel(UPLOADED_AT))).not.toBeInTheDocument();
+  });
+
+  it("tải xuống file đã lưu presign GET đúng storageKey", async () => {
+    vi.mocked(presignedDownloadUrl).mockResolvedValue("https://s3.example/file");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate={false} attachmentsCache={[salesFile()]} embedded />,
+    );
+    await userEvent.setup().click(screen.getAllByRole("button", { name: "Tải xuống" })[0]!);
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(presignedDownloadUrl).toHaveBeenCalledWith("key");
+    click.mockRestore();
+  });
+
+  it("lỗi presign hiện thông báo", async () => {
+    vi.mocked(presignedDownloadUrl).mockRejectedValue(new Error("403"));
+    render(
+      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate={false} attachmentsCache={[salesFile()]} embedded />,
+    );
+    await userEvent.setup().click(screen.getAllByRole("button", { name: "Tải xuống" })[0]!);
+    expect(
+      await screen.findByText("Tệp chưa tải lên xong hoặc bị lỗi. Mở nháp và đính kèm lại."),
+    ).toBeInTheDocument();
+  });
+
+  it("chưa có danh sách (GET sales đang tải) hiện đang tải", () => {
+    render(<SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate embedded />);
+    expect(screen.getByText("Đang tải danh sách file…")).toBeInTheDocument();
   });
 });

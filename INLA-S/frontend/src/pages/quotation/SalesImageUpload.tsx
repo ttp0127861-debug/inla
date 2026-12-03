@@ -1,18 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   deleteAttachment,
-  listSalesLineAttachments,
   quotationsErrorMessage,
   uploadAttachmentFile,
   type QuotationAttachment,
 } from "../../api/quotations";
+import { presignedDownloadUrl } from "../../api/storage";
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
 import { AttachmentItemCard } from "../../components/ui/AttachmentItemCard";
 import { QUOTATION_ATTACHMENT_MAX_FILES } from "../../lib/quotationAttachmentUpload";
 import { guessFileMime, isImageMimeOrName, normalizeSalesImageFile } from "../../lib/salesImageFiles";
 import { readImageDataUrl, releasePreviewUrl } from "./salesImagePreview";
 
-const DOWNLOAD_PENDING_HINT = "Tải xuống sẽ khả dụng sau khi có API S3.";
+const DOWNLOAD_PENDING_HINT = "Tệp chưa có bản xem trước để tải xuống.";
+const DOWNLOAD_FAILED_MESSAGE = "Tệp chưa tải lên xong hoặc bị lỗi. Mở nháp và đính kèm lại.";
+/** Trừ hao để không dùng URL sắp hết hạn. */
+const PRESIGN_REUSE_MARGIN_MS = 30_000;
+const PRESIGN_ASSUMED_TTL_MS = 5 * 60_000;
+
+const nowMs = () => Date.now();
 
 function triggerBlobDownload(url: string, fileName: string) {
   const anchor = document.createElement("a");
@@ -40,9 +46,8 @@ type Props = {
   quotationCode: string | null;
   cycleId?: string;
   lineNumber?: number;
-  /** Đã list server — bỏ qua GET khi expand lại cùng dòng. */
+  /** File đã lưu của dòng (từ GET sales); `undefined` = GET sales đang tải. */
   attachmentsCache?: QuotationAttachment[];
-  onAttachmentsCache?: (attachments: QuotationAttachment[]) => void;
   canMutate: boolean;
   formValidForUpload?: boolean;
   ensureQuotationCode?: () => Promise<string | null>;
@@ -53,7 +58,6 @@ export function SalesImageUpload({
   quotationCode,
   lineNumber,
   attachmentsCache,
-  onAttachmentsCache,
   canMutate,
   formValidForUpload = false,
   ensureQuotationCode,
@@ -62,18 +66,14 @@ export function SalesImageUpload({
   const [activeCode, setActiveCode] = useState<string | null>(quotationCode);
   const [images, setImages] = useState<QuotationAttachment[]>(() => attachmentsCache ?? []);
   const [clientFiles, setClientFiles] = useState<ClientAttachment[]>([]);
-  const [loading, setLoading] = useState(
-    () => attachmentsCache === undefined && Boolean(quotationCode) && lineNumber != null,
-  );
   const [busyCount, setBusyCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [localPreviews, setLocalPreviews] = useState<Record<string, string>>({});
   const imagesRef = useRef(images);
-  const onAttachmentsCacheRef = useRef(onAttachmentsCache);
+  const presignedUrls = useRef(new Map<string, { url: string; expiresAt: number }>());
   // Cập nhật ref sau commit, không ghi ref trong render.
   useEffect(() => {
     imagesRef.current = images;
-    onAttachmentsCacheRef.current = onAttachmentsCache;
   });
 
   // Mã báo giá từ props đổi → đồng bộ activeCode ngay trong render.
@@ -87,48 +87,33 @@ export function SalesImageUpload({
   const listCount = images.length + clientFiles.length;
   const uploadReady = formValidForUpload && Boolean(activeCode || ensureQuotationCode);
 
-  // Phần đồng bộ (xóa danh sách / bật loading) chạy trong render ở khối dưới; ở đây chỉ GET.
-  const reload = useCallback(() => {
-    if (!activeCode || lineNumber == null) return;
-    listSalesLineAttachments(activeCode, lineNumber)
-      .then((result) => {
-        const salesAttachments = result.attachments.filter(
-          (file) => !file.deletedAt && file.section === "sales",
-        );
-        setImages(salesAttachments);
-        onAttachmentsCacheRef.current?.(salesAttachments);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
-  }, [activeCode, lineNumber]);
-
-  // Cache, mã hoặc dòng đổi → trong render: có cache thì dùng cache; thiếu mã/dòng thì xóa danh sách;
-  // còn lại bật loading để effect GET.
-  const [cacheAppliedFor, setCacheAppliedFor] = useState({ attachmentsCache, activeCode, lineNumber });
+  // Danh sách file đã lưu đến từ GET sales của dòng (prop); đổi prop/mã/dòng → đồng bộ ngay trong render.
+  const [appliedFor, setAppliedFor] = useState({ attachmentsCache, activeCode, lineNumber });
   if (
-    cacheAppliedFor.attachmentsCache !== attachmentsCache ||
-    cacheAppliedFor.activeCode !== activeCode ||
-    cacheAppliedFor.lineNumber !== lineNumber
+    appliedFor.attachmentsCache !== attachmentsCache ||
+    appliedFor.activeCode !== activeCode ||
+    appliedFor.lineNumber !== lineNumber
   ) {
-    setCacheAppliedFor({ attachmentsCache, activeCode, lineNumber });
-    if (attachmentsCache !== undefined) {
-      setImages(attachmentsCache);
-      setLoading(false);
-      setError(null);
-    } else if (!activeCode || lineNumber == null) {
-      setImages([]);
-    } else {
-      setLoading(true);
-    }
+    setAppliedFor({ attachmentsCache, activeCode, lineNumber });
+    setImages(attachmentsCache ?? []);
   }
 
-  useEffect(() => {
-    if (attachmentsCache !== undefined) return;
-    reload();
-  }, [reload, attachmentsCache, lineNumber]);
+  const loading = attachmentsCache === undefined && Boolean(activeCode) && lineNumber != null;
+
+  const downloadStored = async (file: QuotationAttachment) => {
+    setError(null);
+    try {
+      const cached = presignedUrls.current.get(file.storageKey);
+      let url = cached && cached.expiresAt - PRESIGN_REUSE_MARGIN_MS > nowMs() ? cached.url : undefined;
+      if (!url) {
+        url = await presignedDownloadUrl(file.storageKey);
+        presignedUrls.current.set(file.storageKey, { url, expiresAt: nowMs() + PRESIGN_ASSUMED_TTL_MS });
+      }
+      triggerBlobDownload(url, file.fileName);
+    } catch {
+      setError(DOWNLOAD_FAILED_MESSAGE);
+    }
+  };
 
   const removeClientFile = (key: string) => {
     setClientFiles((prev) => {
@@ -156,9 +141,7 @@ export function SalesImageUpload({
       const attachment = await uploadAttachmentFile(activeCode, normalizeSalesImageFile(file), "sales");
       setLocalPreviews((prev) => ({ ...prev, [attachment.id]: stagedPreviewUrl }));
       setImages((prev) => {
-        const next = [...prev, attachment];
-        onAttachmentsCacheRef.current?.(next);
-        return next;
+        return [...prev, attachment];
       });
       setClientFiles((prev) => prev.filter((row) => row.key !== key));
       setError(null);
@@ -191,7 +174,7 @@ export function SalesImageUpload({
         }
       }
 
-      const key = `client-${Date.now()}-${Math.random().toString(36).slice(2)}-${staged.length}`;
+      const key = `client-${nowMs()}-${Math.random().toString(36).slice(2)}-${staged.length}`;
       staged.push({
         key,
         fileName: file.name,
@@ -238,9 +221,7 @@ export function SalesImageUpload({
         return next;
       });
       setImages((prev) => {
-        const next = prev.filter((item) => item.id !== attachmentId);
-        onAttachmentsCacheRef.current?.(next);
-        return next;
+        return prev.filter((item) => item.id !== attachmentId);
       });
     } catch (deleteError: unknown) {
       setError(quotationsErrorMessage(deleteError));
@@ -289,7 +270,6 @@ export function SalesImageUpload({
           ))}
           {images.map((file) => {
             const preview = localPreviews[file.id];
-            const canBlobDownload = Boolean(preview);
             return (
               <li key={file.id}>
                 <AttachmentItemCard
@@ -300,10 +280,7 @@ export function SalesImageUpload({
                   fileExtension={file.fileExtension}
                   thumbnailUrl={preview ?? null}
                   state={itemState}
-                  downloadDisabledReason={DOWNLOAD_PENDING_HINT}
-                  onDownload={
-                    canBlobDownload ? () => triggerBlobDownload(preview!, file.fileName) : undefined
-                  }
+                  onDownload={() => void downloadStored(file)}
                   onDelete={canMutate ? () => void onDelete(file.id) : undefined}
                 />
               </li>

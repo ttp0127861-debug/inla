@@ -1093,17 +1093,6 @@ export function listAttachments(
   return request(`${quotationPath(code)}/attachments${queryString(params)}`);
 }
 
-/** @deprecated Route bị bỏ (T05) — T13 xóa hàm và mọi chỗ gọi. */
-export function listSalesLineAttachments(
-  code: string,
-  lineNumber: number,
-  params: { page?: number; pageSize?: number } = {},
-): Promise<{ attachments: QuotationAttachment[]; page: number; pageSize: number; total: number }> {
-  return request(
-    `${quotationPath(code)}/line-items/${lineNumber}/attachments/sales${queryString(params)}`,
-  );
-}
-
 export function presignAttachment(
   code: string,
   body: { fileName: string; mimeType: string; section: AttachmentSection; size: number },

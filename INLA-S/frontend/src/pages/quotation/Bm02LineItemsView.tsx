@@ -1755,7 +1755,6 @@ function ExpandedRowPanel({
   onFieldBlur,
   valuesLoading,
   attachmentsCache,
-  onAttachmentsCache,
   detailLoadError,
   onRetryLoadDetail,
   salesDetail,
@@ -1783,7 +1782,6 @@ function ExpandedRowPanel({
   onFieldBlur?: () => void;
   valuesLoading?: boolean;
   attachmentsCache?: QuotationAttachment[];
-  onAttachmentsCache?: (attachments: QuotationAttachment[]) => void;
   detailLoadError?: boolean;
   onRetryLoadDetail?: () => void;
   salesDetail?: QuotationLineItemSales | null;
@@ -2355,7 +2353,6 @@ function ExpandedRowPanel({
           cycleId={attachmentCycleId}
           lineNumber={lineNumber}
           attachmentsCache={attachmentsCache}
-          onAttachmentsCache={onAttachmentsCache}
           canMutate={Boolean(canUploadImages)}
           formValidForUpload={Boolean(formValidForUpload)}
           ensureQuotationCode={ensureQuotationForUpload}
@@ -2718,6 +2715,7 @@ export function Bm02LineItemsView({
 
       void fetchLineSalesDetail(lineNumber)
         .then((sales) => {
+          setAttachmentsByLine((prev) => ({ ...prev, [lineNumber]: sales.attachments ?? [] }));
           if (disabled) {
             setLineSalesDetailByLine((prev) => ({ ...prev, [lineNumber]: sales }));
           } else {
@@ -2966,9 +2964,6 @@ export function Bm02LineItemsView({
                                 row.lineNumber in attachmentsByLine
                                   ? attachmentsByLine[row.lineNumber]
                                   : undefined
-                              }
-                              onAttachmentsCache={(items) =>
-                                setAttachmentsByLine((prev) => ({ ...prev, [row.lineNumber]: items }))
                               }
                               salesDetail={disabled ? lineSalesDetailByLine[row.lineNumber] : undefined}
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
