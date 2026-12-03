@@ -1,9 +1,13 @@
 export type ToastTone = "default" | "error";
 
+export type ToastAction = { label: string; onClick: () => void };
+
 export type ToastItem = {
   id: string;
   message: string;
   tone: ToastTone;
+  /** Toast có action không tự tắt. */
+  actions?: ToastAction[];
 };
 
 type ToastListener = (item: ToastItem) => void;
@@ -19,8 +23,9 @@ function nextToastId(): string {
   return `toast-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function showToast(message: string, tone: ToastTone = "default"): void {
-  const item: ToastItem = { id: nextToastId(), message: message.trim(), tone };
+export function showToast(message: string, tone: ToastTone = "default", action?: ToastAction | ToastAction[]): void {
+  const actions = action ? (Array.isArray(action) ? action : [action]) : [];
+  const item: ToastItem = { id: nextToastId(), message: message.trim(), tone, ...(actions.length ? { actions } : {}) };
   if (!item.message) return;
   listeners.forEach((listener) => listener(item));
 }
