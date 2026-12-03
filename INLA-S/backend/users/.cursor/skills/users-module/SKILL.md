@@ -27,7 +27,7 @@ description: Users Lambda hub (Cognito, USER_POOL_ID, routing, packaging). Use w
 ## Env & deploy
 
 - Required: `USER_POOL_ID` (Terraform/Lambda)
-- Package: `npm install` in this folder; build the zip with `deploy-user-api.bat package` only when the user asks (see `README.md`). **Never** run the script's terraform apply step — applying infra belongs to the terraform agent / user (two-layer plan gate).
+- Package: `npm install` in this folder; build the zip with `deploy-user-api.bat package` only when the user asks (see `README.md`). **Never** run the script's terraform apply step — applying infra belongs to the terraform agent / user (terraform plan gate).
 
 ## Workspace
 

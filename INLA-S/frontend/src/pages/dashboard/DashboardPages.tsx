@@ -20,13 +20,9 @@ import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { roleDisplayLabel } from "../../lib/roleLabels";
 import { defaultReportDateRange } from "../reports/reportConstants";
 import type { WorkflowStatus } from "../../api/quotations";
-import {
-  businessOutcomeListCell,
-  QuotationCodeLink,
-  QuotationDeleteDraftDialog,
-  QuotationDraftDeleteCell,
-} from "../quotation/quotationListUi";
-import { levelLabel } from "../admin/AdminPages";
+import { QuotationCodeLink, QuotationDeleteDraftDialog, QuotationDraftDeleteCell } from "../quotation/quotationListUi";
+import { businessOutcomeListCell } from "../quotation/quotationListHelpers";
+import { levelLabel } from "../admin/levelLabel";
 import {
   DASHBOARD_DATA_LOAD_ERROR,
   DashboardLayout,
@@ -334,8 +330,6 @@ export function DashAdminPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
 
     Promise.all([
       listUsers({ enabled: true, page: 1, pageSize: 1 }),
@@ -399,12 +393,11 @@ export function ProfilePage() {
   const signOut = useSignOutAction();
   const home = homeFor(user?.groups ?? []);
   const role = [roleDisplayLabel(user?.role), user?.level ? levelLabel(user.level) : ""].filter(Boolean).join(" · ");
-  const Background = dashboardFor(user?.role);
   const phone = user?.phoneNumber?.trim() ?? "";
 
   return (
     <>
-      <Background />
+      <DashboardBackground role={user?.role} />
       <Drawer title="Hồ sơ cá nhân" closeTo={home}>
         <div className="mb-6 grid place-items-center">
           <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-[var(--color-avatar)] text-lg font-bold text-[var(--color-brand-primary)]">
@@ -430,12 +423,13 @@ export function ProfilePage() {
   );
 }
 
-function dashboardFor(role: string | undefined) {
-  if (role === "ADMIN") return DashAdminPage;
-  if (role === "DIRECTOR") return DashDirectorPage;
-  if (role === "EXECUTOR") return DashExecutorPage;
-  if (role === "QA") return DashQaPage;
-  if (role === "R&D") return DashRndPage;
-  if (role === "ACCOUNTING") return DashExecutorPage;
-  return DashSalesPage;
+/** Dashboard theo vai trò làm nền cho drawer hồ sơ; component khai báo tĩnh, không tạo trong render. */
+function DashboardBackground({ role }: { role: string | undefined }) {
+  if (role === "ADMIN") return <DashAdminPage />;
+  if (role === "DIRECTOR") return <DashDirectorPage />;
+  if (role === "EXECUTOR") return <DashExecutorPage />;
+  if (role === "QA") return <DashQaPage />;
+  if (role === "R&D") return <DashRndPage />;
+  if (role === "ACCOUNTING") return <DashExecutorPage />;
+  return <DashSalesPage />;
 }

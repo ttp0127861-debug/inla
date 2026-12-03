@@ -1,25 +1,12 @@
 const { json } = require("../lib/http");
-const { readBody, pathParam, parsePagination } = require("../lib/request");
+const { readBody, pathParam } = require("../lib/request");
 const { requireWorkflowMutation } = require("../middleware/auth");
 const { loadQuotationForRead } = require("../services/access");
 const attachmentService = require("../services/attachments");
 const {
   parseQuotationCodeParam,
-  parseLineNumberPathParam,
   parseConfirmAttachment,
 } = require("../services/validation");
-
-async function list(event) {
-  const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const lineNumber = parseLineNumberPathParam(pathParam(event, "lineNumber"));
-  const loaded = await loadQuotationForRead(event, code);
-  if (loaded.response) return loaded.response;
-  const pagination = parsePagination(event.queryStringParameters || {});
-  return json(
-    200,
-    await attachmentService.listAttachments(loaded.row, { lineNumber, section: "sales" }, pagination)
-  );
-}
 
 async function confirm(event) {
   const denied = requireWorkflowMutation(event);
@@ -48,4 +35,4 @@ async function remove(event) {
   return json(200, result);
 }
 
-module.exports = { list, confirm, remove };
+module.exports = { confirm, remove };

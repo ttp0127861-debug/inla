@@ -2,11 +2,8 @@ import { useState } from "react";
 import { createContact, customersErrorMessage, type ApiContact } from "../../api/customers";
 import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
 import { Button } from "../../components/ui/Button";
-import {
-  ContactFormFields,
-  validateContactForm,
-  type ContactFormFieldKey,
-} from "../customer/customerContactForm";
+import { ContactFormFields, type ContactFormFieldKey } from "../customer/customerContactForm";
+import { validateContactForm } from "../customer/customerContactValidation";
 import { contactPayloadFromRow, newInlineContactRow, type InlineContactRow } from "../customer/customerFormShared";
 
 export function QuoteInlineContactDrawer({

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   getCustomer,
@@ -38,7 +38,7 @@ import { LineItemsEditor } from "../LineItemsEditor";
 import { QuoteInlineCustomerDrawer } from "../QuoteInlineCustomerDrawer";
 import { QuoteInlineContactDrawer } from "../QuoteInlineContactDrawer";
 import { quoteHref, useQuotationCode } from "../quotationContext";
-import { useQuotationApiNavigation } from "../quotationListUi";
+import { useQuotationApiNavigation } from "../quotationListHelpers";
 import {
   customerComboboxLabel,
   emptySalesForm,
@@ -86,27 +86,45 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const formHydrating = mode === "edit" && loading;
   const showSalesSections = mode === "edit" || customerReady;
 
-  useEffect(() => {
-    if (mode !== "create") return;
-    setBaselineSignature(null);
-  }, [mode, initialCustomerCode]);
+  // Các reset dưới đây chạy ngay trong render khi giá trị nguồn đổi, thay cho setState trong effect.
+  const [createBaselineFor, setCreateBaselineFor] = useState({ mode, initialCustomerCode });
+  if (createBaselineFor.mode !== mode || createBaselineFor.initialCustomerCode !== initialCustomerCode) {
+    setCreateBaselineFor({ mode, initialCustomerCode });
+    if (mode === "create") setBaselineSignature(null);
+  }
 
-  useEffect(() => {
-    if (mode !== "create" || baselineSignature !== null) return;
-    if (!user?.username) return;
+  const [editBaselineFor, setEditBaselineFor] = useState({ mode, editCode });
+  if (editBaselineFor.mode !== mode || editBaselineFor.editCode !== editCode) {
+    setEditBaselineFor({ mode, editCode });
+    if (mode === "edit") setBaselineSignature(null);
+  }
+
+  if (mode === "create" && baselineSignature === null && user?.username) {
     setBaselineSignature(salesFormCanonical(form));
-  }, [mode, baselineSignature, user?.username, form]);
+  }
 
   const formSignature = useMemo(() => salesFormCanonical(form), [form]);
   const formDirty = baselineSignature !== null && formSignature !== baselineSignature;
 
-  useEffect(() => {
+  const [prevFormDirty, setPrevFormDirty] = useState(formDirty);
+  if (prevFormDirty !== formDirty) {
+    setPrevFormDirty(formDirty);
     if (formDirty) setSaveOk(null);
-  }, [formDirty]);
+  }
 
-  useEffect(() => {
-    if (mode === "edit") setBaselineSignature(null);
-  }, [mode, editCode]);
+  // Đọc navigate/user/navigateApiError mới nhất mà không tải lại khi chúng đổi (giữ deps [mode, editCode]).
+  const leaveIfNotEditable = useEffectEvent((detail: Awaited<ReturnType<typeof getQuotation>>, code: string) => {
+    if (detail.quotation.workflowStatus !== "draft") {
+      navigate(quoteHref(code), { replace: true });
+      return true;
+    }
+    if (!quotationOwnerMatches(detail.quotation, user)) {
+      navigate("/shared/forbidden", { replace: true });
+      return true;
+    }
+    return false;
+  });
+  const navigateLoadError = useEffectEvent((loadError: unknown) => navigateApiError(loadError));
 
   useEffect(() => {
     if (mode !== "edit" || !editCode) return;
@@ -114,14 +132,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     getQuotation(editCode)
       .then(async (detail) => {
         if (!active) return;
-        if (detail.quotation.workflowStatus !== "draft") {
-          navigate(quoteHref(editCode), { replace: true });
-          return;
-        }
-        if (!quotationOwnerMatches(detail.quotation, user)) {
-          navigate("/shared/forbidden", { replace: true });
-          return;
-        }
+        if (leaveIfNotEditable(detail, editCode)) return;
         const loadedForm: SalesFormState = {
           ...emptySalesForm,
           customerId: detail.quotation.customerId ?? "",
@@ -153,7 +164,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       })
       .catch((loadError: unknown) => {
         if (!active) return;
-        if (navigateApiError(loadError)) return;
+        if (navigateLoadError(loadError)) return;
         setError(quotationsErrorMessage(loadError));
         setLoading(false);
       });
@@ -179,11 +190,14 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     };
   }, [customerQuery]);
 
+  // Bỏ chọn khách hàng → xóa danh sách liên hệ ngay trong render.
+  const contactsSourceCode = form.customerId ? selectedCustomer?.code : undefined;
+  if (!contactsSourceCode && contacts.length > 0) {
+    setContacts([]);
+  }
+
   useEffect(() => {
-    if (!form.customerId || !selectedCustomer?.code) {
-      setContacts([]);
-      return;
-    }
+    if (!form.customerId || !selectedCustomer?.code) return;
     let active = true;
     listContacts(selectedCustomer.code)
       .then((result) => {

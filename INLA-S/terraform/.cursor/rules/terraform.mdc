@@ -26,12 +26,12 @@ Running `terraform` commands is allowed only from paths inside the workspace sco
 - If you need context from outside scope (for example Lambda zip paths under `backend/`) and the user has **not** asked you to look there, **do not** read on your own. Respond that you need approval to scan that folder; wait for explicit approval, then read.
 - If the user prompt asks to **scan**, **review**, or **explore code** in named folders outside scope, treat that as **approved** for read-only access to those folders only (still **no** edits there).
 
-## Implementation gate (mandatory — two layers)
+## Implementation gate (mandatory — apply only)
 
 `terraform apply` changes **real AWS resources** (Cognito pool, S3 buckets, Lambdas, API Gateway, IAM). Follow skill `.cursor/skills/terraform-plan-gate/` on every change request:
 
-1. **Before editing `.tf` files** — reply with an implementation plan (stack: `iam/` / `infra/` / `api/` / root, resources touched, root `outputs.tf` impact, risks). **No file mutations** until the user explicitly approves the plan.
-2. **Before `terraform apply` / `destroy` / `import` / `state` changes** — run `terraform plan` in the affected stack, summarize it (counts to add / change / destroy; list every resource that will be **destroyed or replaced**, and any change to root outputs), then **stop and wait** for the user to approve **that plan output**. Approval of layer 1 does **not** approve apply. If the code changes after the approved plan, re-plan and ask again.
+1. **Editing `.tf` files** — no plan approval needed: edit directly, then run `terraform fmt` and `terraform validate` in each affected stack. In the reply, list the stack(s), resources touched, root `outputs.tf` impact, and risks (especially anything that may **destroy or replace** a resource). Unclear scope or stack → ask first.
+2. **Before `terraform apply` / `destroy` / `import` / `state` changes** — run `terraform plan` in the affected stack, summarize it (counts to add / change / destroy; list every resource that will be **destroyed or replaced**, and any change to root outputs), then **stop and wait** for the user to approve **that plan output**. Editing the code does **not** approve apply. If the code changes after the approved plan, re-plan and ask again.
 
 Read-only work (review, explain, `terraform plan` / `output` / `validate` / `fmt -check`) skips the gate.
 
@@ -41,7 +41,7 @@ Read-only work (review, explain, `terraform plan` / `output` / `validate` / `fmt
 - Write and modify `.tf` and project files under this tree (including `.cursor/rules/` and `.cursor/skills/` when asked).
 - Define outputs in sub-directories for internal use.
 - Re-export required values in root `outputs.tf`.
-- Run `terraform init`, `plan`, `validate`, and `output` when asked, from stacks under this tree. Run `apply` (and `destroy`, `import`, state changes) **only** after the user approves the `terraform plan` summary (gate layer 2).
+- Run `terraform init`, `plan`, `validate`, and `output` when asked, from stacks under this tree. Run `apply` (and `destroy`, `import`, state changes) **only** after the user approves the `terraform plan` summary (gate step 2).
 - Commit changes that belong only under this workspace scope (when the user asks).
 
 ## Structure
@@ -96,4 +96,4 @@ Read-only work (review, explain, `terraform plan` / `output` / `validate` / `fmt
 
 ## Skills
 
-Project skills live under `.cursor/skills/` (plan gate: `terraform-plan-gate`; hub: `terraform/`). Prefer them for stack layout, outputs contract, IAM patterns, and API/Lambda wiring before improvising — after the gate passes.
+Project skills live under `.cursor/skills/` (plan gate: `terraform-plan-gate`; hub: `terraform/`). Prefer them for stack layout, outputs contract, IAM patterns, and API/Lambda wiring before improvising.

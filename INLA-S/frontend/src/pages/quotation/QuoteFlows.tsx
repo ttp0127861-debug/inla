@@ -22,7 +22,8 @@ import { Modal } from "../../components/ui/Modal";
 import { resolvedLineItems } from "../../lib/lineItems";
 import { isQuotationCode } from "../../lib/quotationCode";
 import { businessOutcomeLabel, businessOutcomeTone } from "../../lib/quotationLabels";
-import { quoteHref, QuotationLayout, useQuotationCode } from "./quotationContext";
+import { quoteHref, useQuotationCode } from "./quotationContext";
+import { QuotationLayout } from "./QuotationLayout";
 import { QuoteListPage, QuoteRequestPage } from "./QuotePages";
 
 function sourceFromQuery(search: URLSearchParams): string | null {

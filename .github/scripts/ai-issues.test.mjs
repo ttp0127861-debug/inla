@@ -216,6 +216,90 @@ test('agents: codex by default, claude has its own branches', () => {
   assert.equal(lib.agentOf(undefined), 'codex');
   assert.equal(lib.agentOf('claude'), 'claude');
   assert.throws(() => lib.agentOf('gemini'));
+  assert.equal(lib.usesManualFlow('claude'), true);
+  assert.equal(lib.usesManualFlow('codex'), false);
+  assert.ok(lib.LABELS.manual);
+});
+
+test('priority: label first, then a filled Priority row, else P3', () => {
+  assert.equal(lib.priorityOf({ labels: [{ name: 'P1' }], body: '| Priority | `P0 - Khẩn cấp` |' }), 1);
+  assert.equal(lib.priorityOf({ labels: [], body: '| **Độ ưu tiên (Priority)** | `P2 - Trung bình` |' }), 2);
+  assert.equal(lib.priorityOf({ body: '| Priority | `P0` / `P1` / `P2` / `P3` |' }), 3);
+  assert.equal(lib.priorityOf({}), 3);
+  assert.deepEqual(lib.raisePriority({ labels: [{ name: 'P2' }] }).args, ['--remove-label', 'P2', '--add-label', 'P1']);
+  assert.deepEqual(lib.raisePriority({ labels: [] }).args, ['--add-label', 'P2']);
+  assert.deepEqual(lib.raisePriority({ labels: ['P0'] }).args, ['--add-label', 'P0']);
+});
+
+test('claude selection: highest priority first, blocked skipped; codex keeps number order', () => {
+  const issues = [
+    { number: 2, user: { login: lib.BOT }, labels: [] },
+    { number: 3, user: { login: lib.BOT }, labels: [{ name: 'P1' }] },
+    { number: 4, user: { login: lib.BOT }, labels: [{ name: 'P0' }, { name: 'blocked' }] },
+    { number: 5, user: { login: lib.BOT }, labels: [{ name: 'P2' }] },
+  ];
+  assert.deepEqual(lib.selectForCodex(issues, [], 10, 'claude'), [3, 5, 2]);
+  assert.deepEqual(lib.selectForCodex(issues, [], 10, 'codex'), [2, 3, 4, 5]);
+});
+
+test('terraform: Claude may edit it, Codex may not, secrets stay forbidden', () => {
+  const paths = ['INLA-S/terraform/api/main.tf', 'terraform/github.tf', 'INLA-S/terraform/terraform.tfstate', 'terraform/x.tfvars', 'INLA-S/terraform/.terraform/p'];
+  assert.deepEqual(lib.forbiddenPaths(paths, 'codex'), paths);
+  assert.deepEqual(lib.forbiddenPaths(paths, 'claude'), paths.slice(2));
+  assert.deepEqual(lib.forbiddenPaths(['INLA-S/terraform/.cursor/rules/terraform.mdc', '.github/x.yml'], 'claude').length, 2);
+});
+
+test('terraform roots: nearest dir with a lock file, else the file dir', () => {
+  const roots = new Set(['INLA-S/terraform', 'INLA-S/terraform/api', 'terraform']);
+  const paths = ['INLA-S/terraform/api/lambda/main.tf', 'INLA-S/terraform/outputs.tf', 'terraform/github.tf', 'INLA-S/frontend/a.ts', 'INLA-S/terraform/README.md'];
+  assert.deepEqual(lib.terraformRoots(paths, (d) => roots.has(d)), ['INLA-S/terraform', 'INLA-S/terraform/api', 'terraform']);
+  assert.deepEqual(lib.terraformRoots(['INLA-S/terraform/new/x.tf'], () => false), ['INLA-S/terraform/new']);
+  assert.deepEqual(lib.terraformChecks(['terraform']).map((c) => c.args[0]), ['fmt', 'init', 'validate']);
+});
+
+test('claude state labels: exactly one kept', () => {
+  const args = lib.claudeStateArgs('manual');
+  assert.deepEqual(args.slice(-2), ['--add-label', 'manual']);
+  assert.ok(!args.slice(0, -2).includes('manual'));
+  for (const l of ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'blocked', 'ready']) assert.ok(args.includes(l));
+  assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr'] && lib.LABELS['claude-answered']);
+});
+
+test('secret leaks: full value or URL password, empty secrets ignored', () => {
+  const url = 'postgresql://reader:s3cr3t-pass-123@ep-x.neon.tech/inla?sslmode=require';
+  assert.deepEqual(lib.leakedSecrets('ok, không có gì', [url, '', undefined]), []);
+  assert.equal(lib.leakedSecrets(`DATABASE_URL=${url}`, [url]).length, 2);
+  assert.deepEqual(lib.leakedSecrets('mật khẩu s3cr3t-pass-123', [url]), ['s3cr3t-pass-123']);
+  assert.deepEqual(lib.leakedSecrets('bucket inla-s-dev-x', ['not a url']), []);
+});
+
+test('issue status: query per issue, Todo by name or planned category', () => {
+  const query = lib.issueStatusQuery([22, 'x', 30]);
+  assert.match(query, /i22: issue\(number: 22\) \{ status/);
+  assert.match(query, /i30: issue\(number: 30\)/);
+  assert.doesNotMatch(query, /number: x|NaN/);
+  const statuses = lib.issueStatuses({
+    data: {
+      repository: {
+        i22: { status: { name: 'Todo', category: { key: 'planned' } } },
+        i30: { status: null },
+        i31: null,
+      },
+    },
+  });
+  assert.deepEqual(statuses.get(22), { name: 'Todo', category: 'planned' });
+  assert.equal(statuses.get(30), null);
+  assert.equal(statuses.get(31), null);
+  assert.equal(lib.hasStatus({ name: ' todo ', category: 'planned' }, 'Todo'), true);
+  assert.equal(lib.hasStatus({ name: 'Cần làm', category: 'planned' }, 'Todo'), true);
+  assert.equal(lib.hasStatus({ name: 'In review', category: 'started' }, 'Todo'), false);
+  assert.equal(lib.hasStatus(null, 'Todo'), false);
+});
+
+test('blocked file: only other positive issue numbers', () => {
+  assert.deepEqual(lib.parseBlocked('{"dependsOn":[7,"8",7,9,-1,1.5],"reason":"r"}', 9), { dependsOn: [7, 8], reason: 'r' });
+  assert.equal(lib.parseBlocked('{"dependsOn":[9]}', 9), null);
+  assert.equal(lib.parseBlocked('not json', 9), null);
   const issues = [
     { number: 2, user: { login: lib.BOT } },
     { number: 3, user: { login: lib.BOT } },

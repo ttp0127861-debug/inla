@@ -22,11 +22,24 @@ export function TaskListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Tham số tải đổi → bật lại loading ngay trong render, không set trong effect.
+  const loadParams = { user, filter, salesOnly };
+  const [loadingFor, setLoadingFor] = useState(loadParams);
+  if (
+    loadingFor.user !== user ||
+    loadingFor.filter !== filter ||
+    loadingFor.salesOnly !== salesOnly
+  ) {
+    setLoadingFor(loadParams);
+    if (user) {
+      setLoading(true);
+      setError(null);
+    }
+  }
+
   useEffect(() => {
     if (!user) return;
     let active = true;
-    setLoading(true);
-    setError(null);
     loadTaskInbox(user, salesOnly ? filter : "all")
       .then((result) => {
         if (!active) return;

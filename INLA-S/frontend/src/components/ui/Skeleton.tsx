@@ -115,10 +115,4 @@ export function LoadingSection({
   );
 }
 
-export function skeletonCell(preset: SkeletonPreset) {
-  if (preset === "avatarRow") return <AvatarRowSkeleton />;
-  if (preset === "actions") return <ActionsSkeleton />;
-  return <SkeletonBar preset={preset} />;
-}
-
 export const FILTER_EMPTY_HINT = "Thử đổi bộ lọc hoặc đặt lại";

@@ -30,7 +30,8 @@ import { listUsers, type ApiUser } from "../../api/users";
 import { businessOutcomeLabel } from "../../lib/quotationLabels";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { useAuth } from "../../auth/AuthContext";
-import { Badge, statusTone } from "../../components/ui/Badge";
+import { Badge } from "../../components/ui/Badge";
+import { statusTone } from "../../components/ui/badgeTone";
 import { Button } from "../../components/ui/Button";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { Combobox } from "../../components/ui/Combobox";
@@ -46,14 +47,16 @@ import {
   useDistinctProvinces,
 } from "../../lib/useDistinctProvinces";
 import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
-import { ContactFormFields, validateContactForm, type ContactFormFieldKey } from "./customerContactForm";
+import { ContactFormFields, type ContactFormFieldKey } from "./customerContactForm";
+import { validateContactForm } from "./customerContactValidation";
 import { IconLock } from "../admin/adminUserIcons";
 import { customerFormIcons } from "./customerFormIcons";
 import { IconUnlink } from "./customerListIcons";
 import { CustomerLayoutSkeleton } from "../../components/ui/ListPanelState";
 import { CircleIconButton, CollapsibleSection } from "../../components/ui/CollapsibleSection";
 import { Modal } from "../../components/ui/Modal";
-import { customerTabs, TabRow } from "../../components/ui/Tabs";
+import { TabRow } from "../../components/ui/Tabs";
+import { customerTabs } from "../../components/ui/tabLinks";
 import { CustomerCreateForm } from "./CustomerCreateForm";
 import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
 import {
@@ -251,11 +254,32 @@ function CustomerLayout() {
     }
   }, [code]);
 
+  // Đổi mã → bật lại loading ngay trong render; effect chỉ set state trong callback của promise.
+  const [loadingFor, setLoadingFor] = useState(code);
+  if (loadingFor !== code) {
+    setLoadingFor(code);
+    setLoading(true);
+    setError(null);
+  }
+
   const canCreateQuotation = customer?.status === 1;
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    let active = true;
+    getCustomer(code)
+      .then((detail) => {
+        if (active) setCustomer(detail.customer);
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(customersErrorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
 
   if (loading) {
     return <CustomerLayoutSkeleton code={code} />;
@@ -348,10 +372,16 @@ export function CustomerListPage() {
     }
   };
 
-  useEffect(() => {
-    let active = true;
+  // Bộ lọc áp dụng đổi → bật lại loading ngay trong render, không set trong effect.
+  const [loadingFor, setLoadingFor] = useState(applied);
+  if (loadingFor !== applied) {
+    setLoadingFor(applied);
     setLoading(true);
     setError(null);
+  }
+
+  useEffect(() => {
+    let active = true;
     (async () => {
       try {
         const result = await listCustomers({
@@ -1264,23 +1294,37 @@ export function CustomerContactsPage({ modal }: { modal?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadContacts = useCallback(async () => {
+  // Mã hoặc điều hướng đổi → bật lại loading ngay trong render, rồi effect tải lại.
+  const loadTrigger = { code, key: location.key, state: location.state as unknown };
+  const [loadingFor, setLoadingFor] = useState(loadTrigger);
+  if (
+    loadingFor.code !== loadTrigger.code ||
+    loadingFor.key !== loadTrigger.key ||
+    loadingFor.state !== loadTrigger.state
+  ) {
+    setLoadingFor(loadTrigger);
     setLoading(true);
     setError(null);
-    try {
-      const result = await listContacts(code);
-      setContacts(result.contacts);
-    } catch (loadError: unknown) {
-      setError(customersErrorMessage(loadError));
-      setContacts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [code]);
+  }
 
   useEffect(() => {
-    void loadContacts();
-  }, [loadContacts, location.key, location.state]);
+    let active = true;
+    listContacts(code)
+      .then((result) => {
+        if (active) setContacts(result.contacts);
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setError(customersErrorMessage(loadError));
+        setContacts([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code, location.key, location.state]);
 
   const activeContacts = useMemo(() => (contacts ?? []).filter((row) => row.status === 1), [contacts]);
   const allowDeactivateContact = activeContacts.length > 1;
@@ -1349,6 +1393,7 @@ export function CustomerSalesPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [addUsername, setAddUsername] = useState("");
 
+  // Tải lại sau thao tác (thêm/gỡ sales).
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -1365,9 +1410,35 @@ export function CustomerSalesPage() {
     }
   }, [code]);
 
+  // Đổi mã → bật lại loading ngay trong render; effect chỉ set state trong callback của promise.
+  const [loadingFor, setLoadingFor] = useState(code);
+  if (loadingFor !== code) {
+    setLoadingFor(code);
+    setLoading(true);
+    setError(null);
+  }
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    Promise.all([listSalesRelations(code), listUsers()])
+      .then(([sales, users]) => {
+        if (!active) return;
+        setRelations(sales.sales.filter((item) => item.status === "active"));
+        setAccounts(users.users);
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setError(customersErrorMessage(loadError));
+        setRelations([]);
+        setAccounts([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
 
   const accountByUsername = useMemo(() => {
     const map = new Map<string, ApiUser>();

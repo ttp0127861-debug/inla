@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
 import { type FieldIconKind, resolveFieldIcon } from "./fieldIcons";
 
@@ -67,15 +67,20 @@ export function Combobox({
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // Đồng bộ draft khi value từ ngoài đổi, ngay trong render (thay cho setState trong effect).
+  const [syncedValue, setSyncedValue] = useState(value);
+  if (value !== syncedValue) {
+    setSyncedValue(value);
     setDraft(value);
-  }, [value]);
+  }
 
   const filtered = useMemo(() => filterOptions(options, draft), [options, draft]);
 
-  useEffect(() => {
+  const [highlightFor, setHighlightFor] = useState({ draft, open });
+  if (highlightFor.draft !== draft || highlightFor.open !== open) {
+    setHighlightFor({ draft, open });
     setHighlight(0);
-  }, [draft, open]);
+  }
 
   const selectOption = (option: string) => {
     onChange(option);

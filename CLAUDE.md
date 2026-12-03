@@ -45,6 +45,11 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 | backend `users`, `quotation`, `s3` | `npm test` |
 | backend `customer`, `db` | chưa có script test — nói rõ là chưa kiểm tra tự động |
 | terraform | `terraform fmt -check`, `terraform validate` |
+| `.github/` (workflow, script) | `node --test ".github/scripts/*.test.mjs"` ở gốc repo; `actionlint` cho file trong `.github/workflows/` |
+
+## Review PR
+
+Review một PR hoặc diff thì dùng 3 skill trong `.claude/skills/`: `inla-code-review` (đúng sai, nghiệp vụ, test), `inla-security-review` (quyền, dữ liệu, SQL) và `inla-cross-module-consistency` (frontend ↔ `openapi.yaml` ↔ handler ↔ `SCHEMA.md` ↔ terraform ↔ đặc tả). Workflow `claude-review.yml` dùng đúng 3 skill này.
 
 ## Bảo trì Cursor rules/skills
 

@@ -13,6 +13,16 @@ on:
 permissions: {}
 
 # Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
+# Chọn issue theo label, chỉ giữ issue có status Todo (issue status của GitHub, như Claude Review).
+# Bắt đầu làm: gỡ label dùng để tìm ra issue, gắn `claude-working`.
+# Xử lý xong, issue giữ đúng một label trạng thái:
+#   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ), `claude-answered` (chỉ comment kết quả, không đổi code),
+#   `claude-failed`, `manual` (cần người làm), `blocked`.
+# Khác Codex: Claude được sửa terraform (trừ state/tfvars/.terraform), kiểm tra bằng fmt/init -backend=false/validate.
+# Claude được đọc DB Neon dev bằng role chỉ đọc (secret NEON_DEV_READONLY_URL) và output terraform user chép vào
+# biến Actions (vars.QUOTATION_ATTACHMENTS_BUCKET); kết quả ghi .ai-comment.md, job publish đăng lên issue.
+# Priority: label P0 (cao nhất) .. P3, không có thì là P3; issue priority cao được chọn và làm trước.
+# Phụ thuộc code/test chưa có (Claude ghi .ai-blocked.json): issue được phụ thuộc lên 1 bậc, issue này gắn `blocked`.
 # Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
 # Label khác dùng group riêng để không đẩy mất lần chạy đang chờ.
 concurrency:
@@ -29,7 +39,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      issues: read
+      issues: write # gỡ label lookup, gắn claude-working
       pull-requests: read
     outputs:
       issues: ${{ steps.select.outputs.issues }}
@@ -37,13 +47,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Chỉ chọn issue có status Todo (issue status của GitHub, như Claude Review).
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          ISSUE_STATUS: Todo
           CODEX_LABELS: ${{ inputs.labels }}
         run: node .github/scripts/ai-issues-cli.mjs select-codex
 
-  # Không có quyền ghi repo, không có token GitHub; chỉ có token Claude.
+  # Không có quyền ghi repo, không có token GitHub; chỉ có token Claude và URL DB dev chỉ đọc.
   implement:
     needs: select
     if: needs.select.outputs.issues != '[]'
@@ -76,7 +88,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp -r .github/scripts "$RUNNER_TEMP/scripts"
-          node .github/scripts/ai-issues-cli.mjs codex-prompt "$ISSUE" .github/prompts/codex-implement.md "$RUNNER_TEMP/prompt.md"
+          node .github/scripts/ai-issues-cli.mjs codex-prompt "$ISSUE" .github/prompts/codex-implement.md "$RUNNER_TEMP/prompt.md" \
+            .github/prompts/claude-implement.md
       - name: Install dependencies
         run: |
           for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
@@ -84,20 +97,31 @@ jobs:
           done
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code
+      # Cho Claude và bước kiểm tra chạy terraform fmt/validate. Không có credential cloud.
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
       # Như safety-strategy drop-sudo của Codex: agent không được dùng sudo.
       - name: Drop sudo
         run: |
           sudo rm -f /etc/sudoers.d/runner
           if sudo -n true 2>/dev/null; then echo '::error::Vẫn còn quyền sudo'; exit 1; fi
       # Chỉ đọc cấu hình user (không nạp .claude/ của repo), không MCP, không web.
+      # DATABASE_URL_DEV_READONLY: role Neon dev chỉ có SELECT (quyền chặn ở DB, không dựa vào prompt). Trống = không có.
+      # QUOTATION_ATTACHMENTS_BUCKET: giá trị `terraform output` user chép vào biến Actions (state terraform ở máy user).
       - name: Run Claude Code
         timeout-minutes: 45
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DATABASE_URL_DEV_READONLY: ${{ secrets.NEON_DEV_READONLY_URL }}
+          QUOTATION_ATTACHMENTS_BUCKET: ${{ vars.QUOTATION_ATTACHMENTS_BUCKET }}
         run: |
           claude -p --permission-mode bypassPermissions --setting-sources user --strict-mcp-config \
             --disallowedTools WebFetch,WebSearch < "$RUNNER_TEMP/prompt.md"
+      # Có URL DB chỉ để chặn comment/patch chứa secret.
       - name: Collect change and run checks
+        env:
+          DATABASE_URL_DEV_READONLY: ${{ secrets.NEON_DEV_READONLY_URL }}
         run: node "$RUNNER_TEMP/scripts/ai-issues-cli.mjs" codex-collect "$ISSUE" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v7
         with:
