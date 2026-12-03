@@ -10,6 +10,7 @@ import {
   fluteOptionsForLayer,
   invalidFieldsForBm02Row,
   lineItemsFromDetail,
+  lineItemsToDraftInput,
   lineItemsToInput,
   mergeLineSalesDetailIntoRow,
   paperStructureLayersComplete,
@@ -222,5 +223,68 @@ describe("lineItemsToInput", () => {
     expect(inputs[0]?.itemName).toBe("Thùng carton A");
     expect(inputs[0]?.quantity).toBe(1000);
     expect(inputs[0]?.paperStructureNote).toBe("Kraft\nMedium\nLót");
+  });
+});
+describe("lineItemsToDraftInput", () => {
+  it("giữ lineNumber, SL trống là null", () => {
+    const rows = [1, 3, 7].map((n) => emptyBm02LineItemDraft(n));
+    const out = lineItemsToDraftInput(rows);
+    expect(out.map((r) => r.lineNumber)).toEqual([1, 3, 7]);
+    expect(out[0]!.quantity).toBeNull();
+    expect(out[0]!.layerCount).toBe(3);
+  });
+
+  it("phủ bì 2 ô gửi đúng 2 ô", () => {
+    const [out] = lineItemsToDraftInput([
+      { ...emptyBm02LineItemDraft(1), outerLengthMm: "100", outerWidthMm: "50,5" },
+    ]);
+    expect(out!.outerLengthMm).toBe(100);
+    expect(out!.outerWidthMm).toBe(50.5);
+    expect(out!.outerHeightMm).toBeNull();
+  });
+
+  it("gửi outerCoatingSpec, palletColumnStrap và includesSalesDetail", () => {
+    const [out] = lineItemsToDraftInput([
+      { ...emptyBm02LineItemDraft(1), outerCoating: "UV", outerCoatingTc: "30", palletColumnStrap: true },
+    ]);
+    expect(out!.outerCoatingSpec).toBe("30");
+    expect(out!.palletColumnStrap).toBe(true);
+    expect(out!.includesSalesDetail).toBe(true);
+    expect(out!.boxCategory).toBe("Khác");
+  });
+
+  it("tách kết cấu giấy theo dòng, phần rỗng thành null", () => {
+    const [out] = lineItemsToDraftInput([{ ...emptyBm02LineItemDraft(1), paperStructureNote: "A\nB\n\n" }]);
+    expect([out!.paperStructure1, out!.paperStructure2, out!.paperStructure3, out!.paperStructure7]).toEqual([
+      "A",
+      "B",
+      null,
+      null,
+    ]);
+  });
+
+  it("dòng chưa nạp sales không có key sales", () => {
+    const [out] = lineItemsToDraftInput([
+      { ...emptyBm02LineItemDraft(2), salesDetailLoaded: false, boxStyle: "rác", quantity: "5" },
+    ]);
+    expect(out!.includesSalesDetail).toBe(false);
+    expect(out!.quantity).toBe(5);
+    expect(Object.keys(out!)).not.toContain("boxStyle");
+    expect(Object.keys(out!)).not.toContain("paperStructure1");
+    expect(Object.keys(out!)).not.toContain("palletColumnStrap");
+  });
+
+  it("không gửi field đã bỏ và 'Không chống thấm / cán màng' thành null", () => {
+    const [out] = lineItemsToDraftInput([{ ...emptyBm02LineItemDraft(1), moistureResistanceTc: "5", laminationTc: "x" }]);
+    expect(out!.moistureResistanceTc).toBeNull();
+    expect(out!.laminationSpec).toBeNull();
+    expect(Object.keys(out!)).not.toContain("itemCode");
+    expect(Object.keys(out!)).not.toContain("lineRemark");
+  });
+
+  it("dòng từ landing có salesDetailLoaded=false, sau merge sales là true", () => {
+    const row = bm02LineItemFromApi({ lineNumber: 1, itemName: "x", quantity: 1 } as never);
+    expect(row.salesDetailLoaded).toBe(false);
+    expect(mergeLineSalesDetailIntoRow(row, mockLineItemSales(1)).salesDetailLoaded).toBe(true);
   });
 });

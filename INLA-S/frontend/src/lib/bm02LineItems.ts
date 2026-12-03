@@ -1,4 +1,5 @@
 import type {
+  DraftLineItemInput,
   LineItemFlatView,
   LineItemSalesInput,
   QuotationDetailLineItem,
@@ -121,6 +122,8 @@ export const INK_COVERAGE_OPTIONS: { value: InkCoverageBand; label: string }[] =
 
 export type Bm02LineItemDraft = {
   lineNumber: number;
+  /** `false` khi dòng đến từ landing và chưa nạp GET sales: không được ghi đè phần sales khi lưu nháp. */
+  salesDetailLoaded: boolean;
   itemCode: string;
   fgCode: string;
   sapCode: string;
@@ -282,6 +285,7 @@ function strField(value: string | number | null | undefined): string {
 export function emptyBm02LineItemDraft(lineNumber: number): Bm02LineItemDraft {
   return {
     lineNumber,
+    salesDetailLoaded: true,
     itemCode: defaultSkuCode(lineNumber),
     fgCode: "",
     sapCode: "",
@@ -432,6 +436,7 @@ function bm02LineItemFromFlat(item: LineItemFlatView): Bm02LineItemDraft {
 
   return {
     lineNumber: item.lineNumber,
+    salesDetailLoaded: false,
     itemCode: item.itemCode ?? defaultSkuCode(item.lineNumber),
     fgCode: item.fgCode ?? "",
     sapCode: item.sapCode ?? "",
@@ -501,6 +506,7 @@ export function mergeLineSalesDetailIntoRow(
   const paperStructureNote = paperStructureNoteFromSales(detail, row.layerCount);
   return {
     ...row,
+    salesDetailLoaded: true,
     boxCategory: boxCategory || row.boxCategory || "Khác",
     boxStyle: detail.boxStyle?.trim() ?? row.boxStyle,
     paperStructureNote: paperStructureNote ?? row.paperStructureNote,
@@ -681,6 +687,186 @@ export function bm02DraftSaveBlockedMessage(errors: LineItemValidation[]): strin
   const fields = first?.fields.map(lineItemFieldLabel).join(", ") ?? "";
   if (!first || !fields) return "Sửa lỗi BM02 trước khi lưu nháp.";
   return `SKU dòng ${first.lineNumber}: thiếu/sai ${fields}.`;
+}
+
+/** Ghi chú dòng đã trim; rỗng → null. */
+function nullIfBlankText(raw: string): string | null {
+  const t = raw.trim();
+  return t === "" ? null : t;
+}
+
+/** Số nguyên không dấu, chặt (`"12abc"` → null). */
+function strictInt(raw: string): number | null {
+  const t = raw.trim();
+  return /^\d+$/.test(t) ? Number(t) : null;
+}
+
+/** Số thập phân không dấu, chặt; dấu phẩy thành chấm. */
+function strictDecimal(raw: string): number | null {
+  const t = raw.trim();
+  return /^\d+([.,]\d+)?$/.test(t) ? Number(t.replace(",", ".")) : null;
+}
+
+function strictIntMin1(raw: string): number | null {
+  const n = strictInt(raw);
+  return n != null && n >= 1 ? n : null;
+}
+
+function strictPositiveDecimal(raw: string): number | null {
+  const n = strictDecimal(raw);
+  return n != null && n > 0 ? n : null;
+}
+
+const DRAFT_HEADER_INT_FIELDS = ["quantity", "productionVolume", "layerCount"] as const;
+const DRAFT_SALES_INT_FIELDS = ["unitsPerBundle", "bundlesPerPallet", "productWeightG"] as const;
+const DRAFT_DIMENSION_FIELDS = [
+  "innerLengthMm",
+  "innerWidthMm",
+  "innerHeightMm",
+  "outerLengthMm",
+  "outerWidthMm",
+  "outerHeightMm",
+] as const;
+const DRAFT_MAX_LENGTH_HEADER: readonly (readonly [keyof Bm02LineItemDraft, number])[] = [
+  ["itemName", 500],
+  ["fgCode", 100],
+];
+const DRAFT_MAX_LENGTH_SALES: readonly (readonly [keyof Bm02LineItemDraft, number])[] = [
+  ["boxCategory", 200],
+  ["boxStyle", 200],
+  ["laminationTc", 500],
+  ["outerCoating", 500],
+  ["outerCoatingTc", 500],
+  ["deliveryLocation", 500],
+  ["burstWithDriverNote", 2000],
+  ["compressionStrengthNote", 2000],
+  ["salesLineNote", 4000],
+];
+
+/** Field lỗi định dạng của một dòng nháp (trống luôn qua). Field sales chỉ kiểm khi đã nạp. */
+function invalidDraftFormatFields(row: Bm02LineItemDraft): string[] {
+  const fields: string[] = [];
+  const has = (v: string) => v.trim() !== "";
+  const tooLong = (v: string, max: number) => v.trim().length > max;
+
+  for (const key of DRAFT_HEADER_INT_FIELDS) {
+    if (has(row[key]) && strictIntMin1(row[key]) == null) fields.push(key);
+  }
+  for (const [key, max] of DRAFT_MAX_LENGTH_HEADER) {
+    if (tooLong(row[key] as string, max)) fields.push(key);
+  }
+  for (const key of DRAFT_DIMENSION_FIELDS) {
+    if (has(row[key]) && strictPositiveDecimal(row[key]) == null) fields.push(key);
+  }
+
+  if (row.salesDetailLoaded) {
+    for (const key of DRAFT_SALES_INT_FIELDS) {
+      if (has(row[key]) && strictIntMin1(row[key]) == null) fields.push(key);
+    }
+    if (has(row.printColorCount)) {
+      const n = strictInt(row.printColorCount);
+      if (n == null || n > 7) fields.push("printColorCount");
+    }
+    if (
+      row.moistureResistance !== MOISTURE_RESISTANCE_NONE &&
+      has(row.moistureResistanceTc) &&
+      strictPositiveDecimal(row.moistureResistanceTc) == null
+    ) {
+      fields.push("moistureResistanceTc");
+    }
+    for (const [key, max] of DRAFT_MAX_LENGTH_SALES) {
+      if (tooLong(row[key] as string, max)) fields.push(key);
+    }
+    if (row.paperStructureNote.split("\n").some((part) => tooLong(part, 500))) {
+      fields.push("paperStructureNote");
+    }
+    if (row.palletStackStrapped && row.palletStackUnstrapped) {
+      fields.push("palletStackStrapped", "palletStackUnstrapped");
+    }
+    if (row.shrinkWrap && row.noShrinkWrap) fields.push("shrinkWrap", "noShrinkWrap");
+  }
+  return [...new Set(fields)];
+}
+
+/** Validation cho Lưu nháp: chỉ định dạng, field trống luôn qua. Cùng shape với catalog để tô đỏ. */
+export function validateBm02DraftFormat(rows: Bm02LineItemDraft[]): LineItemValidation[] {
+  const errors: LineItemValidation[] = [];
+  for (const row of rows) {
+    const fields = invalidDraftFormatFields(row);
+    if (fields.length) errors.push({ lineNumber: row.lineNumber, fields });
+  }
+  return errors;
+}
+
+/** Banner khi Lưu nháp bị chặn vì sai định dạng. */
+export function bm02DraftFormatBlockedMessage(errors: LineItemValidation[]): string {
+  const first = errors[0];
+  const fields = first?.fields.map(lineItemFieldLabel).join(", ") ?? "";
+  if (!first || !fields) return "Sửa dữ liệu sai định dạng trước khi lưu nháp.";
+  return `SKU dòng ${first.lineNumber}: sai định dạng ${fields}.`;
+}
+
+/** Body từng SKU của Lưu nháp (OpenAPI `DraftLineItemInput`). Giữ `lineNumber`, không ép giá trị bằng `!`. */
+export function lineItemsToDraftInput(rows: Bm02LineItemDraft[]): DraftLineItemInput[] {
+  return rows.map((row) => {
+    const volume = strictIntMin1(row.productionVolume);
+    const out: DraftLineItemInput = {
+      lineNumber: row.lineNumber,
+      fgCode: nullIfBlankText(row.fgCode),
+      itemName: nullIfBlankText(row.itemName),
+      quantity: strictIntMin1(row.quantity),
+      quantityUnit: nullIfBlankText(row.quantityUnit),
+      productionVolume: volume,
+      productionVolumeUnit: volume != null ? nullIfBlankText(row.productionVolumeUnit) : null,
+      innerLengthMm: strictPositiveDecimal(row.innerLengthMm),
+      innerWidthMm: strictPositiveDecimal(row.innerWidthMm),
+      innerHeightMm: strictPositiveDecimal(row.innerHeightMm),
+      outerLengthMm: strictPositiveDecimal(row.outerLengthMm),
+      outerWidthMm: strictPositiveDecimal(row.outerWidthMm),
+      outerHeightMm: strictPositiveDecimal(row.outerHeightMm),
+      layerCount: strictIntMin1(row.layerCount),
+      fluteType: nullIfBlankText(row.fluteType),
+      includesSalesDetail: row.salesDetailLoaded,
+    };
+    if (!row.salesDetailLoaded) return out;
+
+    const paper = row.paperStructureNote.split("\n").map((part) => nullIfBlankText(part));
+    const colors = strictInt(row.printColorCount);
+    const noMoisture = row.moistureResistance === MOISTURE_RESISTANCE_NONE;
+    const noLamination = row.lamination === LAMINATION_NONE;
+    return {
+      ...out,
+      boxCategory: nullIfBlankText(row.boxCategory) ?? "Khác",
+      boxStyle: nullIfBlankText(row.boxStyle),
+      paperStructure1: paper[0] ?? null,
+      paperStructure2: paper[1] ?? null,
+      paperStructure3: paper[2] ?? null,
+      paperStructure4: paper[3] ?? null,
+      paperStructure5: paper[4] ?? null,
+      paperStructure6: paper[5] ?? null,
+      paperStructure7: paper[6] ?? null,
+      burstWithDriverNote: nullIfBlankText(row.burstWithDriverNote),
+      compressionStrengthNote: nullIfBlankText(row.compressionStrengthNote),
+      productWeightG: strictIntMin1(row.productWeightG),
+      printColorCount: colors,
+      inkCoverageBand: colors == null || colors === 0 ? null : row.inkCoverageBand || null,
+      moistureResistance: nullIfBlankText(row.moistureResistance),
+      moistureResistanceTc: noMoisture ? null : strictPositiveDecimal(row.moistureResistanceTc),
+      laminationKind: nullIfBlankText(row.lamination),
+      laminationSpec: noLamination ? null : nullIfBlankText(row.laminationTc),
+      outerCoating: nullIfBlankText(row.outerCoating),
+      outerCoatingSpec: nullIfBlankText(row.outerCoatingTc),
+      unitsPerBundle: strictIntMin1(row.unitsPerBundle),
+      bundlesPerPallet: strictIntMin1(row.bundlesPerPallet),
+      palletStackStrapped: row.palletStackStrapped,
+      palletColumnStrap: row.palletColumnStrap,
+      palletStackUnstrapped: row.palletStackUnstrapped,
+      shrinkWrap: row.shrinkWrap,
+      noShrinkWrap: row.noShrinkWrap,
+      deliveryLocation: nullIfBlankText(row.deliveryLocation),
+      salesLineNote: nullIfBlankText(row.salesLineNote),
+    };
+  });
 }
 
 export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInput[] {

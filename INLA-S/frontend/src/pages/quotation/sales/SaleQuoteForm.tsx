@@ -26,7 +26,7 @@ import { Field } from "../../../components/ui/Field";
 import { ViewOnlyField, ViewOnlyFieldValueLoading } from "../../../components/ui/ViewOnlyField";
 import { fieldIcons } from "../../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../../components/ui/HoverTooltip";
-import { bm02DraftSaveBlockedMessage } from "../../../lib/bm02LineItems";
+import { bm02DraftFormatBlockedMessage, validateBm02DraftFormat } from "../../../lib/bm02LineItems";
 import { lineItemsFromDetail, validateLineItemDrafts } from "../../../lib/lineItems";
 import {
   canSalesEditDraft,
@@ -316,8 +316,9 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       setError("Thêm ít nhất một dòng sản phẩm BM02.");
       return;
     }
-    if (lineErrors.length) {
-      setError(bm02DraftSaveBlockedMessage(lineErrors));
+    const formatErrors = validateBm02DraftFormat(form.lineItems);
+    if (formatErrors.length) {
+      setError(bm02DraftFormatBlockedMessage(formatErrors));
       return;
     }
     setPending(true);
