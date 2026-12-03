@@ -8,7 +8,7 @@ Repo `INLA/` gồm các sub-project (`INLA-S`, sau này `INLA-Q`, `INLA-M`). M�
 2. **Hỏi hiểu ≠ lệnh làm.** User hỏi «bạn hiểu không?», «confirm», «khoan…» → chỉ diễn giải lại + liệt kê file định sửa + điểm chưa chắc, rồi chờ approve. Không sửa file trong turn đó.
 3. **Trước khi sửa nhiều file:** nêu danh sách file sẽ chạm, nội dung đổi, điều **không** làm, và câu hỏi mở; chờ approve. Bỏ bước này khi user đã ra lệnh rõ phạm vi.
 4. **Không bịa sự thật về hệ thống** (output Terraform, route, env var, module đã/chưa làm gì). Thiếu thông tin → hỏi hoặc ghi chú cho user kiểm tra.
-5. **Không tự commit/push.** `terraform apply/destroy` và `deploy-*.bat` do user chạy; migrate/seed chỉ chạy khi user yêu cầu.
+5. **Tự commit và push lên `main`** khi việc đã xong và đã chạy kiểm tra ở bảng dưới; không cần hỏi lại, không tạo nhánh hay PR. Chỉ commit file của việc đang làm, không kèm thay đổi dở dang khác của user trong working tree. Không force push. `terraform apply/destroy` và `deploy-*.bat` do user chạy; migrate/seed chỉ chạy khi user yêu cầu.
 
 ## Cấu trúc
 
