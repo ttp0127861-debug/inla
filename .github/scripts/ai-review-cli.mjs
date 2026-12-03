@@ -82,20 +82,10 @@ const commands = {
     // Cross-module references from main: db schema, openapi of the modules involved, plus each area's own refs.
     const refFiles = [...new Set([...review.counterpartFiles(paths, (f) => existsSync(join(trusted, f))), ...areas.flatMap((a) => a.refs)])]
       .filter((f) => !paths.includes(f) && existsSync(join(trusted, f)));
-    let refBudget = review.MAX_REF_BYTES;
-    const refs = [];
-    const skippedRefs = [];
-    for (const f of refFiles) {
-      const body = readFileSync(join(trusted, f), 'utf8');
-      if (Buffer.byteLength(body) > refBudget) skippedRefs.push(f);
-      else {
-        refBudget -= Buffer.byteLength(body);
-        refs.push(`<reference file="${f}">\n${body}\n</reference>`);
-      }
-    }
-    const refText =
-      `\n## Tài liệu tham chiếu xuyên module (bản trên main)\n\n${refs.join('\n\n') || '(không có)'}\n` +
-      (skippedRefs.length ? `\nKhông chèn vì quá lớn, tự mở nếu cần: ${skippedRefs.join(', ')}\n` : '');
+    // Chỉ liệt kê đường dẫn; Claude tự Grep bản main (thư mục được mở bằng --add-dir ở bước claude).
+    const mainDir = resolve(trusted);
+    writeFileSync(join(outDir, review.MAIN_DIR_FILE), mainDir);
+    const refText = review.referencesText(refFiles, mainDir);
     const text =
       `${readFileSync(promptFile, 'utf8')}\n## AGENTS.md (bản trên main)\n\n${readFileSync(join(trusted, 'AGENTS.md'), 'utf8')}\n${rules}\n${refText}\n` +
       issues.map((i) => `<issue number="${i.number}">\n# ${i.title}\n\n${i.body ?? ''}\n</issue>\n`).join('\n') +
@@ -114,6 +104,9 @@ const commands = {
       '-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(json(schemaFile)),
       '--tools', tools, '--allowedTools', tools, '--strict-mcp-config', '--setting-sources', 'user',
     ];
+    // Bản main của SCHEMA.md/openapi.yaml (prompt chỉ liệt kê đường dẫn): cho Read/Grep đọc thư mục đó.
+    const mainDirFile = join(outDir, review.MAIN_DIR_FILE);
+    if (existsSync(mainDirFile)) args.push(`--add-dir=${readFileSync(mainDirFile, 'utf8').trim()}`);
     const input = readFileSync(join(outDir, 'prompt.md'), 'utf8');
     const run = spawnSync('claude', args, { ...opts, cwd: prDir, input, timeout: 45 * 60 * 1000 });
     writeFileSync(join(outDir, 'claude-stream.jsonl'), run.stdout ?? '');

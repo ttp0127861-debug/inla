@@ -136,6 +136,15 @@ test('counterparts: schema and the openapi of every module involved', () => {
   assert.deepEqual(review.counterpartFiles([`${be}users/src/a.js`], (f) => !f.endsWith('SCHEMA.md')), [`${be}users/openapi.yaml`]);
 });
 
+test('references are listed under the main checkout, not inlined', () => {
+  const text = review.referencesText(['INLA-S/backend/db/SCHEMA.md', 'INLA-S/backend/quotation/openapi.yaml'], '/w/trusted');
+  assert.match(text, /- `\/w\/trusted\/INLA-S\/backend\/db\/SCHEMA\.md`/);
+  assert.match(text, /- `\/w\/trusted\/INLA-S\/backend\/quotation\/openapi\.yaml`/);
+  assert.match(text, /Grep/);
+  assert.ok(!text.includes('<reference'));
+  assert.match(review.referencesText([], '/w/trusted'), /\(không có\)/);
+});
+
 const pass = { review: { verdict: 'pass', summary: 'tốt', passes: passes(), problems: [] }, checks: { ok: true, lines: '- [x] a', problems: [] } };
 const selection = {
   prs: [
