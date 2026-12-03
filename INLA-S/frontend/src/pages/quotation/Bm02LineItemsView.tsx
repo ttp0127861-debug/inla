@@ -1755,6 +1755,7 @@ function ExpandedRowPanel({
   onFieldBlur,
   valuesLoading,
   attachmentsCache,
+  onAttachmentsChange,
   detailLoadError,
   onRetryLoadDetail,
   salesDetail,
@@ -1782,6 +1783,7 @@ function ExpandedRowPanel({
   onFieldBlur?: () => void;
   valuesLoading?: boolean;
   attachmentsCache?: QuotationAttachment[];
+  onAttachmentsChange?: (lineNumber: number, items: QuotationAttachment[]) => void;
   detailLoadError?: boolean;
   onRetryLoadDetail?: () => void;
   salesDetail?: QuotationLineItemSales | null;
@@ -2353,6 +2355,7 @@ function ExpandedRowPanel({
           cycleId={attachmentCycleId}
           lineNumber={lineNumber}
           attachmentsCache={attachmentsCache}
+          onAttachmentsChange={onAttachmentsChange}
           canMutate={Boolean(canUploadImages)}
           formValidForUpload={Boolean(formValidForUpload)}
           ensureQuotationCode={ensureQuotationForUpload}
@@ -2966,6 +2969,9 @@ export function Bm02LineItemsView({
                                   : undefined
                               }
                               salesDetail={disabled ? lineSalesDetailByLine[row.lineNumber] : undefined}
+                              onAttachmentsChange={(line, items) =>
+                                setAttachmentsByLine((prev) => ({ ...prev, [line]: items }))
+                              }
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
                               onRetryLoadDetail={() => {
                                 setLineSalesLoad((prev) => {

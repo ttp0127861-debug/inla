@@ -224,3 +224,16 @@ describe("lineItemsToInput", () => {
     expect(inputs[0]?.paperStructureNote).toBe("Kraft\nMedium\nLót");
   });
 });
+describe("lineNumber ổn định", () => {
+  it("lineItemsToInput giữ lineNumber của dòng", () => {
+    const inputs = lineItemsToInput([validBm02Row(1), validBm02Row(3)]);
+    expect(inputs.map((i) => i.lineNumber)).toEqual([1, 3]);
+  });
+
+  it("banner lưu nháp dùng thứ tự hiển thị", () => {
+    const rows = [{ lineNumber: 1 }, { lineNumber: 3 }];
+    expect(bm02DraftSaveBlockedMessage([{ lineNumber: 3, fields: ["quantity"] }], rows)).toBe(
+      "SKU dòng 2: thiếu/sai SL.",
+    );
+  });
+});

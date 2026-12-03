@@ -4,6 +4,7 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { canAccessPath, mapPermittedURLs } from "./auth/cognito";
 import { AppShell } from "./components/ui/AppShell";
 import { ToastHost } from "./components/ui/ToastHost";
+import { DraftSaveQueueProvider } from "./lib/DraftSaveQueueProvider";
 import { CreateUserPage, EditUserPage, ReplaceUserPage, ResetPasswordPage as AdminResetPage, SlaConfigPage, UserListPage } from "./pages/admin/AdminPages";
 import { AuthNavigationRegistrar } from "./auth/AuthNavigationRegistrar";
 import { IdleSessionMonitor } from "./auth/IdleSessionMonitor";
@@ -176,6 +177,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <DraftSaveQueueProvider />
         <ToastHost />
       </AuthProvider>
     </BrowserRouter>

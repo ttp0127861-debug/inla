@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationAttachment } from "../../api/quotations";
+import { deleteAttachment } from "../../api/quotations";
 import { presignedDownloadUrl } from "../../api/storage";
 import { SalesImageUpload } from "./SalesImageUpload";
 
@@ -110,5 +111,23 @@ describe("SalesImageUpload attachment list", () => {
   it("chưa có danh sách (GET sales đang tải) hiện đang tải", () => {
     render(<SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate embedded />);
     expect(screen.getByText("Đang tải danh sách file…")).toBeInTheDocument();
+  });
+
+  it("xóa file đã lưu báo cha danh sách mới", async () => {
+    vi.mocked(deleteAttachment).mockResolvedValue(undefined as never);
+    const onAttachmentsChange = vi.fn();
+    render(
+      <SalesImageUpload
+        quotationCode="QUO-1"
+        lineNumber={2}
+        canMutate
+        formValidForUpload
+        attachmentsCache={[salesFile()]}
+        onAttachmentsChange={onAttachmentsChange}
+        embedded
+      />,
+    );
+    await userEvent.setup().click(screen.getAllByRole("button", { name: "Xóa" })[0]!);
+    await waitFor(() => expect(onAttachmentsChange).toHaveBeenCalledWith(2, []));
   });
 });

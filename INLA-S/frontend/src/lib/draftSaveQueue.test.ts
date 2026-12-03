@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  put: vi.fn(),
+  del: vi.fn(),
+  toast: vi.fn(),
+  clear: vi.fn(),
+}));
+
+vi.mock("../api/quotations", () => ({
+  createQuotation: m.create,
+  updateQuotationDraft: m.update,
+  quotationsErrorMessage: (e: unknown) => (e instanceof Error ? e.message : "lỗi"),
+}));
+vi.mock("../api/storage", () => ({ putObjectToS3: m.put, deleteObjectFromS3: m.del }));
+vi.mock("../components/ui/toast", () => ({ showToast: m.toast }));
+vi.mock("./quotationLineSalesCache", () => ({ clearQuotationLineSalesCache: m.clear }));
+
+import { enqueueDraftSave, hasActiveDraftSaves, retryDraftSave, pendingDraftSaveFor } from "./draftSaveQueue";
+
+const body = { customerId: "c", contactId: "k", lineItems: [] };
+const file = (n: string) => new File(["x"], n, { type: "image/png" });
+const up = (n: string, lineNumber = 1) => ({ lineNumber, fileName: n, file: file(n), contentType: "image/png" });
+const flush = () => new Promise((r) => setTimeout(r, 0));
+function deferred<T = unknown>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((a, b) => {
+    resolve = a;
+    reject = b;
+  });
+  return { promise, resolve, reject };
+}
+const detail = (code: string) => ({ quotation: { code } });
+
+beforeEach(() => {
+  Object.values(m).forEach((f) => f.mockReset());
+  m.put.mockResolvedValue(undefined);
+  m.del.mockResolvedValue(undefined);
+});
+
+describe("draftSaveQueue", () => {
+  it("edit: DB và upload chạy cùng lúc, delete chỉ sau khi DB xong, truyền redirectOnForbidden:false", async () => {
+    const db = deferred();
+    m.update.mockReturnValue(db.promise);
+    const put = deferred();
+    m.put.mockReturnValue(put.promise);
+    const events = vi.fn();
+    window.addEventListener("inla:draft-saved", events);
+    enqueueDraftSave({ mode: "edit", code: "QUO-1", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
+    await flush();
+    expect(m.update).toHaveBeenCalledWith("QUO-1", body, { redirectOnForbidden: false });
+    expect(m.put).toHaveBeenCalledWith("quotations/QUO-1/1/sales/a.png", expect.any(File), "image/png");
+    expect(m.del).not.toHaveBeenCalled();
+    db.resolve(detail("QUO-1"));
+    await flush();
+    expect(m.del).toHaveBeenCalledWith("old");
+    put.resolve(undefined);
+    await flush();
+    expect(m.clear).toHaveBeenCalledWith("QUO-1");
+    expect(m.toast).toHaveBeenCalledWith("Đã lưu nháp QUO-1.");
+    expect(events).toHaveBeenCalledTimes(1);
+    expect(hasActiveDraftSaves()).toBe(false);
+  });
+
+  it("edit: DB lỗi thì không xóa S3", async () => {
+    m.update.mockRejectedValue(new Error("boom"));
+    enqueueDraftSave({ mode: "edit", code: "QUO-2", body, uploads: [], deletes: [{ storageKey: "old" }] });
+    await flush();
+    expect(m.del).not.toHaveBeenCalled();
+    expect(m.toast).toHaveBeenCalledWith("boom", "error", expect.any(Array));
+  });
+
+  it("create: upload chỉ sau khi POST trả mã, key dùng mã mới", async () => {
+    const db = deferred();
+    m.create.mockReturnValue(db.promise);
+    enqueueDraftSave({ mode: "create", code: null, body, uploads: [up("b.png", 2)], deletes: [] });
+    await flush();
+    expect(m.create).toHaveBeenCalledWith(body, { redirectOnForbidden: false });
+    expect(m.put).not.toHaveBeenCalled();
+    db.resolve(detail("QUO-9"));
+    await flush();
+    expect(m.put).toHaveBeenCalledWith("quotations/QUO-9/2/sales/b.png", expect.any(File), "image/png");
+  });
+
+  it("upload lỗi 1 file: toast nêu tên file, retry chỉ upload lại file đó", async () => {
+    m.update.mockResolvedValue(detail("QUO-3"));
+    m.put.mockImplementation(async (key: string) => {
+      if (key.endsWith("bad.png") && m.put.mock.calls.length <= 2) throw new Error("x");
+    });
+    const id = enqueueDraftSave({ mode: "edit", code: "QUO-3", body, uploads: [up("ok.png"), up("bad.png")], deletes: [] });
+    await flush();
+    expect(m.toast.mock.calls[0][0]).toContain("bad.png");
+    expect(m.toast.mock.calls[0][1]).toBe("error");
+    retryDraftSave(id);
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(1);
+    expect(m.put).toHaveBeenCalledTimes(3);
+    expect(m.put.mock.calls[2][0]).toContain("bad.png");
+    expect(m.toast).toHaveBeenLastCalledWith("Đã lưu nháp QUO-3.");
+  });
+
+  it("hai job cùng code chạy tuần tự", async () => {
+    const first = deferred();
+    m.update.mockReturnValueOnce(first.promise).mockResolvedValue(detail("QUO-4"));
+    enqueueDraftSave({ mode: "edit", code: "QUO-4", body, uploads: [], deletes: [] });
+    enqueueDraftSave({ mode: "edit", code: "QUO-4", body, uploads: [], deletes: [] });
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(1);
+    expect(pendingDraftSaveFor("QUO-4")).not.toBeNull();
+    first.resolve(detail("QUO-4"));
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(pendingDraftSaveFor("QUO-4")).toBeNull();
+  });
+});

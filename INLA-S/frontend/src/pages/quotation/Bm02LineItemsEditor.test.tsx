@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Bm02LineItemsEditor } from "./Bm02LineItemsEditor";
+import { deleteAttachment } from "../../api/quotations";
 import { Bm02LineItemsView } from "./Bm02LineItemsView";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import type { Bm02LineItemDraft } from "../../lib/bm02LineItems";
@@ -17,6 +18,7 @@ vi.mock("../../api/quotations", async (importOriginal) => {
   return {
     ...actual,
     getQuotationLineItemSales,
+    deleteAttachment: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -35,11 +37,13 @@ function EditorHarness({
   surface,
   initialRows,
   onChangeSpy,
+  maxSavedLineNumber,
   children,
 }: {
   surface: Surface;
   initialRows?: Bm02LineItemDraft[];
   onChangeSpy?: (rows: Bm02LineItemDraft[]) => void;
+  maxSavedLineNumber?: number;
   children?: ReactNode;
 }) {
   const [rows, setRows] = useState(() => initialRows ?? [summaryReadyBm02Row(1)]);
@@ -60,6 +64,7 @@ function EditorHarness({
             setRows(next);
           }}
           quotationCode={null}
+          maxSavedLineNumber={maxSavedLineNumber}
           attachmentCycleId="cycle-test-1"
         />
       )}
@@ -98,6 +103,69 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await waitFor(() => {
       expect(lineExpandButtons(false).length).toBeGreaterThan(0);
     });
+  });
+
+  it("draft: xóa dòng giữa giữ lineNumber [1,3], thêm dòng được 4, dòng khác vẫn mở", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2), summaryReadyBm02Row(3)]}
+      />,
+    );
+    await user.click(lineExpandButtons(true)[0]!);
+    const openBefore = lineExpandButtons(false).length;
+    expect(openBefore).toBe(1);
+
+    await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[1]!);
+    let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([1, 3]);
+    expect(lineExpandButtons(false).length).toBe(openBefore);
+
+    await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+    last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 4]);
+  });
+
+  it("draft: thêm dòng 3 rồi xóa, thêm lại ra 4 dù maxSavedLineNumber thấp", async () => {
+    for (const saved of [0, 2]) {
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      const { unmount } = render(
+        <EditorHarness
+          surface="draft"
+          onChangeSpy={onChange}
+          initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2)]}
+          maxSavedLineNumber={saved}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+      let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+      expect(last.map((r) => r.lineNumber)).toEqual([1, 2, 3]);
+      await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[2]!);
+      await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+      last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+      expect(last.map((r) => r.lineNumber)).toEqual([1, 2, 4]);
+      unmount();
+    }
+  });
+
+  it("draft: maxSavedLineNumber chặn tái dùng số dòng đã lưu", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Bm02LineItemsEditor
+        rows={[summaryReadyBm02Row(1), summaryReadyBm02Row(3)]}
+        onChange={onChange}
+        maxSavedLineNumber={5}
+        quotationCode={null}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+    const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 6]);
   });
 
   it("draft/create surface: sửa field gọi onChange", async () => {
@@ -151,6 +219,50 @@ describe("Bm02LineItemsEditor surfaces", () => {
 
     expect(getQuotationLineItemSales).toHaveBeenCalledTimes(1);
     expect(getQuotationLineItemSales).toHaveBeenCalledWith(TEST_QUOTATION_CODE, 1);
+  });
+
+  it("draft: xóa file, thu gọn rồi mở lại — file không hiện lại, không GET thêm", async () => {
+    const user = userEvent.setup();
+    getQuotationLineItemSales.mockResolvedValue(
+      mockLineItemSales(1, {
+        attachments: [
+          {
+            id: "f1",
+            quotationId: "q",
+            cycleId: "c",
+            section: "sales",
+            fileName: "ban-ve.pdf",
+            fileExtension: "pdf",
+            mimeType: "application/pdf",
+            fileSizeBytes: 2048,
+            storageKey: "quotations/x/1/sales/ban-ve.pdf",
+            uploadedBy: "s",
+            uploadedByRole: "SALES",
+            uploadedAt: "2026-12-01T07:10:00.000Z",
+          },
+        ],
+      }),
+    );
+    render(
+      <Bm02LineItemsEditor
+        rows={[summaryReadyBm02Row(1)]}
+        onChange={() => {}}
+        quotationCode={TEST_QUOTATION_CODE}
+        attachmentCycleId="cycle-test-1"
+        canUploadImages
+        formValidForUpload
+      />,
+    );
+    await toggleLineExpand(user, true);
+    await waitFor(() => expect(screen.getAllByText("ban-ve.pdf").length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole("button", { name: "Xóa" })[0]!);
+    await waitFor(() => expect(screen.queryByText("ban-ve.pdf")).not.toBeInTheDocument());
+    expect(deleteAttachment).toHaveBeenCalledTimes(1);
+
+    await toggleLineExpand(user, false);
+    await toggleLineExpand(user, true);
+    expect(screen.queryByText("ban-ve.pdf")).not.toBeInTheDocument();
+    expect(getQuotationLineItemSales).toHaveBeenCalledTimes(1);
   });
 
   it("view: lazy sales hiển thị không gọi onChange", async () => {

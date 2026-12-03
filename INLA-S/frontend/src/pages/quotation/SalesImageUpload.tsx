@@ -48,6 +48,8 @@ type Props = {
   lineNumber?: number;
   /** File đã lưu của dòng (từ GET sales); `undefined` = GET sales đang tải. */
   attachmentsCache?: QuotationAttachment[];
+  /** Báo cha danh sách file đã lưu sau khi tải lên/xóa thành công. */
+  onAttachmentsChange?: (lineNumber: number, items: QuotationAttachment[]) => void;
   canMutate: boolean;
   formValidForUpload?: boolean;
   ensureQuotationCode?: () => Promise<string | null>;
@@ -58,6 +60,7 @@ export function SalesImageUpload({
   quotationCode,
   lineNumber,
   attachmentsCache,
+  onAttachmentsChange,
   canMutate,
   formValidForUpload = false,
   ensureQuotationCode,
@@ -82,6 +85,13 @@ export function SalesImageUpload({
     setSyncedCode(quotationCode);
     setActiveCode(quotationCode);
   }
+
+  const updateImages = (fn: (prev: QuotationAttachment[]) => QuotationAttachment[]) => {
+    const next = fn(imagesRef.current);
+    imagesRef.current = next;
+    setImages(next);
+    if (lineNumber != null) onAttachmentsChange?.(lineNumber, next);
+  };
 
   const uploadEnabled = Boolean(activeCode && canMutate && formValidForUpload);
   const listCount = images.length + clientFiles.length;
@@ -140,9 +150,7 @@ export function SalesImageUpload({
       setRowPhase("uploading");
       const attachment = await uploadAttachmentFile(activeCode, normalizeSalesImageFile(file), "sales");
       setLocalPreviews((prev) => ({ ...prev, [attachment.id]: stagedPreviewUrl }));
-      setImages((prev) => {
-        return [...prev, attachment];
-      });
+      updateImages((prev) => [...prev, attachment]);
       setClientFiles((prev) => prev.filter((row) => row.key !== key));
       setError(null);
     } catch (uploadError: unknown) {
@@ -220,9 +228,7 @@ export function SalesImageUpload({
         delete next[attachmentId];
         return next;
       });
-      setImages((prev) => {
-        return prev.filter((item) => item.id !== attachmentId);
-      });
+      updateImages((prev) => prev.filter((item) => item.id !== attachmentId));
     } catch (deleteError: unknown) {
       setError(quotationsErrorMessage(deleteError));
     }

@@ -365,6 +365,13 @@ function recomputeBm02ScrollState(
   return { frozenCount, activeIndex, pinnedKey: pinned.join(",") };
 }
 
+function omitLine<T>(prev: Record<number, T>, line: number): Record<number, T> {
+  if (!(line in prev)) return prev;
+  const next = { ...prev };
+  delete next[line];
+  return next;
+}
+
 type LineSalesLoadState = "idle" | "loading" | "loaded" | "error";
 
 type Props = {
@@ -379,6 +386,8 @@ type Props = {
   ensureQuotationForUpload?: () => Promise<string | null>;
   /** Override GET `.../line-items/{n}/sales` (default: `getQuotationLineItemSales(quotationCode, n)`). */
   loadLineSalesDetail?: (lineNumber: number) => Promise<QuotationLineItemSales>;
+  /** Số dòng lớn nhất đã lưu ở server (sửa nháp); dòng mới không tái dùng số này. */
+  maxSavedLineNumber?: number;
 };
 
 function DetailValueSkeleton({ className = "" }: { className?: string }) {
@@ -1158,7 +1167,7 @@ function Bm02SummaryCells({
         {
           key: "num",
           className: `font-medium align-middle ${idxCol}`,
-          content: row.lineNumber,
+          content: index + 1,
         },
         {
           key: "fg",
@@ -1616,6 +1625,7 @@ function ExpandedRowPanel({
   onFieldBlur,
   valuesLoading,
   attachmentsCache,
+  onAttachmentsChange,
   detailLoadError,
   onRetryLoadDetail,
 }: {
@@ -1642,6 +1652,7 @@ function ExpandedRowPanel({
   onFieldBlur?: () => void;
   valuesLoading?: boolean;
   attachmentsCache?: QuotationAttachment[];
+  onAttachmentsChange?: (lineNumber: number, items: QuotationAttachment[]) => void;
   detailLoadError?: boolean;
   onRetryLoadDetail?: () => void;
 }) {
@@ -2196,6 +2207,7 @@ function ExpandedRowPanel({
           cycleId={attachmentCycleId}
           lineNumber={lineNumber}
           attachmentsCache={attachmentsCache}
+          onAttachmentsChange={onAttachmentsChange}
           canMutate={Boolean(canUploadImages)}
           formValidForUpload={Boolean(formValidForUpload)}
           ensureQuotationCode={ensureQuotationForUpload}
@@ -2217,6 +2229,7 @@ export function Bm02LineItemsEditor({
   formValidForUpload = false,
   ensureQuotationForUpload,
   loadLineSalesDetail,
+  maxSavedLineNumber,
 }: Props) {
   const useSalesDraftChrome = true;
   const pageStickyTopPx = 0;
@@ -2250,6 +2263,23 @@ export function Bm02LineItemsEditor({
     rowsRef.current = rows;
   });
   const displayRows = rows;
+
+  // Mốc lineNumber lớn nhất từng thấy trong phiên; chỉ reset khi sang một mã báo giá khác
+  // (null -> mã nháp vừa tạo ngầm thì giữ). Cập nhật sau commit như rowsRef (không ghi ref trong render);
+  // addRow đọc ref trong event handler nên luôn thấy giá trị của lần render đã commit.
+  const maxSeenLineRef = useRef(0);
+  const seenQuotationCodeRef = useRef<string | null>(quotationCode);
+  useLayoutEffect(() => {
+    if (seenQuotationCodeRef.current !== quotationCode) {
+      if (seenQuotationCodeRef.current != null) maxSeenLineRef.current = 0;
+      seenQuotationCodeRef.current = quotationCode;
+    }
+    maxSeenLineRef.current = Math.max(
+      maxSeenLineRef.current,
+      maxSavedLineNumber ?? 0,
+      ...rows.map((r) => r.lineNumber),
+    );
+  });
 
   // Đổi mã báo giá → reset toàn bộ theo mã ngay trong render (gate: chỉ reset theo quotationCode).
   const [stateForCode, setStateForCode] = useState(quotationCode);
@@ -2585,27 +2615,22 @@ export function Bm02LineItemsEditor({
   };
 
   const addRow = () => {
-    onChange([...rows, emptyBm02LineItemDraft(rows.length + 1)]);
+    const next = Math.max(0, maxSeenLineRef.current, maxSavedLineNumber ?? 0, ...rows.map((r) => r.lineNumber)) + 1;
+    onChange([...rows, emptyBm02LineItemDraft(next)]);
   };
 
   const removeRow = (index: number) => {
     if (rows.length <= 1) return;
     const removedLine = rows[index]?.lineNumber;
-    onChange(
-      rows
-        .filter((_, i) => i !== index)
-        .map((row, i) => ({
-          ...row,
-          lineNumber: i + 1,
-          itemCode: emptyBm02LineItemDraft(i + 1).itemCode,
-        })),
-    );
+    onChange(rows.filter((_, i) => i !== index));
     if (removedLine != null) {
       setExpanded((prev) => {
         const next = new Set(prev);
         next.delete(removedLine);
         return next;
       });
+      setLineSalesLoad((prev) => omitLine(prev, removedLine));
+      setAttachmentsByLine((prev) => omitLine(prev, removedLine));
     }
   };
 
@@ -2782,6 +2807,9 @@ export function Bm02LineItemsEditor({
                                 row.lineNumber in attachmentsByLine
                                   ? attachmentsByLine[row.lineNumber]
                                   : undefined
+                              }
+                              onAttachmentsChange={(line, items) =>
+                                setAttachmentsByLine((prev) => ({ ...prev, [line]: items }))
                               }
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
                               onRetryLoadDetail={() => {

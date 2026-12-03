@@ -1,6 +1,6 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
-const { getPrincipal, isSales, isAdmin } = require("../middleware/auth");
+const { getPrincipal, claimsOf, isSales, isAdmin } = require("../middleware/auth");
 const { hasActiveSalesRelation } = require("./references");
 const { mapQuotation, mapQuotationTableRow } = require("./mappers");
 const { SELECT_QUOTATION, fetchQuotationRow, appendReadScopeWhere } = require("./access");
@@ -217,6 +217,80 @@ async function updateDraftQuotation(event, row, data) {
   if (!results?.[0]?.rows?.length) {
     return fail(409, "CONFLICT", "Only draft quotations can be updated.");
   }
+  return buildQuotationDetail(await fetchQuotationRow(code));
+}
+
+async function createDraftQuotation(event, data) {
+  const check = await assertCustomerAndContactForSales(event, data.customerId, data.contactId);
+  if (check.response) return check.response;
+
+  const { username } = getPrincipal(event);
+  const userId = claimsOf(event)?.sub ?? "";
+  const codeRes = await query(`SELECT public.next_quotation_code($1, $2) AS code`, [username, userId]);
+  const code = codeRes.rows[0].code;
+  const cycleSelect = `SELECT id, quotation_code FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`;
+
+  await runWithRequestContext(event, (txn) => {
+    const stmts = [
+      txn.query(
+        `INSERT INTO quotations (
+           quotation_code, sales_owner_username, customer_id, contact_id, created_by,
+           customer_code, customer_name, contact_full_name
+         )
+         SELECT $1, $2, $3, $4, $2, c.code, c.name, cc.full_name
+         FROM customers c, customer_contacts cc
+         WHERE c.id = $3 AND cc.id = $4`,
+        [code, username, data.customerId, data.contactId]
+      ),
+      txn.query(
+        `INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type) VALUES ($1, 1, 'new')`,
+        [code]
+      ),
+      txn.query(
+        `UPDATE quotations SET current_cycle_id =
+           (SELECT id FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1)
+         WHERE quotation_code = $1`,
+        [code]
+      ),
+      txn.query(
+        `INSERT INTO quotation_sales_data (
+           workflow_cycle_id, quotation_code, printing_description, delivery_location,
+           desired_delivery_time, sales_note, additional_requirements
+         )
+         SELECT id, quotation_code, $2, $3, $4, $5, $6 FROM workflow_cycles
+         WHERE quotation_code = $1 AND cycle_number = 1`,
+        [code, ...DRAFT_HEADER_COLUMNS.map(([k]) => data.header?.[k] ?? null)]
+      ),
+    ];
+    for (const table of [
+      "quotation_development_minutes",
+      "quotation_executor_intake",
+      "quotation_executor_consolidation",
+    ]) {
+      stmts.push(
+        txn.query(`INSERT INTO ${table} (workflow_cycle_id, quotation_code) ${cycleSelect}`, [code])
+      );
+    }
+    for (const line of data.lineItems) {
+      const flat = { lineNumber: line.lineNumber, ...line.header, ...(line.includesSalesDetail ? line.sales : {}) };
+      stmts.push(txn.query(lineHeaderInsertSql(), lineHeaderInsertParams(code, flat)));
+      // Tạo mới: luôn có row sales (rỗng nếu includesSalesDetail = false).
+      stmts.push(txn.query(lineSalesUpsertSql(), lineSalesUpsertParams(code, flat)));
+    }
+    for (const line of data.lineItems) {
+      stmts.push(
+        ...salesAttachmentSyncStatements(txn, {
+          code,
+          lineNumber: line.lineNumber,
+          desired: line.attachments,
+          existingRows: [],
+          username,
+        })
+      );
+    }
+    return stmts;
+  });
+
   return buildQuotationDetail(await fetchQuotationRow(code));
 }
 
@@ -477,6 +551,7 @@ module.exports = {
   listQuotations,
   listQuotationsForCustomer,
   updateDraftQuotation,
+  createDraftQuotation,
   cancelQuotation,
   prepareResubmit,
   cloneQuotation,
