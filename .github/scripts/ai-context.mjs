@@ -225,3 +225,28 @@ export function artifactDir(root, name, expected) {
   const dir = join(root, name);
   return expected === 1 && !existsSync(dir) ? root : dir;
 }
+
+const TRUSTED_COMMENTERS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+
+/**
+ * Issue comments worth giving the agent: written by people with write access (no bots, so earlier
+ * agent results are not fed back), oldest first. Each is cut to `perComment` chars; stops once the
+ * total would pass `total`, and says how many were left out.
+ */
+export function commentsText(comments, { perComment = 3000, total = 12000 } = {}) {
+  const kept = comments.filter(
+    (c) => c.user?.type !== 'Bot' && TRUSTED_COMMENTERS.includes(c.author_association) && c.body?.trim(),
+  );
+  const parts = [];
+  let size = 0;
+  for (const c of kept) {
+    const body = c.body.trim();
+    const text = body.length > perComment ? `${body.slice(0, perComment)}\n…(cắt bớt)` : body;
+    if (size + text.length > total) break;
+    size += text.length;
+    parts.push(`<comment author="${c.user?.login ?? ''}" at="${c.created_at ?? ''}">\n${text}\n</comment>`);
+  }
+  if (!parts.length) return '';
+  const left = kept.length - parts.length;
+  return `<comments>\n${parts.join('\n')}${left ? `\n(bỏ ${left} comment sau vì quá dài)` : ''}\n</comments>\n`;
+}
