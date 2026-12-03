@@ -1,0 +1,150 @@
+name: Claude Fix Review
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      labels:
+        description: 'Label của issue cần sửa, cách nhau dấu phẩy, * khớp mọi chữ (để trống = *review-failed)'
+        required: false
+        default: ''
+
+permissions: {}
+
+# Sửa PR bị review không đạt (thường do Claude Review PRs đánh dấu).
+# Chọn issue đang mở, status Todo (issue status của GitHub), có label khớp `*review-failed`, và PR mở đóng issue đó (Closes #N).
+# Claude Code đọc comment của issue và PR, sửa code ngay trên nhánh của PR; workflow chạy test rồi push (không force).
+# Sửa xong: issue chuyển status In review, xóa mọi label, gắn `claude-pr` → Claude Review PRs review lại.
+# Cần làm thủ công: xóa mọi label, gắn `manual`. Lỗi khác: thêm `claude-failed`, giữ label cũ để lần sau thử lại.
+# Nhánh `claude/…` được sửa terraform như Claude Implement Issues; nhánh khác theo luật chặt của Codex.
+concurrency:
+  group: ${{ (github.event_name == 'issues' && !endsWith(github.event.label.name, 'review-failed')) && format('skip-{0}', github.run_id) || 'claude-fix' }}
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.event_name == 'workflow_dispatch' || endsWith(github.event.label.name, 'review-failed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.select.outputs.prs }}
+      selection: ${{ steps.select.outputs.selection }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIX_LABELS: ${{ inputs.labels }}
+        run: node .github/scripts/ai-fix-cli.mjs select
+
+  # Không có quyền ghi repo; Claude không có token GitHub. Script, prompt và rule lấy từ main (trusted/), nhánh PR ở pr/.
+  fix:
+    name: fix PR #${{ matrix.pr.number }}
+    needs: select
+    if: needs.select.outputs.prs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pr: ${{ fromJSON(needs.select.outputs.prs) }}
+    env:
+      PR: ${{ toJSON(matrix.pr) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.pr.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: '[ "$HAS_CLAUDE" = true ] || { echo "::error::Thiếu secret CLAUDE_CODE_OAUTH_TOKEN"; exit 1; }'
+      - name: Build prompt and keep a copy of the trusted scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -r trusted/.github "$RUNNER_TEMP/trusted-github"
+          node "$RUNNER_TEMP/trusted-github/scripts/ai-fix-cli.mjs" prompt "$PR" pr trusted \
+            "$RUNNER_TEMP/trusted-github/prompts/claude-fix.md" "$RUNNER_TEMP/prompt.md"
+      - name: Install dependencies
+        run: |
+          for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
+            npm ci --prefix "pr/INLA-S/$dir" --no-audit --no-fund
+          done
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      # Cho Claude và bước kiểm tra chạy terraform fmt/validate. Không có credential cloud.
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - name: Drop sudo
+        run: |
+          sudo rm -f /etc/sudoers.d/runner
+          if sudo -n true 2>/dev/null; then echo '::error::Vẫn còn quyền sudo'; exit 1; fi
+      # Chỉ đọc cấu hình user (không nạp .claude/ của repo), không MCP, không web.
+      - name: Run Claude Code
+        timeout-minutes: 45
+        working-directory: pr
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          claude -p --permission-mode bypassPermissions --setting-sources user --strict-mcp-config \
+            --disallowedTools WebFetch,WebSearch < "$RUNNER_TEMP/prompt.md"
+      - name: Collect change and run checks
+        working-directory: pr
+        run: node "$RUNNER_TEMP/trusted-github/scripts/ai-fix-cli.mjs" collect "$PR" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: fix-${{ matrix.pr.number }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+
+  publish:
+    needs: [select, fix]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.prs != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: fix-*
+          path: ${{ runner.temp }}/results
+      - name: Push fixes and update issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTION: ${{ needs.select.outputs.selection }}
+        run: |
+          git config user.name 'claude-bot[bot]'
+          git config user.email 'claude-bot[bot]@users.noreply.github.com'
+          cp -r .github/scripts "$RUNNER_TEMP/scripts"
+          node "$RUNNER_TEMP/scripts/ai-fix-cli.mjs" publish "$RUNNER_TEMP/results"
