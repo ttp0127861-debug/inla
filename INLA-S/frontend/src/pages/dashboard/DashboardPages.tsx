@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useDraftSavedListener } from "../../lib/draftSaveQueue";
 import { useAuth, useSignOutAction } from "../../auth/AuthContext";
 import { homeFor } from "../../auth/cognito";
 import {
@@ -70,6 +71,9 @@ export function DashSalesPage() {
   const [lost, setLost] = useState(0);
   const [winRate, setWinRate] = useState<number | null>(null);
 
+  const [reloadTick, setReloadTick] = useState(0);
+  useDraftSavedListener(() => setReloadTick((n) => n + 1));
+
   useEffect(() => {
     let active = true;
     const range = defaultReportDateRange();
@@ -110,7 +114,7 @@ export function DashSalesPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadTick]);
 
   return (
     <DashboardLayout
@@ -176,6 +180,9 @@ function SalesQuotationTable() {
     };
   }, []);
 
+  const [reloadTick, setReloadTick] = useState(0);
+  useDraftSavedListener(() => setReloadTick((n) => n + 1));
+
   useEffect(() => {
     let active = true;
     listQuotations({ page: 1, pageSize: SALES_QUOTE_PAGE_SIZE })
@@ -198,7 +205,7 @@ function SalesQuotationTable() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadTick]);
 
   const loadNext = useCallback(() => {
     if (inFlightRef.current || !hasMoreRef.current) return;
