@@ -12,8 +12,9 @@ const {
 const { QA_DB_COPY_LIST, qaFlatSelectList } = require("./qaLineColumns");
 const { RND_DB_LIST, rndFlatSelectList } = require("./rndLineColumns");
 
-/** API camelCase → DB snake_case per table (insert param order). */
-const PRODUCT_SPEC_COLUMNS = [
+// TODO(clone/resubmit): LEGACY_* còn trỏ bảng đã drop ở 041 (clone/re-submit ngoài phạm vi).
+/** API camelCase → DB snake_case (legacy tables dropped in 041). */
+const LEGACY_PRODUCT_SPEC_COLUMNS = [
   ["itemCode", "item_code"],
   ["fgCode", "fg_code"],
   ["sapCode", "sap_code"],
@@ -34,7 +35,7 @@ const PRODUCT_SPEC_COLUMNS = [
   ["salesLineNote", "sales_line_note"],
 ];
 
-const TECHNICAL_SPEC_COLUMNS = [
+const LEGACY_TECHNICAL_SPEC_COLUMNS = [
   ["paperStructureNote", "paper_structure_note"],
   ["burstWithDriverNote", "burst_with_driver_note"],
   ["burstWithoutDriverNote", "burst_without_driver_note"],
@@ -42,7 +43,7 @@ const TECHNICAL_SPEC_COLUMNS = [
   ["productWeightG", "product_weight_g"],
 ];
 
-const MANUFACTURAL_SPEC_COLUMNS = [
+const LEGACY_MANUFACTURAL_SPEC_COLUMNS = [
   ["printColorCount", "print_color_count"],
   ["inkCoverageBand", "ink_coverage_band"],
   ["moistureResistance", "moisture_resistance"],
@@ -52,7 +53,7 @@ const MANUFACTURAL_SPEC_COLUMNS = [
   ["outerCoating", "outer_coating"],
 ];
 
-const PACKAGE_SPEC_COLUMNS = [
+const LEGACY_PACKAGE_SPEC_COLUMNS = [
   ["unitsPerBundle", "units_per_bundle"],
   ["bundlesPerPallet", "bundles_per_pallet"],
   ["palletStackStrapped", "pallet_stack_strapped"],
@@ -66,10 +67,10 @@ const EXECUTION_COLUMNS = [
   ["lineRemark", "line_remark"],
 ];
 
-const PRODUCT_SPEC_DB_LIST = PRODUCT_SPEC_COLUMNS.map(([, col]) => col).join(", ");
-const TECHNICAL_SPEC_DB_LIST = TECHNICAL_SPEC_COLUMNS.map(([, col]) => col).join(", ");
-const MANUFACTURAL_SPEC_DB_LIST = MANUFACTURAL_SPEC_COLUMNS.map(([, col]) => col).join(", ");
-const PACKAGE_SPEC_DB_LIST = PACKAGE_SPEC_COLUMNS.map(([, col]) => col).join(", ");
+const LEGACY_PRODUCT_SPEC_DB_LIST = LEGACY_PRODUCT_SPEC_COLUMNS.map(([, col]) => col).join(", ");
+const LEGACY_TECHNICAL_SPEC_DB_LIST = LEGACY_TECHNICAL_SPEC_COLUMNS.map(([, col]) => col).join(", ");
+const LEGACY_MANUFACTURAL_SPEC_DB_LIST = LEGACY_MANUFACTURAL_SPEC_COLUMNS.map(([, col]) => col).join(", ");
+const LEGACY_PACKAGE_SPEC_DB_LIST = LEGACY_PACKAGE_SPEC_COLUMNS.map(([, col]) => col).join(", ");
 const EXECUTION_DB_LIST = EXECUTION_COLUMNS.map(([, col]) => col).join(", ");
 
 function paramsFromColumns(line, columns) {
@@ -89,86 +90,104 @@ function placeholdersFromIndex(columns, startIndex, typed = {}) {
     .join(", ");
 }
 
-function manufacturalBindParams(line) {
-  const values = paramsFromColumns(line, MANUFACTURAL_SPEC_COLUMNS);
-  const moistureIdx = MANUFACTURAL_SPEC_COLUMNS.findIndex(([k]) => k === "moistureResistance");
-  const laminationIdx = MANUFACTURAL_SPEC_COLUMNS.findIndex(([k]) => k === "laminationKind");
-  if (values[moistureIdx] == null) values[moistureIdx] = MOISTURE_RESISTANCE_NONE;
-  if (values[laminationIdx] == null) values[laminationIdx] = LAMINATION_KIND_NONE;
-  return values;
-}
+/** `quotation_line_items` header columns (API field → column), insert param order. */
+const LINE_HEADER_COLUMNS = [
+  ["fgCode", "code"],
+  ["itemName", "item_name"],
+  ["quantity", "quantity"],
+  ["quantityUnit", "quantity_unit"],
+  ["productionVolume", "production_volume"],
+  ["productionVolumeUnit", "production_volume_unit"],
+  ["innerLengthMm", "inner_length_mm"],
+  ["innerWidthMm", "inner_width_mm"],
+  ["innerHeightMm", "inner_height_mm"],
+  ["outerLengthMm", "outer_length_mm"],
+  ["outerWidthMm", "outer_width_mm"],
+  ["outerHeightMm", "outer_height_mm"],
+  ["layerCount", "layer_count"],
+  ["fluteType", "flute_type"],
+];
 
-function lineInsertBindParams(line) {
-  return [
-    line.lineNumber,
-    line.itemName,
-    line.fluteType,
-    line.quantityUnit ?? DEFAULT_QUANTITY_UNIT,
-    line.productionVolume ?? null,
-    line.productionVolumeUnit ?? null,
-    ...paramsFromColumns(line, PRODUCT_SPEC_COLUMNS),
-    ...paramsFromColumns(line, TECHNICAL_SPEC_COLUMNS),
-    ...manufacturalBindParams(line),
-    ...paramsFromColumns(line, PACKAGE_SPEC_COLUMNS),
-    line.unitPrice !== undefined ? line.unitPrice : null,
-    line.lineRemark !== undefined ? line.lineRemark : null,
-  ];
-}
+/** `quotation_line_items_sales` columns (API field → column). */
+const LINE_SALES_COLUMNS = [
+  ["boxCategory", "box_category"],
+  ["boxStyle", "box_style"],
+  ...[1, 2, 3, 4, 5, 6, 7].map((i) => [`paperStructure${i}`, `paper_structure_${i}`]),
+  ["burstWithDriverNote", "burst_with_driver_note"],
+  ["compressionStrengthNote", "compression_strength_note"],
+  ["productWeightG", "product_weight_g"],
+  ["printColorCount", "print_color_count"],
+  ["inkCoverageBand", "ink_coverage_band"],
+  ["moistureResistance", "moisture_resistance"],
+  ["moistureResistanceTc", "moisture_resistance_tc"],
+  ["laminationKind", "lamination_kind"],
+  ["laminationSpec", "lamination_spec"],
+  ["outerCoating", "outer_coating"],
+  ["outerCoatingSpec", "outer_coating_spec"],
+  ["unitsPerBundle", "units_per_bundle"],
+  ["bundlesPerPallet", "bundles_per_pallet"],
+  ["palletStackStrapped", "pallet_stack_strapped"],
+  ["palletStackUnstrapped", "pallet_stack_unstrapped"],
+  ["palletColumnStrap", "pallet_column_strap"],
+  ["shrinkWrap", "shrink_wrap"],
+  ["noShrinkWrap", "no_shrink_wrap"],
+  ["deliveryLocation", "delivery_location"],
+  ["salesLineNote", "sales_line_note"],
+];
 
+const SALES_BOOLEAN_FIELDS = new Set([
+  "palletStackStrapped",
+  "palletStackUnstrapped",
+  "palletColumnStrap",
+  "shrinkWrap",
+  "noShrinkWrap",
+]);
+
+const LINE_HEADER_DB_LIST = LINE_HEADER_COLUMNS.map(([, c]) => c).join(", ");
+const LINE_SALES_DB_LIST = LINE_SALES_COLUMNS.map(([, c]) => c).join(", ");
 const INK_ENUM = { ink_coverage_band: "ink_coverage_band_enum" };
 
-function lineInsertWithChildCteSql() {
-  const pProduct = placeholdersFromIndex(PRODUCT_SPEC_COLUMNS, 8);
-  const pTechnical = placeholdersFromIndex(TECHNICAL_SPEC_COLUMNS, 8 + PRODUCT_SPEC_COLUMNS.length);
-  const mStart = 8 + PRODUCT_SPEC_COLUMNS.length + TECHNICAL_SPEC_COLUMNS.length;
-  const pManufactural = placeholdersFromIndex(MANUFACTURAL_SPEC_COLUMNS, mStart, INK_ENUM);
-  const pStart = mStart + MANUFACTURAL_SPEC_COLUMNS.length;
-  const pPackage = placeholdersFromIndex(PACKAGE_SPEC_COLUMNS, pStart);
-  const eStart = pStart + PACKAGE_SPEC_COLUMNS.length;
-  const pExecution = placeholdersFromIndex(EXECUTION_COLUMNS, eStart);
+/** Header bind values (14), after `quotation_code`, `line_number`. */
+function lineHeaderBindParams(line) {
+  return LINE_HEADER_COLUMNS.map(([k]) => {
+    if (k === "quantityUnit") return line.quantityUnit ?? DEFAULT_QUANTITY_UNIT;
+    const v = line[k];
+    return v === undefined ? null : v;
+  });
+}
 
+/** Sales bind values (29). Falls back to splitting `paperStructureNote` by newline. */
+function lineSalesBindParams(line) {
+  const noteLayers =
+    typeof line.paperStructureNote === "string" ? line.paperStructureNote.split("\n") : [];
+  return LINE_SALES_COLUMNS.map(([k]) => {
+    let v = line[k];
+    const m = /^paperStructure([1-7])$/.exec(k);
+    if (m && v === undefined) v = noteLayers[Number(m[1]) - 1];
+    if (SALES_BOOLEAN_FIELDS.has(k)) return v === true;
+    if (k === "moistureResistance" && v == null) return MOISTURE_RESISTANCE_NONE;
+    if (k === "laminationKind" && v == null) return LAMINATION_KIND_NONE;
+    return v === undefined ? null : v;
+  });
+}
+
+/** INSERT header + empty child rows (SCHEMA §4.13.2.5). Params: code, lineNumber, ...header. */
+function lineHeaderInsertSql() {
+  const ph = LINE_HEADER_COLUMNS.map((_, i) => `$${i + 3}`).join(", ");
   return `
     WITH inserted AS (
       INSERT INTO quotation_line_items (
-        quotation_code, line_number, item_name, flute_type,
-        quantity_unit, production_volume, production_volume_unit
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        quotation_code, line_number, ${LINE_HEADER_DB_LIST}
+      ) VALUES ($1, $2, ${ph})
       RETURNING quotation_code, line_number
     ),
-    product_spec AS (
-      INSERT INTO quotation_line_sales_product_spec (
-        quotation_code, line_number, ${PRODUCT_SPEC_DB_LIST}
-      )
-      SELECT quotation_code, line_number, ${pProduct}
-      FROM inserted
-    ),
-    technical_spec AS (
-      INSERT INTO quotation_line_sales_technical_spec (
-        quotation_code, line_number, ${TECHNICAL_SPEC_DB_LIST}
-      )
-      SELECT quotation_code, line_number, ${pTechnical}
-      FROM inserted
-    ),
-    manufactural_spec AS (
-      INSERT INTO quotation_line_sales_manufactural_spec (
-        quotation_code, line_number, ${MANUFACTURAL_SPEC_DB_LIST}
-      )
-      SELECT quotation_code, line_number, ${pManufactural}
-      FROM inserted
-    ),
-    package_spec AS (
-      INSERT INTO quotation_line_sales_package_spec (
-        quotation_code, line_number, ${PACKAGE_SPEC_DB_LIST}
-      )
-      SELECT quotation_code, line_number, ${pPackage}
-      FROM inserted
+    sales AS (
+      INSERT INTO quotation_line_items_sales (quotation_code, line_number)
+      SELECT quotation_code, line_number FROM inserted
     ),
     execution_row AS (
-      INSERT INTO quotation_line_execution (
-        quotation_code, line_number, ${EXECUTION_DB_LIST}
-      )
-      SELECT quotation_code, line_number, ${pExecution}
-      FROM inserted
+      INSERT INTO quotation_line_execution (quotation_code, line_number, unit_price)
+      SELECT quotation_code, line_number, NULL::numeric FROM inserted
     ),
     qa AS (
       INSERT INTO quotation_line_items_qa (quotation_code, line_number)
@@ -189,6 +208,52 @@ function lineInsertWithChildCteSql() {
       SELECT quotation_code, line_number FROM inserted
     )
     SELECT quotation_code, line_number FROM inserted`;
+}
+
+function lineHeaderInsertParams(quotationCode, line) {
+  return [quotationCode, line.lineNumber, ...lineHeaderBindParams(line)];
+}
+
+/** UPDATE header columns. Params: code, lineNumber, ...header. */
+function lineHeaderUpdateSql() {
+  const sets = LINE_HEADER_COLUMNS.map(([, c], i) => `${c} = $${i + 3}`).join(", ");
+  return `UPDATE quotation_line_items SET ${sets}
+    WHERE quotation_code = $1 AND line_number = $2`;
+}
+
+const lineHeaderUpdateParams = lineHeaderInsertParams;
+
+/** UPSERT sales row. Params: code, lineNumber, ...sales. */
+function lineSalesUpsertSql() {
+  const ph = placeholdersFromIndex(LINE_SALES_COLUMNS, 3, INK_ENUM);
+  const sets = LINE_SALES_COLUMNS.map(([, c]) => `${c} = EXCLUDED.${c}`).join(", ");
+  return `INSERT INTO quotation_line_items_sales (quotation_code, line_number, ${LINE_SALES_DB_LIST})
+    VALUES ($1, $2, ${ph})
+    ON CONFLICT (quotation_code, line_number) DO UPDATE SET ${sets}`;
+}
+
+function lineSalesUpsertParams(quotationCode, line) {
+  return [quotationCode, line.lineNumber, ...lineSalesBindParams(line)];
+}
+
+const LINE_DELETE_TABLES = [
+  "quotation_line_items_rnd_print_plates",
+  "quotation_line_items_qa",
+  "quotation_line_items_rnd",
+  "quotation_line_items_sales",
+  "quotation_line_director",
+  "quotation_line_execution",
+  "quotation_line_items",
+];
+
+/** Delete one line; children first, header last. Attachments are removed by the caller beforehand. */
+function lineDeleteStatements(txn, quotationCode, lineNumber) {
+  return LINE_DELETE_TABLES.map((table) =>
+    txn.query(`DELETE FROM ${table} WHERE quotation_code = $1 AND line_number = $2`, [
+      quotationCode,
+      lineNumber,
+    ])
+  );
 }
 
 function flatSelectList(alias = "fl") {
@@ -215,15 +280,15 @@ function flatSelectList(alias = "fl") {
 }
 
 function flatTechnicalSelectList(alias = "fl") {
-  return TECHNICAL_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
+  return LEGACY_TECHNICAL_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
 }
 
 function flatManufacturalSelectList(alias = "fl") {
-  return MANUFACTURAL_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
+  return LEGACY_MANUFACTURAL_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
 }
 
 function flatPackageSelectList(alias = "fl") {
-  return PACKAGE_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
+  return LEGACY_PACKAGE_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
 }
 
 /** Flat line row SELECT list (replaces dropped `quotation_line_items_flat_v`). */
@@ -231,60 +296,60 @@ const LINE_ITEMS_FLAT_SELECT = `
   SELECT
     li.quotation_code,
     li.line_number,
-    ps.item_code,
-    ps.fg_code,
-    ps.sap_code,
+    NULL::text AS item_code,
+    li.code AS fg_code,
+    NULL::text AS sap_code,
     li.item_name,
     li.flute_type,
     li.quantity_unit,
     li.production_volume,
     li.production_volume_unit,
-    ps.length_mm,
-    ps.width_mm,
-    ps.height_mm,
-    ps.inner_length_mm,
-    ps.inner_width_mm,
-    ps.inner_height_mm,
-    ps.outer_length_mm,
-    ps.outer_width_mm,
-    ps.outer_height_mm,
-    ps.layer_count,
-    ts.product_weight_g,
-    ms.print_color_count,
-    ps.quantity,
-    ps.delivery_location,
-    ps.sales_line_note,
-    ps.box_category,
-    ps.box_style,
-    ms.moisture_resistance,
-    ms.moisture_resistance_tc,
-    ms.lamination_kind,
-    ms.lamination_spec,
-    ms.outer_coating,
-    ts.burst_with_driver_note,
-    ts.burst_without_driver_note,
-    ts.compression_strength_note,
-    ts.paper_structure_note,
-    pk.units_per_bundle,
-    pk.bundles_per_pallet,
-    pk.pallet_stack_strapped,
-    pk.pallet_stack_unstrapped,
-    pk.shrink_wrap,
-    pk.no_shrink_wrap,
-    ms.ink_coverage_band,
+    NULL::numeric AS length_mm,
+    NULL::numeric AS width_mm,
+    NULL::numeric AS height_mm,
+    li.inner_length_mm,
+    li.inner_width_mm,
+    li.inner_height_mm,
+    li.outer_length_mm,
+    li.outer_width_mm,
+    li.outer_height_mm,
+    li.layer_count,
+    li.quantity,
+    s.product_weight_g,
+    s.print_color_count,
+    s.delivery_location,
+    s.sales_line_note,
+    s.box_category,
+    s.box_style,
+    s.moisture_resistance,
+    s.moisture_resistance_tc,
+    s.lamination_kind,
+    s.lamination_spec,
+    s.outer_coating,
+    s.outer_coating_spec,
+    s.burst_with_driver_note,
+    NULL::text AS burst_without_driver_note,
+    s.compression_strength_note,
+    concat_ws(E'\\n', s.paper_structure_1, s.paper_structure_2, s.paper_structure_3,
+      s.paper_structure_4, s.paper_structure_5, s.paper_structure_6, s.paper_structure_7)
+      AS paper_structure_note,
+    s.paper_structure_1, s.paper_structure_2, s.paper_structure_3, s.paper_structure_4,
+    s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
+    s.units_per_bundle,
+    s.bundles_per_pallet,
+    s.pallet_stack_strapped,
+    s.pallet_stack_unstrapped,
+    s.pallet_column_strap,
+    s.shrink_wrap,
+    s.no_shrink_wrap,
+    s.ink_coverage_band,
     ex.unit_price,
     ex.line_remark,
     li.created_at,
     li.updated_at
   FROM quotation_line_items li
-  LEFT JOIN quotation_line_sales_product_spec ps
-    ON ps.quotation_code = li.quotation_code AND ps.line_number = li.line_number
-  LEFT JOIN quotation_line_sales_technical_spec ts
-    ON ts.quotation_code = li.quotation_code AND ts.line_number = li.line_number
-  LEFT JOIN quotation_line_sales_manufactural_spec ms
-    ON ms.quotation_code = li.quotation_code AND ms.line_number = li.line_number
-  LEFT JOIN quotation_line_sales_package_spec pk
-    ON pk.quotation_code = li.quotation_code AND pk.line_number = li.line_number
+  LEFT JOIN quotation_line_items_sales s
+    ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
   LEFT JOIN quotation_line_execution ex
     ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number`;
 
@@ -309,7 +374,7 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
     ),
     ins_line_product AS (
       INSERT INTO quotation_line_sales_product_spec (
-        quotation_code, line_number, ${PRODUCT_SPEC_DB_LIST}
+        quotation_code, line_number, ${LEGACY_PRODUCT_SPEC_DB_LIST}
       )
       SELECT ${destCode}, ps.line_number, ${flatSelectList("ps")}
       FROM ${destCte}
@@ -317,7 +382,7 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
     ),
     ins_line_technical AS (
       INSERT INTO quotation_line_sales_technical_spec (
-        quotation_code, line_number, ${TECHNICAL_SPEC_DB_LIST}
+        quotation_code, line_number, ${LEGACY_TECHNICAL_SPEC_DB_LIST}
       )
       SELECT ${destCode}, ts.line_number, ${flatTechnicalSelectList("ts")}
       FROM ${destCte}
@@ -325,7 +390,7 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
     ),
     ins_line_manufactural AS (
       INSERT INTO quotation_line_sales_manufactural_spec (
-        quotation_code, line_number, ${MANUFACTURAL_SPEC_DB_LIST}
+        quotation_code, line_number, ${LEGACY_MANUFACTURAL_SPEC_DB_LIST}
       )
       SELECT ${destCode}, ms.line_number, ${flatManufacturalSelectList("ms")}
       FROM ${destCte}
@@ -333,7 +398,7 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
     ),
     ins_line_package AS (
       INSERT INTO quotation_line_sales_package_spec (
-        quotation_code, line_number, ${PACKAGE_SPEC_DB_LIST}
+        quotation_code, line_number, ${LEGACY_PACKAGE_SPEC_DB_LIST}
       )
       SELECT ${destCode}, pk.line_number, ${flatPackageSelectList("pk")}
       FROM ${destCte}
@@ -466,6 +531,11 @@ function mapLineItemFlatFromDb(row) {
     laminationKind: row.lamination_kind ?? null,
     laminationSpec: row.lamination_spec ?? null,
     outerCoating: row.outer_coating ?? null,
+    outerCoatingSpec: row.outer_coating_spec ?? null,
+    palletColumnStrap: row.pallet_column_strap ?? null,
+    ...Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((i) => [`paperStructure${i}`, row[`paper_structure_${i}`] ?? null])
+    ),
     unitPrice: row.unit_price != null ? Number(row.unit_price) : null,
     lineRemark: row.line_remark ?? null,
   };
@@ -584,10 +654,16 @@ function mapLineItemFromDb(row) {
 
 module.exports = {
   INK_COVERAGE_BANDS,
-  PRODUCT_SPEC_COLUMNS,
+  LINE_HEADER_COLUMNS,
+  LINE_SALES_COLUMNS,
   LINE_ITEMS_FLAT_SELECT,
-  lineInsertWithChildCteSql,
-  lineInsertBindParams,
+  lineHeaderInsertSql,
+  lineHeaderInsertParams,
+  lineHeaderUpdateSql,
+  lineHeaderUpdateParams,
+  lineSalesUpsertSql,
+  lineSalesUpsertParams,
+  lineDeleteStatements,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
   mapLineItemFlatFromDb,
