@@ -45,6 +45,7 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 | backend `users`, `quotation`, `s3` | `npm test` |
 | backend `customer`, `db` | chưa có script test — nói rõ là chưa kiểm tra tự động |
 | terraform | `terraform fmt -check`, `terraform validate` |
+| `.github/` (workflow, script) | `node --test ".github/scripts/*.test.mjs"` ở gốc repo; `actionlint` cho file trong `.github/workflows/` |
 
 ## Bảo trì Cursor rules/skills
 

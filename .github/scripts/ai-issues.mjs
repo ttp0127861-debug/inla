@@ -19,6 +19,8 @@ export const LABELS = {
   blocked: ['bfbfbf', 'Chờ issue khác làm xong'],
   'claude-working': ['fef2c0', 'Claude Code đang làm'],
   'claude-pr': ['0e8a16', 'Claude Code đã mở PR'],
+  'claude-review-failed': ['f97316', 'Claude review không đạt, cần sửa PR'],
+  'claude-resolve': ['2ea44f', 'Claude review đạt, PR đã merge'],
   P0: ['b60205', 'Ưu tiên 0 - khẩn cấp'],
   P1: ['d93f0b', 'Ưu tiên 1 - cao'],
   P2: ['fbca04', 'Ưu tiên 2 - trung bình'],

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as review from './ai-review.mjs';
+import { LABELS } from './ai-issues.mjs';
 
 const pr = (number, extra = {}) => ({
   number,
@@ -140,4 +141,10 @@ test('comments', () => {
   assert.match(text, /In review/);
   assert.match(text, /PR #20[\s\S]*chưa merge vì PR khác/);
   assert.match(text, /PR #21[\s\S]*Cần sửa/);
+});
+
+test('review labels are declared in the shared label list', () => {
+  for (const label of review.REVIEW_LABELS) assert.ok(LABELS[label], label);
+  assert.equal(LABELS['claude-review-failed'][0], 'f97316');
+  assert.equal(LABELS['claude-resolve'][0], '2ea44f');
 });

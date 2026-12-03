@@ -5,10 +5,8 @@ import { BOT, forbiddenPaths, trustedAuthor } from './ai-issues.mjs';
 export const MAX_REVIEW_PRS = 10;
 /** Diff text sent in the prompt; Claude reads the rest of the files itself. */
 export const MAX_DIFF_BYTES = 300_000;
-export const REVIEW_LABELS = {
-  'claude-review-failed': ['f97316', 'Claude review không đạt, cần sửa PR'],
-  'claude-resolve': ['2ea44f', 'Claude review đạt, PR đã merge'],
-};
+/** Labels this workflow sets; colors and descriptions live in `LABELS` of ai-issues.mjs. */
+export const REVIEW_LABELS = ['claude-review-failed', 'claude-resolve'];
 /** Issue status names (GitHub issue statuses, public preview). Names first, category key as fallback. */
 export const STATUS = { inReview: 'In review', todo: { name: 'Todo', category: 'planned' } };
 

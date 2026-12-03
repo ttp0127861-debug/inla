@@ -128,7 +128,8 @@ const commands = {
   // Has write access; everything under `root` is untrusted data from the review jobs.
   apply(root) {
     const selection = JSON.parse(process.env.SELECTION);
-    for (const [label, [color, description]] of Object.entries(review.REVIEW_LABELS)) {
+    for (const label of review.REVIEW_LABELS) {
+      const [color, description] = lib.LABELS[label];
       gh(['label', 'create', label, '--color', color, '--description', description, '--force']);
     }
     const results = {};
