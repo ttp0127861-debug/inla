@@ -1,3 +1,4 @@
+import { lineItemFieldLabel } from "../lib/bm02LineItems";
 import { apiJsonRequest, HttpRequestError, type ApiJsonRequestOptions } from "./http";
 import {
   mapQuotationDetailResponse,
@@ -485,6 +486,8 @@ export type LineItem = LineItemFlatView;
 /** GET `.../line-items/{lineNumber}/sales` — `quotation_line_items_sales` row. */
 export type QuotationLineItemSales = {
   lineNumber: number;
+  /** Sales-section files of this line (not soft-deleted, newest first). */
+  attachments: QuotationAttachment[];
   boxCategory?: string | null;
   boxStyle?: string | null;
   paperStructure1?: string | null;
@@ -721,10 +724,68 @@ export type Revision = {
   createdBy: string;
 };
 
-export type QuotationSalesDraftBody = {
+/** Sales file metadata sent per SKU on draft save (OpenAPI `DraftLineItemInput.attachments`). */
+export type DraftLineAttachmentInput = { fileName: string; mimeType: string; size: number };
+
+type Nullable<T> = { [K in keyof T]?: T[K] | null };
+
+/** One SKU of a draft save (OpenAPI `DraftLineItemInput`); every field except `lineNumber` is optional/nullable. */
+export type DraftLineItemInput = { lineNumber: number; includesSalesDetail?: boolean } & Nullable<
+  Pick<
+    LineItemSalesInput,
+    | "fgCode"
+    | "itemName"
+    | "quantity"
+    | "quantityUnit"
+    | "productionVolume"
+    | "productionVolumeUnit"
+    | "innerLengthMm"
+    | "innerWidthMm"
+    | "innerHeightMm"
+    | "outerLengthMm"
+    | "outerWidthMm"
+    | "outerHeightMm"
+    | "layerCount"
+    | "fluteType"
+    | "boxCategory"
+    | "boxStyle"
+    | "burstWithDriverNote"
+    | "compressionStrengthNote"
+    | "productWeightG"
+    | "printColorCount"
+    | "inkCoverageBand"
+    | "moistureResistance"
+    | "moistureResistanceTc"
+    | "laminationKind"
+    | "laminationSpec"
+    | "outerCoating"
+    | "unitsPerBundle"
+    | "bundlesPerPallet"
+    | "palletStackStrapped"
+    | "palletStackUnstrapped"
+    | "shrinkWrap"
+    | "noShrinkWrap"
+    | "deliveryLocation"
+    | "salesLineNote"
+  >
+> &
+  Nullable<{
+    paperStructure1: string;
+    paperStructure2: string;
+    paperStructure3: string;
+    paperStructure4: string;
+    paperStructure5: string;
+    paperStructure6: string;
+    paperStructure7: string;
+    outerCoatingSpec: string;
+    palletColumnStrap: boolean;
+  }> & { attachments?: DraftLineAttachmentInput[] };
+
+/** Body of POST `/quotations` and PUT `/quotations/{code}` (OpenAPI `QuotationDraftSaveRequest`). */
+export type QuotationDraftSaveBody = {
   customerId: string;
   contactId: string;
-  lineItems: LineItemSalesInput[];
+  lineItems: DraftLineItemInput[];
   salesNote?: string | null;
   deliveryLocation?: string | null;
   desiredDeliveryTime?: string | null;
@@ -732,9 +793,15 @@ export type QuotationSalesDraftBody = {
   printingDescription?: string | null;
 };
 
-export type CreateQuotationBody = QuotationSalesDraftBody;
+/** @deprecated Use `QuotationDraftSaveBody`. Still imported by `salesDraftFormModel.ts` until T11. */
+export type QuotationSalesDraftBody = Omit<QuotationDraftSaveBody, "lineItems"> & {
+  lineItems: LineItemSalesInput[];
+};
 
-export type UpdateQuotationDraftBody = QuotationSalesDraftBody;
+/** Legacy body accepted until T11/T16 move callers to `QuotationDraftSaveBody`. */
+export type CreateQuotationBody = QuotationDraftSaveBody | QuotationSalesDraftBody;
+
+export type UpdateQuotationDraftBody = QuotationDraftSaveBody | QuotationSalesDraftBody;
 
 export type ListQuotationsParams = {
   q?: string;
@@ -828,8 +895,17 @@ export function listTaskInbox(params: ListTaskInboxParams = {}): Promise<TaskInb
   }));
 }
 
-export function createQuotation(body: CreateQuotationBody): Promise<QuotationDetailResponse> {
-  return request("/quotations", { method: "POST", body: JSON.stringify(body) });
+export type SaveQuotationDraftOptions = { redirectOnForbidden?: boolean };
+
+export function createQuotation(
+  body: CreateQuotationBody,
+  options?: SaveQuotationDraftOptions,
+): Promise<QuotationDetailResponse> {
+  return request("/quotations", {
+    method: "POST",
+    body: JSON.stringify(body),
+    redirectOnForbidden: options?.redirectOnForbidden,
+  });
 }
 
 /** Landing layout from GET; mutate/submit responses may be full `QuotationDetailResponse`. */
@@ -879,8 +955,13 @@ export function putQuotationLineItemRnd(
 export function updateQuotationDraft(
   code: string,
   body: UpdateQuotationDraftBody,
+  options?: SaveQuotationDraftOptions,
 ): Promise<QuotationDetailResponse> {
-  return request(quotationPath(code), { method: "PUT", body: JSON.stringify(body) });
+  return request(quotationPath(code), {
+    method: "PUT",
+    body: JSON.stringify(body),
+    redirectOnForbidden: options?.redirectOnForbidden,
+  });
 }
 
 export function cancelQuotation(code: string): Promise<QuotationDetailResponse> {
@@ -1012,6 +1093,7 @@ export function listAttachments(
   return request(`${quotationPath(code)}/attachments${queryString(params)}`);
 }
 
+/** @deprecated Route bị bỏ (T05) — T13 xóa hàm và mọi chỗ gọi. */
 export function listSalesLineAttachments(
   code: string,
   lineNumber: number,
@@ -1092,6 +1174,11 @@ const VALIDATION_MESSAGE_VI: Record<string, string> = {
 function localizeQuotationValidationMessage(message: string): string {
   const trimmed = message.trim();
   if (VALIDATION_MESSAGE_VI[trimmed]) return VALIDATION_MESSAGE_VI[trimmed]!;
+  const fmt = /^Invalid lineItems\[(\d+)\]\.(\w+)\.?$/.exec(trimmed);
+  if (fmt) {
+    const label = lineItemFieldLabel(fmt[2]!);
+    return `Dữ liệu dòng ${Number(fmt[1]) + 1} không hợp lệ (${label}).`;
+  }
   if (/^Customer not found or not assigned to you\./.test(trimmed)) {
     return "Khách hàng không tồn tại hoặc không thuộc phạm vi Sales của bạn.";
   }

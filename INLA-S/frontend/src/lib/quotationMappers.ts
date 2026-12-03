@@ -10,6 +10,7 @@ import type {
   QaData,
   Quotation,
   QuotationDetailLineItem,
+  QuotationAttachment,
   QuotationDetailResponse,
   QuotationLineItem,
   QuotationLineItemSales,
@@ -215,11 +216,36 @@ export function mapQuotationFromApi(raw: unknown): Quotation {
   };
 }
 
+/** One attachment of a sales line (`Attachment` in OpenAPI); non-object entries are dropped. */
+function mapAttachmentFromApi(raw: unknown): QuotationAttachment | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as JsonRecord;
+  const size = r.fileSizeBytes;
+  return {
+    id: pickString(r, "id") ?? "",
+    quotationId: pickString(r, "quotationId") ?? "",
+    cycleId: pickString(r, "cycleId") ?? "",
+    section: (pickString(r, "section") ?? "sales") as QuotationAttachment["section"],
+    fileName: pickString(r, "fileName") ?? "",
+    fileExtension: pickString(r, "fileExtension") ?? "",
+    mimeType: pickString(r, "mimeType") ?? "",
+    fileSizeBytes: typeof size === "number" && Number.isFinite(size) ? size : 0,
+    storageKey: pickString(r, "storageKey") ?? "",
+    uploadedBy: pickString(r, "uploadedBy") ?? "",
+    uploadedByRole: pickString(r, "uploadedByRole") ?? "",
+    uploadedAt: pickString(r, "uploadedAt") ?? "",
+    deletedAt: typeof r.deletedAt === "string" ? r.deletedAt : null,
+  };
+}
+
 /** `GET .../line-items/{lineNumber}/sales`. */
 export function mapQuotationLineItemSalesFromApi(raw: unknown): QuotationLineItemSales {
   const r = asRecord(raw);
   return {
     lineNumber: pickInt(r, ["lineNumber", "line_number"], 1),
+    attachments: Array.isArray(r.attachments)
+      ? r.attachments.map(mapAttachmentFromApi).filter((a): a is QuotationAttachment => a !== null)
+      : [],
     boxCategory: pickNullableString(r, "boxCategory", "box_category"),
     boxStyle: pickNullableString(r, "boxStyle", "box_style"),
     paperStructure1: pickNullableString(r, "paperStructure1", "paper_structure_1"),
