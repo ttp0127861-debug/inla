@@ -47,6 +47,10 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 | terraform | `terraform fmt -check`, `terraform validate` |
 | `.github/` (workflow, script) | `node --test ".github/scripts/*.test.mjs"` ở gốc repo; `actionlint` cho file trong `.github/workflows/` |
 
+## Review PR
+
+Review một PR hoặc diff thì dùng 3 skill trong `.claude/skills/`: `inla-code-review` (đúng sai, nghiệp vụ, test), `inla-security-review` (quyền, dữ liệu, SQL) và `inla-cross-module-consistency` (frontend ↔ `openapi.yaml` ↔ handler ↔ `SCHEMA.md` ↔ terraform ↔ đặc tả). Workflow `claude-review.yml` dùng đúng 3 skill này.
+
 ## Bảo trì Cursor rules/skills
 
 Khi việc là review/sửa/thêm `.cursor/rules` hoặc `.cursor/skills`: dùng skill `cursor-rules-authoring` / `cursor-rules-review` và đọc `.claude/skills/cursor-rules-authoring/references/inla-rules-context.md` (quy ước, bảng agent, quyết định đã chốt, việc cần kiểm tra). Trong việc đó chỉ sửa rules/skills, không viết code ứng dụng.

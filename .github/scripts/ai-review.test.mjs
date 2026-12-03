@@ -79,15 +79,64 @@ test('path problems: forbidden paths per agent, symlinks', () => {
 });
 
 const envelope = (v) => JSON.stringify({ structured_output: v });
-test('parse review', () => {
-  assert.deepEqual(review.parseReview(envelope({ verdict: 'pass', summary: ' ok ', problems: [] })), { verdict: 'pass', summary: 'ok', problems: [] });
-  assert.throws(() => review.parseReview(envelope({ verdict: 'fail', summary: 'x', problems: [] })), /without problems/);
-  assert.throws(() => review.parseReview(envelope({ verdict: 'maybe', summary: 'x', problems: [] })));
+const passes = (verdicts = {}) =>
+  ['correctness', 'security', 'consistency'].map((name) => ({ name, verdict: verdicts[name] ?? 'pass', notes: `đã soát ${name}` }));
+const problem = (extra = {}) => ({ pass: 'correctness', location: 'a.ts:1', problem: 'p', fix: 'f', ...extra });
+
+test('parse review: three passes required, a failed pass fails the review', () => {
+  const ok = review.parseReview(envelope({ verdict: 'pass', summary: ' ok ', passes: passes(), problems: [] }));
+  assert.equal(ok.verdict, 'pass');
+  assert.equal(ok.summary, 'ok');
+  assert.deepEqual(ok.passes.map((p) => p.name), ['correctness', 'security', 'consistency']);
+  assert.throws(() => review.parseReview(envelope({ verdict: 'pass', summary: 'x', passes: passes().slice(0, 2), problems: [] })), /consistency/);
+  const lied = review.parseReview(envelope({ verdict: 'pass', summary: 'x', passes: passes({ security: 'fail' }), problems: [] }));
+  assert.equal(lied.verdict, 'fail');
+  assert.equal(lied.problems[0].pass, 'security');
+  assert.throws(() => review.parseReview(envelope({ verdict: 'fail', summary: 'x', passes: passes(), problems: [] })), /without problems/);
+  assert.throws(() => review.parseReview(envelope({ verdict: 'maybe', summary: 'x', passes: passes(), problems: [] })));
   assert.throws(() => review.parseReview(JSON.stringify({ is_error: true, result: 'boom' })), /boom/);
-  assert.equal(review.parseReview(JSON.stringify({ result: JSON.stringify({ verdict: 'pass', summary: 's' }) })).verdict, 'pass');
+  assert.equal(review.parseReview(JSON.stringify({ result: JSON.stringify({ verdict: 'pass', summary: 's', passes: passes() }) })).verdict, 'pass');
 });
 
-const pass = { review: { verdict: 'pass', summary: 'tốt', problems: [] }, checks: { ok: true, lines: '- [x] a', problems: [] } };
+const stream = (skills, used, result) =>
+  [
+    JSON.stringify({ type: 'system', subtype: 'init', skills, slash_commands: ['compact'] }),
+    ...used.map((s) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: s } }] } })),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Grep', input: { pattern: 'inla-code-review' } }] } }),
+    'not json',
+    JSON.stringify({ type: 'result', structured_output: result }),
+  ].join('\n');
+
+test('stream: skills loaded and used, final result parsed', () => {
+  const all = review.REVIEW_SKILLS;
+  const out = review.parseStream(stream(all, ['inla-code-review', 'inla-security-review'], { verdict: 'pass', summary: 's', passes: passes(), problems: [] }));
+  assert.deepEqual(out.loaded, all);
+  assert.deepEqual(out.used, ['inla-code-review', 'inla-security-review']);
+  assert.equal(out.review.verdict, 'pass');
+  assert.throws(() => review.parseStream('{"type":"system","subtype":"init"}'), /không trả kết quả/);
+});
+
+test('a skipped skill turns the review into a fail', () => {
+  const base = { verdict: 'pass', summary: 's', passes: passes(), problems: [] };
+  assert.equal(review.requireSkills(base, review.REVIEW_SKILLS), base);
+  const out = review.requireSkills(base, ['inla-code-review', 'inla-security-review']);
+  assert.equal(out.verdict, 'fail');
+  assert.deepEqual(out.problems.map((p) => p.pass), ['consistency']);
+  assert.match(out.problems[0].problem, /inla-cross-module-consistency/);
+});
+
+test('counterparts: schema and the openapi of every module involved', () => {
+  const be = 'INLA-S/backend/';
+  assert.deepEqual(review.counterpartFiles([`${be}quotation/src/a.js`]), [`${be}db/SCHEMA.md`, `${be}quotation/openapi.yaml`]);
+  assert.deepEqual(review.counterpartFiles(['INLA-S/frontend/src/api/quotations.ts']), [
+    `${be}db/SCHEMA.md`, `${be}users/openapi.yaml`, `${be}customer/openapi.yaml`, `${be}quotation/openapi.yaml`, `${be}s3/openapi.yaml`,
+  ]);
+  assert.deepEqual(review.counterpartFiles([`${be}s3/openapi.yaml`, `${be}s3/src/x.js`]), [`${be}db/SCHEMA.md`]);
+  assert.deepEqual(review.counterpartFiles(['README.md']), []);
+  assert.deepEqual(review.counterpartFiles([`${be}users/src/a.js`], (f) => !f.endsWith('SCHEMA.md')), [`${be}users/openapi.yaml`]);
+});
+
+const pass = { review: { verdict: 'pass', summary: 'tốt', passes: passes(), problems: [] }, checks: { ok: true, lines: '- [x] a', problems: [] } };
 const selection = {
   prs: [
     { number: 10, sha: 'a', issues: [1] },
@@ -106,13 +155,13 @@ test('plan: merge only when Claude and checks pass for every PR of the issue', (
   const plan = review.planReview(selection, {
     10: pass,
     20: pass,
-    21: { ...pass, review: { verdict: 'fail', summary: 'thiếu', problems: [{ location: 'a.ts:1', problem: 'p', fix: 'f' }] } },
+    21: { ...pass, review: { verdict: 'fail', summary: 'thiếu', passes: passes({ correctness: 'fail' }), problems: [problem()] } },
     30: { ...pass, checks: { ok: false, lines: '', problems: ['test đỏ'] } },
   });
   assert.deepEqual(plan.merge.map((p) => p.number), [10]);
   assert.deepEqual(plan.issues.map((i) => [i.number, i.pass]), [[1, true], [2, false], [3, false]]);
   assert.deepEqual(plan.issues[2].prs[0].problems, ['test đỏ']);
-  assert.match(plan.issues[1].prs[1].problems[0], /a\.ts:1/);
+  assert.match(plan.issues[1].prs[1].problems[0], /\[correctness\] `a\.ts:1`/);
 });
 
 test('plan: a missing artifact fails the PR', () => {
@@ -147,4 +196,11 @@ test('review labels are declared in the shared label list', () => {
   for (const label of review.REVIEW_LABELS) assert.ok(LABELS[label], label);
   assert.equal(LABELS['claude-review-failed'][0], 'f97316');
   assert.equal(LABELS['claude-resolve'][0], '2ea44f');
+});
+
+test('pass comment lists the three passes', () => {
+  const plan = review.planReview({ prs: [{ number: 10, sha: 'a', issues: [1] }], issues: [{ number: 1, prs: [10] }] }, { 10: pass });
+  const text = review.passComment(plan.issues[0]);
+  assert.match(text, /Đúng sai và nghiệp vụ: đạt/);
+  assert.match(text, /Nhất quán xuyên module: đạt/);
 });

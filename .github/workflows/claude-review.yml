@@ -8,6 +8,7 @@ on:
 permissions: {}
 
 # Gom issue đang ở status «In review» (status có sẵn của GitHub issue), review các PR mở đóng issue đó (Closes #N).
+# Review 3 lượt bằng skill của repo: inla-code-review, inla-security-review, inla-cross-module-consistency.
 # Đạt: squash merge PR, đóng issue, xóa mọi label (giữ P0–P3), gắn `claude-resolve`.
 # Không đạt: comment yêu cầu sửa vào issue và PR, đổi status issue về Todo, xóa mọi label (giữ P0–P3), gắn `claude-review-failed`.
 # Chỉ xét issue và PR của bot hoặc người có quyền ghi repo; PR phải vào main, không phải draft, không từ fork.
@@ -42,7 +43,7 @@ jobs:
     needs: select
     if: needs.select.outputs.prs != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
       issues: read
@@ -81,6 +82,15 @@ jobs:
         run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" prompt "$PR" pr trusted "$RUNNER_TEMP/trusted-github/prompts/claude-review.md" "$RUNNER_TEMP/out"
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code
+      # Skill review (inla-code-review, inla-security-review, inla-cross-module-consistency) lấy từ main, cài ở cấp user.
+      # Claude chạy với --setting-sources user nên không nạp .claude/ của PR.
+      - name: Install review skills from main
+        run: |
+          mkdir -p "$HOME/.claude/skills"
+          for skill in inla-code-review inla-security-review inla-cross-module-consistency; do
+            test -f "trusted/.claude/skills/$skill/SKILL.md" || { echo "::error::Thiếu skill $skill trên main"; exit 1; }
+            cp -r "trusted/.claude/skills/$skill" "$HOME/.claude/skills/"
+          done
       # Claude chạy trước khi cài dependencies hay chạy code của PR, để code PR không đụng được tới token.
       - name: Review with Claude
         env:

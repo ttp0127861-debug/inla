@@ -4,7 +4,9 @@ import { BOT, forbiddenPaths, trustedAuthor } from './ai-issues.mjs';
 /** At most this many PRs per run. */
 export const MAX_REVIEW_PRS = 10;
 /** Diff text sent in the prompt; Claude reads the rest of the files itself. */
-export const MAX_DIFF_BYTES = 300_000;
+export const MAX_DIFF_BYTES = 200_000;
+/** Reference files (schema, openapi) inlined for the cross-module pass. */
+export const MAX_REF_BYTES = 250_000;
 /** Labels this workflow sets; colors and descriptions live in `LABELS` of ai-issues.mjs. */
 export const REVIEW_LABELS = ['claude-review-failed', 'claude-resolve'];
 /** Issue status names (GitHub issue statuses, public preview). Names first, category key as fallback. */
@@ -85,19 +87,110 @@ export function pathProblems(paths, rawEntries, agent) {
   return problems;
 }
 
-/** `claude -p --output-format json --json-schema` envelope -> review verdict. */
-export function parseReview(raw) {
-  const envelope = JSON.parse(raw);
-  if (envelope.is_error) throw new Error(`Claude error: ${String(envelope.result).slice(0, 300)}`);
-  const v = envelope.structured_output ?? JSON.parse(envelope.result);
+/** The three review passes and the repo skill each one must use (`.claude/skills/<skill>/SKILL.md` on main). */
+export const PASSES = {
+  correctness: 'inla-code-review',
+  security: 'inla-security-review',
+  consistency: 'inla-cross-module-consistency',
+};
+export const REVIEW_SKILLS = Object.values(PASSES);
+
+/** Structured review -> verdict. All three passes are required; a failed pass fails the review. */
+export function toReview(v) {
   if (!['pass', 'fail'].includes(v?.verdict)) throw new Error('Missing verdict');
   if (typeof v.summary !== 'string' || !v.summary.trim()) throw new Error('Missing summary');
+  const passes = Array.isArray(v.passes) ? v.passes : [];
+  for (const name of Object.keys(PASSES)) {
+    const p = passes.find((x) => x?.name === name);
+    if (!p || !['pass', 'fail'].includes(p.verdict) || typeof p.notes !== 'string') throw new Error(`Missing pass ${name}`);
+  }
   const problems = Array.isArray(v.problems) ? v.problems : [];
   for (const p of problems) {
     if (![p?.location, p?.problem, p?.fix].every((s) => typeof s === 'string')) throw new Error('Invalid problem');
   }
-  if (v.verdict === 'fail' && !problems.length) throw new Error('Fail without problems');
-  return { verdict: v.verdict, summary: v.summary.trim(), problems };
+  const failed = passes.filter((p) => p.verdict === 'fail' && Object.hasOwn(PASSES, p.name));
+  const verdict = v.verdict === 'fail' || failed.length ? 'fail' : 'pass';
+  if (verdict === 'fail' && !problems.length) {
+    if (!failed.length) throw new Error('Fail without problems');
+    problems.push(...failed.map((p) => ({ pass: p.name, location: '(không ghi)', problem: p.notes, fix: 'Xem ghi chú của lượt review.' })));
+  }
+  return {
+    verdict,
+    summary: v.summary.trim(),
+    passes: Object.keys(PASSES).map((name) => passes.find((x) => x.name === name)),
+    problems,
+  };
+}
+
+/** `claude -p --output-format json --json-schema` envelope -> review verdict. */
+export function parseReview(raw) {
+  const envelope = JSON.parse(raw);
+  if (envelope.is_error) throw new Error(`Claude error: ${String(envelope.result).slice(0, 300)}`);
+  return toReview(envelope.structured_output ?? JSON.parse(envelope.result));
+}
+
+/**
+ * `claude -p --output-format stream-json --verbose` output -> { review, loaded, used }.
+ * `loaded`: review skills listed in the init message; `used`: review skills Claude invoked with the Skill tool.
+ */
+export function parseStream(text) {
+  const events = String(text).split('\n').filter((l) => l.trim().startsWith('{')).map((l) => {
+    try {
+      return JSON.parse(l);
+    } catch {
+      return null;
+    }
+  }).filter(Boolean);
+  const init = events.find((e) => e.type === 'system' && e.subtype === 'init');
+  const listed = JSON.stringify([...(init?.skills ?? []), ...(init?.slash_commands ?? [])]);
+  const loaded = REVIEW_SKILLS.filter((s) => listed.includes(s));
+  const used = new Set();
+  for (const e of events.filter((x) => x.type === 'assistant')) {
+    for (const c of e.message?.content ?? []) {
+      if (c?.type !== 'tool_use' || c.name !== 'Skill') continue;
+      const input = JSON.stringify(c.input ?? {});
+      for (const s of REVIEW_SKILLS) if (input.includes(s)) used.add(s);
+    }
+  }
+  const result = events.findLast((e) => e.type === 'result');
+  if (!result) throw new Error('Claude không trả kết quả');
+  return { review: parseReview(JSON.stringify(result)), loaded, used: [...used] };
+}
+
+/** A review that skipped a required skill is not trusted: it becomes a fail with one problem per missing pass. */
+export function requireSkills(review, used) {
+  const missing = Object.entries(PASSES).filter(([, skill]) => !used.includes(skill));
+  if (!missing.length) return review;
+  return {
+    ...review,
+    verdict: 'fail',
+    problems: [
+      ...review.problems,
+      ...missing.map(([name, skill]) => ({
+        pass: name,
+        location: '(review)',
+        problem: `Claude không chạy skill \`${skill}\` cho lượt ${name}, nên kết quả review chưa đủ tin cậy.`,
+        fix: 'Chạy lại workflow Claude Review PRs (chuyển status issue về In review).',
+      })),
+    ],
+  };
+}
+
+const BE = 'INLA-S/backend/';
+const FE = 'INLA-S/frontend/';
+const MODULES = ['users', 'customer', 'quotation', 's3'];
+/**
+ * Reference files a cross-module review needs for the changed paths, beyond the diff:
+ * the db schema, the openapi of every backend module involved, and for frontend changes every module's openapi.
+ */
+export function counterpartFiles(paths, exists = () => true) {
+  const files = new Set();
+  const touches = (prefix) => paths.some((p) => p.startsWith(prefix));
+  const fe = touches(FE);
+  const be = MODULES.filter((m) => touches(`${BE}${m}/`));
+  if (fe || be.length || touches(`${BE}db/`) || touches('INLA-S/terraform/')) files.add(`${BE}db/SCHEMA.md`);
+  for (const m of fe || touches(`${BE}db/`) || touches('INLA-S/terraform/') ? MODULES : be) files.add(`${BE}${m}/openapi.yaml`);
+  return [...files].filter((f) => !paths.includes(f) && exists(f));
 }
 
 /**
@@ -112,10 +205,10 @@ export function planReview(selection, results) {
     const r = results[pr.number] ?? {};
     const problems = [];
     if (!r.review) problems.push('Không có kết quả review của Claude (job lỗi hoặc hết thời gian, xem log).');
-    else if (r.review.verdict !== 'pass') problems.push(...r.review.problems.map((p) => `\`${p.location}\`: ${p.problem} → ${p.fix}`));
+    else if (r.review.verdict !== 'pass') problems.push(...r.review.problems.map((p) => `${p.pass ? `[${p.pass}] ` : ''}\`${p.location}\`: ${p.problem} → ${p.fix}`));
     if (!r.checks) problems.push('Không có kết quả kiểm tra tự động.');
     else if (!r.checks.ok) problems.push(...(r.checks.problems?.length ? r.checks.problems : ['Kiểm tra tự động không đạt.']));
-    prResult.set(pr.number, { ...pr, summary: r.review?.summary ?? '', checks: r.checks?.lines ?? '', problems, pass: !problems.length });
+    prResult.set(pr.number, { ...pr, summary: r.review?.summary ?? '', passes: r.review?.passes ?? [], checks: r.checks?.lines ?? '', problems, pass: !problems.length });
   }
   const issuePass = new Map(selection.issues.map((i) => [i.number, i.prs.every((n) => prResult.get(n)?.pass)]));
   const merge = [...prResult.values()].filter((pr) => pr.pass && pr.issues.every((n) => issuePass.get(n)));
@@ -158,9 +251,15 @@ export function failComment(issue) {
   );
 }
 
+export const PASS_TITLES = { correctness: 'Đúng sai và nghiệp vụ', security: 'Bảo mật', consistency: 'Nhất quán xuyên module' };
+const passLines = (pr) =>
+  (pr.passes ?? []).map((p) => `  - ${PASS_TITLES[p.name] ?? p.name}: ${p.verdict === 'pass' ? 'đạt' : 'không đạt'}. ${String(p.notes).replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
+
 export function passComment(issue) {
-  const parts = issue.prs.map(
-    (pr) => `- PR #${pr.number}: ${pr.summary}${pr.checks ? `\n\n  Kiểm tra tự động:\n${pr.checks.split('\n').map((l) => `  ${l}`).join('\n')}` : ''}`,
-  );
+  const parts = issue.prs.map((pr) => {
+    const passes = passLines(pr);
+    const checks = pr.checks ? `\n\n  Kiểm tra tự động:\n${pr.checks.split('\n').map((l) => `  ${l}`).join('\n')}` : '';
+    return `- PR #${pr.number}: ${pr.summary}${passes ? `\n\n${passes}` : ''}${checks}`;
+  });
   return `**Claude review đạt.** Đã squash merge:\n\n${parts.join('\n')}`;
 }

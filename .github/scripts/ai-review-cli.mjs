@@ -76,9 +76,27 @@ const commands = {
     }
     const meta = JSON.parse(gh(['api', `repos/${repo}/pulls/${Number(pr.number)}`]));
     const issues = pr.issues.map((n) => JSON.parse(gh(['api', `repos/${repo}/issues/${Number(n)}`])));
-    const rules = ctx.contextText(ctx.areasFor(paths), { skills: true, root: trusted });
+    const areas = ctx.areasFor(paths);
+    const rules = ctx.contextText(areas, { skills: true, root: trusted });
+    // Cross-module references from main: db schema, openapi of the modules involved, plus each area's own refs.
+    const refFiles = [...new Set([...review.counterpartFiles(paths, (f) => existsSync(join(trusted, f))), ...areas.flatMap((a) => a.refs)])]
+      .filter((f) => !paths.includes(f) && existsSync(join(trusted, f)));
+    let refBudget = review.MAX_REF_BYTES;
+    const refs = [];
+    const skippedRefs = [];
+    for (const f of refFiles) {
+      const body = readFileSync(join(trusted, f), 'utf8');
+      if (Buffer.byteLength(body) > refBudget) skippedRefs.push(f);
+      else {
+        refBudget -= Buffer.byteLength(body);
+        refs.push(`<reference file="${f}">\n${body}\n</reference>`);
+      }
+    }
+    const refText =
+      `\n## Tài liệu tham chiếu xuyên module (bản trên main)\n\n${refs.join('\n\n') || '(không có)'}\n` +
+      (skippedRefs.length ? `\nKhông chèn vì quá lớn, tự mở nếu cần: ${skippedRefs.join(', ')}\n` : '');
     const text =
-      `${readFileSync(promptFile, 'utf8')}\n## AGENTS.md (bản trên main)\n\n${readFileSync(join(trusted, 'AGENTS.md'), 'utf8')}\n${rules}\n` +
+      `${readFileSync(promptFile, 'utf8')}\n## AGENTS.md (bản trên main)\n\n${readFileSync(join(trusted, 'AGENTS.md'), 'utf8')}\n${rules}\n${refText}\n` +
       issues.map((i) => `<issue number="${i.number}">\n# ${i.title}\n\n${i.body ?? ''}\n</issue>\n`).join('\n') +
       `\n<pull_request number="${pr.number}" branch="${pr.branch}">\n# ${meta.title}\n\n${meta.body ?? ''}\n</pull_request>\n` +
       `\n## File đã đổi\n${paths.map((p) => `- ${p}`).join('\n') || '(không có)'}\n\n<diff>\n${diff}\n</diff>\n`;
@@ -86,21 +104,29 @@ const commands = {
     console.log(`PR #${pr.number}: ${paths.length} file, prompt ${Math.round(Buffer.byteLength(text) / 1000)} KB`);
   },
 
-  // Claude: read-only tools, no GitHub token, run in the PR checkout.
+  // Claude: read-only tools plus Skill, no GitHub token, run in the PR checkout.
+  // Review skills come from main, copied to ~/.claude/skills by the workflow; `--setting-sources user` keeps the PR's own .claude/ out.
   claude(prDir, schemaFile, outDir) {
     const model = (process.env.CLAUDE_REVIEW_MODEL ?? '').trim() || 'opus';
+    const tools = 'Read,Glob,Grep,Skill';
     const args = [
-      '-p', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(json(schemaFile)),
-      '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep', '--strict-mcp-config', '--setting-sources', 'user',
+      '-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(json(schemaFile)),
+      '--tools', tools, '--allowedTools', tools, '--strict-mcp-config', '--setting-sources', 'user',
     ];
     const input = readFileSync(join(outDir, 'prompt.md'), 'utf8');
-    const run = spawnSync('claude', args, { ...opts, cwd: prDir, input, timeout: 30 * 60 * 1000 });
+    const run = spawnSync('claude', args, { ...opts, cwd: prDir, input, timeout: 45 * 60 * 1000 });
+    writeFileSync(join(outDir, 'claude-stream.jsonl'), run.stdout ?? '');
     if (run.error) throw run.error;
-    if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
-    const verdict = review.parseReview(run.stdout);
+    if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(-300)}`);
+    const { review: parsed, loaded, used } = review.parseStream(run.stdout);
+    const missingSkills = review.REVIEW_SKILLS.filter((s) => !loaded.includes(s));
+    if (missingSkills.length) console.log(`::warning::Danh sách skill lúc khởi động không có: ${missingSkills.join(', ')}`);
+    console.log(`Skill đã dùng: ${used.join(', ') || '(không có)'}`);
+    const verdict = review.requireSkills(parsed, used);
     writeFileSync(join(outDir, 'review.json'), JSON.stringify(verdict));
     console.log(verdict.verdict, verdict.summary);
-    for (const p of verdict.problems) console.log(`- ${p.location}: ${p.problem}`);
+    for (const p of verdict.passes) console.log(`[${p.name}] ${p.verdict}: ${p.notes}`);
+    for (const p of verdict.problems) console.log(`- [${p.pass}] ${p.location}: ${p.problem}`);
   },
 
   // Forbidden paths, then the same tests as the implement workflows. Runs after Claude, without secrets.
