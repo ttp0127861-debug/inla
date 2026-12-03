@@ -6,8 +6,6 @@ Mục «Cấm sửa» ở trên có ngoại lệ: **được sửa** code terraf
 - Sửa `INLA-S/terraform/` thì theo rule terraform chèn bên dưới (nếu có). `terraform/` ở gốc quản lý chính repo GitHub: chỉ sửa khi issue yêu cầu rõ.
 - Không chạy `terraform plan`, `apply`, `destroy`, `import` hay lệnh `state`; không có credential cloud. Được chạy `terraform fmt` và `terraform init -backend=false` + `terraform validate`.
 - Không đổi `.terraform.lock.hcl` hay phiên bản provider, trừ khi issue yêu cầu.
-- Rule terraform đòi trình plan và chờ duyệt trước khi sửa `.tf`: ở lần chạy này, PR mở ra chính là bản để người duyệt, nên cứ sửa. Phần chờ duyệt trước `apply` vẫn giữ nguyên — không chạy `apply`.
-
 ## Issue phụ thuộc issue khác
 
 Khi issue chưa làm được vì phụ thuộc code hoặc test **chưa tồn tại**, và một issue trong mục «Issue đang mở» bên dưới sẽ tạo ra phần đó, thì:
