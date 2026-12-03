@@ -12,13 +12,28 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
       }`}
     >
       <p className="leading-snug">{item.message}</p>
-      <button
-        type="button"
-        className="mt-2 cursor-pointer text-xs font-semibold text-[#fecaca] hover:underline"
-        onClick={onDismiss}
-      >
-        Đóng
-      </button>
+      <div className="mt-2 flex flex-wrap gap-3">
+        {item.actions?.map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            className="cursor-pointer text-xs font-semibold text-white underline"
+            onClick={() => {
+              action.onClick();
+              onDismiss();
+            }}
+          >
+            {action.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="cursor-pointer text-xs font-semibold text-[#fecaca] hover:underline"
+          onClick={onDismiss}
+        >
+          Đóng
+        </button>
+      </div>
     </div>
   );
 }
@@ -29,6 +44,7 @@ export function ToastHost() {
   useEffect(() => {
     return subscribeToasts((item) => {
       setItems((prev) => [...prev, item]);
+      if (item.actions?.length) return;
       window.setTimeout(() => {
         setItems((prev) => prev.filter((row) => row.id !== item.id));
       }, AUTO_DISMISS_MS);
