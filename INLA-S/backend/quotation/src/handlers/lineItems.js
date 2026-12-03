@@ -2,7 +2,7 @@ const { json, fail } = require("../lib/http");
 const { readBody, pathParam } = require("../lib/request");
 const { requireRole } = require("../middleware/auth");
 const { loadQuotationForRead } = require("../services/access");
-const { loadLineItemSales, lineItemExists } = require("../services/lineItemSales");
+const { loadLineItemSales, loadLineItemSalesAttachments, lineItemExists } = require("../services/lineItemSales");
 const { loadLineItemQa, updateLineItemQa } = require("../services/lineItemQa");
 const { loadLineItemRnd, updateLineItemRnd } = require("../services/lineItemRnd");
 const { assertRolePayloadEditable } = require("../services/rolePayloadGate");
@@ -39,7 +39,11 @@ async function getSales(event) {
     return fail(404, "NOT_FOUND", "Line item not found.");
   }
 
-  return json(200, await loadLineItemSales(code, lineNumber));
+  const [sales, attachments] = await Promise.all([
+    loadLineItemSales(code, lineNumber),
+    loadLineItemSalesAttachments(code, lineNumber),
+  ]);
+  return json(200, { ...sales, attachments });
 }
 
 async function getQa(event) {

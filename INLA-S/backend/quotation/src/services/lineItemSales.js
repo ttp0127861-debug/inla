@@ -1,5 +1,5 @@
 const { query } = require("inla-s-db");
-const { mapLineItemSalesRow } = require("./mappers");
+const { mapLineItemSalesRow, mapAttachment } = require("./mappers");
 
 const SALES_ROW_SQL = `
   SELECT *
@@ -22,4 +22,18 @@ async function loadLineItemSales(quotationCode, lineNumber) {
   return mapLineItemSalesRow(result.rows[0], lineNumber);
 }
 
-module.exports = { loadLineItemSales, lineItemExists, SALES_ROW_SQL, LINE_EXISTS_SQL };
+const SALES_ATTACHMENTS_SQL = `
+  SELECT *
+  FROM quotation_attachments
+  WHERE quotation_code = $1 AND line_number = $2
+    AND section = 'sales'::attachment_section_enum AND deleted_at IS NULL
+  ORDER BY uploaded_at DESC, attachment ASC`;
+
+async function loadLineItemSalesAttachments(quotationCode, lineNumber) {
+  const result = await query(SALES_ATTACHMENTS_SQL, [quotationCode, lineNumber]);
+  return result.rows.map(mapAttachment);
+}
+
+module.exports = {
+  loadLineItemSalesAttachments,
+  SALES_ATTACHMENTS_SQL, loadLineItemSales, lineItemExists, SALES_ROW_SQL, LINE_EXISTS_SQL };
