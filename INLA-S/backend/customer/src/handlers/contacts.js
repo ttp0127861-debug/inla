@@ -2,7 +2,7 @@ const { json, fail } = require("../lib/http");
 const { readBody, pathParam, parsePagination } = require("../lib/request");
 const { loadCustomerForAccess, loadCustomerByIdForAccess } = require("../services/access");
 const contactService = require("../services/contacts");
-const { parseCreateContact, parseUpdateContact } = require("../services/validation");
+const { parseCreateContact, parseUpdateContact, parseContactId } = require("../services/validation");
 
 async function list(event) {
   const code = pathParam(event, "code");
@@ -36,9 +36,9 @@ async function create(event) {
 
 async function get(event) {
   const code = pathParam(event, "code");
-  const contactId = pathParam(event, "contactId");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
+  const contactId = parseContactId(pathParam(event, "contactId"));
   const contact = await contactService.getContact(loaded.customer.id, contactId);
   if (!contact) return fail(404, "NOT_FOUND", "Contact not found.");
   return json(200, { contact });
@@ -46,9 +46,9 @@ async function get(event) {
 
 async function update(event) {
   const code = pathParam(event, "code");
-  const contactId = pathParam(event, "contactId");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
+  const contactId = parseContactId(pathParam(event, "contactId"));
   const existing = await contactService.getContact(loaded.customer.id, contactId);
   if (!existing) return fail(404, "NOT_FOUND", "Contact not found.");
   const data = parseUpdateContact(readBody(event));
@@ -68,9 +68,9 @@ async function update(event) {
 
 async function listHistory(event) {
   const code = pathParam(event, "code");
-  const contactId = pathParam(event, "contactId");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
+  const contactId = parseContactId(pathParam(event, "contactId"));
   const pagination = parsePagination(event.queryStringParameters || {});
   const result = await contactService.listContactHistory(loaded.customer.id, contactId, pagination);
   if (!result) return fail(404, "NOT_FOUND", "Contact not found.");
@@ -79,9 +79,9 @@ async function listHistory(event) {
 
 async function deactivate(event) {
   const code = pathParam(event, "code");
-  const contactId = pathParam(event, "contactId");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
+  const contactId = parseContactId(pathParam(event, "contactId"));
   const existing = await contactService.getContact(loaded.customer.id, contactId);
   if (!existing) return fail(404, "NOT_FOUND", "Contact not found.");
   const contact = await contactService.deactivateContact(event, loaded.customer.id, contactId);
