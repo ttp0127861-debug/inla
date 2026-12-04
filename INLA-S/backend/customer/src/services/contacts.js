@@ -154,8 +154,9 @@ async function updateContact(event, customerId, contactId, data, existing) {
       statements.push(
         txn.query(
           `UPDATE customer_contacts SET is_primary = false
-           WHERE customer_id = $1 AND id <> $2 AND is_primary = true AND status = 1`,
-          [targetCustomerId, contactId]
+           WHERE customer_id = $1 AND id <> $2 AND is_primary = true AND status = 1
+             AND EXISTS (SELECT 1 FROM customer_contacts WHERE id = $2 AND customer_id = $3)`,
+          [targetCustomerId, contactId, customerId]
         )
       );
     }
@@ -193,6 +194,7 @@ async function updateContact(event, customerId, contactId, data, existing) {
     return statements;
   });
   const last = results[results.length - 1];
+  if (!last.rows[0]) return null;
   return mapContact(last.rows[0]);
 }
 
@@ -206,6 +208,7 @@ async function deactivateContact(event, customerId, contactId) {
       [customerId, contactId]
     ),
   ]);
+  if (!results[0].rows[0]) return null;
   return mapContact(results[0].rows[0]);
 }
 
