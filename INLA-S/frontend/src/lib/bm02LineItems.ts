@@ -983,6 +983,19 @@ function dimensionSnippets(item: LineItemFlatView): string[] {
   return parts;
 }
 
+/** Quy cách D×R×C cho lưới giá: lọt lòng (fallback legacy), kèm phủ bì nếu có; thiếu dữ liệu → "—". */
+export function formatLineDimensions(item: LineItemFlatView): string {
+  const il = item.innerLengthMm ?? item.lengthMm;
+  const iw = item.innerWidthMm ?? item.widthMm;
+  const ih = item.innerHeightMm ?? item.heightMm;
+  const parts: string[] = [];
+  if (il != null && iw != null && ih != null) parts.push(`${il}×${iw}×${ih}`);
+  if (item.outerLengthMm != null && item.outerWidthMm != null && item.outerHeightMm != null) {
+    parts.push(`phủ ${item.outerLengthMm}×${item.outerWidthMm}×${item.outerHeightMm}`);
+  }
+  return parts.length ? parts.join(" · ") : "—";
+}
+
 export function formatLineItemsSummary(items: LineItemFlatView[]): string {
   if (!items.length) return "—";
   return items

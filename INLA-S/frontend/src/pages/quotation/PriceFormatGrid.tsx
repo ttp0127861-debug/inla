@@ -1,4 +1,5 @@
 import type { LineItem } from "../../api/quotations";
+import { formatLineDimensions } from "../../lib/lineItems";
 import { CompactFormField } from "../../components/ui/CompactFormField";
 
 type LinePriceState = { unitPrice: string; lineRemark: string };
@@ -49,7 +50,7 @@ export function PriceFormatGrid({
                 <td className="px-2 py-2 text-[var(--color-text-muted)]">{customerName}</td>
                 <td className="px-2 py-2">{item.fluteType}</td>
                 <td className="px-2 py-2">
-                  {item.lengthMm}×{item.widthMm}×{item.heightMm}
+                  {formatLineDimensions(item)}
                 </td>
                 <td className="p-1">
                   <CompactFormField

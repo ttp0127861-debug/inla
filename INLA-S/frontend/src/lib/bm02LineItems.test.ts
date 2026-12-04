@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { QuotationDetailLineItem, QuotationDetailResponse } from "../api/quotations";
+import type { LineItemFlatView, QuotationDetailLineItem, QuotationDetailResponse } from "../api/quotations";
 import { mapQuotationLineItemSalesFromApi } from "./quotationMappers";
 import {
+  formatLineDimensions,
   bm02LineItemFromApi,
   bm02ViewLayerCount,
   emptyBm02LineItemDraft,
@@ -309,5 +310,27 @@ describe("lineNumber ổn định", () => {
     expect(bm02DraftSaveBlockedMessage([{ lineNumber: 3, fields: ["quantity"] }], rows)).toBe(
       "SKU dòng 2: thiếu/sai SL.",
     );
+  });
+});
+
+describe("formatLineDimensions", () => {
+  const base = { lineNumber: 1 } as unknown as LineItemFlatView;
+  it("chỉ có inner", () => {
+    expect(formatLineDimensions({ ...base, innerLengthMm: 300, innerWidthMm: 200, innerHeightMm: 150 })).toBe("300×200×150");
+  });
+  it("có inner và outer", () => {
+    expect(
+      formatLineDimensions({
+        ...base,
+        innerLengthMm: 300, innerWidthMm: 200, innerHeightMm: 150,
+        outerLengthMm: 310, outerWidthMm: 210, outerHeightMm: 160,
+      }),
+    ).toBe("300×200×150 · phủ 310×210×160");
+  });
+  it("legacy lengthMm", () => {
+    expect(formatLineDimensions({ ...base, lengthMm: 1, widthMm: 2, heightMm: 3 })).toBe("1×2×3");
+  });
+  it("thiếu dữ liệu", () => {
+    expect(formatLineDimensions(base)).toBe("—");
   });
 });
