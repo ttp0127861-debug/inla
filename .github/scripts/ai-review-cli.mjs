@@ -111,7 +111,14 @@ const commands = {
     const run = spawnSync('claude', args, { ...opts, cwd: prDir, input, timeout: 45 * 60 * 1000 });
     writeFileSync(join(outDir, 'claude-stream.jsonl'), run.stdout ?? '');
     if (run.error) throw run.error;
-    if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(-300)}`);
+    if (run.status !== 0) {
+      const message = review.streamError(run.stdout);
+      if (message && review.isUsageLimit(message)) {
+        // apply giữ nguyên issue để lần chạy sau review lại, không đánh PR là không đạt.
+        writeFileSync(join(outDir, review.UNAVAILABLE_FILE), JSON.stringify({ reason: message }));
+      }
+      throw new Error(`Claude dừng (exit ${run.status}): ${message ?? (run.stderr || run.stdout).slice(-300)}`);
+    }
     const { review: parsed, loaded, used } = review.parseStream(run.stdout);
     const missingSkills = review.REVIEW_SKILLS.filter((s) => !loaded.includes(s));
     if (missingSkills.length) console.log(`::warning::Danh sách skill lúc khởi động không có: ${missingSkills.join(', ')}`);
@@ -170,8 +177,10 @@ const commands = {
         checked = undefined;
       }
       const c = read('checks.json');
+      const u = checked ? undefined : read(review.UNAVAILABLE_FILE);
       results[pr.number] = {
         review: checked,
+        unavailable: u ? String(u.reason ?? 'Claude không chạy được').slice(0, 300) : undefined,
         checks: c && { ok: c.ok === true, lines: String(c.lines ?? '').slice(0, 3000), problems: (c.problems ?? []).map((p) => String(p).slice(0, 500)) },
       };
     }
@@ -202,6 +211,10 @@ const commands = {
 
     for (const issue of plan.issues) {
       attempt(`Cập nhật issue #${issue.number}`, () => {
+        if (issue.skip) {
+          console.log(`::warning::#${issue.number}: Claude không chạy được (${issue.skip}); giữ nguyên trạng thái, lần chạy sau review lại.`);
+          return;
+        }
         const current = JSON.parse(gh(['api', `repos/${repo}/issues/${issue.number}`]));
         for (const pr of issue.prs) {
           const why = mergeErrors.has(pr.number) && `Không merge được: ${mergeErrors.get(pr.number)}`;

@@ -172,6 +172,29 @@ export function parseStream(text) {
   return { review: parseReview(JSON.stringify(result)), loaded, used: [...used] };
 }
 
+/** Message of Claude's final result when the run ended in an error (hết hạn mức, lỗi API), else null. */
+export function streamError(text) {
+  const result = String(text)
+    .split('\n')
+    .filter((l) => l.trim().startsWith('{'))
+    .map((l) => {
+      try {
+        return JSON.parse(l);
+      } catch {
+        return null;
+      }
+    })
+    .findLast((e) => e?.type === 'result');
+  if (!result?.is_error) return null;
+  return String(result.result || result.terminal_reason || 'Claude báo lỗi').slice(0, 500);
+}
+
+/** Written by the review job when Claude could not run; read by apply. */
+export const UNAVAILABLE_FILE = 'unavailable.json';
+
+/** Usage or rate limit of the Claude account: retry later instead of failing the PR. */
+export const isUsageLimit = (message) => /hit your .*limit|usage limit|rate limit|overloaded/i.test(String(message));
+
 /** A review that skipped a required skill is not trusted: it becomes a fail with one problem per missing pass. */
 export function requireSkills(review, used) {
   const missing = Object.entries(PASSES).filter(([, skill]) => !used.includes(skill));
@@ -218,6 +241,11 @@ export function planReview(selection, results) {
   const prResult = new Map();
   for (const pr of selection.prs) {
     const r = results[pr.number] ?? {};
+    // Claude không chạy được (hết hạn mức…): không phải lỗi của PR, để lần sau review lại.
+    if (r.unavailable) {
+      prResult.set(pr.number, { ...pr, summary: '', passes: [], checks: '', problems: [], pass: false, unavailable: String(r.unavailable) });
+      continue;
+    }
     const problems = [];
     if (!r.review) problems.push('Không có kết quả review của Claude (job lỗi hoặc hết thời gian, xem log).');
     else if (r.review.verdict !== 'pass') problems.push(...r.review.problems.map((p) => `${p.pass ? `[${p.pass}] ` : ''}\`${p.location}\`: ${p.problem} → ${p.fix}`));
@@ -229,11 +257,11 @@ export function planReview(selection, results) {
   const merge = [...prResult.values()].filter((pr) => pr.pass && pr.issues.every((n) => issuePass.get(n)));
   return {
     merge,
-    issues: selection.issues.map((i) => ({
-      number: i.number,
-      pass: issuePass.get(i.number),
-      prs: i.prs.map((n) => prResult.get(n)),
-    })),
+    issues: selection.issues.map((i) => {
+      const prs = i.prs.map((n) => prResult.get(n));
+      const unavailable = prs.find((p) => p?.unavailable)?.unavailable;
+      return { number: i.number, pass: issuePass.get(i.number), prs, ...(unavailable ? { skip: unavailable } : {}) };
+    }),
   };
 }
 

@@ -179,6 +179,23 @@ test('plan: a missing artifact fails the PR', () => {
   assert.equal(plan.issues[0].prs[0].problems.length, 2);
 });
 
+test('plan: Claude usage limit skips the issue instead of failing it', () => {
+  const plan = review.planReview(selection, { 10: { unavailable: 'hết hạn mức' }, 20: pass, 21: pass, 30: pass });
+  assert.deepEqual(plan.merge.map((p) => p.number), [20, 21, 30]);
+  assert.equal(plan.issues[0].skip, 'hết hạn mức');
+  assert.deepEqual(plan.issues[0].prs[0].problems, []);
+  assert.equal(plan.issues[1].skip, undefined);
+});
+
+test('streamError and isUsageLimit', () => {
+  const limit = '{"type":"system","subtype":"init"}\n{"type":"result","subtype":"success","is_error":true,"result":"You\'ve hit your 5-hour limit · resets 8pm (UTC)"}\n';
+  assert.equal(review.streamError(limit), "You've hit your 5-hour limit · resets 8pm (UTC)");
+  assert.equal(review.isUsageLimit(review.streamError(limit)), true);
+  assert.equal(review.streamError('{"type":"result","is_error":false,"result":"ok"}'), null);
+  assert.equal(review.streamError('không phải json'), null);
+  assert.equal(review.isUsageLimit('Invalid API key'), false);
+});
+
 test('labels: keep P0-P3, drop the rest, add the new one', () => {
   assert.deepEqual(review.resetLabelsArgs([{ name: 'claude-pr' }, { name: 'P1' }, 'ready', { name: 'claude-resolve' }], 'claude-resolve'), [
     '--remove-label', 'claude-pr', '--remove-label', 'ready', '--add-label', 'claude-resolve',
