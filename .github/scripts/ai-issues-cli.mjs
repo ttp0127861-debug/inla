@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
 import * as tf from './ai-terraform.mjs';
+import { todoStatus } from './ai-review.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
@@ -187,10 +188,29 @@ const commands = {
       });
     }
 
+    // Issue được duyệt chuyển sang status Todo (issue status của GitHub, như Claude Review).
+    const [owner, name] = repo.split('/');
+    const graphql = (query, vars) =>
+      JSON.parse(gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(vars).flatMap(([k, val]) => ['-f', `${k}=${val}`])])).data;
+    let todo;
+    const setTodo = (number) => {
+      todo ??= todoStatus(
+        graphql('query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { planningStatuses(first: 20) { nodes { id name category { key } } } } }', { owner, name })
+          .repository.planningStatuses?.nodes ?? [],
+      );
+      if (!todo) throw new Error('Repo không có status Todo');
+      const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
+      graphql('mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }', {
+        issue: issue.node_id,
+        status: todo.id,
+      });
+    };
     const enrich = (v) => {
       const body = `${lib.neutralizeMentions(v.body)}\n${v.id ? `\n${lib.marker(v.id)}\n` : ''}`;
       const title = lib.neutralizeMentions(v.title).slice(0, 240);
       edit(v.number, ['--title', title, '--body-file', '-', '--add-label', 'ready', '--remove-label', triageLabel], { input: body });
+      // Trước khi gắn `claude`: Claude Implement chỉ chọn issue có status Todo. Lỗi status vẫn báo đỏ nhưng không chặn gắn label.
+      attempt(`Status Todo #${v.number}`, () => setTodo(v.number));
     };
     for (const v of plan.ready) attempt(`Enrich #${v.number}`, () => enrich(v));
     for (const v of plan.codex) {
