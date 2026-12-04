@@ -29,4 +29,7 @@ describe("quotationAttachmentStorageKey", () => {
   it("dựng key đúng định dạng", () => {
     expect(quotationAttachmentStorageKey("QUO-261201-963-01", 3, "sales", "a.jpg")).toBe("quotations/QUO-261201-963-01/3/sales/a.jpg");
   });
+  it("dựng key cho section rnd", () => {
+    expect(quotationAttachmentStorageKey("QUO-261201-963-01", 2, "rnd", "b.pdf")).toBe("quotations/QUO-261201-963-01/2/rnd/b.pdf");
+  });
 });

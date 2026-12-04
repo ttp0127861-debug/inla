@@ -1,4 +1,6 @@
 import { lineItemFieldLabel } from "../lib/bm02LineItems";
+import { sanitizeStorageFileName, quotationAttachmentStorageKey } from "../lib/storageKey";
+import { putObjectToS3 } from "./storage";
 import { apiJsonRequest, HttpRequestError, type ApiJsonRequestOptions } from "./http";
 import {
   mapQuotationDetailResponse,
@@ -1102,16 +1104,16 @@ export function listAttachments(
   return request(`${quotationPath(code)}/attachments${queryString(params)}`);
 }
 
-export function presignAttachment(
-  code: string,
-  body: { fileName: string; mimeType: string; section: AttachmentSection; size: number },
-): Promise<{ uploadUrl: string; storageKey: string; expiresInSeconds: number }> {
-  return request(`${quotationPath(code)}/attachments/presign`, { method: "POST", body: JSON.stringify(body) });
-}
-
 export function confirmAttachment(
   code: string,
-  body: { fileName: string; mimeType: string; section: AttachmentSection; size: number; storageKey: string },
+  body: {
+    lineNumber: number;
+    fileName: string;
+    mimeType: string;
+    section: AttachmentSection;
+    size: number;
+    storageKey: string;
+  },
 ): Promise<{ attachment: QuotationAttachment }> {
   return request(`${quotationPath(code)}/attachments/confirm`, { method: "POST", body: JSON.stringify(body) });
 }
@@ -1124,27 +1126,22 @@ export async function uploadAttachmentFile(
   code: string,
   file: File,
   section: AttachmentSection,
+  lineNumber: number,
 ): Promise<QuotationAttachment> {
-  const presign = await presignAttachment(code, {
-    fileName: file.name,
-    mimeType: file.type || "application/octet-stream",
-    section,
-    size: file.size,
-  });
-  const upload = await fetch(presign.uploadUrl, {
-    method: "PUT",
-    body: file,
-    headers: { "Content-Type": file.type || "application/octet-stream" },
-  });
-  if (!upload.ok) {
-    throw new QuotationsApiError(upload.status, "INTERNAL_ERROR", "Không thể tải tệp lên S3.");
+  const fileName = sanitizeStorageFileName(file.name);
+  if (!fileName) {
+    throw new QuotationsApiError(400, "VALIDATION_ERROR", "Tên tệp không hợp lệ.");
   }
+  const mimeType = file.type || "application/octet-stream";
+  const storageKey = quotationAttachmentStorageKey(code, lineNumber, section, fileName);
+  await putObjectToS3(storageKey, file, mimeType);
   const confirmed = await confirmAttachment(code, {
-    fileName: file.name,
-    mimeType: file.type || "application/octet-stream",
+    lineNumber,
+    fileName,
+    mimeType,
     section,
     size: file.size,
-    storageKey: presign.storageKey,
+    storageKey,
   });
   return confirmed.attachment;
 }
