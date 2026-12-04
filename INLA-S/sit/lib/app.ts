@@ -9,19 +9,27 @@ export function toast(page: Page, text: string | RegExp): Locator {
   return page.getByText(text).first();
 }
 
-/** Mở form tạo nháp và chọn khách hàng (`SIT_CUSTOMER_QUERY`, mặc định khách đầu tiên có người liên hệ chính). */
-export async function openNewDraft(page: Page): Promise<void> {
+/**
+ * Mở form tạo nháp và chọn khách hàng: `customerQuery`, hoặc `SIT_CUSTOMER_QUERY`, mặc định khách đầu tiên có người liên hệ chính.
+ * `pickContact: false` để giữ trống người liên hệ (khách nhiều người liên hệ).
+ */
+export async function openNewDraft(page: Page, opts: { customerQuery?: string; pickContact?: boolean } = {}): Promise<void> {
   await page.goto("/quotations/new");
   const customer = page.getByRole("combobox", { name: /Tìm khách hàng|Nhập tên hoặc mã KH/ });
   await expect(customer).toBeEnabled();
   await customer.click();
-  const query = process.env.SIT_CUSTOMER_QUERY?.trim();
+  const query = opts.customerQuery ?? process.env.SIT_CUSTOMER_QUERY?.trim();
   if (query) await customer.fill(query);
   const option = page.getByRole("option").filter({ hasNotText: /Không có|Không tìm thấy/ }).first();
   await expect(option, "Sales test cần ít nhất một khách hàng có người liên hệ chính").toBeVisible({ timeout: 20_000 });
   await option.click();
-  await pickContactIfNeeded(page);
+  if (opts.pickContact !== false) await pickContactIfNeeded(page);
   await expect(page.getByRole("button", { name: "Thêm dòng SKU" })).toBeVisible();
+}
+
+/** Ô chọn người liên hệ (chỉ có khi khách có từ 2 người liên hệ). */
+export function contactSelect(page: Page): Locator {
+  return page.locator("select").filter({ has: page.locator("option", { hasText: "Chọn người liên hệ" }) });
 }
 
 /** Khách có nhiều người liên hệ thì phải chọn tay; một người thì form tự chọn. */

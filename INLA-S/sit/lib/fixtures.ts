@@ -88,3 +88,40 @@ export async function objectStatus(page: Page, objectKey: string): Promise<numbe
   const url = (presigned.json as { url: string }).url;
   return page.evaluate(async (u) => (await fetch(u)).status, url);
 }
+
+type QuotationDetail = {
+  quotation: { code: string; customerCode?: string; customerName?: string; contactFullName?: string; workflowStatus?: string };
+  lineItems: { lineNumber: number }[];
+};
+
+/**
+ * Thay cho mục D của T19 (truy vấn DB): đọc trạng thái đã lưu qua API.
+ * `GET /quotations/{code}` trả dòng và cột khách hàng của báo giá.
+ */
+export async function readDraft(page: Page, code: string): Promise<QuotationDetail> {
+  const res = await apiCall(page, "GET", `/quotations/${code}`);
+  expect(res.status, `GET /quotations/${code}`).toBe(200);
+  return res.json as QuotationDetail;
+}
+
+/**
+ * `GET …/line-items/{n}/sales`: 200 = dòng có bản ghi sales; 404 = dòng không còn.
+ * `files` = file sales chưa xóa mềm (soft-delete làm file biến khỏi danh sách).
+ */
+export async function readLineSales(page: Page, code: string, lineNumber: number): Promise<{ status: number; files: string[] }> {
+  const res = await apiCall(page, "GET", `/quotations/${code}/line-items/${lineNumber}/sales`);
+  const files = ((res.json as { attachments?: { fileName: string }[] } | null)?.attachments ?? []).map((a) => a.fileName).sort();
+  return { status: res.status, files };
+}
+
+/** Khách đang hoạt động của Sales có ít nhất `min` người liên hệ đang hoạt động (dùng cho case thiếu người liên hệ). */
+export async function findCustomerWithContacts(page: Page, min: number): Promise<{ code: string; name: string } | null> {
+  const list = await apiCall(page, "GET", "/customers?status=1&hasPrimaryContact=true&pageSize=50");
+  expect(list.status, "GET /customers").toBe(200);
+  for (const c of (list.json as { customers: { code: string; name: string }[] }).customers) {
+    const contacts = await apiCall(page, "GET", `/customers/${encodeURIComponent(c.code)}/contacts?status=1&pageSize=100`);
+    const active = ((contacts.json as { contacts?: { status: number }[] })?.contacts ?? []).filter((x) => x.status === 1);
+    if (active.length >= min) return { code: c.code, name: c.name };
+  }
+  return null;
+}

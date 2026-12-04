@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "../lib/fixtures.ts";
+import { test, expect, apiCall, pageAs, readLineSales } from "../lib/fixtures.ts";
 import {
   RUN_TAG,
   attachToOpenLine,
@@ -11,7 +11,9 @@ import {
   saveDraftButton,
 } from "../lib/app.ts";
 import { MB, makeFile } from "../lib/files.ts";
-import type { NetLog } from "../lib/net.ts";
+import { isS3Host, s3Key, type NetLog } from "../lib/net.ts";
+
+const CODE = /QUO-\d{6}-\d{3}-\d{2}/;
 
 async function downloadFrom(page: Page, net: NetLog, fileName: string): Promise<void> {
   const mark = net.mark();
@@ -25,7 +27,7 @@ async function downloadFrom(page: Page, net: NetLog, fileName: string): Promise<
 }
 
 test.describe("C. File và lỗi", () => {
-  test("C1 tải file đã lưu ở màn sửa và màn xem (presign get → S3 GET 200)", async ({ page, net, created }) => {
+  test("C1 (T19 14) tải file đã lưu ở màn sửa và màn xem (presign get → S3 GET 200)", async ({ page, net, created }) => {
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} C1` });
     await expandLine(page, 0);
@@ -70,7 +72,7 @@ test.describe("C. File và lỗi", () => {
     await expect(page.getByText(/Loại tệp không được hỗ trợ: c4\.gif/).first()).toBeVisible();
   });
 
-  test("C5 mất mạng khi lưu: toast lỗi có «Thử lại»; bật mạng, Thử lại thì lưu được", async ({ page, net, created, context }) => {
+  test("C5 (T19 15) mất mạng khi lưu: toast lỗi có «Thử lại»; bật mạng, Thử lại thì lưu được", async ({ page, net, created, context }) => {
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} C5` });
     await expandLine(page, 0);
@@ -91,7 +93,7 @@ test.describe("C. File và lỗi", () => {
     expect(net.s3("PUT", mark)).toHaveLength(1);
   });
 
-  test("C6 API trả 403 khi lưu: toast lỗi, không chuyển /shared/forbidden (403 giả lập bằng route)", async ({ page }) => {
+  test("C6 (T19 16) API trả 403 khi lưu: toast lỗi, không chuyển /shared/forbidden (403 giả lập bằng route)", async ({ page }) => {
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} C6` });
     await page.route(
@@ -105,5 +107,92 @@ test.describe("C. File và lỗi", () => {
     await expect(page.getByRole("button", { name: "Thử lại" }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page).not.toHaveURL(/\/shared\/forbidden/);
     await expect(page).toHaveURL(/\/dashboard/);
+  });
+
+  test("C6b (T19 16) 403/404 thật từ API: ADMIN sửa nháp → 403; Sales khác sửa nháp → 404", async ({ browser, page, created }) => {
+    await openNewDraft(page);
+    await fillLine(page, 0, { name: `${RUN_TAG} C6b` });
+    const code = await saveDraftAndWait(page);
+    created.push(code);
+    const body = { lineItems: [] };
+    const admin = await pageAs(browser, "admin");
+    const other = await pageAs(browser, "sales2");
+    try {
+      expect((await apiCall(admin.page, "PUT", `/quotations/${code}`, body)).status).toBe(403);
+      expect((await apiCall(other.page, "PUT", `/quotations/${code}`, body)).status).toBe(404);
+    } finally {
+      await admin.close();
+      await other.close();
+    }
+    expect((await readLineSales(page, code, 1)).status, "nháp không bị đổi").toBe(200);
+  });
+
+  test("C7 đủ 5 file (tên tiếng Việt có dấu cách): 5 presign + 5 S3 PUT, key đã chuẩn hóa, lưu đủ 5", async ({ page, net, created }) => {
+    await openNewDraft(page);
+    await fillLine(page, 0, { name: `${RUN_TAG} C7` });
+    await expandLine(page, 0);
+    const names = ["Ảnh mẫu 01.png", "c7-2.png", "c7-3.pdf", "c7-4.png", "c7-5.pdf"];
+    await attachToOpenLine(page, names.map((n) => makeFile(n)));
+    await expect(page.getByText("Ảnh-mẫu-01.png").first()).toBeVisible();
+    const mark = net.mark();
+    const code = await saveDraftAndWait(page);
+    created.push(code);
+    expect(net.presign("put", mark)).toHaveLength(5);
+    const keys = net.s3("PUT", mark).map(s3Key).sort();
+    expect(keys).toEqual(["Ảnh-mẫu-01.png", "c7-2.png", "c7-3.pdf", "c7-4.png", "c7-5.pdf"].map((n) => `quotations/${code}/1/sales/${n}`).sort());
+    expect((await readLineSales(page, code, 1)).files).toHaveLength(5);
+  });
+
+  test("C8 một file upload lỗi: toast «Đã lưu nháp … nhưng 1 tệp chưa tải lên», Thử lại chỉ upload lại file lỗi, không POST lại", async ({ page, net, created }) => {
+    await openNewDraft(page);
+    await fillLine(page, 0, { name: `${RUN_TAG} C8` });
+    await expandLine(page, 0);
+    await attachToOpenLine(page, [makeFile("c8-ok.png"), makeFile("c8-fail.png")]);
+    let failOnce = true;
+    await page.route(
+      (url) => isS3Host(url.hostname) && url.pathname.endsWith("/c8-fail.png"),
+      async (route) => {
+        if (route.request().method() === "PUT" && failOnce) {
+          failOnce = false;
+          await route.abort("failed");
+        } else await route.continue();
+      },
+    );
+    const mark = net.mark();
+    await saveDraftButton(page).click();
+    const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2} nhưng 1 tệp chưa tải lên: c8-fail\.png\./).first();
+    await expect(partial).toBeVisible({ timeout: 60_000 });
+    const code = (await partial.textContent())!.match(CODE)![0];
+    created.push(code);
+    await expect(page.getByRole("button", { name: "Mở nháp" }).first()).toBeVisible();
+    const retryMark = net.mark();
+    await page.getByRole("button", { name: "Thử lại" }).first().click();
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
+    expect(net.api("PUT", /\/quotations\//, retryMark)).toHaveLength(0);
+    expect(net.s3("PUT", retryMark).map(s3Key)).toEqual([`quotations/${code}/1/sales/c8-fail.png`]);
+    expect((await readLineSales(page, code, 1)).files).toEqual(["c8-fail.png", "c8-ok.png"]);
+  });
+
+  test("C9 mất mạng khi lưu nháp đang sửa: toast có «Thử lại» và «Mở nháp»; Mở nháp về form; Thử lại thì PUT thành công", async ({ page, net, created, context }) => {
+    await openNewDraft(page);
+    await fillLine(page, 0, { name: `${RUN_TAG} C9` });
+    const code = await saveDraftAndWait(page);
+    created.push(code);
+    await openEdit(page, code);
+    await fillLine(page, 0, { name: `${RUN_TAG} C9 sửa` });
+    await context.setOffline(true);
+    await saveDraftButton(page).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByRole("button", { name: "Thử lại" }).first()).toBeVisible({ timeout: 30_000 });
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Mở nháp" }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/quotations/${code}/edit`));
+    const mark = net.mark();
+    await page.getByRole("button", { name: "Thử lại" }).first().click();
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    expect(net.api("PUT", new RegExp(`/quotations/${code}$`), mark)).toHaveLength(1);
+    await openEdit(page, code);
+    await expect(page.getByLabel("Tên SP", { exact: true }).first()).toHaveValue(`${RUN_TAG} C9 sửa`);
   });
 });

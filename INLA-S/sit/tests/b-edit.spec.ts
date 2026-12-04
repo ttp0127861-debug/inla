@@ -1,4 +1,4 @@
-import { test, expect, cleanupDrafts } from "../lib/fixtures.ts";
+import { test, expect, cleanupDrafts, objectStatus, readDraft, readLineSales } from "../lib/fixtures.ts";
 import { storageStatePath } from "../lib/accounts.ts";
 import {
   RUN_TAG,
@@ -14,7 +14,7 @@ import {
   saveDraftButton,
   submitButton,
 } from "../lib/app.ts";
-import { makeFile } from "../lib/files.ts";
+import { MB, makeFile } from "../lib/files.ts";
 import { isS3Host, s3Key } from "../lib/net.ts";
 
 /** Chỉ request S3 tới object của báo giá (không chặn API Gateway). */
@@ -55,7 +55,7 @@ test.describe("B. Sửa nháp", () => {
     await cleanupDrafts(browser, leftovers);
   });
 
-  test("B1 mở sửa: 0 GET attachments; mỗi dòng mở đúng 1 GET line-items/{n}/sales", async ({ page, net }) => {
+  test("B1 (T19 5) mở sửa: 0 GET attachments; mỗi dòng mở đúng 1 GET line-items/{n}/sales", async ({ page, net }) => {
     await openEdit(page, code);
     await page.waitForTimeout(1500);
     expect(net.api("GET", /\/attachments/)).toHaveLength(0);
@@ -75,7 +75,7 @@ test.describe("B. Sửa nháp", () => {
     await expect(saveDraftButton(page)).toBeDisabled();
   });
 
-  test("B3 dòng không mở gửi includesSalesDetail:false và giữ nguyên sales", async ({ page, net }) => {
+  test("B3 (T19 6) chỉ mở dòng 1, sửa header: dòng không mở gửi includesSalesDetail:false, sales còn nguyên", async ({ page, net }) => {
     await openEdit(page, code);
     await expandLine(page, 0);
     await fillLine(page, 2, { name: `${RUN_TAG} B-3 sửa` });
@@ -90,9 +90,11 @@ test.describe("B. Sửa nháp", () => {
     await openEdit(page, code);
     await expandLine(page, 1);
     await expect(page.getByText("b2.png").first(), "file của dòng không mở vẫn còn").toBeVisible();
+    expect(await readLineSales(page, code, 2)).toEqual({ status: 200, files: ["b2.png"] });
+    expect(await readLineSales(page, code, 3)).toEqual({ status: 200, files: [] });
   });
 
-  test("B4 xóa ảnh + thêm ảnh mới: PUT DB và S3 PUT chạy song song, S3 DELETE sau khi DB 200", async ({ page, net }) => {
+  test("B4 (T19 7) xóa ảnh + thêm ảnh mới: PUT DB và upload song song, S3 DELETE sau khi DB 200, ảnh cũ bị xóa mềm", async ({ page, net }) => {
     await openEdit(page, code);
     await expandLine(page, 0);
     const card = page.getByRole("listitem").filter({ hasText: "b1.png" });
@@ -115,12 +117,29 @@ test.describe("B. Sửa nháp", () => {
     await expandLine(page, 0);
     await expect(page.getByText("b1-new.png").first()).toBeVisible();
     await expect(page.getByText("b1.png", { exact: true })).toHaveCount(0);
+    // Mục D: ảnh cũ không còn trong danh sách (deleted_at khác NULL), object S3 cũ đã xóa.
+    expect(await readLineSales(page, code, 1)).toEqual({ status: 200, files: ["b1-new.png"] });
+    expect(await objectStatus(page, `quotations/${code}/1/sales/b1.png`)).not.toBe(200);
   });
 
-  test("B5 chọn lại file cùng tên: «Thay thế tệp đã lưu», ghi đè, không DELETE", async ({ page, net }) => {
+  test("B5 (T19 8) xóa ảnh đã lưu rồi chọn lại file cùng tên: ghi đè, không DELETE", async ({ page, net }) => {
     await openEdit(page, code);
     await expandLine(page, 0);
+    await page.getByRole("listitem").filter({ hasText: "b1-new.png" }).getByRole("button", { name: "Xóa" }).click();
+    await expect(page.getByText("b1-new.png")).toHaveCount(0);
     await attachToOpenLine(page, [makeFile("b1-new.png", 2048)]);
+    const mark = net.mark();
+    await saveDraftAndWait(page);
+    expect(net.s3("PUT", mark).map(s3Key)).toEqual([`quotations/${code}/1/sales/b1-new.png`]);
+    expect(net.s3("DELETE", mark)).toHaveLength(0);
+    expect(await readLineSales(page, code, 1)).toEqual({ status: 200, files: ["b1-new.png"] });
+    expect(await objectStatus(page, `quotations/${code}/1/sales/b1-new.png`)).toBe(200);
+  });
+
+  test("B5b chọn file trùng tên khi chưa xóa: «Thay thế tệp đã lưu», ghi đè, không DELETE", async ({ page, net }) => {
+    await openEdit(page, code);
+    await expandLine(page, 0);
+    await attachToOpenLine(page, [makeFile("b1-new.png", 4096)]);
     await expect(page.getByText("Thay thế tệp đã lưu")).toBeVisible();
     const mark = net.mark();
     await saveDraftAndWait(page);
@@ -128,7 +147,7 @@ test.describe("B. Sửa nháp", () => {
     expect(net.s3("DELETE", mark)).toHaveLength(0);
   });
 
-  test("B6 xóa dòng 2 (đã mở) rồi thêm dòng: dòng mới là lineNumber 4, file dòng 2 bị xóa trên S3", async ({ page, net }) => {
+  test("B6 (T19 9) xóa dòng 2 (đã mở) rồi thêm dòng: dòng mới lineNumber 4, dòng 2 và file của nó bị xóa", async ({ page, net }) => {
     await openEdit(page, code);
     await expandLine(page, 1);
     await expect(page.getByText("b2.png").first()).toBeVisible();
@@ -142,9 +161,14 @@ test.describe("B. Sửa nháp", () => {
     const del = net.s3("DELETE", mark);
     expect(del.map(s3Key)).toEqual([`quotations/${code}/2/sales/b2.png`]);
     expect(del[0]!.seq > put.endSeq!).toBe(true);
+    // Mục D: không còn line 2 và attachment của nó; object S3 đã xóa.
+    expect((await readDraft(page, code)).lineItems.map((l) => l.lineNumber)).toEqual([1, 3, 4]);
+    expect((await readLineSales(page, code, 2)).status).toBe(404);
+    expect(await readLineSales(page, code, 4)).toEqual({ status: 200, files: [] });
+    expect(await objectStatus(page, `quotations/${code}/2/sales/b2.png`)).not.toBe(200);
   });
 
-  test("B7 xóa dòng chưa mở: không DELETE trên S3 (GAP đã chấp nhận)", async ({ page, net }) => {
+  test("B7 (T19 10) xóa dòng chưa mở: DB xóa line + attachment, không DELETE S3, object còn (GAP đã chấp nhận)", async ({ page, net }) => {
     await openEdit(page, code);
     await removeLine(page, 0);
     const mark = net.mark();
@@ -152,9 +176,13 @@ test.describe("B. Sửa nháp", () => {
     const put = net.api("PUT", new RegExp(`/quotations/${code}$`), mark)[0]!;
     expect((put.body as PutBody).lineItems.map((l) => l.lineNumber)).toEqual([3, 4]);
     expect(net.s3("DELETE", mark)).toHaveLength(0);
+    expect((await readDraft(page, code)).lineItems.map((l) => l.lineNumber)).toEqual([3, 4]);
+    expect((await readLineSales(page, code, 1)).status).toBe(404);
+    // GAP: object còn lại; khi xóa nháp ở cuối, Lambda s3 dọn cả prefix nên không để rác.
+    expect(await objectStatus(page, `quotations/${code}/1/sales/b1-new.png`)).toBe(200);
   });
 
-  test("B8 mở lại nháp khi đang lưu: «Đang lưu bản nháp… Vui lòng chờ.»", async ({ page }) => {
+  test("B8 (T19 11) mở lại nháp khi đang lưu: «Đang lưu bản nháp…», sau đó form có dữ liệu mới", async ({ page }) => {
     await openEdit(page, code);
     await expandLine(page, 0);
     await attachToOpenLine(page, [makeFile("b8.png")]);
@@ -169,12 +197,14 @@ test.describe("B. Sửa nháp", () => {
     await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText("Đang lưu bản nháp… Vui lòng chờ.")).toHaveCount(0);
     await page.unroute(s3Object);
+    await expandLine(page, 0);
+    await expect(page.getByText("b8.png").first(), "form nạp lại có file vừa lưu").toBeVisible();
   });
 
-  test("B9 đóng tab khi đang upload: trình duyệt hỏi xác nhận rời trang", async ({ page }) => {
+  test("B9 (T19 12) đóng tab khi đang upload video 50 MB: trình duyệt hỏi xác nhận rời trang", async ({ page }) => {
     await openEdit(page, code);
     await expandLine(page, 0);
-    await attachToOpenLine(page, [makeFile("b9.png")]);
+    await attachToOpenLine(page, [makeFile("b9.mp4", 50 * MB)]);
     await page.route(s3Object, async (route) => {
       if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, 15000));
       await route.continue().catch(() => undefined);
@@ -187,7 +217,20 @@ test.describe("B. Sửa nháp", () => {
     expect(d.type()).toBe("beforeunload");
     await d.dismiss();
     // Ở lại trang cho upload xong để không để lại trạng thái dở.
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 120_000 });
+    expect((await readLineSales(page, code, 3)).files).toContain("b9.mp4");
+  });
+
+  test("B9b không còn job lưu: đóng tab không hỏi xác nhận", async ({ page }) => {
+    await openEdit(page, code);
+    let asked = false;
+    page.on("dialog", (d) => {
+      asked = true;
+      void d.dismiss();
+    });
+    await page.close({ runBeforeUnload: true });
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(asked).toBe(false);
   });
 
   test("B10 bỏ file chờ thì tooltip Lưu & xử lý không còn đòi Lưu nháp", async ({ page }) => {

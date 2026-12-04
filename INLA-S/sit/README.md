@@ -2,16 +2,16 @@
 
 Kiểm thử tích hợp hệ thống (SIT) cho tính năng **Lưu nháp**. Test chạy trên môi trường **dev đã deploy**: CloudFront, API Gateway, Cognito, Neon và S3 thật. Package này tách riêng, không thuộc test của `frontend/`, và chỉ chạy tay.
 
-Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Không truy vấn DB, không dùng credential AWS.
+Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Không truy vấn DB, không dùng credential AWS. Phần kiểm DB của T19 (mục D) thay bằng API đọc: `GET /quotations/{code}` (dòng, cột khách hàng) và `GET …/line-items/{n}/sales` (sales còn hay không, file chưa xóa mềm); trạng thái object S3 kiểm bằng presign get của app.
 
 ## Trước khi chạy
 
 1. Dev đã deploy bản cần test: migrate, `backend/deploy-api.bat`, `frontend/deploy-frontend.bat`.
 2. Có 3 tài khoản test, khai trong `env/.accounts` (đã gitignore, **không commit**). Chép từ `env/.accounts.example`:
-   - `sales`: chủ các nháp SIT tạo ra. Cần ít nhất một khách hàng đang hoạt động, có người liên hệ chính và quan hệ Sales với tài khoản này.
+   - `sales`: chủ các nháp SIT tạo ra. Cần ít nhất một khách hàng đang hoạt động, có người liên hệ chính và quan hệ Sales với tài khoản này, **và** ít nhất một khách có từ 2 người liên hệ đang hoạt động (case A6 thiếu người liên hệ; thiếu thì A6 fail kèm thông báo).
    - `sales2`: Sales khác, dùng để kiểm không thấy nháp của người khác và không xóa được (404).
-   - `admin`: kiểm ADMIN không xóa được nháp (403).
-3. **Quota:** mỗi nháp tốn một số NN trong giới hạn 99 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy đủ tạo khoảng 15 nháp.
+   - `admin`: kiểm ADMIN không xóa, không sửa được nháp (403 thật từ API).
+3. **Quota:** mỗi nháp tốn một số NN trong giới hạn 99 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy đủ tạo khoảng 20 nháp. B9 và C3 tạo file 50 MB (B9 upload thật lên S3).
 
 ## Chạy trên máy
 
@@ -43,16 +43,35 @@ Workflow **SIT Lưu nháp** (`.github/workflows/sit.yml`), chỉ chạy tay (Run
 - Biến Actions dùng lại nếu có: `SIT_API_URL`, `QUOTATION_ATTACHMENTS_BUCKET`.
 - Kết quả: artifact `sit-report` (báo cáo HTML, trace, video của test lỗi), giữ 7 ngày. Trace có header Authorization (access token sống khoảng 1 giờ).
 
-## Danh sách case
+## Danh sách case và đối chiếu T19 (#41)
 
-Dựa trên checklist T19 (issue #41). Mỗi test tự xóa nháp nó tạo qua UI dashboard (nhóm F kiểm chính thao tác xóa).
+Mỗi test tự xóa nháp nó tạo qua UI dashboard (nhóm F kiểm chính thao tác xóa); Lambda s3 dọn cả file của nháp.
+
+| T19 | Case |
+|---|---|
+| 1. Chọn file không gửi request | A1 |
+| 2. Lưu nháp: 1 POST 2 dòng, presign + S3 PUT sau POST, về dashboard ngay, toast, mã mới không cần F5 | A2 |
+| 3. Không trùng | A2, A3 (bấm 2 lần: 1 POST, 1 dòng trên dashboard) |
+| 4. Thiếu khách / liên hệ, sai định dạng | A5, A6, A7 (ô SL chỉ nhận số), A8 (banner, ô tô đỏ, không chuyển trang) |
+| 5. Mở dòng: 1 GET sales, 0 GET attachments | B1 |
+| 6. Dòng không mở: `includesSalesDetail:false`, sales còn | B3 |
+| 7. Thay ảnh: song song, DELETE sau PUT 200, ảnh cũ xóa mềm | B4 |
+| 8. Xóa rồi chọn lại cùng tên: không DELETE | B5, B5b |
+| 9. Xóa dòng đã mở + thêm dòng: lineNumber 4, line/attachment/object dòng 2 không còn | B6 |
+| 10. Xóa dòng chưa mở: line/attachment không còn, object còn (GAP) | B7 |
+| 11. «Đang lưu bản nháp…», sau đó form có dữ liệu mới | B8 |
+| 12. Đóng tab khi upload video 50 MB: hỏi rời trang | B9 (+ B9b: không job thì không hỏi) |
+| 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | A9, B10 |
+| 14. Tải file ở màn xem và màn sửa | C1 |
+| 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5 (tạo), C9 (sửa, kèm «Mở nháp») |
+| 16. 403 không sang `/shared/forbidden` | C6 (xử lý UI, 403 giả lập) + C6b (403/404 thật từ API) |
+| D. Dữ liệu đã lưu | A2, B3, B4, B5, B6, B7, C7, C8 (qua API đọc) |
+| 17. Regression BM02 3 màn | E1 tạo, E2 sửa, E3 xem (điều hướng), E4 header dính + cuộn ngang, E5 file: xem có giờ, sửa không |
+
+Ngoài T19:
 
 | Nhóm | Case |
 |---|---|
-| A. Tạo nháp | A1 chọn file không gửi request · A2 2 dòng 2 file: 1 POST, presign/S3 PUT sau POST, về dashboard ngay, toast, có mã · A3 không file: không presign · A4 bấm 2 lần chỉ 1 POST · A5 chưa chọn khách: không có nút lưu · A6 Số lượng chỉ nhận số · A7 có file chờ: khóa «Lưu & xử lý» + tooltip |
-| B. Sửa nháp (nối tiếp, 1 nháp) | B1 0 GET attachments, mỗi dòng mở 1 GET sales · B2 chưa đổi: khóa Lưu nháp · B3 dòng không mở gửi `includesSalesDetail:false`, sales còn · B4 thay ảnh: upload song song với PUT, S3 DELETE sau PUT 200 · B5 cùng tên: ghi đè, không DELETE · B6 xóa dòng đã mở + thêm dòng: lineNumber 4, xóa file S3 · B7 xóa dòng chưa mở: không DELETE (GAP) · B8 mở lại khi đang lưu: «Đang lưu bản nháp…» · B9 đóng tab khi upload: hỏi rời trang · B10 bỏ file chờ thì hết tooltip đòi Lưu nháp |
-| C. File và lỗi | C1 tải file ở màn sửa và màn xem · C2 file thứ 6 bị chặn · C3 50 MB nhận, 50 MB + 1 byte chặn · C4 `.gif` bị chặn · C5 mất mạng: toast «Thử lại», bật mạng thì lưu được · C6 403 (giả lập bằng route): toast, không sang `/shared/forbidden` |
-| E. Regression BM02 | E1 màn tạo · E2 màn sửa · E3 màn xem: mở/thu độc lập, không GET lại, thêm/xóa dòng không reset, điều hướng không treo |
-| F. Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn (Lambda s3, bất đồng bộ) · F2 Sales khác: không thấy, DELETE → 404 · F3 ADMIN: DELETE → 403 · F4 Hủy hộp xác nhận: không DELETE |
-
-Không kiểm: nhóm D của T19 (truy vấn DB), vì SIT chỉ kiểm qua UI và network. Header sticky và layout cuộn vẫn kiểm tay.
+| Lưu nháp | A4 không file: không presign · A10 bỏ file đã stage, Hủy không lưu · B2 chưa đổi: khóa Lưu nháp |
+| File | C2 file thứ 6 bị chặn · C3 50 MB nhận, 50 MB + 1 byte chặn · C4 `.gif` bị chặn · C7 đủ 5 file, tên tiếng Việt được chuẩn hóa trong key · C8 upload lỗi một phần: toast, Thử lại chỉ upload file lỗi |
+| Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn · F2 Sales khác: không thấy, DELETE 404 · F3 ADMIN: DELETE 403 · F4 Hủy hộp xác nhận |
