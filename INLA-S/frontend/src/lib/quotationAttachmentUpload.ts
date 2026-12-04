@@ -63,6 +63,7 @@ export function validateSalesAttachmentFile(
   if (!rule) return `Loại tệp không được hỗ trợ: ${normalizedName}`;
   const mime = (file.type ?? "").trim().toLowerCase();
   if (!rule.mimes.includes(mime)) return `Định dạng tệp không khớp đuôi .${ext}: ${normalizedName}`;
+  if (file.size < 1) return `Tệp ${normalizedName} rỗng.`;
   if (file.size > rule.maxBytes) {
     return `Tệp ${rule.label} ${normalizedName} vượt quá ${rule.maxBytes / MB} MB.`;
   }

@@ -54,6 +54,10 @@ describe("validateSalesAttachmentFile", () => {
     expect(validateSalesAttachmentFile({ type: "video/mp4", size: 11 * MB }, "a.mp4")).toBeNull();
   });
 
+  it("từ chối tệp 0 byte", () => {
+    expect(validateSalesAttachmentFile({ type: "image/png", size: 0 }, "a.png")).toMatch(/rỗng/);
+  });
+
   it("từ chối MIME không khớp đuôi", () => {
     expect(validateSalesAttachmentFile({ type: "image/png", size: 1 }, "a.pdf")).toMatch(/không khớp/);
   });
@@ -77,6 +81,12 @@ describe("stageSalesAttachments", () => {
     const { attachments, errors } = stageSalesAttachments(state(), files);
     expect(attachments.staged).toHaveLength(5);
     expect(errors).toEqual([QUOTATION_ATTACHMENT_MAX_FILES_ERROR]);
+  });
+
+  it("tệp 0 byte không được thêm", () => {
+    const { attachments, errors } = stageSalesAttachments(state(), [fileOf("a.png", "image/png", 0)]);
+    expect(attachments.staged).toHaveLength(0);
+    expect(errors).toHaveLength(1);
   });
 
   it("file sai loại không được thêm", () => {

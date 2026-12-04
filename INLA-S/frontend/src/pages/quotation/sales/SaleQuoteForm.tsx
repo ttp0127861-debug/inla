@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
+import { enqueueDraftSave, pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
 import {
   getCustomer,
   customersErrorMessage,
@@ -12,7 +12,6 @@ import {
 import {
   createQuotation,
   getQuotation,
-  QuotationsApiError,
   quotationsErrorMessage,
   submitQuotation,
   updateQuotationDraft,
@@ -73,8 +72,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [waitingDraftSave, setWaitingDraftSave] = useState(() => mode === "edit" && Boolean(editCode) && pendingDraftSaveFor(editCode ?? "") !== null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saveOk, setSaveOk] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
   const [showDraftFormatErrors, setShowDraftFormatErrors] = useState(false);
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
   const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
@@ -109,12 +106,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
 
   const formSignature = useMemo(() => salesFormCanonical(form), [form]);
   const formDirty = baselineSignature !== null && formSignature !== baselineSignature;
-
-  const [prevFormDirty, setPrevFormDirty] = useState(formDirty);
-  if (prevFormDirty !== formDirty) {
-    setPrevFormDirty(formDirty);
-    if (formDirty) setSaveOk(null);
-  }
 
   // Đọc navigate/user/navigateApiError mới nhất mà không tải lại khi chúng đổi (giữ deps [mode, editCode]).
   const leaveIfNotEditable = useEffectEvent((detail: Awaited<ReturnType<typeof getQuotation>>, code: string) => {
@@ -318,7 +309,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     [showDraftFormatErrors, form.lineItems],
   );
 
-  const saveDraft = async () => {
+  const saveDraft = () => {
     if (!canSalesEditDraft(user)) {
       setError("Chỉ nhân viên Sales được lưu nháp báo giá.");
       return;
@@ -339,36 +330,16 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       return;
     }
     setShowDraftFormatErrors(false);
-    setPending(true);
     setError(null);
-    setSaveOk(null);
-    setConflict(false);
-    const body = salesBodyFromForm(form);
-    try {
-      if (mode === "create") {
-        const created = await createQuotation(body);
-        setCreateDraftCode(created.quotation.code);
-        setDraftCycleId(created.quotation.currentCycleId ?? undefined);
-        setClonedFromSnapshotId(created.quotation.clonedFromSnapshotId);
-        navigate(quoteHref(created.quotation.code, "edit"));
-        return;
-      }
-      if (editCode) {
-        const updated = await updateQuotationDraft(editCode, body);
-        setClonedFromSnapshotId(updated.quotation.clonedFromSnapshotId);
-        setDraftCycleId(updated.quotation.currentCycleId ?? undefined);
-        setBaselineSignature(salesFormCanonical(form));
-        setSaveOk("Đã lưu nháp.");
-      }
-    } catch (saveError: unknown) {
-      const message = quotationsErrorMessage(saveError);
-      setError(message);
-      if (saveError instanceof QuotationsApiError && saveError.code === "CONFLICT") {
-        setConflict(true);
-      }
-    } finally {
-      setPending(false);
-    }
+    const code = mode === "edit" ? editCode : createDraftCode;
+    enqueueDraftSave({
+      mode: code ? "edit" : "create",
+      code: code ?? null,
+      body: salesBodyFromForm(form),
+      uploads: [],
+      deletes: [],
+    });
+    navigate(homeFor(user?.groups ?? []));
   };
 
   const sendSubmit = async () => {
@@ -413,10 +384,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         kicker={mode === "edit" && editCode ? `${editCode} · Bản nháp` : undefined}
       />
       {error ? <SalesFormNotice tone="error">{error}</SalesFormNotice> : null}
-      {saveOk ? <SalesFormNotice tone="ok">{saveOk}</SalesFormNotice> : null}
-      {conflict ? (
-        <SalesFormNotice tone="info">Phiên bản đã thay đổi. Nhấn tải lại hoặc lưu lại sau khi làm mới trang.</SalesFormNotice>
-      ) : null}
       <div
         className="form-stack min-w-0 max-w-full"
         aria-busy={formHydrating || undefined}
@@ -589,8 +556,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                   <Button
                     variant="secondary"
                     disabled={formHydrating || pending || !canSaveDraft}
-                    loading={pending}
-                    onClick={() => void saveDraft()}
+                    onClick={saveDraft}
                   >
                     Lưu nháp
                   </Button>

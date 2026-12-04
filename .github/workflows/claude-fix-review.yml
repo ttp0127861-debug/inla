@@ -16,7 +16,7 @@ permissions: {}
 # Chọn issue đang mở, status Todo (issue status của GitHub), có label khớp `*review-failed`, và PR mở đóng issue đó (Closes #N).
 # Workflow merge main vào nhánh PR trước; còn conflict thì Claude giải quyết cùng lúc với sửa review.
 # Claude Code đọc comment của issue và PR, sửa code ngay trên nhánh của PR; workflow chạy test rồi push một commit merge (không force).
-# Sửa xong: issue chuyển status In review, xóa mọi label, gắn `claude-pr` → Claude Review PRs review lại.
+# Sửa xong: issue chuyển status In review, xóa mọi label, gắn `claude-pr`, rồi chạy Claude Review PRs (workflow_dispatch) để review lại.
 # Cần làm thủ công: xóa mọi label, gắn `manual`. Lỗi khác: thêm `claude-failed`, giữ label cũ để lần sau thử lại.
 # Nhánh `claude/…` được sửa terraform như Claude Implement Issues; nhánh khác theo luật chặt của Codex.
 concurrency:
@@ -132,6 +132,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write # chạy Claude Review PRs
     steps:
       - uses: actions/checkout@v7
         with:

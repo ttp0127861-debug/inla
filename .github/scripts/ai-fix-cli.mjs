@@ -268,6 +268,7 @@ const commands = {
       return inReview;
     };
 
+    const reviewAgain = [];
     for (const issue of selection.issues) {
       attempt(`Cập nhật issue #${issue.number}`, () => {
         const current = JSON.parse(gh(['api', `repos/${repo}/issues/${issue.number}`]));
@@ -281,6 +282,7 @@ const commands = {
           gh(['issue', 'edit', String(issue.number), ...fix.replaceLabelsArgs(current.labels ?? [], 'claude-pr')]);
           comment(issue.number, `**Claude Code đã sửa PR theo comment review.** Chuyển sang ${fix.IN_REVIEW}.\n\n${detail}`);
           console.log(`#${issue.number}: đã sửa, chuyển ${fix.IN_REVIEW}.`);
+          reviewAgain.push(issue.number);
         } else if (outcome.status === 'manual') {
           gh(['issue', 'edit', String(issue.number), ...fix.replaceLabelsArgs(current.labels ?? [], 'manual')]);
           comment(issue.number, `**Cần sửa thủ công.** Claude Code không tự sửa được comment review:\n\n${detail}`);
@@ -292,6 +294,11 @@ const commands = {
           console.log(`#${issue.number}: chưa sửa được.`);
         }
       });
+    }
+    // Status đổi bằng GITHUB_TOKEN không kích hoạt workflow khác; workflow_dispatch thì có.
+    if (reviewAgain.length) {
+      attempt('Chạy Claude Review PRs', () => gh(['workflow', 'run', 'claude-review.yml', '--ref', 'main']));
+      console.log(`Đã yêu cầu Claude Review PRs cho ${reviewAgain.map((n) => `#${n}`).join(', ')}.`);
     }
   },
 };

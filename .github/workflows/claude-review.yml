@@ -10,7 +10,8 @@ permissions: {}
 # Gom issue đang ở status «In review» (status có sẵn của GitHub issue), review các PR mở đóng issue đó (Closes #N).
 # Review 3 lượt bằng skill của repo: inla-code-review, inla-security-review, inla-cross-module-consistency.
 # Đạt: squash merge PR, đóng issue, xóa mọi label (giữ P0–P3), gắn `claude-resolve`.
-# Không đạt: comment yêu cầu sửa vào issue và PR, đổi status issue về Todo, xóa mọi label (giữ P0–P3), gắn `claude-review-failed`.
+# Không đạt: comment yêu cầu sửa vào issue và PR, đổi status issue về Todo, xóa mọi label (giữ P0–P3), gắn `claude-review-failed`,
+# rồi chạy Claude Fix Review (workflow_dispatch). PR đã trượt 3 lần thì gắn `manual` thay vì `claude-review-failed` và dừng.
 # Chỉ xét issue và PR của bot hoặc người có quyền ghi repo; PR phải vào main, không phải draft, không từ fork.
 concurrency:
   group: claude-review
@@ -123,6 +124,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write # chạy Claude Fix Review
     steps:
       - uses: actions/checkout@v7
         with:

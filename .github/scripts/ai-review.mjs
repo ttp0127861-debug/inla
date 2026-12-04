@@ -24,6 +24,20 @@ export function referencesText(files, mainDir) {
 }
 /** Labels this workflow sets; colors and descriptions live in `LABELS` of ai-issues.mjs. */
 export const REVIEW_LABELS = ['claude-review-failed', 'claude-resolve'];
+/** Review fails of one PR before the issue goes to `manual` instead of another automatic fix. */
+export const MAX_REVIEW_FAILS = 3;
+/** Start of the comment this workflow posts on a PR that fails review. */
+export const PR_FAIL_PREFIX = '**Claude review không đạt** cho issue #';
+export const prFailComment = (issueNumber, problems) =>
+  `${PR_FAIL_PREFIX}${issueNumber}.\n\n${problems.map((p) => `- ${p}`).join('\n')}`;
+/** Review fails already recorded on a PR: bot comments (REST objects) that start with `PR_FAIL_PREFIX`. */
+export const countReviewFails = (comments) =>
+  comments.filter((c) => c.user?.type === 'Bot' && String(c.body ?? '').startsWith(PR_FAIL_PREFIX)).length;
+/** Comment when an issue reaches `MAX_REVIEW_FAILS`. */
+export const manualComment = (fails) =>
+  `**Claude review không đạt lần thứ ${fails}** (giới hạn ${MAX_REVIEW_FAILS}). ` +
+  'Dừng sửa tự động, gắn `manual`: cần người xem lại issue hoặc PR. ' +
+  'Muốn Claude thử tiếp thì gỡ `manual`, gắn `claude-review-failed` rồi chạy Claude Fix Review.';
 /** Issue status names (GitHub issue statuses, public preview). Names first, category key as fallback. */
 export const STATUS = { inReview: 'In review', todo: { name: 'Todo', category: 'planned' } };
 

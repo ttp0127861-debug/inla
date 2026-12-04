@@ -11,6 +11,7 @@ const repo = process.env.GITHUB_REPOSITORY;
 const [owner, name] = String(repo).split('/');
 const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
 const gh = (args, extra = {}) => execFileSync('gh', args, { ...opts, ...extra });
+const list = (path) => JSON.parse(gh(['api', '--paginate', '--slurp', `repos/${repo}/${path}`])).flat();
 const output = (key, value) => appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const graphql = (query, vars = {}) =>
@@ -209,6 +210,7 @@ const commands = {
     };
     const comment = (number, text) => gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
 
+    const sentBack = [];
     for (const issue of plan.issues) {
       attempt(`Cập nhật issue #${issue.number}`, () => {
         if (issue.skip) {
@@ -233,16 +235,26 @@ const commands = {
           return;
         }
         comment(issue.number, review.failComment(issue));
+        let fails = 0;
         for (const pr of issue.prs.filter((p) => !p.pass)) {
-          comment(pr.number, `**Claude review không đạt** cho issue #${issue.number}.\n\n${pr.problems.map((p) => `- ${p}`).join('\n')}`);
+          comment(pr.number, review.prFailComment(issue.number, pr.problems));
+          fails = Math.max(fails, review.countReviewFails(list(`issues/${pr.number}/comments?per_page=100`)));
         }
-        gh(['issue', 'edit', String(issue.number), ...review.resetLabelsArgs(current.labels ?? [], 'claude-review-failed')]);
+        const manual = fails >= review.MAX_REVIEW_FAILS;
+        if (manual) comment(issue.number, review.manualComment(fails));
+        gh(['issue', 'edit', String(issue.number), ...review.resetLabelsArgs(current.labels ?? [], manual ? 'manual' : 'claude-review-failed')]);
+        if (!manual) sentBack.push(issue.number);
         graphql(`mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }`, {
           issue: current.node_id,
           status: statusTodo().id,
         });
-        console.log(`#${issue.number}: không đạt, đã chuyển về Todo.`);
+        console.log(`#${issue.number}: không đạt (lần ${fails}), đã chuyển về Todo${manual ? ', gắn manual' : ''}.`);
       });
+    }
+    // Label gắn bằng GITHUB_TOKEN không kích hoạt workflow khác; workflow_dispatch thì có.
+    if (sentBack.length) {
+      attempt('Chạy Claude Fix Review', () => gh(['workflow', 'run', 'claude-fix-review.yml', '--ref', 'main']));
+      console.log(`Đã yêu cầu Claude Fix Review cho ${sentBack.map((n) => `#${n}`).join(', ')}.`);
     }
   },
 };
