@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=20"
   },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.700.0",
     "inla-s-db": "file:../db"

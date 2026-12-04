@@ -3,6 +3,7 @@ const { readBody, pathParam, parsePagination } = require("../lib/request");
 const { requireAdmin } = require("../middleware/auth");
 const { loadCustomerForAccess } = require("../services/access");
 const salesService = require("../services/sales");
+const { assertActiveSalesUser } = require("../lib/cognito");
 const { parseAddSales } = require("../services/validation");
 
 async function list(event) {
@@ -19,11 +20,9 @@ async function add(event) {
   const code = pathParam(event, "code");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
-  const relation = await salesService.addSalesRelation(
-    event,
-    loaded.customer.id,
-    parseAddSales(readBody(event)).salesUsername
-  );
+  const { salesUsername } = parseAddSales(readBody(event));
+  await assertActiveSalesUser(salesUsername);
+  const relation = await salesService.addSalesRelation(event, loaded.customer.id, salesUsername);
   return json(201, { relation });
 }
 
