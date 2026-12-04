@@ -256,6 +256,16 @@ describe("SaleQuoteForm", () => {
       expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
     });
 
+    it("bấm Lưu nháp 2 lần liền (trước khi rời trang): chỉ enqueue 1 job, không trùng nháp", async () => {
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
     it("SL sai định dạng: không enqueue, hiện banner", async () => {
       await renderCreate();
       fireEvent.click(screen.getByText("set-qty-abc"));

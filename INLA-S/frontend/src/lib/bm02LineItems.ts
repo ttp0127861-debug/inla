@@ -1022,7 +1022,7 @@ export function formatLineItemsSummary(items: LineItemFlatView[]): string {
 export function lineItemsExtendedTotal(items: LineItemFlatView[]): number | null {
   const priced = items.filter((item) => item.unitPrice != null && item.unitPrice >= 0);
   if (priced.length === 0) return null;
-  return priced.reduce((sum, item) => sum + (item.unitPrice ?? 0) * item.quantity, 0);
+  return priced.reduce((sum, item) => sum + (item.unitPrice ?? 0) * (item.quantity ?? 0), 0);
 }
 
 function salesInputAsLineItem(row: LineItemSalesInput, index: number): LineItemFlatView {

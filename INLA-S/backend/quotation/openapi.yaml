@@ -1958,6 +1958,8 @@ components:
           type: string
         quantity:
           type: integer
+          nullable: true
+          description: NULL on draft when SL is empty; > 0 once submitted.
         quantityUnit:
           $ref: "#/components/schemas/LineItemQuantityUnit"
         productionVolume:

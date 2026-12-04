@@ -41,7 +41,7 @@ Page thêm điều kiện bản ghi (trạng thái, task mở, owner) qua `quota
 
 `QuotationLayout` (`quotationContext.tsx`), sau khi `getQuotation` xong, gọi `canViewQuotationDetail`:
 
-- `draft`: không ai. Route view không render shell.
+- `draft`: chỉ SALES là owner, xem chỉ đọc (xem BM02, tải file). SALES khác, ADMIN và mọi group khác không vào. Sửa nháp vẫn ở `/edit`.
 - Không `draft`: SALES là owner, hoặc user có QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN. Nhiều group thì hợp quyền.
 - Không thỏa → `/shared/forbidden`, không render nội dung tab.
 

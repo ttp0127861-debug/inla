@@ -449,7 +449,8 @@ export type LineItemFlatView = {
   layerCount?: number | null;
   productWeightG?: number | null;
   printColorCount?: number | null;
-  quantity: number;
+  /** NULL khi nháp chưa nhập SL. */
+  quantity: number | null;
   quantityUnit?: string | null;
   productionVolume?: number | null;
   productionVolumeUnit?: string | null;
@@ -524,7 +525,8 @@ export type QuotationLineItemSummary = {
   fgCode?: string | null;
   itemName: string;
   fluteType: string;
-  quantity: number;
+  /** NULL khi nháp chưa nhập SL. */
+  quantity: number | null;
   quantityUnit?: string | null;
   productionVolume?: number | null;
   productionVolumeUnit?: string | null;

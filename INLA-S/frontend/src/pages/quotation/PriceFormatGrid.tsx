@@ -67,7 +67,7 @@ export function PriceFormatGrid({
                 <td className="px-2 py-2 text-[var(--color-text-muted)]">
                   {costs?.dieCost != null ? costs.dieCost.toLocaleString("vi-VN") : "—"}
                 </td>
-                <td className="px-2 py-2">{item.quantity.toLocaleString("vi-VN")}</td>
+                <td className="px-2 py-2">{item.quantity != null ? item.quantity.toLocaleString("vi-VN") : "—"}</td>
                 <td className="p-1">
                   <CompactFormField
                     label="Remark"

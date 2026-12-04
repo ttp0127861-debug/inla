@@ -38,7 +38,7 @@ const groupsThatViewOthers = ["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR",
 
 /**
  * Page guard for the quotation detail shell (`/quotations/:code` and its tabs).
- * Draft: nobody. The view shell does not render a draft.
+ * Draft: SALES owner only (read-only view; T19 14/17). Other groups, ADMIN included, do not see a draft.
  * Non-draft: SALES owner, or any group in `groupsThatViewOthers` (group union).
  */
 export function canViewQuotationDetail(
@@ -46,8 +46,8 @@ export function canViewQuotationDetail(
   user: AuthUser | null | undefined,
 ): boolean {
   if (!user) return false;
-  if (quotation.workflowStatus === "draft") return false;
   const ownerSales = viewerIsSales(user) && quotationOwnerMatches(quotation, user);
+  if (quotation.workflowStatus === "draft") return ownerSales;
   if (ownerSales) return true;
   return groupsThatViewOthers.some((group) => user.groups.includes(group));
 }

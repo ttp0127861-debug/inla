@@ -27,7 +27,9 @@ export function normalizeProductionVolumeUnit(
   return (PRODUCTION_VOLUME_UNIT_VALUES as readonly string[]).includes(t) ? (t as ProductionVolumeUnit) : "";
 }
 
-export function formatQuantityWithUnit(quantity: number, unit?: string | null): string {
+/** Nháp chưa nhập SL (null) → «—». */
+export function formatQuantityWithUnit(quantity: number | null | undefined, unit?: string | null): string {
+  if (quantity == null || !Number.isFinite(quantity)) return "—";
   const n = quantity.toLocaleString("vi-VN");
   const u = normalizeQuantityUnit(unit ?? "");
   return `${n} ${u}`;

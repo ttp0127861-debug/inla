@@ -8,7 +8,7 @@
 
 Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-routing.md).
 
-Shell `QuotationLayout` gọi `canViewQuotationDetail` trước khi render tab. `draft`: không ai được vào — kể cả SALES owner và ADMIN — và route chuyển `/shared/forbidden`, không render nội dung. Non-draft: SALES chỉ xem báo giá của chính mình; QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN xem non-draft của mọi sales. User có SALES kèm một group trong danh sách đó vẫn xem non-draft của sales khác.
+Shell `QuotationLayout` gọi `canViewQuotationDetail` trước khi render tab. `draft`: chỉ SALES owner được vào, chỉ đọc (mở dòng, tải file đã lưu). SALES khác, ADMIN và các group khác chuyển `/shared/forbidden`, không render nội dung. Non-draft: SALES chỉ xem báo giá của chính mình; QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN xem non-draft của mọi sales. User có SALES kèm một group trong danh sách đó vẫn xem non-draft của sales khác.
 
 ## View BM02
 

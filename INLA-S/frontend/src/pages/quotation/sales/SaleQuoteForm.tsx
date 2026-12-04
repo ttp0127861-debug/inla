@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { enqueueDraftSave, pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
 import {
@@ -291,6 +291,9 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     [showDraftFormatErrors, form.lineItems],
   );
 
+  /** Đã enqueue Lưu nháp trong lần mở form này (form rời trang ngay sau đó). */
+  const draftEnqueuedRef = useRef(false);
+
   const changeLineItems = (lineItems: LineItemDraft[]) => {
     const kept = new Set(lineItems.map((r) => r.lineNumber));
     const dropped = form.lineItems.filter(
@@ -301,6 +304,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   };
 
   const saveDraft = () => {
+    // Bấm 2 lần liền: click thứ 2 tới trước khi form rời trang → không enqueue lần nữa (T19 3: không trùng nháp).
+    if (draftEnqueuedRef.current) return;
     if (!canSalesEditDraft(user)) {
       setError("Chỉ nhân viên Sales được lưu nháp báo giá.");
       return;
@@ -323,6 +328,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     setShowDraftFormatErrors(false);
     setError(null);
     const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
+    draftEnqueuedRef.current = true;
     enqueueDraftSave({
       mode: mode === "edit" && editCode ? "edit" : "create",
       code: mode === "edit" ? editCode : null,

@@ -79,7 +79,7 @@ describe("QuotationLayout view guard", () => {
 
   it.each([
     ["QA", "other@example.com"],
-    ["SALES", "sales@example.com"],
+    ["ADMIN", "sales@example.com"],
     ["ADMIN", "other@example.com"],
     ["SALES", "other@example.com"],
   ] as const)("rejects a draft for %s (%s) and does not keep the detail content", async (group, owner) => {
@@ -89,6 +89,14 @@ describe("QuotationLayout view guard", () => {
     expect(await screen.findByText("Cấm truy cập")).toBeInTheDocument();
     expect(screen.queryByText("Nội dung báo giá")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "QUO-261201-963-01" })).not.toBeInTheDocument();
+  });
+
+  it("lets the SALES owner open their own draft (read-only view, T19 14/17)", async () => {
+    auth.user = user(["SALES"]);
+    getQuotation.mockResolvedValue(draftDetail("sales@example.com"));
+    renderDetail();
+    expect(await screen.findByText("Nội dung báo giá")).toBeInTheDocument();
+    expect(screen.queryByText("Cấm truy cập")).not.toBeInTheDocument();
   });
 
   it("loads a QUO quotation code instead of treating it as missing", async () => {

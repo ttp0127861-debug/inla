@@ -154,14 +154,14 @@ describe("canViewQuotationDetail", () => {
     expect(canViewQuotationDetail(otherReview, null)).toBe(false);
   });
 
-  it("rejects every draft on the view shell, including the sales owner and ADMIN", () => {
-    expect(canViewQuotationDetail(ownDraft, userWith(["SALES"]))).toBe(false);
+  it("draft: only the sales owner opens the view shell; other sales, ADMIN and other groups are rejected", () => {
+    expect(canViewQuotationDetail(ownDraft, userWith(["SALES"]))).toBe(true);
     expect(canViewQuotationDetail(otherDraft, userWith(["SALES"]))).toBe(false);
     expect(canViewQuotationDetail(ownDraft, userWith(["ADMIN"]))).toBe(false);
     expect(canViewQuotationDetail(otherDraft, userWith(["ADMIN"]))).toBe(false);
-    expect(canViewQuotationDetail(ownDraft, userWith(["SALES", "ADMIN"]))).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, userWith(["SALES", "ADMIN"]))).toBe(true);
     expect(canViewQuotationDetail(otherDraft, userWith(["SALES", "ADMIN"]))).toBe(false);
-    expect(canViewQuotationDetail(ownDraft, userWith(["SALES", "QA"]))).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, userWith(["SALES", "QA"]))).toBe(true);
     expect(canViewQuotationDetail(otherDraft, userWith(["QA"]))).toBe(false);
   });
 
@@ -182,11 +182,11 @@ describe("canViewQuotationDetail", () => {
     expect(canViewQuotationDetail(otherDraft, user)).toBe(false);
   });
 
-  it("unions SALES with another viewing group on non-drafts and still rejects drafts", () => {
+  it("unions SALES with another viewing group on non-drafts; drafts stay owner-only", () => {
     const user = userWith(["SALES", "QA"]);
     expect(canViewQuotationDetail(quote("approved", "sales@example.com"), user)).toBe(true);
     expect(canViewQuotationDetail(otherReview, user)).toBe(true);
-    expect(canViewQuotationDetail(ownDraft, user)).toBe(false);
+    expect(canViewQuotationDetail(ownDraft, user)).toBe(true);
     expect(canViewQuotationDetail(otherDraft, user)).toBe(false);
   });
 

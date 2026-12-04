@@ -14,7 +14,8 @@ exports.handler = async (event) => {
       if (denied) return denied;
       const configErr = storageEnvFailure();
       if (configErr) return configErr;
-      return presign.handle(event);
+      // await để lỗi validation (ValidationError) rơi vào catch bên dưới → 400, không thành 500.
+      return await presign.handle(event);
     }
     return fail(404, "NOT_FOUND", "Route not found.");
   } catch (error) {
