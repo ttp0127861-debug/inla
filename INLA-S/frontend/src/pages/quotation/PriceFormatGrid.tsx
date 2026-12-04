@@ -7,8 +7,7 @@ type LinePriceState = { unitPrice: string; lineRemark: string };
 type PriceFormatGridProps = {
   items: LineItem[];
   customerName: string;
-  printingPlateCost?: number | null;
-  dieCost?: number | null;
+  lineCosts?: Record<number, { printingPlateCost?: number | null; dieCost?: number | null }>;
   prices: Record<number, LinePriceState>;
   onPriceChange: (lineNumber: number, patch: Partial<LinePriceState>) => void;
   editable?: boolean;
@@ -17,8 +16,7 @@ type PriceFormatGridProps = {
 export function PriceFormatGrid({
   items,
   customerName,
-  printingPlateCost,
-  dieCost,
+  lineCosts,
   prices,
   onPriceChange,
   editable,
@@ -43,6 +41,7 @@ export function PriceFormatGrid({
         </thead>
         <tbody>
           {sorted.map((item) => {
+            const costs = lineCosts?.[item.lineNumber];
             const state = prices[item.lineNumber] ?? { unitPrice: "", lineRemark: "" };
             return (
               <tr key={item.lineNumber} className="border-b border-[var(--color-border)]">
@@ -63,10 +62,10 @@ export function PriceFormatGrid({
                   />
                 </td>
                 <td className="px-2 py-2 text-[var(--color-text-muted)]">
-                  {printingPlateCost != null ? printingPlateCost.toLocaleString("vi-VN") : "—"}
+                  {costs?.printingPlateCost != null ? costs.printingPlateCost.toLocaleString("vi-VN") : "—"}
                 </td>
                 <td className="px-2 py-2 text-[var(--color-text-muted)]">
-                  {dieCost != null ? dieCost.toLocaleString("vi-VN") : "—"}
+                  {costs?.dieCost != null ? costs.dieCost.toLocaleString("vi-VN") : "—"}
                 </td>
                 <td className="px-2 py-2">{item.quantity.toLocaleString("vi-VN")}</td>
                 <td className="p-1">
