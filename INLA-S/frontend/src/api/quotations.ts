@@ -812,10 +812,15 @@ export type ListQuotationsParams = {
   pageSize?: number;
 };
 
-export type DirectorDecisionBody = {
+export type DirectorLineDecisionBody = {
+  lineNumber: number;
   decision: "approved" | "rejected";
   approvalNote?: string | null;
   rejectionReason?: string | null;
+};
+
+export type DirectorDecisionBody = {
+  lines: DirectorLineDecisionBody[];
 };
 
 export type SubmitQuotationBody = {
