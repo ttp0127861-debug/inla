@@ -31,24 +31,8 @@ function bearerAccessToken(event) {
   return auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
 }
 
-function jwtPayloadFromEvent(event) {
-  const token = bearerAccessToken(event);
-  const parts = token.split(".");
-  if (parts.length < 2) return null;
-  try {
-    let body = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const pad = body.length % 4;
-    if (pad) body += "=".repeat(4 - pad);
-    return JSON.parse(Buffer.from(body, "base64").toString("utf8"));
-  } catch {
-    return null;
-  }
-}
-
 function mergedIdentityClaims(event) {
-  const fromAuthorizer = claimsOf(event) || {};
-  const fromToken = jwtPayloadFromEvent(event) || {};
-  return { ...fromAuthorizer, ...fromToken };
+  return claimsOf(event) || {};
 }
 
 function usernameFromClaims(claims) {
@@ -62,11 +46,6 @@ function usernameFromClaims(claims) {
 }
 
 function resolveActorUsername(event) {
-  const fromToken = jwtPayloadFromEvent(event);
-  if (fromToken) {
-    const fromEmail = usernameFromClaims(fromToken);
-    if (fromEmail.includes("@")) return fromEmail;
-  }
   return usernameFromClaims(claimsOf(event) || {});
 }
 
