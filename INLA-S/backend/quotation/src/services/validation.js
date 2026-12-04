@@ -678,7 +678,10 @@ function parseDraftSave(body) {
   if (!Array.isArray(body.lineItems) || body.lineItems.length > DRAFT_MAX_LINES) throw invalid("lineItems");
   const seen = new Set();
   const lineItems = body.lineItems.map((item, i) => parseDraftLine(item, i, seen));
-  return { customerId, contactId, header, lineItems };
+  // Chỉ POST dùng: gửi lại cùng UUID → trả nháp đã tạo (chống trùng khi client mất phản hồi).
+  const clientRequestId = cleanUuid(body.clientRequestId);
+  if (clientRequestId === null) throw invalid("clientRequestId");
+  return { customerId, contactId, header, lineItems, clientRequestId };
 }
 
 function parseTaskInboxFilters(query) {

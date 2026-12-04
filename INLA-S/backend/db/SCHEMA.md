@@ -335,12 +335,13 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 | `customer_code` | `text` | NULL | **`033`** — denormalized display; draft from `customers.code`, non-draft from `quotation_customer_images.code`. Sync on write (quotation module). |
 | `customer_name` | `text` | NULL | **`033`** — living `customers.name` or image `name`. |
 | `contact_full_name` | `text` | NULL | **`033`** — living `customer_contacts.full_name` or image `full_name`. |
+| `client_request_id` | `uuid` | NULL, partial UNIQUE | **`047`** — UUID the client sends on `POST /quotations`. A repeat POST with the same UUID returns the existing draft instead of creating another. Not in the snapshot compare set. |
 
 **Removed (`030`):** `version`, `updated_at`, `updated_by`, `cloned_from_quotation_id`, `quotations_touch_updated_at`.
 
 **Pair CHECK:** `draft` → live `customer_id` + `contact_id` set, both snapshot FKs NULL. Any other status → live IDs NULL, both snapshot FKs set. Never both pairs populated. **`cancelled`** → `cancelled_at` and non-empty `cancelled_by` set; other statuses → both NULL.
 
-**Indexes:** PK `quotation_code`; `(sales_owner_username, created_at DESC)`; `(customer_id, created_at DESC)` (draft list scope); `(workflow_status)`.
+**Indexes:** PK `quotation_code`; `(sales_owner_username, created_at DESC)`; `(customer_id, created_at DESC)` (draft list scope); `(workflow_status)`; `quotations_client_request_id_key` UNIQUE `(client_request_id)` WHERE NOT NULL (`047`).
 
 **Code generation:** `quotation_code_daily (biz_date, sales_username)` + `next_quotation_code(sales_username, user_id)` (`042`). `quotation_code_seq` from `008` is unused for new codes but retained.
 
@@ -923,6 +924,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 43 | `043_draft_skips_business_rules.sql` | Business checks become `assert_quotation_submitted_rules`, skipped while `workflow_status = draft`, including when status leaves draft. |
 | 45 | `045_quotation_attachments_snapshot.sql` | Append-only `quotation_attachments_snapshot`; compare-and-append on living attachment changes. Customer snapshot rules unchanged. |
 | 46 | `046_remove_accounting_step.sql` | Accounting leaves the workflow: consolidation gains payment terms, VAT, final value (backfilled); `accounting_review` quotations move to `director_review`; open accounting tasks removed; missing consolidation / director tasks created. Enum value and `quotation_accounting_data` kept for history. |
+| 47 | `047_quotation_client_request_id.sql` | `quotations.client_request_id` + partial unique index: a repeated create POST returns the same draft. |
 
 Next migration after `046` (when needed).
 

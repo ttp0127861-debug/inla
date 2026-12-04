@@ -9,16 +9,21 @@ const CODE = "QUO-260101-123-01";
 let queries;
 let rwrCalls;
 let relationOk;
+/** Kết quả lần lượt cho SELECT theo client_request_id. */
+let existingRows;
+let txError;
 const stub = {
   query: async (text, params) => {
     queries.push({ text, params });
     if (/next_quotation_code/.test(text)) return { rows: [{ code: CODE }] };
+    if (/WHERE client_request_id = \$1/.test(text)) return { rows: existingRows.shift() ?? [] };
     return { rows: [] };
   },
   runWithRequestContext: async (_event, fn) => {
     const calls = [];
     fn({ query: (text, params) => (calls.push({ text, params }), { text, params }) });
     rwrCalls.push(calls);
+    if (txError) throw txError;
     return [];
   },
   isDatabaseConfigured: () => true,
@@ -35,9 +40,9 @@ Module.prototype.require = function (id) {
     };
   }
   if (id === "./access") {
-    return { SELECT_QUOTATION: "", fetchQuotationRow: async () => ({}), appendReadScopeWhere() {} };
+    return { SELECT_QUOTATION: "", fetchQuotationRow: async (code) => ({ code }), appendReadScopeWhere() {} };
   }
-  if (id === "./aggregate") return { buildQuotationDetail: async () => ({ ok: true }) };
+  if (id === "./aggregate") return { buildQuotationDetail: async (row) => ({ ok: true, code: row?.code }) };
   return original.apply(this, arguments);
 };
 const { createDraftQuotation } = require("../src/services/quotations");
@@ -56,6 +61,8 @@ function setup(ok = true) {
   queries = [];
   rwrCalls = [];
   relationOk = ok;
+  existingRows = [];
+  txError = null;
 }
 
 test("tạo nháp: đúng thứ tự câu lệnh, cùng một code, không ghi accounting/workflow events", async () => {
@@ -74,7 +81,7 @@ test("tạo nháp: đúng thứ tự câu lệnh, cùng một code, không ghi a
     ],
   });
   const res = await createDraftQuotation(event, data);
-  assert.deepEqual(res, { ok: true });
+  assert.deepEqual(res, { ok: true, code: CODE });
 
   const next = queries.find((q) => /next_quotation_code/.test(q.text));
   assert.deepEqual(next.params, ["sales.user@example.com", "u-123"]);
@@ -117,4 +124,51 @@ test("SALES không có quan hệ với khách → 400, không gọi next_quotati
 test("nháp dòng thiếu field vẫn parse được", () => {
   const data = parseDraftSave({ customerId: C, contactId: K, lineItems: [{ lineNumber: 1 }] });
   assert.equal(data.lineItems.length, 1);
+});
+
+const REQ = "33333333-3333-4333-8333-333333333333";
+const OTHER_CODE = "QUO-260101-123-02";
+const withReq = () => parseDraftSave({ customerId: C, contactId: K, lineItems: [], clientRequestId: REQ });
+
+test("clientRequestId: parse UUID (chữ thường), bỏ trống được, sai định dạng → 400", () => {
+  const base = { customerId: C, contactId: K, lineItems: [] };
+  assert.equal(parseDraftSave({ ...base, clientRequestId: REQ.toUpperCase() }).clientRequestId, REQ);
+  assert.equal(parseDraftSave(base).clientRequestId, undefined);
+  assert.throws(() => parseDraftSave({ ...base, clientRequestId: "abc" }), /clientRequestId/);
+});
+
+test("tạo nháp kèm clientRequestId: ghi vào quotations.client_request_id", async () => {
+  setup();
+  await createDraftQuotation(event, withReq());
+  const insert = rwrCalls[0].find((c) => /INSERT INTO quotations \(/.test(c.text));
+  assert.match(insert.text, /client_request_id/);
+  assert.equal(insert.params[4], REQ);
+});
+
+test("gửi lại cùng clientRequestId → trả nháp đã tạo, không sinh mã, không ghi DB", async () => {
+  setup();
+  existingRows = [[{ quotation_code: OTHER_CODE, sales_owner_username: "Sales.User@example.com" }]];
+  assert.deepEqual(await createDraftQuotation(event, withReq()), { ok: true, code: OTHER_CODE });
+  assert.ok(!queries.some((q) => /next_quotation_code/.test(q.text)));
+  assert.equal(rwrCalls.length, 0);
+});
+
+test("clientRequestId đã thuộc nháp của Sales khác → 409, không tạo", async () => {
+  setup();
+  existingRows = [[{ quotation_code: OTHER_CODE, sales_owner_username: "other@example.com" }]];
+  assert.equal((await createDraftQuotation(event, withReq())).statusCode, 409);
+  assert.equal(rwrCalls.length, 0);
+});
+
+test("hai POST cùng clientRequestId song song: bản sau đụng index unique → trả nháp của bản trước", async () => {
+  setup();
+  existingRows = [[], [{ quotation_code: OTHER_CODE, sales_owner_username: "sales.user@example.com" }]];
+  txError = Object.assign(new Error("duplicate key"), { code: "23505", constraint: "quotations_client_request_id_key" });
+  assert.deepEqual(await createDraftQuotation(event, withReq()), { ok: true, code: OTHER_CODE });
+});
+
+test("lỗi unique khác (không phải client_request_id) vẫn ném ra", async () => {
+  setup();
+  txError = Object.assign(new Error("duplicate key"), { code: "23505", constraint: "quotations_pkey" });
+  await assert.rejects(createDraftQuotation(event, withReq()), /duplicate key/);
 });

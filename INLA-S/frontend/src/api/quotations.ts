@@ -793,6 +793,8 @@ export type QuotationDraftSaveBody = {
   desiredDeliveryTime?: string | null;
   additionalRequirements?: string | null;
   printingDescription?: string | null;
+  /** Chỉ POST: UUID chống tạo trùng; gửi lại đúng giá trị khi Thử lại → backend trả nháp đã tạo. */
+  clientRequestId?: string;
 };
 
 /** @deprecated Use `QuotationDraftSaveBody`. Still imported by `salesDraftFormModel.ts` until T11. */

@@ -106,6 +106,10 @@ paths:
         Body is the same as `PUT /quotations/{code}` (`QuotationDraftSaveRequest`): every line in `lineItems` is created
         (a sales row is always created, empty when `includesSalesDetail` is false). Per-line `attachments` metadata is
         written in the same transaction (client uploads the files to S3 via `backend/s3` using the returned code).
+
+        **Chống tạo trùng:** client gửi `clientRequestId` (UUID, một giá trị cho mỗi lần Lưu nháp tạo mới) và gửi lại
+        đúng giá trị đó khi Thử lại. Nếu UUID đã gắn với nháp của chính người gọi → trả **201** với nháp đó, không tạo mới,
+        không ghi lại body. UUID đã thuộc Sales khác → **409**.
       requestBody:
         required: true
         content:
@@ -122,6 +126,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}:
     parameters:
@@ -1874,6 +1879,11 @@ components:
         desiredDeliveryTime: { type: string, nullable: true, maxLength: 200 }
         salesNote: { type: string, nullable: true, maxLength: 4000 }
         additionalRequirements: { type: string, nullable: true, maxLength: 4000 }
+        clientRequestId:
+          type: string
+          format: uuid
+          description: |
+            Chỉ `POST /quotations`: khóa chống tạo trùng (xem mô tả POST). PUT bỏ qua field này.
         lineItems:
           type: array
           maxItems: 200

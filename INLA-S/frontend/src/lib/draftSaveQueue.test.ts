@@ -34,6 +34,7 @@ function deferred<T = unknown>() {
   return { promise, resolve, reject };
 }
 const detail = (code: string) => ({ quotation: { code } });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset());
@@ -78,11 +79,35 @@ describe("draftSaveQueue", () => {
     m.create.mockReturnValue(db.promise);
     enqueueDraftSave({ mode: "create", code: null, body, uploads: [up("b.png", 2)], deletes: [] });
     await flush();
-    expect(m.create).toHaveBeenCalledWith(body, { redirectOnForbidden: false });
+    expect(m.create).toHaveBeenCalledWith({ ...body, clientRequestId: expect.stringMatching(UUID) }, { redirectOnForbidden: false });
     expect(m.put).not.toHaveBeenCalled();
     db.resolve(detail("QUO-9"));
     await flush();
     expect(m.put).toHaveBeenCalledWith("quotations/QUO-9/2/sales/b.png", expect.any(File), "image/png");
+  });
+
+  it("create lỗi rồi Thử lại: POST lại cùng clientRequestId (backend trả nháp đã tạo, không sinh nháp trùng)", async () => {
+    m.create.mockRejectedValueOnce(new Error("mất phản hồi")).mockResolvedValue(detail("QUO-10"));
+    const id = enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
+    await flush();
+    expect(m.toast.mock.calls[0][1]).toBe("error");
+    retryDraftSave(id);
+    await flush();
+    expect(m.create).toHaveBeenCalledTimes(2);
+    const [first, second] = m.create.mock.calls.map((c) => c[0].clientRequestId);
+    expect(first).toMatch(UUID);
+    expect(second).toBe(first);
+    expect(m.toast).toHaveBeenLastCalledWith("Đã lưu nháp QUO-10.");
+  });
+
+  it("hai lần Lưu nháp tạo mới khác nhau dùng clientRequestId khác nhau", async () => {
+    m.create.mockResolvedValueOnce(detail("QUO-11")).mockResolvedValueOnce(detail("QUO-12"));
+    enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
+    enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
+    await flush();
+    const ids = m.create.mock.calls.map((c) => c[0].clientRequestId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
   });
 
   it("upload lỗi 1 file: toast nêu tên file, retry chỉ upload lại file đó", async () => {

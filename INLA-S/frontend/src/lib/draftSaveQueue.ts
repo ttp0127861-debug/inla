@@ -67,7 +67,7 @@ export function useDraftSavedListener(callback: () => void): void {
   }, []);
 }
 
-function uploadId(u: { lineNumber: number; fileName: string }): string {
+function uploadId(u:{ lineNumber: number; fileName: string }): string {
   return `${u.lineNumber}/${u.fileName}`;
 }
 
@@ -135,7 +135,8 @@ async function runJob(id: string): Promise<void> {
     await deletePromise;
   } else {
     try {
-      const created = await createQuotation(job.body, options);
+      // job.id là UUID cố định của job: Thử lại sau khi mất phản hồi POST không sinh nháp thứ hai.
+      const created = await createQuotation({ ...job.body, clientRequestId: job.id }, options);
       job.code = created.quotation.code;
       state.dbDone = true;
     } catch (err) {
@@ -193,7 +194,8 @@ function schedule(id: string): void {
 }
 
 export function enqueueDraftSave(input: Omit<DraftSaveJob, "id" | "status">): string {
-  const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `job-${Date.now()}-${Math.random()}`;
+  // id cũng là `clientRequestId` của POST nên phải là UUID.
+  const id = crypto.randomUUID();
   jobs.set(id, { ...input, id, status: "pending" });
   states.set(id, { dbDone: false, uploaded: new Set() });
   notify();

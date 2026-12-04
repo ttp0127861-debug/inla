@@ -220,11 +220,45 @@ async function updateDraftQuotation(event, row, data) {
   return buildQuotationDetail(await fetchQuotationRow(code));
 }
 
+const CLIENT_REQUEST_ID_INDEX = "quotations_client_request_id_key";
+
+/** Nháp đã tạo với `clientRequestId` này: của chính người gọi → trả lại; của người khác → 409. */
+async function draftForClientRequest(clientRequestId, username) {
+  const res = await query(
+    `SELECT quotation_code, sales_owner_username FROM quotations WHERE client_request_id = $1`,
+    [clientRequestId]
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  if (String(row.sales_owner_username).toLowerCase() !== String(username).toLowerCase()) {
+    return fail(409, "CONFLICT", "clientRequestId is already used.");
+  }
+  return buildQuotationDetail(await fetchQuotationRow(row.quotation_code));
+}
+
 async function createDraftQuotation(event, data) {
   const check = await assertCustomerAndContactForSales(event, data.customerId, data.contactId);
   if (check.response) return check.response;
 
   const { username } = getPrincipal(event);
+  const clientRequestId = data.clientRequestId ?? null;
+  if (clientRequestId) {
+    const replay = await draftForClientRequest(clientRequestId, username);
+    if (replay) return replay;
+  }
+  try {
+    return await insertDraftQuotation(event, data, username, clientRequestId);
+  } catch (error) {
+    // Hai POST cùng UUID chạy song song: index unique chặn bản sau → trả nháp của bản trước.
+    if (clientRequestId && error?.code === "23505" && error?.constraint === CLIENT_REQUEST_ID_INDEX) {
+      const replay = await draftForClientRequest(clientRequestId, username);
+      if (replay) return replay;
+    }
+    throw error;
+  }
+}
+
+async function insertDraftQuotation(event, data, username, clientRequestId) {
   const userId = claimsOf(event)?.sub ?? "";
   const codeRes = await query(`SELECT public.next_quotation_code($1, $2) AS code`, [username, userId]);
   const code = codeRes.rows[0].code;
@@ -235,12 +269,12 @@ async function createDraftQuotation(event, data) {
       txn.query(
         `INSERT INTO quotations (
            quotation_code, sales_owner_username, customer_id, contact_id, created_by,
-           customer_code, customer_name, contact_full_name
+           customer_code, customer_name, contact_full_name, client_request_id
          )
-         SELECT $1, $2, $3, $4, $2, c.code, c.name, cc.full_name
+         SELECT $1, $2, $3, $4, $2, c.code, c.name, cc.full_name, $5
          FROM customers c, customer_contacts cc
          WHERE c.id = $3 AND cc.id = $4`,
-        [code, username, data.customerId, data.contactId]
+        [code, username, data.customerId, data.contactId, clientRequestId]
       ),
       txn.query(
         `INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type) VALUES ($1, 1, 'new')`,
