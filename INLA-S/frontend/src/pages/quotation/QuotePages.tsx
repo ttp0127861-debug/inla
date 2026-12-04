@@ -95,6 +95,7 @@ import {
   buildQaLineState,
   buildQaLinePayloadForLine,
   buildRndLineState,
+  rndLineCostsByLine,
   qaLineItemNeedsSalesEnrichment,
   mergeQaLinePayloadFromPerLineGet,
   mergeRndLinePayloadFromPerLineGet,
@@ -1604,7 +1605,7 @@ function QuoteConsolidationPageBody() {
   const detail = useQuotationDetail();
   const { user } = useAuth();
   const data = detail.executorConsolidation;
-  const rnd = detail.rndData;
+  const lineCosts = useMemo(() => rndLineCostsByLine(detail), [detail]);
   const items = resolvedLineItems(detail);
   const customerName = detail.quotation.customerName ?? detail.customerSnapshot?.customerName ?? "—";
   const [linePrices, setLinePrices] = useState(() => pricesFromLineItems(items));
@@ -1667,8 +1668,7 @@ function QuoteConsolidationPageBody() {
       <PriceFormatGrid
         items={items}
         customerName={customerName}
-        printingPlateCost={rnd?.printingPlateCost}
-        dieCost={rnd?.dieCost}
+        lineCosts={lineCosts}
         prices={linePrices}
         editable={Boolean(canEdit)}
         onPriceChange={(lineNumber, patch) =>
