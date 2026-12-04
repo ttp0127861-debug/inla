@@ -13,10 +13,11 @@ on:
 permissions: {}
 
 # Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
-# Chọn issue theo label, chỉ giữ issue có status Todo (issue status của GitHub, như Claude Review).
+# Chọn issue theo label, chỉ giữ issue có status Todo hoặc chưa có status (issue status của GitHub, như Claude Review).
 # Bắt đầu làm: gỡ label dùng để tìm ra issue, gắn `claude-working`.
 # Xử lý xong, issue giữ đúng một label trạng thái:
-#   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ), `claude-answered` (chỉ comment kết quả, không đổi code),
+#   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ; issue chuyển status In review và workflow chạy Claude Review PRs),
+#   `claude-answered` (chỉ comment kết quả, không đổi code),
 #   `claude-failed`, `manual` (cần người làm), `blocked`.
 # Khác Codex: Claude được sửa terraform (trừ state/tfvars/.terraform), kiểm tra bằng fmt/init -backend=false/validate,
 # và được sửa `.env*` (file bị git ignore không vào PR).
@@ -139,6 +140,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write # chạy Claude Review PRs
     steps:
       - uses: actions/checkout@v7
         with:

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
 import * as tf from './ai-terraform.mjs';
-import { todoStatus } from './ai-review.mjs';
+import { STATUS, isInReview, todoStatus } from './ai-review.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
@@ -236,7 +236,7 @@ const commands = {
     }
     let issues = [...byNumber.values()];
     console.log(`Label: ${labels.join(', ')} — ${issues.length} issue mở.`);
-    // Claude Code: chỉ issue có status (issue status của GitHub, như Claude Review) = ISSUE_STATUS.
+    // Claude Code: chỉ issue có status (issue status của GitHub, như Claude Review) = ISSUE_STATUS hoặc chưa có status.
     const wanted = (process.env.ISSUE_STATUS ?? '').trim();
     if (lib.usesManualFlow(agent) && wanted && issues.length) {
       const [owner, name] = repo.split('/');
@@ -248,7 +248,8 @@ const commands = {
       }
       issues = issues.filter((i) => {
         const status = statuses.get(i.number) ?? null;
-        if (lib.hasStatus(status, wanted)) return true;
+        // Status trống (issue chưa xếp vào cột nào) cũng nhận: gắn `claude` là đủ để giao việc.
+        if (status == null || lib.hasStatus(status, wanted)) return true;
         console.log(`Bỏ qua #${i.number}: status = ${status?.name ?? '(trống)'}`);
         return false;
       });
@@ -354,6 +355,23 @@ const commands = {
     const comment = (number, text) =>
       gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
     const list = JSON.parse(numbers).map(Number);
+    // Claude Code: mở PR xong thì chuyển issue sang In review và chạy Claude Review PRs.
+    const [owner, name] = repo.split('/');
+    const graphql = (query, vars) =>
+      JSON.parse(gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(vars).flatMap(([k, val]) => ['-f', `${k}=${val}`])])).data;
+    let inReview;
+    const setInReview = (issue) => {
+      inReview ??= (
+        graphql('query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { planningStatuses(first: 20) { nodes { id name } } } }', { owner, name })
+          .repository.planningStatuses?.nodes ?? []
+      ).find((s) => isInReview({ status: s }));
+      if (!inReview) throw new Error(`Repo không có status ${STATUS.inReview}`);
+      graphql('mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }', {
+        issue: issue.node_id,
+        status: inReview.id,
+      });
+    };
+    const toReview = [];
     for (const number of list) {
       const dir = ctx.artifactDir(root, `${agent}-${number}`, list.length);
       const fail = (reason) => {
@@ -425,6 +443,10 @@ const commands = {
         // Claude Code: gỡ mọi label của issue và gắn `claude-pr`; issue đóng khi PR (Closes #N) được merge.
         const old = issue.labels.map((l) => (typeof l === 'string' ? l : l.name)).filter((l) => l !== 'claude-pr');
         edit(number, [...old.flatMap((l) => ['--remove-label', l]), '--add-label', 'claude-pr']);
+        attempt(`Status ${STATUS.inReview} #${number}`, () => {
+          setInReview(issue);
+          toReview.push(number);
+        });
       };
       attempt(`Xử lý issue #${number}`, () => {
         if (!manualFlow) return handle();
@@ -440,6 +462,11 @@ const commands = {
           throw error;
         }
       });
+    }
+    // Status đổi bằng GITHUB_TOKEN không kích hoạt workflow khác; workflow_dispatch thì có.
+    if (manualFlow && toReview.length) {
+      attempt('Chạy Claude Review PRs', () => gh(['workflow', 'run', 'claude-review.yml', '--ref', 'main']));
+      console.log(`Đã yêu cầu Claude Review PRs cho ${toReview.map((n) => `#${n}`).join(', ')}.`);
     }
   },
 };
