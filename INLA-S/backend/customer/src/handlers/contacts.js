@@ -63,6 +63,7 @@ async function update(event) {
     data,
     existing
   );
+  if (!contact) return fail(404, "NOT_FOUND", "Contact not found.");
   return json(200, { contact });
 }
 
@@ -85,6 +86,7 @@ async function deactivate(event) {
   const existing = await contactService.getContact(loaded.customer.id, contactId);
   if (!existing) return fail(404, "NOT_FOUND", "Contact not found.");
   const contact = await contactService.deactivateContact(event, loaded.customer.id, contactId);
+  if (!contact) return fail(404, "NOT_FOUND", "Contact not found.");
   return json(200, { contact });
 }
 
