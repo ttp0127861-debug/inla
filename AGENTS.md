@@ -48,7 +48,7 @@ Sửa màn hình: đọc thêm `INLA-S/document/ui/{MODULE}/{NN}/`. Viết SQL: 
 - Kiểm tra quyền khi presign ở `s3`: user đang xử lý riêng, không báo.
 - File trùng tên cùng dòng và section thì **ghi đè** là cố ý; không thêm UUID vào `storageKey`.
 - Mỗi module sở hữu `openapi.yaml`; `backend/api-spec.yaml` và `api-spec:merge` là legacy.
-- Không dùng Figma, không thêm E2E, không đổi framework UI/CSS/state.
+- Không dùng Figma, không đổi framework UI/CSS/state. Không thêm E2E trong `frontend/`; SIT Playwright chỉ ở `INLA-S/sit/`, chạy tay trên dev (workflow `sit.yml`).
 - `SharedPages.tsx` là trang mẫu; dữ liệu cứng trong đó không phải lỗi.
 
 ## Kiểm tra

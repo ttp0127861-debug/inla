@@ -1,0 +1,6 @@
+# Tài khoản dùng cho SIT. Chép thành env/.accounts (đã gitignore) rồi điền mật khẩu thật.
+# Mỗi dòng: role=email:password (mật khẩu được chứa dấu ':'). Dòng trống và dòng bắt đầu bằng # bị bỏ qua.
+# sales: chủ các nháp SIT tạo ra. sales2: Sales khác (kiểm 404 và không thấy nút xóa). admin: không được xóa nháp.
+sales=test.sales@inla.vn:<mật khẩu>
+sales2=<email sales thứ hai>:<mật khẩu>
+admin=test.admin@inla.vn:<mật khẩu>

@@ -1,0 +1,27 @@
+import { defineConfig, devices } from "@playwright/test";
+import { storageStatePath } from "./lib/accounts.ts";
+
+/**
+ * SIT chạy trên môi trường dev đã deploy (CloudFront + API Gateway + Neon + S3 thật).
+ * Một worker: các test dùng chung tài khoản và quota 99 mã nháp/Sales/ngày.
+ */
+export default defineConfig({
+  testDir: "tests",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 180_000,
+  expect: { timeout: 15_000 },
+  globalSetup: "./lib/global-setup.ts",
+  reporter: [["list"], ["html", { open: "never" }]],
+  use: {
+    baseURL: process.env.SIT_BASE_URL || "https://d2i3ye055vm13o.cloudfront.net",
+    storageState: storageStatePath("sales"),
+    locale: "vi-VN",
+    timezoneId: "Asia/Ho_Chi_Minh",
+    trace: "retain-on-failure",
+    video: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } } }],
+});

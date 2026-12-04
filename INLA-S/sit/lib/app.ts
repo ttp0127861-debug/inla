@@ -1,0 +1,113 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+export const CODE_RE = /QUO-\d{6}-\d{3}-\d{2}/;
+
+/** Tiền tố tên SP của mỗi lần chạy, để lọc dữ liệu SIT trên dev. */
+export const RUN_TAG = `SIT-${process.env.GITHUB_RUN_ID || new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
+
+export function toast(page: Page, text: string | RegExp): Locator {
+  return page.getByText(text).first();
+}
+
+/** Mở form tạo nháp và chọn khách hàng (`SIT_CUSTOMER_QUERY`, mặc định khách đầu tiên có người liên hệ chính). */
+export async function openNewDraft(page: Page): Promise<void> {
+  await page.goto("/quotations/new");
+  const customer = page.getByRole("combobox", { name: /Tìm khách hàng|Nhập tên hoặc mã KH/ });
+  await expect(customer).toBeEnabled();
+  await customer.click();
+  const query = process.env.SIT_CUSTOMER_QUERY?.trim();
+  if (query) await customer.fill(query);
+  const option = page.getByRole("option").filter({ hasNotText: /Không có|Không tìm thấy/ }).first();
+  await expect(option, "Sales test cần ít nhất một khách hàng có người liên hệ chính").toBeVisible({ timeout: 20_000 });
+  await option.click();
+  await pickContactIfNeeded(page);
+  await expect(page.getByRole("button", { name: "Thêm dòng SKU" })).toBeVisible();
+}
+
+/** Khách có nhiều người liên hệ thì phải chọn tay; một người thì form tự chọn. */
+export async function pickContactIfNeeded(page: Page): Promise<void> {
+  const select = page.locator("select").filter({ has: page.locator("option", { hasText: "Chọn người liên hệ" }) });
+  await page.waitForTimeout(500);
+  if ((await select.count()) === 0) return;
+  await expect(select.locator("option").nth(1)).toBeAttached({ timeout: 15_000 });
+  const value = await select.locator("option").nth(1).getAttribute("value");
+  if (value) await select.selectOption(value);
+}
+
+/** Dòng SKU thứ `index` (0-based) trong bảng tóm tắt BM02. */
+export function lineRow(page: Page, index: number): Locator {
+  return page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).nth(index).locator("xpath=ancestor::tr[1]");
+}
+
+export async function fillLine(page: Page, index: number, values: { name?: string; quantity?: string }): Promise<void> {
+  const row = lineRow(page, index);
+  if (values.name !== undefined) await row.getByLabel("Tên SP", { exact: true }).fill(values.name);
+  if (values.quantity !== undefined) await row.getByLabel("Số lượng", { exact: true }).fill(values.quantity);
+}
+
+export async function addLine(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Thêm dòng SKU" }).click();
+}
+
+export async function expandLine(page: Page, index: number): Promise<void> {
+  const toggle = page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).nth(index);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
+export async function collapseLine(page: Page, index: number): Promise<void> {
+  const toggle = page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).nth(index);
+  if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+}
+
+export async function removeLine(page: Page, index: number): Promise<void> {
+  await page.getByRole("button", { name: "Xóa SKU" }).nth(index).click();
+}
+
+/**
+ * Ô chọn file của dòng đang mở. Chỉ dùng khi đúng một dòng đang mở,
+ * vì mỗi dòng mở có một ô «Đính kèm file».
+ */
+export async function attachToOpenLine(page: Page, paths: string[]): Promise<void> {
+  const input = page.getByLabel("Đính kèm file", { exact: true });
+  await expect(input).toHaveCount(1);
+  await input.setInputFiles(paths);
+}
+
+export function saveDraftButton(page: Page): Locator {
+  return page.getByRole("button", { name: "Lưu nháp", exact: true });
+}
+
+export function submitButton(page: Page): Locator {
+  return page.getByRole("button", { name: "Lưu & xử lý", exact: true });
+}
+
+/** Bấm Lưu nháp, chờ về dashboard và toast thành công; trả mã báo giá. */
+export async function saveDraftAndWait(page: Page, timeout = 60_000): Promise<string> {
+  await saveDraftButton(page).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  const ok = toast(page, /Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./);
+  await expect(ok).toBeVisible({ timeout });
+  const code = (await ok.textContent())?.match(CODE_RE)?.[0];
+  if (!code) throw new Error("Không đọc được mã báo giá từ toast.");
+  return code;
+}
+
+export async function openEdit(page: Page, code: string): Promise<void> {
+  await page.goto(`/quotations/${code}/edit`);
+  await expect(page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).first()).toBeVisible({ timeout: 30_000 });
+}
+
+/** Xóa nháp qua UI dashboard (nút «Xóa nháp» → hộp xác nhận → «Xóa»). Dùng để dọn dữ liệu cuối test. */
+export async function deleteDraftViaDashboard(page: Page, code: string): Promise<void> {
+  await page.goto("/dashboard");
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.getByRole("button", { name: "Xóa nháp" }).click();
+  await expect(page.getByRole("heading", { name: "Xác nhận xóa nháp" })).toBeVisible();
+  const done = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/quotations/${code}`));
+  await page.getByRole("button", { name: "Xóa", exact: true }).click();
+  expect((await done).status()).toBe(204);
+  await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(0);
+}

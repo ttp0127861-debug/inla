@@ -1,0 +1,19 @@
+{
+  "name": "inla-s-sit",
+  "private": true,
+  "description": "SIT Playwright cho INLA-S, chạy tay trên môi trường dev đã deploy (không phải test của frontend).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

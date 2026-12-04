@@ -2667,6 +2667,7 @@ export function Bm02LineItemsEditor({
   ) => (
     <input
       className={`${inputClass} ${extraClass} ${showError ? errorClass : ""}`}
+      aria-label={BM02_FIELD_META[field]?.label}
       aria-invalid={showError || undefined}
       value={field === "fluteType" ? value.toUpperCase() : value}
       inputMode={numericOnly ? "numeric" : undefined}

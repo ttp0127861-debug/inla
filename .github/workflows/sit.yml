@@ -1,0 +1,83 @@
+name: SIT Lưu nháp
+
+# SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy. Chỉ chạy tay.
+# Cần secret SIT_ACCOUNTS: toàn bộ nội dung file INLA-S/sit/env/.accounts (role=email:password, gồm sales, sales2, admin).
+# Mỗi test tự xóa nháp nó tạo qua UI, nhưng vẫn tốn số NN trong quota 99 mã/Sales/ngày (mã không dùng lại).
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'URL frontend cần test'
+        required: false
+        default: 'https://d2i3ye055vm13o.cloudfront.net'
+      grep:
+        description: 'Chỉ chạy test có tên khớp regex (vd. "A2|F1", "B\d"); để trống = chạy tất cả'
+        required: false
+        default: ''
+      customer_query:
+        description: 'Từ khóa tìm khách hàng cho nháp test (để trống = khách đầu tiên có người liên hệ chính)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# Các lần chạy dùng chung tài khoản test: không chạy song song.
+concurrency:
+  group: sit
+  cancel-in-progress: false
+
+jobs:
+  sit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: INLA-S/sit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_ACCOUNTS: ${{ secrets.SIT_ACCOUNTS != '' }}
+        run: '[ "$HAS_ACCOUNTS" = true ] || { echo "::error::Thiếu secret SIT_ACCOUNTS"; exit 1; }'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Write accounts file
+        env:
+          SIT_ACCOUNTS: ${{ secrets.SIT_ACCOUNTS }}
+        run: |
+          umask 077
+          printf '%s\n' "$SIT_ACCOUNTS" > env/.accounts
+      - name: Run SIT
+        env:
+          SIT_BASE_URL: ${{ inputs.base_url }}
+          SIT_GREP: ${{ inputs.grep }}
+          SIT_CUSTOMER_QUERY: ${{ inputs.customer_query }}
+          SIT_API_URL: ${{ vars.SIT_API_URL }}
+          SIT_ATTACHMENTS_BUCKET: ${{ vars.QUOTATION_ATTACHMENTS_BUCKET }}
+        run: |
+          if [ -n "$SIT_GREP" ]; then
+            npx playwright test --grep "$SIT_GREP"
+          else
+            npx playwright test
+          fi
+      - name: Remove credentials
+        if: always()
+        run: rm -rf env/.accounts .auth
+      # Trace có header Authorization (access token sống khoảng 1 giờ); giữ ngắn.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: sit-report
+          path: |
+            INLA-S/sit/playwright-report
+            INLA-S/sit/test-results
+          retention-days: 7
+          if-no-files-found: ignore
