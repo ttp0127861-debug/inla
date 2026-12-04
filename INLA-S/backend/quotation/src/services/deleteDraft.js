@@ -1,6 +1,7 @@
 const { runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { quotationCode } = require("../lib/quotationKey");
+const { requestQuotationObjectsCleanup } = require("./storageCleanup");
 
 const LINE_CHILD_TABLES = [
   "quotation_line_items_rnd_print_plates",
@@ -65,6 +66,8 @@ async function hardDeleteDraftQuotation(event, row) {
   if (!deleted?.rows?.[0]) {
     return fail(409, "CONFLICT", "Only draft quotations can be deleted.");
   }
+  // Sau khi DB commit: dọn file S3 qua Lambda s3; lỗi chỉ ghi log.
+  await requestQuotationObjectsCleanup(code);
   return null;
 }
 

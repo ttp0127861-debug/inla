@@ -45,6 +45,7 @@ locals {
     put_line_item_rnd          = "PUT /quotations/{code}/line-items/{lineNumber}/rnd"
     create_quotation           = "POST /quotations"
     update_quotation           = "PUT /quotations/{code}"
+    delete_quotation_draft     = "DELETE /quotations/{code}"
     cancel_quotation           = "POST /quotations/{code}/cancel"
     submit_quotation           = "POST /quotations/{code}/submit"
     resubmit_prepare           = "POST /quotations/{code}/resubmit/prepare"
@@ -289,6 +290,22 @@ resource "aws_iam_role_policy_attachment" "quotation_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+# Chỉ được gọi Lambda s3 (dọn file khi xóa nháp); không có quyền S3.
+data "aws_iam_policy_document" "quotation_invoke_s3" {
+  statement {
+    sid       = "InvokeS3LambdaForDraftCleanup"
+    effect    = "Allow"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.s3.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "quotation_invoke_s3" {
+  name   = "${local.name_prefix}-quotation-invoke-s3"
+  role   = aws_iam_role.quotation.id
+  policy = data.aws_iam_policy_document.quotation_invoke_s3.json
+}
+
 resource "aws_cloudwatch_log_group" "quotation" {
   name              = "/aws/lambda/${local.name_prefix}-quotation"
   retention_in_days = 14
@@ -308,10 +325,13 @@ resource "aws_lambda_function" "quotation" {
     variables = {
       DATABASE_URL        = local.database_url
       ATTACHMENTS_ENABLED = "true"
+      # Xóa nháp gọi Lambda s3 (bất đồng bộ) để dọn quotations/{code}/; quotation không dùng S3 trực tiếp.
+      S3_LAMBDA_NAME = aws_lambda_function.s3.function_name
     }
   }
 
   depends_on = [
+    aws_iam_role_policy.quotation_invoke_s3,
     aws_iam_role_policy_attachment.quotation_logs,
     aws_cloudwatch_log_group.quotation,
   ]

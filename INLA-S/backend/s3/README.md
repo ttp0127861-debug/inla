@@ -23,6 +23,20 @@ Do **not** set `AWS_REGION` on Lambda unless product docs require it; the runtim
 |--------|------|----------|
 | POST | `/storage/presign` | `POST /storage/presign` |
 
+## Internal invoke (no route): delete a quotation's objects
+
+When a SALES owner deletes a draft, the quotation Lambda (after its DB transaction commits) calls this Lambda directly with the Lambda Invoke API, `InvocationType: "Event"`. It does not go through API Gateway. The event has **no** `routeKey`:
+
+```json
+{ "source": "inla.quotation", "action": "deleteQuotationObjects", "quotationCode": "QUO-261201-963-01" }
+```
+
+- Deletes every object under `quotations/{quotationCode}/` in the attachments bucket (`ListObjectsV2` + `DeleteObjects`), including soft-deleted and never-confirmed uploads.
+- `quotationCode` must match `QUO-YYMMDD-XXX-NN`, and `quotations/` must be in `ALLOWED_KEY_PREFIXES`; otherwise the event is logged and dropped (`{ ok: false }`, no retry).
+- An S3 error is thrown so Lambda retries the async event (default 2 retries).
+- Only the quotation Lambda role has `lambda:InvokeFunction` on this function (terraform `api/`). API Gateway events always carry `routeKey`, so browsers cannot reach this branch.
+- IAM: `s3:ListBucket` (prefix `quotations/*`) and `s3:DeleteObject` on `quotations/*`.
+
 ## Object key convention (client-built)
 
 Typical quotation attachment path:

@@ -2,8 +2,11 @@ const { fail, mapError } = require("./lib/http");
 const { requireAuthenticated } = require("./middleware/auth");
 const { storageEnvFailure } = require("./services/storagePolicy");
 const presign = require("./handlers/presign");
+const internal = require("./handlers/internal");
 
 exports.handler = async (event) => {
+  // Lambda quotation gọi trực tiếp (xóa nháp → dọn file); lỗi S3 ném ra để Lambda thử lại, không đổi thành HTTP.
+  if (internal.isInternalEvent(event)) return internal.handle(event);
   try {
     const key = event.routeKey;
     if (key === "POST /storage/presign") {

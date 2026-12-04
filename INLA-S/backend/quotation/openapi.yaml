@@ -175,6 +175,8 @@ paths:
         Removes dependent rows (lines, cycle payloads, tasks, attachments, history) in one transaction;
         does not delete shared `quotation_source_images` / customer or contact images referenced elsewhere.
         `quotations_snapshot` rows cascade with the quotation.
+        After the transaction commits, asynchronously invokes the `backend/s3` Lambda (Lambda Invoke, not HTTP API)
+        to delete every S3 object under `quotations/{code}/`. Invoke failure is logged only; the response stays **204**.
       responses:
         "204":
           description: Draft deleted

@@ -27,6 +27,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
+call "%~dp0s3\deploy-s3-api.bat" package
+if errorlevel 1 (
+    echo s3 package failed.
+    pause
+    exit /b 1
+)
+
 if not defined DATABASE_URL (
     echo DATABASE_URL is not set. Set Neon connection string before deploy, e.g.:
     echo   set DATABASE_URL=postgresql://...

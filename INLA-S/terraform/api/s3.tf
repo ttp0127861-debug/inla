@@ -9,6 +9,19 @@ data "aws_iam_policy_document" "s3_storage" {
     ]
     resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*"]
   }
+
+  # Xóa nháp: liệt kê object dưới quotations/{code}/ để xóa hàng loạt (event nội bộ từ Lambda quotation).
+  statement {
+    sid       = "ListQuotationAttachmentPrefixes"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.quotation_attachments.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["quotations/*"]
+    }
+  }
 }
 
 resource "aws_iam_role" "s3" {

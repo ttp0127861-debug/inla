@@ -8,6 +8,7 @@ Node.js ≥ 20 (CommonJS) Lambda for quotation MVP (workflow, tasks, role payloa
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres (same as `backend/db` migrations). |
 | `ATTACHMENTS_ENABLED` | No | Set `true` to enforce ATT-009–011 minimum attachments on QA/R&D/consolidation **complete**. |
+| `S3_LAMBDA_NAME` | No | Name of the `backend/s3` Lambda. Draft delete invokes it asynchronously to remove `quotations/{code}/` objects; unset = objects are left and a warning is logged. |
 
 S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lambda only stores attachment metadata (`POST …/attachments/confirm`, list, soft-delete).
 

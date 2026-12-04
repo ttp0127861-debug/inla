@@ -16,6 +16,18 @@ const stubs = {
     CognitoIdentityProviderClient: class CognitoIdentityProviderClient {},
     GetUserCommand: class GetUserCommand {},
   },
+  "@aws-sdk/client-lambda": {
+    LambdaClient: class LambdaClient {
+      async send() {
+        throw new Error("Lambda invoke is not used by these tests");
+      }
+    },
+    InvokeCommand: class InvokeCommand {
+      constructor(input) {
+        this.input = input;
+      }
+    },
+  },
 };
 
 const original = Module.prototype.require;
