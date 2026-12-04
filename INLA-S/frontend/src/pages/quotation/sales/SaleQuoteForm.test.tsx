@@ -64,14 +64,41 @@ vi.mock("../LineItemsEditor", () => ({
   LineItemsEditor: (props: {
     rows: { itemName: string; quantity: string }[];
     onChange: (rows: unknown[]) => void;
-    ensureQuotationForUpload: () => Promise<string | null>;
   }) => (
     <div data-testid="line-items-editor">
       <button onClick={() => props.onChange(props.rows.map((r) => ({ ...r, itemName: "" })).map((r) => ({ ...r, quantity: "5" })))}>
         set-qty-ok
       </button>
       <button onClick={() => props.onChange(props.rows.map((r) => ({ ...r, quantity: "abc" })))}>set-qty-abc</button>
-      <button onClick={() => void props.ensureQuotationForUpload()}>ensure-draft</button>
+      <button
+        onClick={() =>
+          props.onChange(
+            props.rows.map((r, i) =>
+              i === 0
+                ? {
+                    ...r,
+                    attachments: {
+                      existing: [],
+                      removedStorageKeys: [],
+                      staged: [
+                        {
+                          key: "s1",
+                          file: new File(["x"], "anh.png", { type: "image/png" }),
+                          fileName: "anh.png",
+                          mimeType: "image/png",
+                          size: 1,
+                          previewUrl: "",
+                        },
+                      ],
+                    },
+                  }
+                : r,
+            ),
+          )
+        }
+      >
+        stage-file
+      </button>
     </div>
   ),
 }));
@@ -213,7 +240,7 @@ describe("SaleQuoteForm", () => {
       expect(job.code).toBeNull();
       expect(job.uploads).toEqual([]);
       expect(job.deletes).toEqual([]);
-      expect(job.body).not.toHaveProperty("attachments");
+      expect(job.body.lineItems[0].attachments).toEqual([]);
       expect(job.body.lineItems).toHaveLength(1);
       expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
       expect(createQuotation).not.toHaveBeenCalled();
@@ -239,18 +266,27 @@ describe("SaleQuoteForm", () => {
       expect(screen.getByText("SKU dòng 1: sai định dạng SL.")).toBeInTheDocument();
     });
 
-    it("tạo mới đã có nháp từ upload: enqueue edit với mã đó, không createQuotation thêm", async () => {
-      createQuotation.mockResolvedValue({ quotation: { code: "QUO-NEW", currentCycleId: null, clonedFromSnapshotId: null } });
+    it("chọn file ở màn tạo mới: không gọi createQuotation, form dirty, Lưu nháp gửi attachments + uploads", async () => {
+      await renderCreate();
+      fireEvent.click(screen.getByText("stage-file"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      expect(createQuotation).not.toHaveBeenCalled();
+      fireEvent.click(draftButton());
+      expect(createQuotation).not.toHaveBeenCalled();
+      const job = enqueueDraftSave.mock.calls[0]![0];
+      expect(job.mode).toBe("create");
+      expect(job.body.lineItems[0].attachments).toEqual([{ fileName: "anh.png", mimeType: "image/png", size: 1 }]);
+      expect(job.uploads).toMatchObject([{ lineNumber: 1, fileName: "anh.png", contentType: "image/png" }]);
+      expect(job.deletes).toEqual([]);
+    });
+
+    it("có file chờ: Lưu & xử lý disabled với tooltip yêu cầu lưu nháp trước", async () => {
       await renderCreate();
       fireEvent.click(screen.getByText("set-qty-ok"));
-      await waitFor(() => expect(draftButton()).toBeEnabled());
-      fireEvent.click(screen.getByText("ensure-draft"));
-      await waitFor(() => expect(createQuotation).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(screen.getByTestId("line-items-editor")).toBeInTheDocument());
-      fireEvent.click(draftButton());
-      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
-      expect(enqueueDraftSave.mock.calls[0]![0]).toMatchObject({ mode: "edit", code: "QUO-NEW" });
-      expect(createQuotation).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeEnabled());
+      fireEvent.click(screen.getByText("stage-file"));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeDisabled());
+      expect(screen.getByText("Lưu nháp trước khi gửi xử lý.")).toBeInTheDocument();
     });
 
     it("sửa nháp: enqueue edit với mã URL", async () => {

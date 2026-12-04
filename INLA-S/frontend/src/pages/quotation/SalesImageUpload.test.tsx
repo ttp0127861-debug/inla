@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationAttachment } from "../../api/quotations";
+import * as quotationsApi from "../../api/quotations";
+import { showToast } from "../../components/ui/toast";
 import { downloadStoredAttachment } from "../../lib/attachmentDownload";
 import { SalesImageUpload } from "./SalesImageUpload";
 
@@ -13,6 +15,8 @@ vi.mock("../../api/quotations", async (importOriginal) => {
     uploadAttachmentFile: vi.fn(),
   };
 });
+
+vi.mock("../../components/ui/toast", () => ({ showToast: vi.fn() }));
 
 vi.mock("../../lib/attachmentDownload", () => ({ downloadStoredAttachment: vi.fn() }));
 
@@ -115,5 +119,94 @@ describe("SalesImageUpload attachment list", () => {
     expect(downloadStoredAttachment).not.toHaveBeenCalled();
     expect(click).toHaveBeenCalledTimes(1);
     click.mockRestore();
+  });
+});
+
+
+describe("SalesImageUpload surface nháp (điều khiển, không gọi API)", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.mocked(showToast).mockReset();
+    vi.mocked(quotationsApi.listSalesLineAttachments).mockReset();
+    vi.mocked(quotationsApi.deleteAttachment).mockReset();
+    vi.mocked(quotationsApi.uploadAttachmentFile).mockReset();
+  });
+
+  function renderDraft(props: Partial<React.ComponentProps<typeof SalesImageUpload>> = {}) {
+    const handlers = {
+      onStage: vi.fn(),
+      onUnstage: vi.fn(),
+      onRemoveExisting: vi.fn(),
+    };
+    const view = render(
+      <SalesImageUpload
+        embedded
+        canMutate
+        existing={[salesFile()]}
+        staged={[]}
+        removedStorageKeys={[]}
+        {...handlers}
+        {...(props as object)}
+      />,
+    );
+    const input = view.container.querySelector('input[type="file"]') as HTMLInputElement;
+    return { ...handlers, input };
+  }
+
+  function expectNoApiCall() {
+    expect(quotationsApi.listSalesLineAttachments).not.toHaveBeenCalled();
+    expect(quotationsApi.deleteAttachment).not.toHaveBeenCalled();
+    expect(quotationsApi.uploadAttachmentFile).not.toHaveBeenCalled();
+  }
+
+  it("hiện file đã lưu từ prop existing, chỉ có dung lượng, không gọi API", () => {
+    renderDraft();
+    expect(screen.getByText("yeu-cau-khach.pdf")).toBeInTheDocument();
+    expect(screen.queryByText(uploadedAtLabel(UPLOADED_AT))).not.toBeInTheDocument();
+    expectNoApiCall();
+  });
+
+  it("existing null → Đang tải danh sách file…", () => {
+    renderDraft({ existing: null });
+    expect(screen.getByText("Đang tải danh sách file…")).toBeInTheDocument();
+  });
+
+  it("chọn file → onStage với tên đã chuẩn hóa, không gọi API", async () => {
+    const { input, onStage } = renderDraft({ existing: [] });
+    fireEvent.change(input, { target: { files: [new File(["x"], "Ảnh mẫu 01.png", { type: "image/png" })] } });
+    await waitFor(() => expect(onStage).toHaveBeenCalledTimes(1));
+    expect(onStage.mock.calls[0]![0].map((s: { fileName: string }) => s.fileName)).toEqual(["Ảnh-mẫu-01.png"]);
+    expectNoApiCall();
+  });
+
+  it("ảnh 11 MB → toast lỗi, không stage", async () => {
+    const { input, onStage } = renderDraft({ existing: [] });
+    const big = new File(["x"], "to.png", { type: "image/png" });
+    Object.defineProperty(big, "size", { value: 11 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [big] } });
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(vi.mocked(showToast).mock.calls[0]![0]).toMatch(/vượt quá 10 MB/);
+    expect(onStage.mock.calls.every((c) => c[0].length === 0)).toBe(true);
+    expectNoApiCall();
+  });
+
+  it("chọn 6 file → chỉ nhận đủ 5", async () => {
+    const { input, onStage } = renderDraft({ existing: [] });
+    const files = [1, 2, 3, 4, 5, 6].map((n) => new File(["x"], `a${n}.png`, { type: "image/png" }));
+    fireEvent.change(input, { target: { files } });
+    await waitFor(() => expect(onStage).toHaveBeenCalledTimes(1));
+    expect(onStage.mock.calls[0]![0]).toHaveLength(5);
+  });
+
+  it("xóa file đã lưu → onRemoveExisting(storageKey), không gọi API", () => {
+    const { onRemoveExisting } = renderDraft();
+    fireEvent.click(screen.getByTitle("Xóa"));
+    expect(onRemoveExisting).toHaveBeenCalledWith("key");
+    expectNoApiCall();
+  });
+
+  it("file đã lưu bị đánh dấu xóa thì ẩn khỏi danh sách", () => {
+    renderDraft({ removedStorageKeys: ["key"] });
+    expect(screen.queryByText("yeu-cau-khach.pdf")).not.toBeInTheDocument();
   });
 });

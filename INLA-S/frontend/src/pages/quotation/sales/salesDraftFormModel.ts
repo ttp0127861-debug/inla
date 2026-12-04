@@ -1,7 +1,7 @@
 import type { ApiCustomer } from "../../../api/customers";
 import type { QuotationDraftSaveBody } from "../../../api/quotations";
 import { lineItemsToDraftInput } from "../../../lib/bm02LineItems";
-import { attachmentsSignature } from "../../../lib/quotationAttachmentUpload";
+import { attachmentsSignature, lineAttachmentsBody } from "../../../lib/quotationAttachmentUpload";
 import { emptyLineItemDraft, type LineItemDraft } from "../../../lib/lineItems";
 
 export type SalesFormState = {
@@ -44,7 +44,11 @@ export function salesBodyFromForm(form: SalesFormState): QuotationDraftSaveBody 
   return {
     customerId,
     contactId,
-    lineItems: lineItemsToDraftInput(form.lineItems),
+    lineItems: lineItemsToDraftInput(form.lineItems).map((input, i) => {
+      const row = form.lineItems[i]!;
+      const attachments = row.salesDetailLoaded ? lineAttachmentsBody(row) : undefined;
+      return attachments ? { ...input, attachments } : input;
+    }),
     printingDescription: nullIfBlank(form.printingDescription),
     deliveryLocation: nullIfBlank(form.deliveryLocation),
     desiredDeliveryTime: nullIfBlank(form.desiredDeliveryTime),

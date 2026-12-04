@@ -54,6 +54,7 @@ import {
   firstInvalidBm02SummaryStep,
   invalidFieldsForBm02Row,
 } from "../../lib/bm02LineItems";
+import type { LineAttachmentsState } from "../../lib/quotationAttachmentUpload";
 import { SalesImageUpload } from "./SalesImageUpload";
 
 const inputClass =
@@ -381,10 +382,7 @@ type Props = {
   disabled?: boolean;
   onFieldValidationBlur?: (lineNumber: number, row: Bm02LineItemDraft) => void;
   quotationCode?: string | null;
-  attachmentCycleId?: string;
   canUploadImages?: boolean;
-  formValidForUpload?: boolean;
-  ensureQuotationForUpload?: () => Promise<string | null>;
   /** Override GET `.../line-items/{n}/sales` (default: `getQuotationLineItemSales(quotationCode, n)`). */
   loadLineSalesDetail?: (lineNumber: number) => Promise<QuotationLineItemSales>;
   /** Số dòng lớn nhất đã lưu ở server (sửa nháp); dòng mới không tái dùng số này. */
@@ -1623,15 +1621,11 @@ function ExpandedRowPanel({
   updateRow,
   productionColWidthsRem,
   onProductionColResize,
-  quotationCode,
-  attachmentCycleId,
   canUploadImages,
-  formValidForUpload,
-  ensureQuotationForUpload,
+  patchAttachments,
+  existingOverride,
   onFieldBlur,
   valuesLoading,
-  attachmentsCache,
-  onAttachmentsCache,
   detailLoadError,
   onRetryLoadDetail,
 }: {
@@ -1651,15 +1645,12 @@ function ExpandedRowPanel({
   updateRow: (index: number, patch: Partial<Bm02LineItemDraft>) => void;
   productionColWidthsRem: number[];
   onProductionColResize: (colIndex: number, widthRem: number) => void;
-  quotationCode?: string | null;
-  attachmentCycleId?: string;
   canUploadImages?: boolean;
-  formValidForUpload?: boolean;
-  ensureQuotationForUpload?: () => Promise<string | null>;
+  patchAttachments: (lineNumber: number, fn: (a: LineAttachmentsState) => LineAttachmentsState) => void;
+  /** Màn chỉ xem: file từ GET sales khi `onChange` không được gọi. */
+  existingOverride?: QuotationAttachment[];
   onFieldBlur?: () => void;
   valuesLoading?: boolean;
-  attachmentsCache?: QuotationAttachment[];
-  onAttachmentsCache?: (attachments: QuotationAttachment[]) => void;
   detailLoadError?: boolean;
   onRetryLoadDetail?: () => void;
 }) {
@@ -2210,14 +2201,27 @@ function ExpandedRowPanel({
 
         <SalesImageUpload
           embedded
-          quotationCode={quotationCode ?? null}
-          cycleId={attachmentCycleId}
-          lineNumber={lineNumber}
-          attachmentsCache={attachmentsCache}
-          onAttachmentsCache={onAttachmentsCache}
           canMutate={Boolean(canUploadImages)}
-          formValidForUpload={Boolean(formValidForUpload)}
-          ensureQuotationCode={ensureQuotationForUpload}
+          existing={row.attachments.existing ?? existingOverride ?? null}
+          staged={row.attachments.staged}
+          removedStorageKeys={row.attachments.removedStorageKeys}
+          onStage={(staged) => patchAttachments(lineNumber, (a) => ({ ...a, staged }))}
+          onUnstage={(key) =>
+            patchAttachments(lineNumber, (a) => ({ ...a, staged: a.staged.filter((s) => s.key !== key) }))
+          }
+          onRemoveExisting={(storageKey) =>
+            patchAttachments(lineNumber, (a) =>
+              a.removedStorageKeys.includes(storageKey)
+                ? a
+                : { ...a, removedStorageKeys: [...a.removedStorageKeys, storageKey] },
+            )
+          }
+          onRestoreExisting={(storageKey) =>
+            patchAttachments(lineNumber, (a) => ({
+              ...a,
+              removedStorageKeys: a.removedStorageKeys.filter((k) => k !== storageKey),
+            }))
+          }
         />
       </div>
       </div>
@@ -2231,10 +2235,7 @@ export function Bm02LineItemsEditor({
   disabled,
   onFieldValidationBlur,
   quotationCode = null,
-  attachmentCycleId,
   canUploadImages = false,
-  formValidForUpload = false,
-  ensureQuotationForUpload,
   loadLineSalesDetail,
   maxSavedLineNumber,
   extraInvalidFields,
@@ -2581,7 +2582,11 @@ export function Bm02LineItemsEditor({
 
       void fetchLineSalesDetail(lineNumber)
         .then((sales) => {
-          if (!disabled) {
+          if (disabled) {
+            if (sales.attachments) {
+              setAttachmentsByLine((prev) => ({ ...prev, [lineNumber]: sales.attachments ?? [] }));
+            }
+          } else {
             onChange(
               rowsRef.current.map((row) =>
                 row.lineNumber === lineNumber ? mergeLineSalesDetailIntoRow(row, sales) : row,
@@ -2611,6 +2616,14 @@ export function Bm02LineItemsEditor({
       }
       return next;
     });
+  };
+
+  const patchAttachments = (lineNumber: number, fn: (a: LineAttachmentsState) => LineAttachmentsState) => {
+    onChange(
+      rowsRef.current.map((row) =>
+        row.lineNumber === lineNumber ? { ...row, attachments: fn(row.attachments) } : row,
+      ),
+    );
   };
 
   const updateRow = (index: number, patch: Partial<Bm02LineItemDraft>) => {
@@ -2807,21 +2820,11 @@ export function Bm02LineItemsEditor({
                               updateRow={updateRow}
                               productionColWidthsRem={productionColWidthsRem}
                               onProductionColResize={resizeProductionCol}
-                              quotationCode={quotationCode}
-                              attachmentCycleId={attachmentCycleId}
                               canUploadImages={canUploadImages}
-                              formValidForUpload={formValidForUpload}
-                              ensureQuotationForUpload={ensureQuotationForUpload}
+                              patchAttachments={patchAttachments}
+                              existingOverride={attachmentsByLine[row.lineNumber]}
                               onFieldBlur={() => emitFieldBlur(row.lineNumber)}
                               valuesLoading={lineSalesLoad[row.lineNumber] === "loading"}
-                              attachmentsCache={
-                                row.lineNumber in attachmentsByLine
-                                  ? attachmentsByLine[row.lineNumber]
-                                  : undefined
-                              }
-                              onAttachmentsCache={(items) =>
-                                setAttachmentsByLine((prev) => ({ ...prev, [row.lineNumber]: items }))
-                              }
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
                               onRetryLoadDetail={() => {
                                 setLineSalesLoad((prev) => {
