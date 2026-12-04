@@ -133,10 +133,15 @@ test.describe("G. Quyền theo role trên nháp", () => {
       ["POST", "/director/decision", { lines: [{ lineNumber: 1, decision: "approved" }] }],
       ["POST", "/tasks/director_review/start", {}],
     ],
+    executor: [
+      ["PUT", "/executor/consolidation", {}],
+      ["PUT", "/executor/intake", {}],
+      ["POST", "/tasks/executor_consolidation/start", {}],
+    ],
   };
 
-  test("G-own @role QA, R&D, DIRECTOR: API nghiệp vụ của chính role trên nháp → 4xx (nháp chưa gửi, không hiện)", async ({ browser }) => {
-    for (const role of ["qa", "rnd", "director"] as const) {
+  test("G-own @role QA, R&D, DIRECTOR, EXECUTOR: API nghiệp vụ của chính role trên nháp → 4xx (nháp chưa gửi, không hiện)", async ({ browser }) => {
+    for (const role of ["qa", "rnd", "director", "executor"] as const) {
       const { page, close } = await pageAs(browser, role);
       try {
         for (const [method, suffix, payload] of ownMutations[role]) {

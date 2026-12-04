@@ -45,7 +45,7 @@ export async function cleanupDrafts(browser: Browser, codes: string[]): Promise<
   }
 }
 
-/** Page đăng nhập theo role khác (admin, director, qa, rnd, accounting), đóng khi test xong. */
+/** Page đăng nhập theo role khác (admin, director, executor, qa, rnd, accounting), đóng khi test xong. */
 export async function pageAs(browser: Browser, role: Role): Promise<{ page: Page; close: () => Promise<void> }> {
   const context = await browser.newContext({ storageState: storageStatePath(role) });
   const page = await context.newPage();

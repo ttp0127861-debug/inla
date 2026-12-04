@@ -7,7 +7,7 @@ Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Kh�
 ## Trước khi chạy
 
 1. Dev đã deploy bản cần test: migrate, `backend/deploy-api.bat`, `frontend/deploy-frontend.bat`.
-2. Tài khoản: `env/dev/.accounts` (đã commit) chỉ ghi `role=email`, mỗi nhóm Cognito một tài khoản `test.*@inla.vn`: `sales`, `admin`, `director`, `qa`, `rnd`, `accounting`. **Mật khẩu dùng chung** lấy từ biến `SIT_USER_PWD`, không ghi vào file (file có mật khẩu bị từ chối).
+2. Tài khoản: `env/dev/.accounts` (đã commit) chỉ ghi `role=email`, mỗi nhóm Cognito một tài khoản `test.*@inla.vn`: `sales`, `admin`, `director`, `executor`, `qa`, `rnd`, `accounting`. **Mật khẩu dùng chung** lấy từ biến `SIT_USER_PWD`, không ghi vào file (file có mật khẩu bị từ chối).
    - `sales` (`test.sales@inla.vn`) là chủ các nháp SIT tạo ra. Cần ít nhất một khách hàng đang hoạt động, có người liên hệ chính và quan hệ Sales với tài khoản này, **và** ít nhất một khách có từ 2 người liên hệ đang hoạt động (A6). Trên dev hiện có 2 khách đạt điều kiện này.
    - Các role còn lại kiểm không tạo, sửa, xóa, xem được nháp (nhóm F, G).
    - Chưa có Sales thứ hai nên **chưa kiểm được «Sales khác không thấy nháp» (404 theo chủ sở hữu)**. Tạo thêm `test.sales2@inla.vn` (nhóm SALES) nếu cần phủ case này.
@@ -77,7 +77,7 @@ Ngoài T19:
 |---|---|
 | Lưu nháp | A4 không file: không presign · A10 bỏ file đã stage, Hủy không lưu · B2 chưa đổi: khóa Lưu nháp |
 | File | C2 file thứ 6 bị chặn · C3 50 MB nhận, 50 MB + 1 byte chặn · C4 `.gif` bị chặn · C7 đủ 5 file, tên tiếng Việt được chuẩn hóa trong key · C8 upload lỗi một phần: toast, Thử lại chỉ upload file lỗi |
-| Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn · F2 DIRECTOR/QA/R&D/ACCOUNTING: không thấy, DELETE 403 · F3 ADMIN: DELETE 403 · F4 Hủy hộp xác nhận |
+| Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn · F2 DIRECTOR/EXECUTOR/QA/R&D/ACCOUNTING: không thấy, DELETE 403 · F3 ADMIN: DELETE 403 · F4 Hủy hộp xác nhận |
 
 ## Case bất thường
 
@@ -85,10 +85,10 @@ Ngoài T19:
 
 | Case | Role | Kỳ vọng |
 |---|---|---|
-| G-{role} UI | admin, director, qa, rnd, accounting | `/quotations/new` và `/quotations/{code}/edit` → `/shared/forbidden`; danh sách không có nháp, không có nút Xóa nháp; màn xem báo không tìm thấy, không lộ tên SP/file |
+| G-{role} UI | admin, director, executor, qa, rnd, accounting | `/quotations/new` và `/quotations/{code}/edit` → `/shared/forbidden`; danh sách không có nháp, không có nút Xóa nháp; màn xem báo không tìm thấy, không lộ tên SP/file |
 | G-{role} API | như trên | POST tạo, PUT, DELETE, submit, clone, resubmit/prepare → 403; GET nháp, GET sales dòng → 404; cancel: ADMIN 404, role khác 403; attachments confirm/delete: ADMIN 403, role khác 404 |
-| G-own | qa, rnd, director | API nghiệp vụ của chính role (QA/R&D line, payload, task start, quyết định GĐ) trên nháp → 4xx, không 5xx |
-| G-s3 `@gap` | cả 5 | presign get/put/delete file của nháp → 404 theo `backend/s3/.cursor/rules/s3.mdc` (parent scope check). Code s3 hiện chỉ cần đăng nhập nên case này **đang fail**. Test chỉ xin URL, không gọi URL |
+| G-own | qa, rnd, director, executor | API nghiệp vụ của chính role (QA/R&D line, payload, task start, quyết định GĐ, tổng hợp của EXECUTOR) trên nháp → 4xx, không 5xx |
+| G-s3 `@gap` | cả 6 | presign get/put/delete file của nháp → 404 theo `backend/s3/.cursor/rules/s3.mdc` (parent scope check). Code s3 hiện chỉ cần đăng nhập nên case này **đang fail**. Test chỉ xin URL, không gọi URL |
 | G-intact | sales | Sau tất cả, nháp không đổi: tên SP, file, object S3 |
 
 ### H. API bất thường (Sales gọi thẳng API, bỏ qua UI)

@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /** Một tài khoản test cho mỗi nhóm Cognito (`test.*@inla.vn`). */
-export type Role = "sales" | "admin" | "director" | "qa" | "rnd" | "accounting";
+export type Role = "sales" | "admin" | "director" | "executor" | "qa" | "rnd" | "accounting";
 export type NonSalesRole = Exclude<Role, "sales">;
-export const ROLES: Role[] = ["sales", "admin", "director", "qa", "rnd", "accounting"];
+export const ROLES: Role[] = ["sales", "admin", "director", "executor", "qa", "rnd", "accounting"];
 /** Các role không phải SALES: không được tạo, sửa, xóa, xem nháp. */
-export const NON_SALES_ROLES: NonSalesRole[] = ["admin", "director", "qa", "rnd", "accounting"];
+export const NON_SALES_ROLES: NonSalesRole[] = ["admin", "director", "executor", "qa", "rnd", "accounting"];
 export type Account = { email: string; password: string };
 
 /** Đường dẫn file tài khoản: `SIT_ACCOUNTS_FILE` hoặc `env/dev/.accounts`. */

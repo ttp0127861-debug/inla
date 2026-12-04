@@ -3,6 +3,7 @@
 sales=test.sales@inla.vn
 admin=test.admin@inla.vn
 director=test.director@inla.vn
+executor=test.executor@inla.vn
 qa=test.qa@inla.vn
 rnd=test.rnd@inla.vn
 accounting=test.accounting@inla.vn
