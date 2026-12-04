@@ -40,7 +40,27 @@
       "Read(**/*.tfstate.*)",
       "Read(**/*.tfvars)",
       "Read(**/.env)",
-      "Read(**/.env.local)"
+      "Read(**/.env.local)",
+      "Read(**/node_modules/**)",
+      "Read(**/dist/**)",
+      "Read(**/dist-ssr/**)",
+      "Read(**/build/**)",
+      "Read(**/coverage/**)",
+      "Read(**/.terraform/**)",
+      "Read(**/*.tfplan)",
+      "Read(**/tfplan)",
+      "Read(**/*.zip)",
+      "Read(**/package-lock.json)",
+      "Read(**/*.log)",
+      "Read(/INLA-S/backend/api-spec.yaml)",
+      "Read(**/*.jpg)",
+      "Read(**/*.JPG)",
+      "Read(**/*.jpeg)",
+      "Read(**/*.JPEG)",
+      "Read(**/*.webp)",
+      "Read(/INLA-S/backend/*/.env.*)",
+      "Read(**/.env.*.local)",
+      "Read(**/.env.production)"
     ]
   }
 }

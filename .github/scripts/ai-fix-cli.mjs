@@ -160,7 +160,8 @@ const commands = {
     git('add', '-A');
     // So với commit merge (hoặc commit của PR khi không merge), kể cả khi Claude đã tự commit.
     const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z', base).split('\0').filter(Boolean);
-    if (!paths.length) return finish('failed', 'Claude Code không tạo thay đổi nào.', { summary });
+    // Nhánh cũ hơn main: chỉ merge main (Claude không sửa gì) vẫn là bản sửa hợp lệ nếu kiểm tra đạt.
+    if (!paths.length && !merge.mainSha) return finish('failed', 'Claude Code không tạo thay đổi nào.', { summary });
     const bad = lib.forbiddenPaths(paths, pr.agent);
     if (bad.length) return finish('manual', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`, { summary });
     const left = (merge.conflicts ?? []).filter((f) => existsSync(f) && fix.hasConflictMarkers(readFileSync(f, 'utf8')));
@@ -227,7 +228,7 @@ const commands = {
             const baseline = mainSha ? mergeTree(head, mainSha) : head;
             const entries = git('diff', '--raw', '--no-renames', '-z', baseline, final).split('\0').filter(Boolean);
             const paths = entries.filter((e) => !e.startsWith(':'));
-            if (!paths.length) throw new Error('Patch rỗng.');
+            if (!paths.length && !mainSha) throw new Error('Patch rỗng.');
             const bad = lib.forbiddenPaths(paths, pr.agent);
             if (bad.length) throw new Error(`Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
             const modes = entries.filter((e) => e.startsWith(':')).map((e) => e.split(' ')[1]);
