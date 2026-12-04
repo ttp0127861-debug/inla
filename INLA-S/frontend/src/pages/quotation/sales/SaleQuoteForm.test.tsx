@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SaleQuoteForm } from "./SaleQuoteForm";
@@ -7,9 +7,14 @@ const mockNavigate = vi.fn();
 const getQuotation = vi.fn();
 const listCustomers = vi.fn();
 const pendingDraftSaveFor = vi.hoisted(() => vi.fn());
+const enqueueDraftSave = vi.hoisted(() => vi.fn());
+const createQuotation = vi.hoisted(() => vi.fn());
+const getCustomer = vi.hoisted(() => vi.fn());
+const listContacts = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../lib/draftSaveQueue", () => ({
   pendingDraftSaveFor: (code: string) => pendingDraftSaveFor(code),
+  enqueueDraftSave: (job: unknown) => enqueueDraftSave(job),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -22,24 +27,29 @@ vi.mock("react-router-dom", async (importOriginal) => {
 
 vi.mock("../../../auth/AuthContext", () => ({
   useAuth: () => ({
-    user: { groups: ["SALES"], username: "sales.user", userId: "uid-1" },
+    user: { groups: ["SALES"], username: "sales.user", userId: "uid-1", email: "sales.user@x.vn" },
   }),
 }));
 
 vi.mock("../../../api/customers", () => ({
   listCustomers: (...args: unknown[]) => listCustomers(...args),
-  listContacts: vi.fn().mockResolvedValue({ contacts: [] }),
-  getCustomer: vi.fn(),
+  listContacts: (...args: unknown[]) => listContacts(...args),
+  getCustomer: (...args: unknown[]) => getCustomer(...args),
   customersErrorMessage: (e: unknown) => String(e),
 }));
 
 vi.mock("../../../api/quotations", () => ({
-  createQuotation: vi.fn(),
+  createQuotation: (...args: unknown[]) => createQuotation(...args),
   getQuotation: (...args: unknown[]) => getQuotation(...args),
   submitQuotation: vi.fn(),
   updateQuotationDraft: vi.fn(),
   quotationsErrorMessage: (e: unknown) => String(e),
   QuotationsApiError: class QuotationsApiError extends Error {},
+}));
+
+vi.mock("../../../lib/lineItems", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/lineItems")>()),
+  validateLineItemDrafts: () => [],
 }));
 
 vi.mock("../quotationListUi", () => ({
@@ -51,7 +61,19 @@ vi.mock("../Bm02LineItemsEditor", () => ({
 }));
 
 vi.mock("../LineItemsEditor", () => ({
-  LineItemsEditor: () => <div data-testid="line-items-editor" />,
+  LineItemsEditor: (props: {
+    rows: { itemName: string; quantity: string }[];
+    onChange: (rows: unknown[]) => void;
+    ensureQuotationForUpload: () => Promise<string | null>;
+  }) => (
+    <div data-testid="line-items-editor">
+      <button onClick={() => props.onChange(props.rows.map((r) => ({ ...r, itemName: "" })).map((r) => ({ ...r, quantity: "5" })))}>
+        set-qty-ok
+      </button>
+      <button onClick={() => props.onChange(props.rows.map((r) => ({ ...r, quantity: "abc" })))}>set-qty-abc</button>
+      <button onClick={() => void props.ensureQuotationForUpload()}>ensure-draft</button>
+    </div>
+  ),
 }));
 
 describe("SaleQuoteForm", () => {
@@ -61,6 +83,11 @@ describe("SaleQuoteForm", () => {
     pendingDraftSaveFor.mockReset();
     pendingDraftSaveFor.mockReturnValue(null);
     listCustomers.mockResolvedValue({ customers: [] });
+    enqueueDraftSave.mockReset();
+    createQuotation.mockReset();
+    getCustomer.mockReset();
+    listContacts.mockReset();
+    listContacts.mockResolvedValue({ contacts: [] });
   });
 
   afterEach(() => {
@@ -151,6 +178,108 @@ describe("SaleQuoteForm", () => {
     );
     await vi.waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261201-963-01", { replace: true });
+    });
+  });
+
+  describe("Lưu nháp vào hàng đợi", () => {
+    const customer = { id: "c1", code: "KH-1", name: "Khách", status: 1 };
+    const contact = { id: "p1", status: 1, isPrimary: true };
+
+    async function renderCreate() {
+      getCustomer.mockResolvedValue({ customer });
+      listContacts.mockResolvedValue({ contacts: [contact] });
+      render(
+        <MemoryRouter>
+          <SaleQuoteForm mode="create" initialCustomerCode="KH-1" />
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      await waitFor(() => expect(listContacts).toHaveBeenCalled());
+    }
+
+    function draftButton() {
+      return screen.getByRole("button", { name: "Lưu nháp" });
+    }
+
+    it("tạo mới: enqueue create một lần, chuyển trang khi API còn treo, không gọi createQuotation", async () => {
+      createQuotation.mockReturnValue(new Promise(() => {}));
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+      const job = enqueueDraftSave.mock.calls[0]![0];
+      expect(job.mode).toBe("create");
+      expect(job.code).toBeNull();
+      expect(job.uploads).toEqual([]);
+      expect(job.deletes).toEqual([]);
+      expect(job.body).not.toHaveProperty("attachments");
+      expect(job.body.lineItems).toHaveLength(1);
+      expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
+      expect(createQuotation).not.toHaveBeenCalled();
+      expect(screen.queryByText("Đã lưu nháp.")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Phiên bản đã thay đổi/)).not.toBeInTheDocument();
+    });
+
+    it("dòng thiếu field (Tên SP trống) vẫn enqueue", async () => {
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("SL sai định dạng: không enqueue, hiện banner", async () => {
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-abc"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(screen.getByText("SKU dòng 1: sai định dạng SL.")).toBeInTheDocument();
+    });
+
+    it("tạo mới đã có nháp từ upload: enqueue edit với mã đó, không createQuotation thêm", async () => {
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-NEW", currentCycleId: null, clonedFromSnapshotId: null } });
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(screen.getByText("ensure-draft"));
+      await waitFor(() => expect(createQuotation).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByTestId("line-items-editor")).toBeInTheDocument());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+      expect(enqueueDraftSave.mock.calls[0]![0]).toMatchObject({ mode: "edit", code: "QUO-NEW" });
+      expect(createQuotation).toHaveBeenCalledTimes(1);
+    });
+
+    it("sửa nháp: enqueue edit với mã URL", async () => {
+      getQuotation.mockResolvedValue({
+        quotation: {
+          workflowStatus: "draft",
+          customerId: "c1",
+          contactId: "p1",
+          customerCode: "",
+          clonedFromSnapshotId: null,
+          currentCycleId: "cy",
+          salesOwnerUsername: "sales.user@x.vn",
+        },
+        salesData: {},
+        lineItems: [],
+      });
+      render(
+        <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01/edit"]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave.mock.calls[0]![0]).toMatchObject({ mode: "edit", code: "QUO-261201-963-01", uploads: [], deletes: [] });
+      expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
     });
   });
 });
