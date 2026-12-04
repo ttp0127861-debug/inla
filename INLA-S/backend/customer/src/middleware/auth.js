@@ -5,6 +5,31 @@ const cognitoIdp = new CognitoIdentityProviderClient({
   region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "ap-southeast-1",
 });
 
+const EMAIL_CACHE_TTL_MS = 10 * 60 * 1000;
+const EMAIL_CACHE_MAX = 500;
+const emailCache = new Map(); // sub -> { email, exp }
+
+function cachedEmail(sub) {
+  const hit = emailCache.get(sub);
+  if (hit && hit.exp > Date.now()) return hit.email;
+  if (hit) emailCache.delete(sub);
+  return null;
+}
+
+function cacheEmail(sub, email) {
+  emailCache.delete(sub);
+  if (emailCache.size >= EMAIL_CACHE_MAX) {
+    const now = Date.now();
+    for (const [key, value] of emailCache) {
+      if (value.exp <= now) emailCache.delete(key);
+    }
+    if (emailCache.size >= EMAIL_CACHE_MAX) {
+      emailCache.delete(emailCache.keys().next().value);
+    }
+  }
+  emailCache.set(sub, { email, exp: Date.now() + EMAIL_CACHE_TTL_MS });
+}
+
 const GROUP_ORDER = ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "QA", "R&D", "ACCOUNTING"];
 
 function claimsOf(event) {
@@ -76,19 +101,31 @@ function getPrincipal(event) {
 async function enrichPrincipal(event) {
   if (event.__principal) return event.__principal;
   let username = resolveActorUsername(event);
+  let unresolved = false;
   if (!username.includes("@")) {
-    const token = bearerAccessToken(event);
-    if (token) {
-      try {
-        const user = await cognitoIdp.send(new GetUserCommand({ AccessToken: token }));
-        const email = (user.UserAttributes || []).find((attr) => attr.Name === "email")?.Value;
-        if (email && email.includes("@")) username = email.toLowerCase();
-      } catch (error) {
-        console.warn("Cognito GetUser for actor email failed:", error.name || error.message);
+    const sub = textClaim(mergedIdentityClaims(event).sub);
+    const hit = sub ? cachedEmail(sub) : null;
+    if (hit) {
+      username = hit;
+    } else {
+      const token = bearerAccessToken(event);
+      if (token) {
+        try {
+          const user = await cognitoIdp.send(new GetUserCommand({ AccessToken: token }));
+          const email = (user.UserAttributes || []).find((attr) => attr.Name === "email")?.Value;
+          if (email && email.includes("@")) {
+            username = email.toLowerCase();
+            if (sub) cacheEmail(sub, username);
+          }
+        } catch (error) {
+          console.warn("Cognito GetUser for actor email failed:", error.name || error.message);
+        }
       }
+      if (!username.includes("@")) unresolved = true;
     }
   }
   event.__principal = buildPrincipal(event, username);
+  if (unresolved) event.__principal.unresolved = true;
   return event.__principal;
 }
 
@@ -119,6 +156,8 @@ module.exports = {
   requireCustomerModule,
   requireAdmin,
   enrichPrincipal,
+  cognitoIdp,
+  emailCache,
   getPrincipal,
   isAdmin,
   claimsOf,

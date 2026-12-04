@@ -13,7 +13,10 @@ exports.handler = async (event) => {
     }
     const denied = requireCustomerModule(event);
     if (denied) return denied;
-    await enrichPrincipal(event);
+    const principal = await enrichPrincipal(event);
+    if (principal.unresolved) {
+      return fail(503, "SERVICE_UNAVAILABLE", "Unable to resolve user identity. Please retry.");
+    }
 
     const key = event.routeKey;
     if (key === "GET /customers") return customers.list(event);
