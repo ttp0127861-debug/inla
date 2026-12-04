@@ -1,3 +1,5 @@
+const { PROVINCE_SET } = require("../lib/vietnamProvinces");
+
 const CUSTOMER_TYPES = ["business", "individual"];
 const TAX_ID_RE = /^\d{10}$|^\d{13}$/;
 const CUSTOMER_PHONE_RE = /^[0-9]{1,16}$/;
@@ -9,6 +11,11 @@ function cleanText(value, maxLen) {
   const text = String(value).trim();
   if (!text || text.length > maxLen || /[\u0000-\u001F]/.test(text)) return null;
   return text;
+}
+
+function cleanProvince(value) {
+  const text = cleanText(value, 256);
+  return text && PROVINCE_SET.has(text) ? text : null;
 }
 
 function cleanOptionalText(value, maxLen) {
@@ -98,7 +105,7 @@ function parseCreateCustomer(body) {
   const phone = cleanCustomerPhone(body.phone);
   const email = cleanNullablePreserveWhitespace(body.email, 256);
   const addressLine = cleanNullablePreserveWhitespace(body.addressLine, 4000);
-  const province = cleanText(body.province, 256);
+  const province = cleanProvince(body.province);
   const website = cleanNullablePreserveWhitespace(body.website, 256);
   const notes = cleanNullablePreserveWhitespace(body.notes, 4000);
 
@@ -122,7 +129,7 @@ function parseCreateCustomer(body) {
   ) {
     throw invalid("addressLine");
   }
-  if (!province) throw invalid("province");
+  if (!province) throw invalid("province", "Tỉnh/thành phố không hợp lệ.");
   if (body.website !== undefined && body.website !== null && body.website !== "" && website === null) {
     throw invalid("website");
   }
@@ -168,7 +175,7 @@ function parseUpdateCustomer(body) {
       : body.addressLine !== undefined
         ? cleanNullablePreserveWhitespace(body.addressLine, 4000)
         : undefined;
-  const province = body.province !== undefined ? cleanText(body.province, 256) : undefined;
+  const province = body.province !== undefined ? cleanProvince(body.province) : undefined;
   const website =
     body.website === null ? null : body.website !== undefined ? cleanNullablePreserveWhitespace(body.website, 256) : undefined;
   const notes =
@@ -180,7 +187,7 @@ function parseUpdateCustomer(body) {
   if (body.phone !== undefined && body.phone !== null && body.phone !== "" && phone === null) {
     throw invalid("phone", "Phone must be 1–16 digits.");
   }
-  if (body.province !== undefined && !province) throw invalid("province");
+  if (body.province !== undefined && !province) throw invalid("province", "Tỉnh/thành phố không hợp lệ.");
   if (body.shortName !== undefined && body.shortName !== null && body.shortName !== "" && shortName === null) {
     throw invalid("shortName");
   }

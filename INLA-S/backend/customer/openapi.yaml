@@ -976,6 +976,7 @@ components:
         province:
           type: string
           maxLength: 256
+          description: Must exactly match one of the 63 Vietnamese provinces/cities (with diacritics); otherwise 400.
         website:
           type: string
           maxLength: 256
@@ -1019,6 +1020,7 @@ components:
         province:
           type: string
           maxLength: 256
+          description: Must exactly match one of the 63 Vietnamese provinces/cities (with diacritics); otherwise 400.
         website:
           type: string
           nullable: true
