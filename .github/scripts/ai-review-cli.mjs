@@ -6,6 +6,7 @@ import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
 import * as tf from './ai-terraform.mjs';
 import * as review from './ai-review.mjs';
+import { runClaude } from './ai-claude.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const [owner, name] = String(repo).split('/');
@@ -109,7 +110,10 @@ const commands = {
     const mainDirFile = join(outDir, review.MAIN_DIR_FILE);
     if (existsSync(mainDirFile)) args.push(`--add-dir=${readFileSync(mainDirFile, 'utf8').trim()}`);
     const input = readFileSync(join(outDir, 'prompt.md'), 'utf8');
-    const run = spawnSync('claude', args, { ...opts, cwd: prDir, input, timeout: 45 * 60 * 1000 });
+    // Token A3 trước, hết hạn mức thì INLA (agent chỉ đọc, không cần dọn thư mục trước khi chạy lại).
+    const run = runClaude(args, { ...opts, cwd: prDir, input, timeout: 45 * 60 * 1000 }, {
+      errorText: (r) => review.streamError(r.stdout) ?? `${String(r.stdout ?? '').slice(-2000)}\n${String(r.stderr ?? '').slice(-2000)}`,
+    });
     writeFileSync(join(outDir, 'claude-stream.jsonl'), run.stdout ?? '');
     if (run.error) throw run.error;
     if (run.status !== 0) {

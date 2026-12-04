@@ -31,10 +31,10 @@ jobs:
       - name: Check secrets
         env:
           HAS_PAT: ${{ secrets.GH_PAT != '' }}
-          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 != '' || secrets.CLAUDE_OAUTH_TOKEN_INLA != '' }}
         run: |
           [ "$HAS_PAT" = true ] || { echo '::error::Thiếu secret GH_PAT'; exit 1; }
-          [ "$HAS_CLAUDE" = true ] || { echo '::error::Thiếu secret CLAUDE_CODE_OAUTH_TOKEN'; exit 1; }
+          [ "$HAS_CLAUDE" = true ] || { echo '::error::Thiếu cả secret CLAUDE_OAUTH_TOKEN_A3 và CLAUDE_OAUTH_TOKEN_INLA'; exit 1; }
       - name: Collect triage issues
         id: collect
         env:
@@ -48,7 +48,9 @@ jobs:
       - name: Review issues
         if: steps.collect.outputs.count != '0'
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
+          CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
+          CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
         run: |
           node .github/scripts/ai-issues-cli.mjs run-claude "$RUNNER_TEMP/issues" \
             .github/prompts/claude-triage.schema.json .github/prompts/claude-triage.md "$RUNNER_TEMP/verdicts"

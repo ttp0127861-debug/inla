@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
 import * as tf from './ai-terraform.mjs';
+import { runClaude } from './ai-claude.mjs';
 import { STATUS, dependsMarker, isInReview, todoStatus } from './ai-review.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
@@ -163,7 +164,7 @@ const commands = {
       attempt(`Duyệt issue #${issue.number}`, () => {
         const rules = ctx.contextText(ctx.areasForIssue(issue));
         const input = `${prompt}\n${rules}\n<issue>\n${JSON.stringify(issue)}\n</issue>\n`;
-        const run = spawnSync('claude', args, { ...opts, input, timeout: 10 * 60 * 1000 });
+        const run = runClaude(args, { ...opts, input, timeout: 10 * 60 * 1000 });
         if (run.error) throw run.error;
         if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
         const verdict = lib.parseVerdict(run.stdout, issue.number);
