@@ -95,6 +95,13 @@ test('paths are found in an issue body', () => {
   ]);
 });
 
+test('paths outside every area fall back to the overview', () => {
+  const ids = (paths) => ctx.areasOrFallback(paths).map((a) => a.id);
+  assert.deepEqual(ids(['terraform/github.tf', '.github/x.yml']), ['overview']);
+  assert.deepEqual(ids([]), ['overview']);
+  assert.deepEqual(ids(['INLA-S/backend/s3/src/index.js']), ['backend-s3']);
+});
+
 test('an issue without a known path gets the overview skills', () => {
   const ids = (issue) => ctx.areasForIssue(issue).map((a) => a.id);
   assert.deepEqual(ids({ title: 'Sửa lỗi', body: 'Không có đường dẫn' }), ['overview']);

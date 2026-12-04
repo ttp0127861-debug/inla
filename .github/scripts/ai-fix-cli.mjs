@@ -126,7 +126,10 @@ const commands = {
     const terraform = lib.canEditTerraform(pr.agent)
       ? '- Nhánh của Claude Code: **được sửa** `INLA-S/terraform/` và `terraform/` (vẫn cấm `*.tfstate*`, `*.tfvars`, `.terraform/`). Không chạy `terraform plan/apply/destroy/import/state`; được chạy `terraform fmt`, `terraform init -backend=false`, `terraform validate`.\n'
       : '- Nhánh của Codex: **cấm sửa** mọi thư mục `terraform/`.\n';
-    const rules = ctx.contextText(ctx.areasFor(paths), { skills: true, root: trusted });
+    // Rule/skill theo file PR đổi, file của comment theo dòng và đường dẫn nêu trong issue, PR và comment đã lọc (chỉ người tin cậy).
+    const texts = [...issues.flatMap((i) => [i.title, i.body]), meta.title, meta.body, ...comments.map((c) => c.body)];
+    const contextPaths = fix.fixContextPaths({ diff: paths, comments, texts });
+    const rules = ctx.contextText(ctx.areasOrFallback(contextPaths), { skills: true, root: trusted });
     const text =
       `${readFileSync(promptFile, 'utf8')}\n${terraform}\n## AGENTS.md (bản trên main)\n\n${readFileSync(join(trusted, 'AGENTS.md'), 'utf8')}\n${rules}\n` +
       issues.map((i) => `<issue number="${i.number}">\n# ${i.title}\n\n${i.body ?? ''}\n</issue>\n`).join('\n') +

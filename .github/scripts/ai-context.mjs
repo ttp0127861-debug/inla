@@ -234,10 +234,15 @@ export function areasFor(paths) {
   return [...out.values()];
 }
 
+/** Areas for a set of paths; the overview when none of them belongs to an area. */
+export function areasOrFallback(paths) {
+  const areas = areasFor(paths);
+  return areas.length ? areas : [FALLBACK_AREA];
+}
+
 /** Areas whose rules/skills an agent gets for an issue; the overview when its text names none. */
 export function areasForIssue(issue) {
-  const areas = areasFor(pathsIn(`${issue.title ?? ''}\n${issue.body ?? ''}`));
-  return areas.length ? areas : [FALLBACK_AREA];
+  return areasOrFallback(pathsIn(`${issue.title ?? ''}\n${issue.body ?? ''}`));
 }
 
 /** Scope of a scan for an agent that opens the files itself. */
