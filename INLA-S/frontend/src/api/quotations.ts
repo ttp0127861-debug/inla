@@ -600,7 +600,7 @@ export type LineItemSalesInput = {
 export type LineItemConsolidationPatch = {
   id?: string;
   lineNumber: number;
-  unitPrice: number;
+  unitPrice?: number;
   lineRemark?: string | null;
 };
 
