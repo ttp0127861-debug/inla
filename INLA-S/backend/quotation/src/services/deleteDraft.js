@@ -9,10 +9,6 @@ const LINE_CHILD_TABLES = [
   "quotation_line_items_rnd",
   "quotation_line_items_sales",
   "quotation_line_director",
-  "quotation_line_sales_product_spec",
-  "quotation_line_sales_technical_spec",
-  "quotation_line_sales_manufactural_spec",
-  "quotation_line_sales_package_spec",
   "quotation_line_execution",
 ];
 

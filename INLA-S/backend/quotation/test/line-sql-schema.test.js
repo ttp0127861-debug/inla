@@ -12,6 +12,8 @@ const {
   lineSalesUpsertSql,
   lineSalesUpsertParams,
   lineDeleteStatements,
+  copyLineItemsInsertSql,
+  resubmitCopyLineItemsSql,
   mapLineItemFlatFromDb,
 } = require("../src/services/lineItemBm02");
 
@@ -30,6 +32,8 @@ function allSql() {
     lineHeaderUpdateSql(),
     lineSalesUpsertSql(),
     LINE_ITEMS_FLAT_SELECT,
+    copyLineItemsInsertSql(1),
+    resubmitCopyLineItemsSql(),
     ...deleteSqls().map((c) => c.text),
   ];
 }
@@ -88,4 +92,60 @@ test("mapLineItemFlatFromDb: paper_structure_1..3 joined by newline", () => {
   assert.equal(f.paperStructureNote, "a\nb\nc");
   assert.equal(f.paperStructure2, "b");
   assert.match(LINE_ITEMS_FLAT_SELECT, /concat_ws\(E'\\n'/);
+});
+
+/** Top-level CTE names of a CTE list (depth-0 `name AS (`). */
+function topLevelCtes(sql) {
+  const names = [];
+  let depth = 0;
+  for (let i = 0; i < sql.length; i++) {
+    if (sql[i] === "(") depth++;
+    else if (sql[i] === ")") depth--;
+    else if (depth === 0) {
+      const m = /^([a-z_]+) AS \(/.exec(sql.slice(i));
+      if (m && (i === 0 || /[\s,]/.test(sql[i - 1]))) {
+        names.push(m[1]);
+        i += m[0].length - 2;
+      }
+    }
+  }
+  assert.equal(depth, 0);
+  return names;
+}
+
+test("clone: CTE list copies header + quotation_line_items_sales, no nested CTE", () => {
+  const sql = copyLineItemsInsertSql(1).trim();
+  assert.match(sql, /^ins_line_headers AS \(/);
+  assert.doesNotMatch(sql, /\bWITH\b|SELECT n FROM/);
+  assert.deepEqual(topLevelCtes(sql), [
+    "ins_line_headers",
+    "ins_line_sales",
+    "ins_line_execution",
+    "ins_line_qa",
+    "ins_line_rnd",
+    "ins_line_plates",
+    "ins_line_director",
+    "ins_line_copy_done",
+  ]);
+  for (const [, c] of [...LINE_HEADER_COLUMNS, ...LINE_SALES_COLUMNS]) assert.ok(sql.includes(c), c);
+  for (const [cte, n] of [
+    ["ins_line_headers", LINE_HEADER_COLUMNS.length],
+    ["ins_line_sales", LINE_SALES_COLUMNS.length],
+  ]) {
+    const body = new RegExp(`${cte} AS \\(([\\s\\S]*?)\\r?\\n    \\),`).exec(sql)[1];
+    const [insertCols, rest] = body.split("SELECT");
+    assert.equal(insertCols.split(",").length, n + 2, `${cte} insert`);
+    assert.equal(rest.split(/\s+FROM\s/)[0].split(",").length, n + 2, `${cte} select`);
+  }
+});
+
+test("resubmit: one top-level CTE, no nested CTE", () => {
+  assert.deepEqual(topLevelCtes(resubmitCopyLineItemsSql().trim()), ["ins_line_reset"]);
+});
+
+test("quotations.js places line CTEs directly in WITH, not inside ins_lines", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../src/services/quotations.js"), "utf8");
+  assert.doesNotMatch(src, /ins_lines AS \(\s*\$\{/);
+  assert.match(src, /\$\{copyLineItemsInsertSql\(1\)\.trim\(\)\},/);
+  assert.match(src, /\$\{resubmitCopyLineItemsSql\(\)\.trim\(\)\},/);
 });

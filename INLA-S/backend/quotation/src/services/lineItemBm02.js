@@ -12,65 +12,11 @@ const {
 const { QA_DB_COPY_LIST, qaFlatSelectList } = require("./qaLineColumns");
 const { RND_DB_LIST, rndFlatSelectList } = require("./rndLineColumns");
 
-// TODO(clone/resubmit): LEGACY_* còn trỏ bảng đã drop ở 041 (clone/re-submit ngoài phạm vi).
-/** API camelCase → DB snake_case (legacy tables dropped in 041). */
-const LEGACY_PRODUCT_SPEC_COLUMNS = [
-  ["itemCode", "item_code"],
-  ["fgCode", "fg_code"],
-  ["sapCode", "sap_code"],
-  ["quantity", "quantity"],
-  ["lengthMm", "length_mm"],
-  ["widthMm", "width_mm"],
-  ["heightMm", "height_mm"],
-  ["innerLengthMm", "inner_length_mm"],
-  ["innerWidthMm", "inner_width_mm"],
-  ["innerHeightMm", "inner_height_mm"],
-  ["outerLengthMm", "outer_length_mm"],
-  ["outerWidthMm", "outer_width_mm"],
-  ["outerHeightMm", "outer_height_mm"],
-  ["layerCount", "layer_count"],
-  ["boxCategory", "box_category"],
-  ["boxStyle", "box_style"],
-  ["deliveryLocation", "delivery_location"],
-  ["salesLineNote", "sales_line_note"],
-];
-
-const LEGACY_TECHNICAL_SPEC_COLUMNS = [
-  ["paperStructureNote", "paper_structure_note"],
-  ["burstWithDriverNote", "burst_with_driver_note"],
-  ["burstWithoutDriverNote", "burst_without_driver_note"],
-  ["compressionStrengthNote", "compression_strength_note"],
-  ["productWeightG", "product_weight_g"],
-];
-
-const LEGACY_MANUFACTURAL_SPEC_COLUMNS = [
-  ["printColorCount", "print_color_count"],
-  ["inkCoverageBand", "ink_coverage_band"],
-  ["moistureResistance", "moisture_resistance"],
-  ["moistureResistanceTc", "moisture_resistance_tc"],
-  ["laminationKind", "lamination_kind"],
-  ["laminationSpec", "lamination_spec"],
-  ["outerCoating", "outer_coating"],
-];
-
-const LEGACY_PACKAGE_SPEC_COLUMNS = [
-  ["unitsPerBundle", "units_per_bundle"],
-  ["bundlesPerPallet", "bundles_per_pallet"],
-  ["palletStackStrapped", "pallet_stack_strapped"],
-  ["palletStackUnstrapped", "pallet_stack_unstrapped"],
-  ["shrinkWrap", "shrink_wrap"],
-  ["noShrinkWrap", "no_shrink_wrap"],
-];
-
 const EXECUTION_COLUMNS = [
   ["unitPrice", "unit_price"],
   ["lineRemark", "line_remark"],
 ];
 
-const LEGACY_PRODUCT_SPEC_DB_LIST = LEGACY_PRODUCT_SPEC_COLUMNS.map(([, col]) => col).join(", ");
-const LEGACY_TECHNICAL_SPEC_DB_LIST = LEGACY_TECHNICAL_SPEC_COLUMNS.map(([, col]) => col).join(", ");
-const LEGACY_MANUFACTURAL_SPEC_DB_LIST = LEGACY_MANUFACTURAL_SPEC_COLUMNS.map(([, col]) => col).join(", ");
-const LEGACY_PACKAGE_SPEC_DB_LIST = LEGACY_PACKAGE_SPEC_COLUMNS.map(([, col]) => col).join(", ");
 const EXECUTION_DB_LIST = EXECUTION_COLUMNS.map(([, col]) => col).join(", ");
 
 function paramsFromColumns(line, columns) {
@@ -256,41 +202,6 @@ function lineDeleteStatements(txn, quotationCode, lineNumber) {
   );
 }
 
-function flatSelectList(alias = "fl") {
-  return [
-    `${alias}.item_code`,
-    `${alias}.fg_code`,
-    `${alias}.sap_code`,
-    `${alias}.quantity`,
-    `${alias}.length_mm`,
-    `${alias}.width_mm`,
-    `${alias}.height_mm`,
-    `${alias}.inner_length_mm`,
-    `${alias}.inner_width_mm`,
-    `${alias}.inner_height_mm`,
-    `${alias}.outer_length_mm`,
-    `${alias}.outer_width_mm`,
-    `${alias}.outer_height_mm`,
-    `${alias}.layer_count`,
-    `${alias}.box_category`,
-    `${alias}.box_style`,
-    `${alias}.delivery_location`,
-    `${alias}.sales_line_note`,
-  ].join(", ");
-}
-
-function flatTechnicalSelectList(alias = "fl") {
-  return LEGACY_TECHNICAL_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
-}
-
-function flatManufacturalSelectList(alias = "fl") {
-  return LEGACY_MANUFACTURAL_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
-}
-
-function flatPackageSelectList(alias = "fl") {
-  return LEGACY_PACKAGE_SPEC_COLUMNS.map(([, col]) => `${alias}.${col}`).join(", ");
-}
-
 /** Flat line row SELECT list (replaces dropped `quotation_line_items_flat_v`). */
 const LINE_ITEMS_FLAT_SELECT = `
   SELECT
@@ -354,7 +265,8 @@ const LINE_ITEMS_FLAT_SELECT = `
     ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number`;
 
 /**
- * Clone: copy all line tables from source quotation_code into dest row from CTE `link`.
+ * Clone: CTE list (no leading WITH) copying every line table from the source quotation
+ * into the dest row of CTE `destCte`. Sales come from `quotation_line_items_sales` (041).
  * @param {number} sourceQuotationCodeParamIndex bind index of source `quotation_code`
  */
 function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeCol }) {
@@ -363,46 +275,20 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
   return `
     ins_line_headers AS (
       INSERT INTO quotation_line_items (
-        quotation_code, line_number, item_name, flute_type,
-        quantity_unit, production_volume, production_volume_unit
+        quotation_code, line_number, ${LINE_HEADER_DB_LIST}
       )
-      SELECT ${destCode}, li.line_number, li.item_name, li.flute_type,
-        li.quantity_unit, li.production_volume, li.production_volume_unit
+      SELECT ${destCode}, li.line_number, ${LINE_HEADER_COLUMNS.map(([, c]) => `li.${c}`).join(", ")}
       FROM ${destCte}
       JOIN quotation_line_items li ON li.quotation_code = ${src}
       RETURNING quotation_code, line_number
     ),
-    ins_line_product AS (
-      INSERT INTO quotation_line_sales_product_spec (
-        quotation_code, line_number, ${LEGACY_PRODUCT_SPEC_DB_LIST}
+    ins_line_sales AS (
+      INSERT INTO quotation_line_items_sales (
+        quotation_code, line_number, ${LINE_SALES_DB_LIST}
       )
-      SELECT ${destCode}, ps.line_number, ${flatSelectList("ps")}
+      SELECT ${destCode}, s.line_number, ${LINE_SALES_COLUMNS.map(([, c]) => `s.${c}`).join(", ")}
       FROM ${destCte}
-      JOIN quotation_line_sales_product_spec ps ON ps.quotation_code = ${src}
-    ),
-    ins_line_technical AS (
-      INSERT INTO quotation_line_sales_technical_spec (
-        quotation_code, line_number, ${LEGACY_TECHNICAL_SPEC_DB_LIST}
-      )
-      SELECT ${destCode}, ts.line_number, ${flatTechnicalSelectList("ts")}
-      FROM ${destCte}
-      JOIN quotation_line_sales_technical_spec ts ON ts.quotation_code = ${src}
-    ),
-    ins_line_manufactural AS (
-      INSERT INTO quotation_line_sales_manufactural_spec (
-        quotation_code, line_number, ${LEGACY_MANUFACTURAL_SPEC_DB_LIST}
-      )
-      SELECT ${destCode}, ms.line_number, ${flatManufacturalSelectList("ms")}
-      FROM ${destCte}
-      JOIN quotation_line_sales_manufactural_spec ms ON ms.quotation_code = ${src}
-    ),
-    ins_line_package AS (
-      INSERT INTO quotation_line_sales_package_spec (
-        quotation_code, line_number, ${LEGACY_PACKAGE_SPEC_DB_LIST}
-      )
-      SELECT ${destCode}, pk.line_number, ${flatPackageSelectList("pk")}
-      FROM ${destCte}
-      JOIN quotation_line_sales_package_spec pk ON pk.quotation_code = ${src}
+      JOIN quotation_line_items_sales s ON s.quotation_code = ${src}
     ),
     ins_line_execution AS (
       INSERT INTO quotation_line_execution (quotation_code, line_number, unit_price, line_remark)
@@ -444,11 +330,10 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
       FROM ${destCte}
       JOIN quotation_line_director d ON d.quotation_code = ${src}
     ),
-    ins_line_copy_done AS (SELECT 1 AS n)
-    SELECT n FROM ins_line_copy_done`;
+    ins_line_copy_done AS (SELECT 1 AS n)`;
 }
 
-/** `ins_lines` CTE body for clone (`sourceQuotationCodeParamIndex` = source code bind). */
+/** Clone CTE list (`sourceQuotationCodeParamIndex` = source code bind); caller places it in its WITH. */
 function copyLineItemsInsertSql(sourceQuotationCodeParamIndex) {
   return copyLineItemsCteSql({
     sourceQuotationCodeParamIndex,
@@ -457,7 +342,7 @@ function copyLineItemsInsertSql(sourceQuotationCodeParamIndex) {
   });
 }
 
-/** Re-submit keeps lines on the same quotation (new cycle only copies cycle payloads). */
+/** Re-submit CTE (no leading WITH): lines stay on the same quotation; clear unit prices. */
 function resubmitCopyLineItemsSql() {
   return `ins_line_reset AS (
     UPDATE quotation_line_execution ex

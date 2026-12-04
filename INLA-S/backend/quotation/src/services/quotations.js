@@ -366,9 +366,7 @@ async function prepareResubmit(event, row) {
          FROM upd
          JOIN quotation_sales_data s ON s.workflow_cycle_id = $4
        ),
-       ins_lines AS (
-         ${resubmitCopyLineItemsSql().trim()}
-       ),
+       ${resubmitCopyLineItemsSql().trim()},
        ${lineChildInsertCtes()},
        ins_minutes AS (
          INSERT INTO quotation_development_minutes (workflow_cycle_id, quotation_code)
@@ -464,9 +462,7 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
          FROM link
          JOIN quotation_sales_data s ON s.workflow_cycle_id = $15
        ),
-       ins_lines AS (
-         ${copyLineItemsInsertSql(1).trim()}
-       ),
+       ${copyLineItemsInsertSql(1).trim()},
        ${lineChildInsertCtes()},
        ins_minutes AS (
          INSERT INTO quotation_development_minutes (workflow_cycle_id, quotation_code)

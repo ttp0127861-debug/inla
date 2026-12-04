@@ -98,3 +98,18 @@ test.describe("requestQuotationObjectsCleanup", () => {
     assert.equal(called, false);
   });
 });
+
+test("xóa nháp không chạm 4 bảng đã drop ở 041; mọi bảng có trong SCHEMA.md", async () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const schema = fs.readFileSync(path.join(__dirname, "../../db/SCHEMA.md"), "utf8");
+  txResults = [{ rows: [{ quotation_code: CODE }] }];
+  await hardDeleteDraftQuotation({}, { quotation_code: CODE, workflow_status: "draft" });
+  const tables = txTexts.map((q) => /(?:FROM|UPDATE)\s+([a-z_]+)/.exec(q.text)[1]);
+  for (const t of tables) {
+    assert.doesNotMatch(t, /^quotation_line_sales_(product|technical|manufactural|package)_spec$/);
+    assert.ok(schema.includes(`\`${t}\``), `${t} not in SCHEMA.md`);
+  }
+  assert.ok(tables.includes("quotation_line_items_sales"));
+  assert.ok(tables.indexOf("quotation_line_items_sales") < tables.indexOf("quotation_line_items"));
+});
