@@ -1,7 +1,7 @@
 name: SIT Lưu nháp
 
 # SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy. Chỉ chạy tay.
-# Cần secret SIT_ACCOUNTS: toàn bộ nội dung file INLA-S/sit/env/.accounts (role=email:password, gồm sales, sales2, admin).
+# Cần secret SIT_ACCOUNTS: toàn bộ nội dung file INLA-S/sit/env/dev/.accounts (role=email:password, gồm sales, sales2, admin).
 # Mỗi test tự xóa nháp nó tạo qua UI, nhưng vẫn tốn số NN trong quota 99 mã/Sales/ngày (mã không dùng lại).
 on:
   workflow_dispatch:
@@ -54,7 +54,8 @@ jobs:
           SIT_ACCOUNTS: ${{ secrets.SIT_ACCOUNTS }}
         run: |
           umask 077
-          printf '%s\n' "$SIT_ACCOUNTS" > env/.accounts
+          mkdir -p env/dev
+          printf '%s\n' "$SIT_ACCOUNTS" > env/dev/.accounts
       - name: Run SIT
         env:
           SIT_BASE_URL: ${{ inputs.base_url }}
@@ -70,7 +71,7 @@ jobs:
           fi
       - name: Remove credentials
         if: always()
-        run: rm -rf env/.accounts .auth
+        run: rm -rf env/dev/.accounts .auth
       # Trace có header Authorization (access token sống khoảng 1 giờ); giữ ngắn.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

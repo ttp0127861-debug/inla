@@ -5,9 +5,9 @@ export type Role = "sales" | "sales2" | "admin";
 export const ROLES: Role[] = ["sales", "sales2", "admin"];
 export type Account = { email: string; password: string };
 
-/** Đường dẫn file tài khoản: `SIT_ACCOUNTS_FILE` hoặc `env/.accounts`. */
+/** Đường dẫn file tài khoản: `SIT_ACCOUNTS_FILE` hoặc `env/dev/.accounts`. */
 export function accountsFile(): string {
-  return resolve(process.env.SIT_ACCOUNTS_FILE || "env/.accounts");
+  return resolve(process.env.SIT_ACCOUNTS_FILE || "env/dev/.accounts");
 }
 
 /** Đọc `role=email:password` từng dòng. Thiếu role nào thì báo lỗi ngay, không in mật khẩu. */
@@ -16,7 +16,7 @@ export function loadAccounts(file = accountsFile()): Record<Role, Account> {
   try {
     text = readFileSync(file, "utf8");
   } catch {
-    throw new Error(`Không đọc được ${file}. Chép env/.accounts.example thành env/.accounts và điền tài khoản.`);
+    throw new Error(`Không đọc được ${file}. Chép env/.accounts.example thành env/dev/.accounts và điền tài khoản.`);
   }
   const out: Partial<Record<Role, Account>> = {};
   for (const raw of text.split(/\r?\n/)) {

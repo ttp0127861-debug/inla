@@ -7,7 +7,7 @@ Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Kh�
 ## Trước khi chạy
 
 1. Dev đã deploy bản cần test: migrate, `backend/deploy-api.bat`, `frontend/deploy-frontend.bat`.
-2. Có 3 tài khoản test, khai trong `env/.accounts` (đã gitignore, **không commit**). Chép từ `env/.accounts.example`:
+2. Có 3 tài khoản test, khai trong `env/dev/.accounts` (đã gitignore, **không commit**). Chép từ `env/.accounts.example`:
    - `sales`: chủ các nháp SIT tạo ra. Cần ít nhất một khách hàng đang hoạt động, có người liên hệ chính và quan hệ Sales với tài khoản này, **và** ít nhất một khách có từ 2 người liên hệ đang hoạt động (case A6 thiếu người liên hệ; thiếu thì A6 fail kèm thông báo).
    - `sales2`: Sales khác, dùng để kiểm không thấy nháp của người khác và không xóa được (404).
    - `admin`: kiểm ADMIN không xóa, không sửa được nháp (403 thật từ API).
@@ -32,13 +32,13 @@ Biến môi trường (đều tùy chọn):
 | `SIT_API_URL` | URL API Gateway dev (như `frontend/src/api/http.ts`) | Dùng cho các lệnh gọi API trực tiếp (kiểm 403/404, presign get) |
 | `SIT_ATTACHMENTS_BUCKET` | `inla-s-dev-quotation-attachments` | Bucket đính kèm |
 | `SIT_CUSTOMER_QUERY` | trống = khách đầu tiên | Từ khóa tìm khách hàng cho nháp test |
-| `SIT_ACCOUNTS_FILE` | `env/.accounts` | File tài khoản |
+| `SIT_ACCOUNTS_FILE` | `env/dev/.accounts` | File tài khoản |
 
 ## Chạy trên GitHub Actions
 
 Workflow **SIT Lưu nháp** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow).
 
-- Secret `SIT_ACCOUNTS`: dán **toàn bộ nội dung** file `env/.accounts`.
+- Secret `SIT_ACCOUNTS`: dán **toàn bộ nội dung** file `env/dev/.accounts`.
 - Input: `base_url`, `grep` (regex tên test), `customer_query`.
 - Biến Actions dùng lại nếu có: `SIT_API_URL`, `QUOTATION_ATTACHMENTS_BUCKET`.
 - Kết quả: artifact `sit-report` (báo cáo HTML, trace, video của test lỗi), giữ 7 ngày. Trace có header Authorization (access token sống khoảng 1 giờ).

@@ -1,6 +1,6 @@
 node_modules/
 # Tài khoản test (email, mật khẩu): không bao giờ commit. Mẫu: env/.accounts.example
-env/.accounts
+env/**/.accounts
 .auth/
 test-results/
 playwright-report/
