@@ -48,7 +48,7 @@ Workflow **SIT Lưu nháp** (`.github/workflows/sit.yml`), chỉ chạy tay (Run
 
 ## Danh sách case và đối chiếu T19 (#41)
 
-Mỗi test tự xóa nháp nó tạo qua UI dashboard (nhóm F kiểm chính thao tác xóa); Lambda s3 dọn cả file của nháp.
+Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F kiểm thao tác xóa trên UI); Lambda s3 dọn cả file của nháp. Mỗi case tối đa 1 phút, kể cả bước dọn.
 
 | T19 | Case |
 |---|---|

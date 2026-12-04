@@ -10,13 +10,16 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 180_000,
+  // Mỗi case tối đa 1 phút (gồm cả dọn nháp). Thao tác và điều hướng có timeout riêng để không treo hết thời gian của case.
+  timeout: 60_000,
   expect: { timeout: 15_000 },
   globalSetup: "./lib/global-setup.ts",
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: process.env.SIT_BASE_URL || "https://d2i3ye055vm13o.cloudfront.net",
     storageState: storageStatePath("sales"),
+    actionTimeout: 10_000,
+    navigationTimeout: 20_000,
     locale: "vi-VN",
     timezoneId: "Asia/Ho_Chi_Minh",
     trace: "retain-on-failure",

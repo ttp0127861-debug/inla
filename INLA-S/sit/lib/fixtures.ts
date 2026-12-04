@@ -1,7 +1,6 @@
 import { test as base, expect, type Browser, type Page } from "@playwright/test";
 import { loadAccounts, storageStatePath, type Role } from "./accounts.ts";
 import { loginViaUi } from "./login.ts";
-import { deleteDraftViaDashboard } from "./app.ts";
 import { NetLog } from "./net.ts";
 
 export const API_URL = (process.env.SIT_API_URL || "https://0awsflv60a.execute-api.ap-southeast-1.amazonaws.com").replace(/\/$/, "");
@@ -10,7 +9,7 @@ export const ATTACHMENTS_BUCKET = process.env.SIT_ATTACHMENTS_BUCKET || "inla-s-
 type Fixtures = {
   /** Request tới API Gateway và S3 của page mặc định (role sales). */
   net: NetLog;
-  /** Mã nháp test đã tạo; cuối test tự xóa qua UI dashboard (bỏ mã khỏi danh sách nếu test tự xóa). */
+  /** Mã nháp test đã tạo; cuối test tự xóa qua API (bỏ mã khỏi danh sách nếu test tự xóa). */
   created: string[];
 };
 
@@ -27,7 +26,11 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
-/** Xóa các nháp còn lại bằng phiên Sales chủ, trong context riêng (page của test có thể đang offline/bị route). */
+/**
+ * Xóa các nháp còn lại bằng phiên Sales chủ, trong context riêng (page của test có thể đang offline/bị route).
+ * Gọi thẳng `DELETE /quotations/{code}` (dưới 1 giây) thay vì qua UI: thao tác xóa trên UI đã có nhóm F kiểm.
+ * 204 = đã xóa, 404 = test tự xóa trước đó.
+ */
 export async function cleanupDrafts(browser: Browser, codes: string[]): Promise<void> {
   if (!codes.length) return;
   const context = await browser.newContext({ storageState: storageStatePath("sales") });
@@ -35,7 +38,8 @@ export async function cleanupDrafts(browser: Browser, codes: string[]): Promise<
   try {
     for (const code of codes.splice(0)) {
       try {
-        await deleteDraftViaDashboard(page, code);
+        const res = await apiCall(page, "DELETE", `/quotations/${code}`);
+        if (res.status !== 204 && res.status !== 404) throw new Error(`DELETE trả ${res.status}`);
       } catch (error) {
         console.warn(`Không dọn được nháp ${code}:`, error instanceof Error ? error.message : error);
       }
@@ -68,6 +72,7 @@ export async function apiCall(
         method,
         headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
         body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(20_000),
       });
       const text = await res.text();
       let json: unknown = null;

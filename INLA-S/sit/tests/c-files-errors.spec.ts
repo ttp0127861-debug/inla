@@ -86,7 +86,7 @@ test.describe("C. File và lỗi", () => {
     const mark = net.mark();
     await retry.click();
     const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first();
-    await expect(ok).toBeVisible({ timeout: 60_000 });
+    await expect(ok).toBeVisible({ timeout: 30_000 });
     const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2}/)![0];
     created.push(code);
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
@@ -160,13 +160,13 @@ test.describe("C. File và lỗi", () => {
     const mark = net.mark();
     await saveDraftButton(page).click();
     const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2} nhưng 1 tệp chưa tải lên: c8-fail\.png\./).first();
-    await expect(partial).toBeVisible({ timeout: 60_000 });
+    await expect(partial).toBeVisible({ timeout: 30_000 });
     const code = (await partial.textContent())!.match(CODE)![0];
     created.push(code);
     await expect(page.getByRole("button", { name: "Mở nháp" }).first()).toBeVisible();
     const retryMark = net.mark();
     await page.getByRole("button", { name: "Thử lại" }).first().click();
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 30_000 });
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
     expect(net.api("PUT", /\/quotations\//, retryMark)).toHaveLength(0);
     expect(net.s3("PUT", retryMark).map(s3Key)).toEqual([`quotations/${code}/1/sales/c8-fail.png`]);
@@ -189,7 +189,7 @@ test.describe("C. File và lỗi", () => {
     await expect(page).toHaveURL(new RegExp(`/quotations/${code}/edit`));
     const mark = net.mark();
     await page.getByRole("button", { name: "Thử lại" }).first().click();
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 30_000 });
     expect(net.api("PUT", new RegExp(`/quotations/${code}$`), mark)).toHaveLength(1);
     await openEdit(page, code);
     await expect(page.getByLabel("Tên SP", { exact: true }).first()).toHaveValue(`${RUN_TAG} C9 sửa`);

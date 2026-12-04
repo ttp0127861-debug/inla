@@ -92,7 +92,7 @@ export function submitButton(page: Page): Locator {
 }
 
 /** Bấm Lưu nháp, chờ về dashboard và toast thành công; trả mã báo giá. */
-export async function saveDraftAndWait(page: Page, timeout = 60_000): Promise<string> {
+export async function saveDraftAndWait(page: Page, timeout = 30_000): Promise<string> {
   await saveDraftButton(page).click();
   await expect(page).toHaveURL(/\/dashboard/);
   const ok = toast(page, /Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./);
@@ -114,7 +114,7 @@ export async function deleteDraftViaDashboard(page: Page, code: string): Promise
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.getByRole("button", { name: "Xóa nháp" }).click();
   await expect(page.getByRole("heading", { name: "Xác nhận xóa nháp" })).toBeVisible();
-  const done = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/quotations/${code}`));
+  const done = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/quotations/${code}`), { timeout: 20_000 });
   await page.getByRole("button", { name: "Xóa", exact: true }).click();
   expect((await done).status()).toBe(204);
   await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(0);

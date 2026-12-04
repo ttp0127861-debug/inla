@@ -101,7 +101,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     const mark = net.mark();
     await retry.click();
     const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first();
-    await expect(ok).toBeVisible({ timeout: 60_000 });
+    await expect(ok).toBeVisible({ timeout: 30_000 });
     const code = (await ok.textContent())!.match(CODE)![0];
     created.push(code);
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
@@ -133,7 +133,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     const mark = net.mark();
     await saveDraftButton(page).click();
     const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2} nhưng 2 tệp chưa tải lên/).first();
-    await expect(partial).toBeVisible({ timeout: 60_000 });
+    await expect(partial).toBeVisible({ timeout: 30_000 });
     const code = (await partial.textContent())!.match(CODE)![0];
     created.push(code);
     await expect(partial).toContainText("i4-presign.png");
@@ -142,7 +142,7 @@ test.describe("I. UI bất thường (Sales)", () => {
 
     const retryMark = net.mark();
     await page.getByRole("button", { name: "Thử lại" }).first().click();
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 30_000 });
     expect(net.api("POST", /\/quotations$/, retryMark), "Thử lại không tạo nháp mới").toHaveLength(0);
     expect(net.s3("PUT", retryMark).map(s3Key).sort()).toEqual(
       [`quotations/${code}/1/sales/i4-presign.png`, `quotations/${code}/1/sales/i4-s3.png`].sort(),
@@ -220,7 +220,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     await fillLine(page, 0, { name: `${RUN_TAG} I9 sửa` });
     const mark = net.mark();
     await saveDraftButton(page).dblclick();
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(2000);
     expect(net.api("PUT", new RegExp(`/quotations/${code}$`), mark)).toHaveLength(1);
   });
@@ -242,7 +242,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     const retry = page.getByRole("button", { name: "Thử lại" }).first();
     await expect(retry).toBeVisible({ timeout: 30_000 });
     await retry.click();
-    await expect(page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first()).toBeVisible({ timeout: 30_000 });
     const added = [...(await draftCodes(page))].filter((c) => !before.has(c));
     // Dọn mọi nháp sinh ra, kể cả bản trùng.
     try {

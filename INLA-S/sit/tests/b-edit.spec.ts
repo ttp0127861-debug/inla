@@ -194,7 +194,7 @@ test.describe("B. Sửa nháp", () => {
     await expect(page).toHaveURL(/\/dashboard/);
     await page.getByRole("row").filter({ hasText: code }).getByRole("link", { name: code }).click();
     await expect(page.getByText("Đang lưu bản nháp… Vui lòng chờ.")).toBeVisible();
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Đang lưu bản nháp… Vui lòng chờ.")).toHaveCount(0);
     await page.unroute(s3Object);
     await expandLine(page, 0);
@@ -206,7 +206,7 @@ test.describe("B. Sửa nháp", () => {
     await expandLine(page, 0);
     await attachToOpenLine(page, [makeFile("b9.mp4", 50 * MB)]);
     await page.route(s3Object, async (route) => {
-      if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, 15000));
+      if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, 5000));
       await route.continue().catch(() => undefined);
     });
     await saveDraftButton(page).click();
@@ -217,7 +217,7 @@ test.describe("B. Sửa nháp", () => {
     expect(d.type()).toBe("beforeunload");
     await d.dismiss();
     // Ở lại trang cho upload xong để không để lại trạng thái dở.
-    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 40_000 });
     expect((await readLineSales(page, code, 3)).files).toContain("b9.mp4");
   });
 

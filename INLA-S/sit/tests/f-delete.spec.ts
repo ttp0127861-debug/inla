@@ -26,7 +26,7 @@ test.describe("F. Xóa nháp (chỉ Sales chủ)", () => {
 
     // Lambda s3 dọn bất đồng bộ: chờ tối đa 60 giây.
     await expect
-      .poll(() => objectStatus(page, key), { timeout: 60_000, intervals: [2000, 5000] })
+      .poll(() => objectStatus(page, key), { timeout: 30_000, intervals: [2000, 3000] })
       .not.toBe(200);
   });
 
