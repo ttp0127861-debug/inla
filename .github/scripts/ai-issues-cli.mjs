@@ -260,7 +260,7 @@ const commands = {
     for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
       console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);
     }
-    const numbers = lib.selectForCodex(issues, branches, 10, agent);
+    const numbers = lib.selectForCodex(issues, branches, lib.MAX_ISSUES_PER_RUN, agent);
     // Claude Code: bắt đầu làm thì gỡ label đã dùng để tìm ra issue và gắn `claude-working`.
     if (lib.usesManualFlow(agent) && numbers.length) {
       ensureLabels();
@@ -275,6 +275,8 @@ const commands = {
       }
     }
     output('issues', JSON.stringify(numbers));
+    // Issue P0 chạy bằng model mạnh hơn (workflow đọc output này).
+    output('p0', JSON.stringify(numbers.filter((n) => lib.priorityOf(byNumber.get(n)) === 0)));
     console.log('Issue sẽ làm:', numbers.join(', ') || '(không có)');
   },
 

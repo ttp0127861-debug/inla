@@ -289,3 +289,19 @@ ${review.dependsMarker([38, 39])}` },
   assert.deepEqual(review.issueDeps('| **Phụ thuộc** | #35, #38 |', comments), [35, 38, 39]);
   assert.deepEqual(review.issueDeps('', []), []);
 });
+
+test('review model: sonnet by default, opus for auth, db, migrations and terraform, override wins', () => {
+  assert.equal(review.reviewModel(['INLA-S/frontend/src/pages/quotation/QuotePages.tsx', 'INLA-S/backend/quotation/src/index.js'], ''), 'sonnet');
+  assert.equal(review.reviewModel([], undefined), 'sonnet');
+  for (const p of [
+    'INLA-S/frontend/src/auth/routeAccess.ts',
+    'INLA-S/backend/users/src/middleware/auth.js',
+    'INLA-S/backend/users/src/lib/cognitoClient.js',
+    'INLA-S/backend/db/src/index.js',
+    'INLA-S/backend/db/migrations/012_x.sql',
+    'INLA-S/terraform/api/main.tf',
+    'terraform/github.tf',
+  ]) assert.equal(review.reviewModel(['README.md', p], ''), 'opus', p);
+  assert.equal(review.reviewModel(['INLA-S/terraform/api/main.tf'], ' sonnet '), 'sonnet');
+  assert.equal(review.reviewModel(['README.md'], 'opus'), 'opus');
+});

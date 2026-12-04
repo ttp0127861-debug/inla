@@ -194,6 +194,13 @@ test('forbidden paths', () => {
   assert.deepEqual(lib.forbiddenPaths([...bad, 'INLA-S/frontend/src/App.tsx', 'INLA-S/backend/db/SCHEMA.md']), bad);
 });
 
+test('implement takes at most 3 issues per run', () => {
+  const issues = [1, 2, 3, 4, 5].map((number) => ({ number, author_association: 'OWNER', labels: [] }));
+  assert.equal(lib.MAX_ISSUES_PER_RUN, 3);
+  assert.equal(lib.selectForCodex(issues, [], undefined, 'claude').length, 3);
+  assert.equal(lib.selectForCodex(issues, []).length, 3);
+});
+
 test('codex selection: trusted authors only, no PR yet, in order', () => {
   const issues = [
     { number: 5, user: { login: lib.BOT }, author_association: 'NONE' },

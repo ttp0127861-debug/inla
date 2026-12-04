@@ -100,7 +100,11 @@ const commands = {
   // Claude: read-only tools plus Skill, no GitHub token, run in the PR checkout.
   // Review skills come from main, copied to ~/.claude/skills by the workflow; `--setting-sources user` keeps the PR's own .claude/ out.
   claude(prDir, schemaFile, outDir) {
-    const model = (process.env.CLAUDE_REVIEW_MODEL ?? '').trim() || 'opus';
+    // Sonnet mặc định; opus khi PR chạm auth, DB, migrations hoặc terraform. CLAUDE_REVIEW_MODEL ghi đè cho mọi PR.
+    const pathsFile = join(outDir, 'paths.json');
+    const changed = existsSync(pathsFile) ? json(pathsFile).paths : [];
+    const model = review.reviewModel(changed, process.env.CLAUDE_REVIEW_MODEL);
+    console.log(`Model review: ${model}`);
     const tools = 'Read,Glob,Grep,Skill';
     const args = [
       '-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(json(schemaFile)),

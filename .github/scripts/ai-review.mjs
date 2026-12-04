@@ -159,6 +159,16 @@ export const PASSES = {
 };
 export const REVIEW_SKILLS = Object.values(PASSES);
 
+/** Đường dẫn nhạy cảm (quyền, DB, hạ tầng): review bằng opus. */
+const SENSITIVE = [/(^|\/)auth\//i, /[^/]*auth[^/]*$/i, /cognito/i, /^INLA-S\/backend\/db\//, /(^|\/)migrations\//, /(^|\/)terraform\//];
+export const isSensitivePath = (path) => SENSITIVE.some((re) => re.test(String(path)));
+/** Model review: `override` (biến CLAUDE_REVIEW_MODEL) nếu có; không thì opus khi diff chạm đường dẫn nhạy cảm, còn lại sonnet. */
+export function reviewModel(paths, override) {
+  const chosen = String(override ?? '').trim();
+  if (chosen) return chosen;
+  return paths.some(isSensitivePath) ? 'opus' : 'sonnet';
+}
+
 /** Structured review -> verdict. All three passes are required; a failed pass fails the review. */
 export function toReview(v) {
   if (!['pass', 'fail'].includes(v?.verdict)) throw new Error('Missing verdict');

@@ -105,17 +105,23 @@ jobs:
           sudo rm -f /etc/sudoers.d/runner
           if sudo -n true 2>/dev/null; then echo '::error::Vẫn còn quyền sudo'; exit 1; fi
       # Chỉ đọc cấu hình user (không nạp .claude/ của repo), không MCP, không web.
+      # Model: vars.CLAUDE_FIX_MODEL (mặc định sonnet). Tối đa vars.CLAUDE_MAX_TURNS lượt (mặc định 80).
+      # Lần chạy lại với INLA dùng chung timeout của step.
       - name: Run Claude Code
-        timeout-minutes: 45
+        timeout-minutes: 25
         working-directory: pr
         env:
+          CLAUDE_MODEL: ${{ vars.CLAUDE_FIX_MODEL || 'sonnet' }}
+          CLAUDE_MAX_TURNS: ${{ vars.CLAUDE_MAX_TURNS }}
           # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
           CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
           CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
         run: |
+          SCRIPTS="$RUNNER_TEMP/trusted-github/scripts"
           # --reset: trước khi chạy lại với INLA, đưa nhánh PR về trạng thái trước lần chạy đầu (gồm commit merge main).
-          node "$RUNNER_TEMP/trusted-github/scripts/ai-claude.mjs" run --reset -- \
-            -p --permission-mode bypassPermissions --setting-sources user --strict-mcp-config \
+          node "$SCRIPTS/ai-claude.mjs" run --reset -- \
+            -p --model "$CLAUDE_MODEL" --max-turns "${CLAUDE_MAX_TURNS:-80}" \
+            --permission-mode bypassPermissions --setting-sources user --strict-mcp-config \
             --disallowedTools WebFetch,WebSearch < "$RUNNER_TEMP/prompt.md"
       - name: Collect change and run checks
         working-directory: pr

@@ -419,8 +419,11 @@ export function codexLabels(text, fallback = 'codex') {
   return labels.length ? labels : [fallback];
 }
 
+/** Issue tối đa một lần chạy implement (mỗi issue là một lần chạy agent, tốn quota). */
+export const MAX_ISSUES_PER_RUN = 3;
+
 /** Issues with one of the agent's labels, trusted, without an open PR from that agent. Claude: highest priority first, `blocked` skipped. */
-export function selectForCodex(issues, openBranches, max = 10, agent = 'codex') {
+export function selectForCodex(issues, openBranches, max = MAX_ISSUES_PER_RUN, agent = 'codex') {
   const busy = new Set(openBranches);
   const byPriority = usesManualFlow(agent);
   return issues

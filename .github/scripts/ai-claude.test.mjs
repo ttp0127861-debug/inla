@@ -41,7 +41,15 @@ test('isTokenExhausted: limit, quota and auth errors only', () => {
     'Credit balance is too low',
     'Failed to authenticate',
   ]) assert.ok(claude.isTokenExhausted(text), text);
-  for (const text of ['', null, 'Error: tests failed', 'ETIMEDOUT', 'API Error: 500 Internal server error']) {
+  for (const text of [
+    '',
+    null,
+    'Error: tests failed',
+    'ETIMEDOUT',
+    'API Error: 500 Internal server error',
+    'Error: Reached max turns (80)',
+    '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"limit reached"}',
+  ]) {
     assert.equal(claude.isTokenExhausted(text), false, String(text));
   }
 });

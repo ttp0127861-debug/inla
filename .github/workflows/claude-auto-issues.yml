@@ -45,6 +45,7 @@ jobs:
       pull-requests: read
     outputs:
       issues: ${{ steps.select.outputs.issues }}
+      p0: ${{ steps.select.outputs.p0 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -111,18 +112,24 @@ jobs:
       # Chỉ đọc cấu hình user (không nạp .claude/ của repo), không MCP, không web.
       # DATABASE_URL_DEV_READONLY: role Neon dev chỉ có SELECT (quyền chặn ở DB, không dựa vào prompt). Trống = không có.
       # QUOTATION_ATTACHMENTS_BUCKET: giá trị `terraform output` user chép vào biến Actions (state terraform ở máy user).
+      # Model: opus cho issue P0, còn lại vars.CLAUDE_IMPLEMENT_MODEL (mặc định sonnet). Tối đa vars.CLAUDE_MAX_TURNS lượt (mặc định 80).
+      # Lần chạy lại với INLA dùng chung timeout của step.
       - name: Run Claude Code
-        timeout-minutes: 45
+        timeout-minutes: 25
         env:
+          CLAUDE_MODEL: ${{ contains(fromJSON(needs.select.outputs.p0 || '[]'), matrix.issue) && 'opus' || vars.CLAUDE_IMPLEMENT_MODEL || 'sonnet' }}
+          CLAUDE_MAX_TURNS: ${{ vars.CLAUDE_MAX_TURNS }}
           # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
           CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
           CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
           DATABASE_URL_DEV_READONLY: ${{ secrets.NEON_DEV_READONLY_URL }}
           QUOTATION_ATTACHMENTS_BUCKET: ${{ vars.QUOTATION_ATTACHMENTS_BUCKET }}
         run: |
+          SCRIPTS="$RUNNER_TEMP/scripts"
           # --reset: trước khi chạy lại với INLA, đưa repo về trạng thái trước lần chạy đầu.
-          node "$RUNNER_TEMP/scripts/ai-claude.mjs" run --reset -- \
-            -p --permission-mode bypassPermissions --setting-sources user --strict-mcp-config \
+          node "$SCRIPTS/ai-claude.mjs" run --reset -- \
+            -p --model "$CLAUDE_MODEL" --max-turns "${CLAUDE_MAX_TURNS:-80}" \
+            --permission-mode bypassPermissions --setting-sources user --strict-mcp-config \
             --disallowedTools WebFetch,WebSearch < "$RUNNER_TEMP/prompt.md"
       # Có URL DB chỉ để chặn comment/patch chứa secret.
       - name: Collect change and run checks

@@ -27,7 +27,9 @@ export const claudeTokens = (env = process.env) => tokenEntries(env).map((e) => 
 /** Lỗi do token: hết hạn mức, bị giới hạn tốc độ, hết credit, token hết hạn hoặc sai. */
 const EXHAUSTED =
   /hit your .*limit|usage limit|rate limit|limit reached|quota|credit balance|out of credits|\b429\b|\b401\b|invalid (api key|token|bearer|oauth)|(token|oauth|credential)s? (has |have |is )?(expired|revoked|invalid)|authenticat/i;
-export const isTokenExhausted = (text) => EXHAUSTED.test(String(text ?? ''));
+/** Hết lượt (--max-turns) là giới hạn của lần chạy, không phải của token: không chạy lại. */
+const MAX_TURNS = /max[ _-]?turns/i;
+export const isTokenExhausted = (text) => !MAX_TURNS.test(String(text ?? '')) && EXHAUSTED.test(String(text ?? ''));
 
 const failed = (run) => Boolean(run.error) || run.status !== 0;
 /** Phần cuối output: lỗi của claude -p nằm ở cuối, tránh bắt nhầm chữ trong nội dung agent viết. */
