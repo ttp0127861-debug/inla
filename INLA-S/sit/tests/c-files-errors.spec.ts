@@ -173,7 +173,7 @@ test.describe("C. File và lỗi", () => {
     expect((await readLineSales(page, code, 1)).files).toEqual(["c8-fail.png", "c8-ok.png"]);
   });
 
-  test("C9 mất mạng khi lưu nháp đang sửa: toast có «Thử lại» và «Mở nháp»; Mở nháp về form; Thử lại thì PUT thành công", async ({ page, net, created, context }) => {
+  test("C9 mất mạng khi lưu nháp đang sửa: toast có «Thử lại» và «Mở nháp»; Thử lại thì PUT thành công", async ({ page, net, created, context }) => {
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} C9` });
     const code = await saveDraftAndWait(page);
@@ -184,14 +184,30 @@ test.describe("C. File và lỗi", () => {
     await saveDraftButton(page).click();
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByRole("button", { name: "Thử lại" }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Mở nháp" }).first()).toBeVisible();
     await context.setOffline(false);
-    await page.getByRole("button", { name: "Mở nháp" }).first().click();
-    await expect(page).toHaveURL(new RegExp(`/quotations/${code}/edit`));
     const mark = net.mark();
     await page.getByRole("button", { name: "Thử lại" }).first().click();
     await expect(page.getByText(`Đã lưu nháp ${code}.`).first()).toBeVisible({ timeout: 30_000 });
     expect(net.api("PUT", new RegExp(`/quotations/${code}$`), mark)).toHaveLength(1);
     await openEdit(page, code);
     await expect(page.getByLabel("Tên SP", { exact: true }).first()).toHaveValue(`${RUN_TAG} C9 sửa`);
+  });
+
+  test("C9b mất mạng khi lưu nháp đang sửa: «Mở nháp» trên toast lỗi về form sửa của đúng nháp", async ({ page, created, context }) => {
+    await openNewDraft(page);
+    await fillLine(page, 0, { name: `${RUN_TAG} C9b` });
+    const code = await saveDraftAndWait(page);
+    created.push(code);
+    await openEdit(page, code);
+    await fillLine(page, 0, { name: `${RUN_TAG} C9b sửa` });
+    await context.setOffline(true);
+    await saveDraftButton(page).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByRole("button", { name: "Mở nháp" }).first()).toBeVisible({ timeout: 30_000 });
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Mở nháp" }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/quotations/${code}/edit`));
+    await expect(page.getByLabel("Tên SP", { exact: true }).first()).toBeVisible();
   });
 });

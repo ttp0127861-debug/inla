@@ -66,7 +66,7 @@ Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F
 | 12. Đóng tab khi upload video 50 MB: hỏi rời trang | B9 (+ B9b: không job thì không hỏi) |
 | 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | A9, B10 |
 | 14. Tải file ở màn xem và màn sửa | C1 |
-| 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5 (tạo), C9 (sửa, kèm «Mở nháp») |
+| 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5 (tạo), C9 (sửa, Thử lại), C9b (sửa, «Mở nháp») |
 | 16. 403 không sang `/shared/forbidden` | C6 (xử lý UI, 403 giả lập) + C6b (403/404 thật từ API) |
 | D. Dữ liệu đã lưu | A2, B3, B4, B5, B6, B7, C7, C8 (qua API đọc) |
 | 17. Regression BM02 3 màn | E1 tạo, E2 sửa, E3 xem (điều hướng), E4 header dính + cuộn ngang, E5 file: xem có giờ, sửa không |
