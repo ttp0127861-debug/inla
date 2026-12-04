@@ -377,15 +377,15 @@ Mỗi role/task được upload tối đa 10 tệp.
 MUST
 Không tính tổng 10 cho toàn quotation.
 ATT-002
-Ảnh hỗ trợ JPG, JPEG, PNG, WEBP; tối đa 10 MB/tệp.
+Ảnh hỗ trợ JPG, JPEG, PNG, WEBP; tối đa 50 MB/tệp.
 MUST
 Extension + MIME validation.
 ATT-003
-Video hỗ trợ MP4, MOV, WEBM; tối đa 100 MB/tệp.
+Video hỗ trợ MP4, MOV, WEBM; tối đa 50 MB/tệp.
 MUST
 Extension + MIME validation.
 ATT-004
-Tài liệu hỗ trợ PDF, DOC, DOCX, XLS, XLSX; tối đa 20 MB/tệp.
+Tài liệu hỗ trợ PDF, DOC, DOCX, XLS, XLSX; tối đa 50 MB/tệp.
 MUST
 Extension + MIME validation.
 ATT-005
@@ -440,7 +440,7 @@ MUST
 Sales Owner hoặc role xem toàn bộ.
 
 5.3 Label UI chuẩn
-Định dạng hỗ trợ: JPG, JPEG, PNG, WEBP, MP4, MOV, WEBM, PDF, DOC, DOCX, XLS, XLSX. Tối đa 10 tệp. Ảnh tối đa 10 MB/tệp; video tối đa 100 MB/tệp; tài liệu tối đa 20 MB/tệp.
+Định dạng hỗ trợ: JPG, JPEG, PNG, WEBP, MP4, MOV, WEBM, PDF, DOC, DOCX, XLS, XLSX. Tối đa 10 tệp. Mọi loại tối đa 50 MB/tệp.
 
 6. Versioning & Audit Business Rules
 Rule ID

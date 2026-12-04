@@ -487,17 +487,17 @@ Hệ thống
 MUST
 ATT-03
 Định dạng ảnh
-JPG, JPEG, PNG, WEBP; tối đa 10 MB/tệp.
+JPG, JPEG, PNG, WEBP; tối đa 50 MB/tệp.
 Hệ thống
 MUST
 ATT-04
 Định dạng video
-MP4, MOV, WEBM; tối đa 100 MB/tệp.
+MP4, MOV, WEBM; tối đa 50 MB/tệp.
 Hệ thống
 MUST
 ATT-05
 Định dạng tài liệu
-PDF, DOC, DOCX, XLS, XLSX; tối đa 20 MB/tệp.
+PDF, DOC, DOCX, XLS, XLSX; tối đa 50 MB/tệp.
 Hệ thống
 MUST
 ATT-06

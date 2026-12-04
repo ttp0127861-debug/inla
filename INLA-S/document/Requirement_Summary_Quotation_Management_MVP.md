@@ -343,13 +343,13 @@ Loại
 Dung lượng tối đa
 Hình ảnh
 JPG, JPEG, PNG, WEBP
-10 MB/tệp
+50 MB/tệp
 Video
 MP4, MOV, WEBM
-100 MB/tệp
+50 MB/tệp
 Tài liệu
 PDF, DOC, DOCX, XLS, XLSX
-20 MB/tệp
+50 MB/tệp
 
 Mỗi role/task tối đa 10 tệp, không phải 10 tệp cho toàn quotation.
 Attachment bắt buộc phải do chính role của task hiện tại upload.

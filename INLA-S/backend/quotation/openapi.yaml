@@ -1910,7 +1910,7 @@ components:
             Có = backend đồng bộ `quotation_attachments` trong cùng transaction: thêm file mới, khôi phục file đã xóa mềm,
             cập nhật khi `size`/`mimeType` đổi, xóa mềm file không còn trong danh sách. Tối đa 5; `fileName` theo luật
             storage key (`backend/s3`), không trùng nhau; loại/dung lượng theo `validateAttachmentFile`
-            (ảnh jpg/jpeg/png/webp ≤ 10 MB; video mp4/mov/webm ≤ 100 MB; tài liệu pdf/doc/docx/xls/xlsx ≤ 20 MB).
+            (ảnh jpg/jpeg/png/webp, video mp4/mov/webm, tài liệu pdf/doc/docx/xls/xlsx; mọi loại ≤ 50 MB).
             `object_key` = `quotations/{code}/{lineNumber}/sales/{fileName}`. Object S3 do client upload qua
             `POST /storage/presign` (`backend/s3`); backend không kiểm object tồn tại.
           items:

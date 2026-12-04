@@ -47,6 +47,9 @@ const UUID_RE =
 const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2}$/;
 const CUSTOMER_CODE_RE = /^KH-\d{6,}$/;
 
+/** Dung lượng tối đa mỗi tệp đính kèm, mọi loại (frontend `QUOTATION_ATTACHMENT_MAX_MB`). */
+const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
+
 const ATT_MIME = {
   image: ["image/jpeg", "image/png", "image/webp"],
   video: ["video/mp4", "video/quicktime", "video/webm"],
@@ -836,8 +839,7 @@ function validateAttachmentFile(fileName, mimeType, sizeBytes) {
     error.name = "ValidationError";
     throw error;
   }
-  const max = category === "image" ? 10 * 1024 * 1024 : category === "video" ? 100 * 1024 * 1024 : 20 * 1024 * 1024;
-  if (sizeBytes > max) {
+  if (sizeBytes > ATTACHMENT_MAX_BYTES) {
     const error = new Error("File exceeds size limit for its type.");
     error.name = "ValidationError";
     throw error;

@@ -24,30 +24,26 @@ export function selectFilesWithinUploadLimit(
 
 const MB = 1024 * 1024;
 
-type AttachmentRule = { mimes: string[]; maxBytes: number; label: string };
+/** Dung lượng tối đa mỗi tệp, mọi loại (như backend `validateAttachmentFile`). */
+export const QUOTATION_ATTACHMENT_MAX_MB = 50;
+const MAX_BYTES = QUOTATION_ATTACHMENT_MAX_MB * MB;
 
-/** Luật như backend `validateAttachmentFile`: đuôi → MIME hợp lệ + dung lượng tối đa. */
+type AttachmentRule = { mimes: string[]; label: string };
+
+/** Luật như backend `validateAttachmentFile`: đuôi → MIME hợp lệ. */
 const ATTACHMENT_RULES: Record<string, AttachmentRule> = {
-  jpg: { mimes: ["image/jpeg"], maxBytes: 10 * MB, label: "ảnh" },
-  jpeg: { mimes: ["image/jpeg"], maxBytes: 10 * MB, label: "ảnh" },
-  png: { mimes: ["image/png"], maxBytes: 10 * MB, label: "ảnh" },
-  webp: { mimes: ["image/webp"], maxBytes: 10 * MB, label: "ảnh" },
-  mp4: { mimes: ["video/mp4"], maxBytes: 100 * MB, label: "video" },
-  mov: { mimes: ["video/quicktime"], maxBytes: 100 * MB, label: "video" },
-  webm: { mimes: ["video/webm"], maxBytes: 100 * MB, label: "video" },
-  pdf: { mimes: ["application/pdf"], maxBytes: 20 * MB, label: "tài liệu" },
-  doc: { mimes: ["application/msword"], maxBytes: 20 * MB, label: "tài liệu" },
-  docx: {
-    mimes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-    maxBytes: 20 * MB,
-    label: "tài liệu",
-  },
-  xls: { mimes: ["application/vnd.ms-excel"], maxBytes: 20 * MB, label: "tài liệu" },
-  xlsx: {
-    mimes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
-    maxBytes: 20 * MB,
-    label: "tài liệu",
-  },
+  jpg: { mimes: ["image/jpeg"], label: "ảnh" },
+  jpeg: { mimes: ["image/jpeg"], label: "ảnh" },
+  png: { mimes: ["image/png"], label: "ảnh" },
+  webp: { mimes: ["image/webp"], label: "ảnh" },
+  mp4: { mimes: ["video/mp4"], label: "video" },
+  mov: { mimes: ["video/quicktime"], label: "video" },
+  webm: { mimes: ["video/webm"], label: "video" },
+  pdf: { mimes: ["application/pdf"], label: "tài liệu" },
+  doc: { mimes: ["application/msword"], label: "tài liệu" },
+  docx: { mimes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"], label: "tài liệu" },
+  xls: { mimes: ["application/vnd.ms-excel"], label: "tài liệu" },
+  xlsx: { mimes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"], label: "tài liệu" },
 };
 
 export const SALES_ATTACHMENT_NAME_INVALID_ERROR = "Tên tệp không hợp lệ.";
@@ -64,8 +60,8 @@ export function validateSalesAttachmentFile(
   const mime = (file.type ?? "").trim().toLowerCase();
   if (!rule.mimes.includes(mime)) return `Định dạng tệp không khớp đuôi .${ext}: ${normalizedName}`;
   if (file.size < 1) return `Tệp ${normalizedName} rỗng.`;
-  if (file.size > rule.maxBytes) {
-    return `Tệp ${rule.label} ${normalizedName} vượt quá ${rule.maxBytes / MB} MB.`;
+  if (file.size > MAX_BYTES) {
+    return `Tệp ${rule.label} ${normalizedName} vượt quá ${QUOTATION_ATTACHMENT_MAX_MB} MB.`;
   }
   return null;
 }

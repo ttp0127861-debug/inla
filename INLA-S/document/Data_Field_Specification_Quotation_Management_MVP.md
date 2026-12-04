@@ -1075,15 +1075,15 @@ Dung lượng tối đa
 Số lượng
 Hình ảnh
 JPG, JPEG, PNG, WEBP
-10 MB/tệp
+50 MB/tệp
 Tối đa 10 tệp mỗi role/task
 Video
 MP4, MOV, WEBM
-100 MB/tệp
+50 MB/tệp
 Tối đa 10 tệp mỗi role/task
 Tài liệu
 PDF, DOC, DOCX, XLS, XLSX
-20 MB/tệp
+50 MB/tệp
 Tối đa 10 tệp mỗi role/task
 
 11. Workflow, SLA và History Fields

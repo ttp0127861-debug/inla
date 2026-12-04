@@ -87,7 +87,12 @@ test("attachments", () => {
   for (const fileName of ["a b.png", "a?.png", ".a.png", `${"a".repeat(117)}.png`, "a.PNG"]) {
     bad(line({ attachments: [{ fileName, mimeType: "image/png", size: 1 }] }), "lineItems[0].attachments");
   }
-  bad(line({ attachments: [{ fileName: "a.jpg", mimeType: "image/jpeg", size: 11 * 1024 * 1024 }] }));
+  const sized = (fileName, mimeType, size) => line({ attachments: [{ fileName, mimeType, size }] });
+  const MB = 1024 * 1024;
+  assert.equal(parseDraftSave(sized("a.jpg", "image/jpeg", 50 * MB)).lineItems[0].attachments.length, 1);
+  assert.equal(parseDraftSave(sized("a.pdf", "application/pdf", 50 * MB)).lineItems[0].attachments.length, 1);
+  bad(sized("a.jpg", "image/jpeg", 50 * MB + 1));
+  bad(sized("a.mp4", "video/mp4", 50 * MB + 1));
 });
 
 test("legacy fields ignored", () => {

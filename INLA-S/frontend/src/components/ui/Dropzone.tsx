@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
 import { fieldIcons } from "./fieldIcons";
+import { QUOTATION_ATTACHMENT_MAX_MB } from "../../lib/quotationAttachmentUpload";
 
 const DEFAULT_LABEL = "Đính kèm tệp";
 
@@ -95,7 +96,7 @@ export function Dropzone({
       <div>
         {zoneBody}
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          {hint ?? "PDF, DOCX, XLSX, JPG hoặc PNG · Tối đa 10MB/tệp"}
+          {hint ?? `PDF, DOCX, XLSX, JPG hoặc PNG · Tối đa ${QUOTATION_ATTACHMENT_MAX_MB}MB/tệp`}
         </p>
       </div>
     </label>
@@ -104,7 +105,7 @@ export function Dropzone({
       <div>
         {zoneBody}
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          {hint ?? "PDF, DOCX, XLSX, JPG hoặc PNG · Tối đa 10MB/tệp"}
+          {hint ?? `PDF, DOCX, XLSX, JPG hoặc PNG · Tối đa ${QUOTATION_ATTACHMENT_MAX_MB}MB/tệp`}
         </p>
       </div>
     </div>

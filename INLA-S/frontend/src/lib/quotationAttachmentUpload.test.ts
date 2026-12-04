@@ -49,9 +49,11 @@ describe("validateSalesAttachmentFile", () => {
     expect(validateSalesAttachmentFile({ type: "image/gif", size: 1 }, "a.gif")).toMatch(/không được hỗ trợ/);
   });
 
-  it("từ chối ảnh 11 MB, nhận video 11 MB", () => {
-    expect(validateSalesAttachmentFile({ type: "image/png", size: 11 * MB }, "a.png")).toMatch(/10 MB/);
-    expect(validateSalesAttachmentFile({ type: "video/mp4", size: 11 * MB }, "a.mp4")).toBeNull();
+  it("mọi loại tối đa 50 MB", () => {
+    expect(validateSalesAttachmentFile({ type: "image/png", size: 50 * MB }, "a.png")).toBeNull();
+    expect(validateSalesAttachmentFile({ type: "application/pdf", size: 50 * MB }, "a.pdf")).toBeNull();
+    expect(validateSalesAttachmentFile({ type: "image/png", size: 50 * MB + 1 }, "a.png")).toMatch(/50 MB/);
+    expect(validateSalesAttachmentFile({ type: "video/mp4", size: 50 * MB + 1 }, "a.mp4")).toMatch(/50 MB/);
   });
 
   it("từ chối tệp 0 byte", () => {
@@ -90,7 +92,7 @@ describe("stageSalesAttachments", () => {
   });
 
   it("file sai loại không được thêm", () => {
-    const { attachments, errors } = stageSalesAttachments(state(), [fileOf("a.png", "image/png", 11 * MB)]);
+    const { attachments, errors } = stageSalesAttachments(state(), [fileOf("a.png", "image/png", 51 * MB)]);
     expect(attachments.staged).toHaveLength(0);
     expect(errors).toHaveLength(1);
   });

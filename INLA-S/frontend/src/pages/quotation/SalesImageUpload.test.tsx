@@ -196,13 +196,13 @@ describe("SalesImageUpload surface nháp (điều khiển, không gọi API)", (
     expectNoApiCall();
   });
 
-  it("ảnh 11 MB → toast lỗi, không stage", async () => {
+  it("ảnh 51 MB → toast lỗi, không stage", async () => {
     const { input, onStage } = renderDraft({ existing: [] });
     const big = new File(["x"], "to.png", { type: "image/png" });
-    Object.defineProperty(big, "size", { value: 11 * 1024 * 1024 });
+    Object.defineProperty(big, "size", { value: 51 * 1024 * 1024 });
     fireEvent.change(input, { target: { files: [big] } });
     await waitFor(() => expect(showToast).toHaveBeenCalled());
-    expect(vi.mocked(showToast).mock.calls[0]![0]).toMatch(/vượt quá 10 MB/);
+    expect(vi.mocked(showToast).mock.calls[0]![0]).toMatch(/vượt quá 50 MB/);
     expect(onStage.mock.calls.every((c) => c[0].length === 0)).toBe(true);
     expectNoApiCall();
   });

@@ -177,9 +177,9 @@ Chọn file chỉ **thêm vào danh sách chờ** (hiện tên, dung lượng, �
 
 | Loại | Định dạng | Tối đa |
 |------|-----------|--------|
-| Ảnh | jpg, jpeg, png, webp | 10 MB |
-| Video | mp4, mov, webm | 100 MB |
-| Tài liệu | pdf, doc, docx, xls, xlsx | 20 MB |
+| Ảnh | jpg, jpeg, png, webp | 50 MB |
+| Video | mp4, mov, webm | 50 MB |
+| Tài liệu | pdf, doc, docx, xls, xlsx | 50 MB |
 
 - Kiểm loại và dung lượng ngay khi chọn; sai thì báo lỗi, không thêm.
 - Tối đa 5 file mỗi dòng.
