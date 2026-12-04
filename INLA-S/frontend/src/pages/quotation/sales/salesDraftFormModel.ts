@@ -1,6 +1,7 @@
 import type { ApiCustomer } from "../../../api/customers";
-import type { QuotationSalesDraftBody } from "../../../api/quotations";
-import { emptyLineItemDraft, lineItemsToInput, type LineItemDraft } from "../../../lib/lineItems";
+import type { QuotationDraftSaveBody } from "../../../api/quotations";
+import { lineItemsToDraftInput } from "../../../lib/bm02LineItems";
+import { emptyLineItemDraft, type LineItemDraft } from "../../../lib/lineItems";
 
 export type SalesFormState = {
   customerId: string;
@@ -33,7 +34,7 @@ export function nullIfBlank(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-export function salesBodyFromForm(form: SalesFormState): QuotationSalesDraftBody {
+export function salesBodyFromForm(form: SalesFormState): QuotationDraftSaveBody {
   const customerId = form.customerId.trim();
   const contactId = form.contactId.trim();
   if (!customerId || !contactId) {
@@ -42,7 +43,7 @@ export function salesBodyFromForm(form: SalesFormState): QuotationSalesDraftBody
   return {
     customerId,
     contactId,
-    lineItems: lineItemsToInput(form.lineItems),
+    lineItems: lineItemsToDraftInput(form.lineItems),
     printingDescription: nullIfBlank(form.printingDescription),
     deliveryLocation: nullIfBlank(form.deliveryLocation),
     desiredDeliveryTime: nullIfBlank(form.desiredDeliveryTime),
@@ -56,7 +57,7 @@ export function salesFormCanonical(form: SalesFormState): string {
   return JSON.stringify({
     customerId: form.customerId.trim(),
     contactId: form.contactId.trim(),
-    lineItems: lineItemsToInput(form.lineItems),
+    lineItems: lineItemsToDraftInput(form.lineItems),
     printingDescription: form.printingDescription.trim(),
     deliveryLocation: form.deliveryLocation.trim(),
     desiredDeliveryTime: form.desiredDeliveryTime.trim(),

@@ -12,7 +12,7 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: '
 const plan = ctx.scanPlan(tracked, root);
 
 test('every scan path, rule and skill in the map exists', () => {
-  for (const area of ctx.AREAS) {
+  for (const area of [...ctx.AREAS, ctx.FALLBACK_AREA]) {
     for (const file of [...area.scan, ...area.refs, ...area.rules, ...area.skills]) {
       assert.ok(existsSync(join(root, file)), `${area.id}: ${file}`);
     }
@@ -20,8 +20,18 @@ test('every scan path, rule and skill in the map exists', () => {
 });
 
 test('plan-gate and write-scope rules are never injected', () => {
-  const files = ctx.AREAS.flatMap((a) => [...a.rules, ...a.skills]).join('\n');
-  assert.doesNotMatch(files, /plan-gate|plan-before|plan-template|frontend-scope|write-scope/);
+  const files = [...ctx.AREAS, ctx.FALLBACK_AREA].flatMap((a) => [...a.rules, ...a.skills]).join('\n');
+  assert.doesNotMatch(files, /plan-gate|plan-before|plan-template|frontend-scope|write-scope|orchestrator|backend\/\.cursor\/rules/);
+});
+
+test('frontend areas carry the screen skills, backend areas the backend structure', () => {
+  for (const area of ctx.AREAS.filter((a) => a.id.startsWith('frontend-'))) {
+    assert.ok(area.skills.some((f) => f.includes('frontend-screen-ui-spec/')), area.id);
+    assert.ok(area.skills.some((f) => f.includes('frontend-screen-map/')), area.id);
+  }
+  for (const area of ctx.AREAS.filter((a) => a.id.startsWith('backend-'))) {
+    assert.ok(area.skills.includes('INLA-S/backend/.cursor/skills/backend-structure/SKILL.md'), area.id);
+  }
 });
 
 test('the daily scan rotates through every part and changes at midnight in Vietnam', () => {
@@ -73,11 +83,35 @@ test('paths map to the area that owns them', () => {
   const ids = (paths) => ctx.areasFor(paths).map((a) => a.id);
   assert.deepEqual(ids(['INLA-S/frontend/src/pages/quotation/QuotePages.tsx']), ['frontend-quotation']);
   assert.deepEqual(ids(['INLA-S/frontend/src/auth/routeAccess.ts', 'INLA-S/backend/db/src/index.js']), ['frontend-rest', 'backend-db']);
+  assert.deepEqual(ids(['INLA-S/backend/repo/quotations.tsv', 'INLA-S/backend/quotation/src/index.js']), ['backend-shared', 'backend-quotation']);
   assert.deepEqual(ids(['README.md']), []);
 });
 
 test('paths are found in an issue body', () => {
   assert.deepEqual(ctx.pathsIn('- `INLA-S/backend/s3/src/index.js:12` và INLA-S/backend/s3/src/index.js:20'), ['INLA-S/backend/s3/src/index.js']);
+  assert.deepEqual(ctx.pathsIn('`frontend/src/App.tsx` và backend/db/SCHEMA.md, không lấy my-frontend/x'), [
+    'INLA-S/frontend/src/App.tsx',
+    'INLA-S/backend/db/SCHEMA.md',
+  ]);
+});
+
+test('paths outside every area fall back to the overview', () => {
+  const ids = (paths) => ctx.areasOrFallback(paths).map((a) => a.id);
+  assert.deepEqual(ids(['terraform/github.tf', '.github/x.yml']), ['overview']);
+  assert.deepEqual(ids([]), ['overview']);
+  assert.deepEqual(ids(['INLA-S/backend/s3/src/index.js']), ['backend-s3']);
+});
+
+test('an issue without a known path gets the overview skills', () => {
+  const ids = (issue) => ctx.areasForIssue(issue).map((a) => a.id);
+  assert.deepEqual(ids({ title: 'Sửa lỗi', body: 'Không có đường dẫn' }), ['overview']);
+  assert.deepEqual(ids({ title: 'x', body: null }), ['overview']);
+  assert.deepEqual(ids({ title: 'x', body: '`terraform/github.tf`' }), ['overview']);
+  assert.deepEqual(ids({ title: 'Lỗi ở frontend/src/auth/routeAccess.ts', body: '' }), ['frontend-rest']);
+  const full = ctx.contextText([ctx.FALLBACK_AREA], { root, skills: true });
+  assert.match(full, /không nêu đường dẫn/);
+  assert.match(full, /frontend-screen-map\/SKILL\.md"/);
+  assert.equal(ctx.contextText([ctx.FALLBACK_AREA], { root }), '');
 });
 
 test('a cited location must be a real file and line inside the repo', () => {

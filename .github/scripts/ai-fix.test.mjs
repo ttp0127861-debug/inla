@@ -108,3 +108,18 @@ test('hasConflictMarkers', () => {
   assert.equal(fix.hasConflictMarkers('const s = "<<<<<<< not at line start";\n'), false);
   assert.equal(fix.hasConflictMarkers('=======\n'), false);
 });
+
+test('fixContextPaths: diff, inline comment files and paths named in trusted text, deduped', () => {
+  const paths = fix.fixContextPaths({
+    diff: ['INLA-S/frontend/src/App.tsx', 'INLA-S/backend/s3/src/index.js'],
+    comments: [{ body: 'a' }, { path: 'INLA-S/backend/users/src/index.js', body: 'b' }, { path: './INLA-S/frontend/src/App.tsx' }],
+    texts: ['Sửa thêm backend/db/SCHEMA.md và `INLA-S/backend/s3/src/index.js:12`', null, 'không có đường dẫn'],
+  });
+  assert.deepEqual(paths, [
+    'INLA-S/frontend/src/App.tsx',
+    'INLA-S/backend/s3/src/index.js',
+    'INLA-S/backend/users/src/index.js',
+    'INLA-S/backend/db/SCHEMA.md',
+  ]);
+  assert.deepEqual(fix.fixContextPaths({}), []);
+});

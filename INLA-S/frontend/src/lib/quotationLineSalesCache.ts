@@ -1,4 +1,4 @@
-import { getQuotationLineItemSales, type QuotationLineItemSales } from "../api/quotations";
+import { getQuotationLineItemSales, type QuotationAttachment, type QuotationLineItemSales } from "../api/quotations";
 
 function cacheKey(quotationCode: string, lineNumber: number): string {
   return `${quotationCode}:${lineNumber}`;
@@ -47,4 +47,17 @@ export function clearQuotationLineSalesCache(quotationCode?: string): void {
   for (const key of [...inFlight.keys()]) {
     if (key.startsWith(prefix)) inFlight.delete(key);
   }
+}
+
+/** Đồng bộ danh sách file đã lưu vào entry cache của dòng (nếu có) sau khi tải lên/xóa. */
+export function patchQuotationLineSalesAttachments(
+  quotationCode: string,
+  lineNumber: number,
+  attachments: QuotationAttachment[],
+): void {
+  const key = cacheKey(quotationCode, lineNumber);
+  const hit = salesCache.get(key);
+  if (hit) salesCache.set(key, { ...hit, attachments });
+  // GET đang bay có thể trả dữ liệu cũ: bỏ để lần sau tải lại.
+  inFlight.delete(key);
 }

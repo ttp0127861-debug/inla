@@ -22,7 +22,7 @@ import {
 } from "../../api/quotations";
 import { CompactFormField } from "../../components/ui/CompactFormField";
 import { resolveFieldIcon, type FieldIconKind } from "../../components/ui/fieldIcons";
-import { fetchQuotationLineSalesCached } from "../../lib/quotationLineSalesCache";
+import { fetchQuotationLineSalesCached, patchQuotationLineSalesAttachments } from "../../lib/quotationLineSalesCache";
 import { BM02_BOX_CATEGORY_OPTIONS, boxCategoryDescriptionFor } from "../../lib/bm02BoxCategories";
 import {
   formatProductionVolumeWithUnit,
@@ -2969,9 +2969,10 @@ export function Bm02LineItemsView({
                                   : undefined
                               }
                               salesDetail={disabled ? lineSalesDetailByLine[row.lineNumber] : undefined}
-                              onAttachmentsChange={(line, items) =>
-                                setAttachmentsByLine((prev) => ({ ...prev, [line]: items }))
-                              }
+                              onAttachmentsChange={(line, items) => {
+                                if (quotationCode) patchQuotationLineSalesAttachments(quotationCode, line, items);
+                                setAttachmentsByLine((prev) => ({ ...prev, [line]: items }));
+                              }}
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
                               onRetryLoadDetail={() => {
                                 setLineSalesLoad((prev) => {

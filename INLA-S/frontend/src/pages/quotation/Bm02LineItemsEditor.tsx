@@ -22,7 +22,7 @@ import {
 } from "../../api/quotations";
 import { CompactFormField } from "../../components/ui/CompactFormField";
 import { resolveFieldIcon, type FieldIconKind } from "../../components/ui/fieldIcons";
-import { fetchQuotationLineSalesCached } from "../../lib/quotationLineSalesCache";
+import { fetchQuotationLineSalesCached, patchQuotationLineSalesAttachments } from "../../lib/quotationLineSalesCache";
 import { BM02_BOX_CATEGORY_OPTIONS, boxCategoryDescriptionFor } from "../../lib/bm02BoxCategories";
 import {
   PRODUCTION_VOLUME_UNIT_OPTIONS,
@@ -48,6 +48,7 @@ import {
   paperStructureLayersFromNote,
   paperStructureNoteFromLayers,
   type Bm02LineItemDraft,
+  type LineItemValidation,
   type InkCoverageBand,
   bm02HasDetailOnlyErrors,
   firstInvalidBm02SummaryStep,
@@ -388,6 +389,8 @@ type Props = {
   loadLineSalesDetail?: (lineNumber: number) => Promise<QuotationLineItemSales>;
   /** Số dòng lớn nhất đã lưu ở server (sửa nháp); dòng mới không tái dùng số này. */
   maxSavedLineNumber?: number;
+  /** Field lỗi bổ sung (vd. lỗi định dạng khi Lưu nháp), hợp với tập catalog khi tô đỏ. */
+  extraInvalidFields?: LineItemValidation[];
 };
 
 function DetailValueSkeleton({ className = "" }: { className?: string }) {
@@ -1037,6 +1040,7 @@ type SummaryCellsProps = {
   showActions: boolean;
   rowsCount: number;
   disabled?: boolean;
+  extraInvalid?: string[];
   onToggle: () => void;
   onRemove: () => void;
   cellInput: (
@@ -1119,6 +1123,7 @@ function Bm02SummaryCells({
   showActions,
   rowsCount,
   disabled,
+  extraInvalid,
   onToggle,
   onRemove,
   cellInput,
@@ -1126,7 +1131,7 @@ function Bm02SummaryCells({
   onFieldBlur,
 }: SummaryCellsProps) {
   const lineNumber = row.lineNumber;
-  const invalidFields = disabled ? null : new Set(invalidFieldsForBm02Row(row));
+  const invalidFields = disabled ? null : new Set([...invalidFieldsForBm02Row(row), ...(extraInvalid ?? [])]);
   const fieldInvalid = (field: string) => invalidFields?.has(field) ?? false;
   const detailInvalid = bm02ShowCollapsedDetailHint(row, disabled, isOpen);
   const collapse = stickyTd({
@@ -1613,6 +1618,7 @@ function ExpandedRowPanel({
   row,
   index,
   disabled,
+  extraInvalid,
   cellInput,
   updateRow,
   productionColWidthsRem,
@@ -1632,6 +1638,7 @@ function ExpandedRowPanel({
   row: Bm02LineItemDraft;
   index: number;
   disabled?: boolean;
+  extraInvalid?: string[];
   cellInput: (
     index: number,
     lineNumber: number,
@@ -1659,7 +1666,7 @@ function ExpandedRowPanel({
   const lineNumber = row.lineNumber;
   const markRequired = !disabled;
   const paperLayers = paperStructureLayersFromNote(row.paperStructureNote, row.layerCount);
-  const invalidFields = disabled ? null : new Set(invalidFieldsForBm02Row(row));
+  const invalidFields = disabled ? null : new Set([...invalidFieldsForBm02Row(row), ...(extraInvalid ?? [])]);
   const detailFieldErr = (field: string) => invalidFields?.has(field) ?? false;
   const blur = () => onFieldBlur?.();
 
@@ -2230,7 +2237,10 @@ export function Bm02LineItemsEditor({
   ensureQuotationForUpload,
   loadLineSalesDetail,
   maxSavedLineNumber,
+  extraInvalidFields,
 }: Props) {
+  const extraFor = (lineNumber: number) =>
+    extraInvalidFields?.find((e) => e.lineNumber === lineNumber)?.fields;
   const useSalesDraftChrome = true;
   const pageStickyTopPx = 0;
   const bm02ShellRef = useRef<HTMLDivElement | null>(null);
@@ -2771,6 +2781,7 @@ export function Bm02LineItemsEditor({
                         showActions={showActions}
                         rowsCount={rows.length}
                         disabled={disabled}
+                        extraInvalid={extraFor(row.lineNumber)}
                         onToggle={() => toggleExpanded(row.lineNumber)}
                         onRemove={() => removeRow(index)}
                         cellInput={cellInput}
@@ -2792,6 +2803,7 @@ export function Bm02LineItemsEditor({
                               row={row}
                               index={index}
                               disabled={disabled}
+                              extraInvalid={extraFor(row.lineNumber)}
                               cellInput={cellInput}
                               updateRow={updateRow}
                               productionColWidthsRem={productionColWidthsRem}
@@ -2808,9 +2820,10 @@ export function Bm02LineItemsEditor({
                                   ? attachmentsByLine[row.lineNumber]
                                   : undefined
                               }
-                              onAttachmentsChange={(line, items) =>
-                                setAttachmentsByLine((prev) => ({ ...prev, [line]: items }))
-                              }
+                              onAttachmentsChange={(line, items) => {
+                                if (quotationCode) patchQuotationLineSalesAttachments(quotationCode, line, items);
+                                setAttachmentsByLine((prev) => ({ ...prev, [line]: items }));
+                              }}
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
                               onRetryLoadDetail={() => {
                                 setLineSalesLoad((prev) => {

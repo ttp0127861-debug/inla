@@ -7,6 +7,10 @@ const BE = 'INLA-S/backend/';
 const feRules = [`${FE}.cursor/rules/frontend-specialist.mdc`, `${FE}.cursor/rules/03-read-screen-ui-before-change.mdc`];
 const feSkill = (name) => `${FE}.cursor/skills/frontend-${name}/SKILL.md`;
 const beSkill = (module, name) => `${BE}${module}/.cursor/skills/${name}/SKILL.md`;
+// Màn hình: tra Screen ID/route rồi đọc document/ui của màn (rule 03 yêu cầu).
+const feScreenSkills = ['screen-map', 'screen-ui-spec'].map(feSkill);
+// Bố cục chung của backend (module nào sở hữu gì). Không chèn backend.mdc: đó là rule orchestrator, chỉ từ chối sửa code.
+const beShared = `${BE}.cursor/skills/backend-structure/SKILL.md`;
 
 /** Order matters: the first area whose `match` covers a path owns it. */
 export const AREAS = [
@@ -17,7 +21,7 @@ export const AREAS = [
     scan: [`${FE}src/pages/quotation/`, `${FE}src/lib/`],
     match: [`${FE}src/pages/quotation/`, `${FE}src/lib/`, `${FE}src/api/quotations.ts`],
     rules: [...feRules, `${FE}.cursor/rules/bm02-editor-regression-gate.mdc`],
-    skills: ['quotation-change', 'quotation-domain', 'api-contract', 'testing', 'ui'].map(feSkill),
+    skills: [...['quotation-change', 'quotation-domain', 'api-contract', 'testing', 'ui'].map(feSkill), ...feScreenSkills],
   },
   {
     id: 'backend-quotation',
@@ -26,7 +30,7 @@ export const AREAS = [
     scan: [`${BE}quotation/src/`, `${BE}quotation/openapi.yaml`],
     match: [`${BE}quotation/`],
     rules: [`${BE}quotation/.cursor/rules/quotation.mdc`],
-    skills: ['quotation-domain', 'quotation-lambda-patterns', 'quotation-openapi', 'quotation-workflow-auth'].map((s) => beSkill('quotation', s)),
+    skills: [beShared, ...['quotation-domain', 'quotation-lambda-patterns', 'quotation-openapi', 'quotation-workflow-auth'].map((s) => beSkill('quotation', s))],
   },
   {
     id: 'frontend-rest',
@@ -35,7 +39,7 @@ export const AREAS = [
     scan: ['auth', 'api', 'components', 'pages/customer', 'pages/dashboard', 'pages/reports', 'pages/admin', 'pages/history', 'pages/auth', 'pages/shared'].map((d) => `${FE}src/${d}/`),
     match: [FE],
     rules: feRules,
-    skills: ['architecture', 'api-auth', 'api-contract', 'testing', 'ui'].map(feSkill),
+    skills: [...['architecture', 'api-auth', 'api-contract', 'testing', 'ui'].map(feSkill), ...feScreenSkills],
   },
   {
     id: 'backend-customer',
@@ -44,7 +48,7 @@ export const AREAS = [
     scan: [`${BE}customer/src/`, `${BE}customer/openapi.yaml`],
     match: [`${BE}customer/`],
     rules: [`${BE}customer/.cursor/rules/customer.mdc`],
-    skills: ['customer-module', 'customer-api-change', 'customer-auth-access', 'customer-data-access'].map((s) => beSkill('customer', s)),
+    skills: [beShared, ...['customer-module', 'customer-api-change', 'customer-auth-access', 'customer-data-access'].map((s) => beSkill('customer', s))],
   },
   {
     id: 'backend-users',
@@ -53,7 +57,7 @@ export const AREAS = [
     scan: [`${BE}users/src/`, `${BE}users/openapi.yaml`],
     match: [`${BE}users/`],
     rules: [`${BE}users/.cursor/rules/users.mdc`],
-    skills: ['users-module', 'users-api-endpoint', 'users-cognito', 'users-openapi'].map((s) => beSkill('users', s)),
+    skills: [beShared, ...['users-module', 'users-api-endpoint', 'users-cognito', 'users-openapi'].map((s) => beSkill('users', s))],
   },
   {
     id: 'backend-s3',
@@ -62,7 +66,7 @@ export const AREAS = [
     scan: [`${BE}s3/src/`, `${BE}s3/openapi.yaml`, `${BE}db/src/`],
     match: [`${BE}s3/`],
     rules: [`${BE}s3/.cursor/rules/s3.mdc`],
-    skills: ['s3-module', 's3-api-change', 's3-auth-access', 's3-storage-access'].map((s) => beSkill('s3', s)),
+    skills: [beShared, ...['s3-module', 's3-api-change', 's3-auth-access', 's3-storage-access'].map((s) => beSkill('s3', s))],
   },
   {
     id: 'backend-db',
@@ -71,7 +75,17 @@ export const AREAS = [
     scan: [],
     match: [`${BE}db/`],
     rules: [`${BE}db/.cursor/rules/db.mdc`],
-    skills: ['inla-s-db-overview', 'inla-s-db-client', 'inla-s-db-schema'].map((s) => beSkill('db', s)),
+    skills: [beShared, ...['inla-s-db-overview', 'inla-s-db-client', 'inla-s-db-schema'].map((s) => beSkill('db', s))],
+  },
+  {
+    // Phần backend không thuộc module nào (repo/, scripts/, file ở gốc backend/).
+    id: 'backend-shared',
+    title: 'Backend — phần chung',
+    refs: [],
+    scan: [],
+    match: [BE],
+    rules: [],
+    skills: [beShared],
   },
   {
     // Chỉ Claude Code được sửa terraform. `terraform/` ở gốc (repo GitHub) chưa có rule riêng.
@@ -85,6 +99,23 @@ export const AREAS = [
     skills: ['terraform'].map((s) => `INLA-S/terraform/.cursor/skills/${s}/SKILL.md`),
   },
 ];
+
+/**
+ * Issue không nêu đường dẫn nào thuộc vùng ở trên (kể cả `terraform/` ở gốc, chưa có rule riêng): chèn skill tổng quan
+ * để agent tự tìm vùng code, rồi tự đọc rule/skill của vùng đó.
+ */
+export const FALLBACK_AREA = {
+  id: 'overview',
+  title: 'Tổng quan INLA-S',
+  note:
+    'Issue không nêu đường dẫn thuộc vùng code nào có rule riêng. Dưới đây là skill tổng quan để tìm file cần sửa. ' +
+    'Xác định được file thì đọc rule và skill trong `.cursor/` của module chứa file đó trước khi sửa.',
+  refs: [],
+  scan: [],
+  match: [],
+  rules: [],
+  skills: [beShared, feSkill('architecture'), feSkill('screen-map')],
+};
 
 /** Whole prompt, in bytes. About 3 bytes per token, so ~180K tokens: under the free tier's 250K per minute. */
 export const PROMPT_BYTES = 540_000;
@@ -185,7 +216,14 @@ export function locationProblem(location, root = '.') {
   return line < 1 || line > text.split('\n').length ? `dòng không tồn tại: ${location}` : null;
 }
 
-export const pathsIn = (text) => [...new Set(String(text ?? '').match(/INLA-S\/[\w./@-]+/g) ?? [])];
+/** Repo paths in a text. `frontend/…` and `backend/…` without the `INLA-S/` prefix count as INLA-S paths. */
+export const pathsIn = (text) => [
+  ...new Set(
+    (String(text ?? '').match(/(?<![\w./-])(?:INLA-S\/[\w./@-]+|(?:frontend|backend)\/[\w./@-]+)/g) ?? []).map((p) =>
+      p.startsWith('INLA-S/') ? p : `INLA-S/${p}`,
+    ),
+  ),
+];
 
 export function areasFor(paths) {
   const out = new Map();
@@ -194,6 +232,17 @@ export function areasFor(paths) {
     if (area) out.set(area.id, area);
   }
   return [...out.values()];
+}
+
+/** Areas for a set of paths; the overview when none of them belongs to an area. */
+export function areasOrFallback(paths) {
+  const areas = areasFor(paths);
+  return areas.length ? areas : [FALLBACK_AREA];
+}
+
+/** Areas whose rules/skills an agent gets for an issue; the overview when its text names none. */
+export function areasForIssue(issue) {
+  return areasOrFallback(pathsIn(`${issue.title ?? ''}\n${issue.body ?? ''}`));
 }
 
 /** Scope of a scan for an agent that opens the files itself. */
@@ -209,8 +258,10 @@ export function contextText(areas, { skills = false, root = '.' } = {}) {
   const files = [...new Set(areas.flatMap((a) => [...a.rules, ...(skills ? a.skills : [])]))];
   if (!files.length) return '';
   const body = files.map((f) => `<rule file="${f}">\n${readFileSync(join(root, f), 'utf8').trim()}\n</rule>`).join('\n\n');
+  const notes = areas.map((a) => a.note).filter(Boolean).map((n) => `${n}\n\n`).join('');
   return (
     '\n## Rule của vùng code liên quan\n\n' +
+    notes +
     'Áp dụng phần kỹ thuật. `AGENTS.md` thắng khi mâu thuẫn: bỏ qua vai trò, câu từ chối, ranh giới workspace và bước chờ duyệt plan.\n\n' +
     `${body}\n`
   );

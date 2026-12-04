@@ -27,7 +27,7 @@ import { Field } from "../../../components/ui/Field";
 import { ViewOnlyField, ViewOnlyFieldValueLoading } from "../../../components/ui/ViewOnlyField";
 import { fieldIcons } from "../../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../../components/ui/HoverTooltip";
-import { bm02DraftSaveBlockedMessage } from "../../../lib/bm02LineItems";
+import { bm02DraftFormatBlockedMessage, validateBm02DraftFormat } from "../../../lib/bm02LineItems";
 import { lineItemsFromDetail, validateLineItemDrafts } from "../../../lib/lineItems";
 import {
   canSalesEditDraft,
@@ -75,6 +75,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [error, setError] = useState<string | null>(null);
   const [saveOk, setSaveOk] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [showDraftFormatErrors, setShowDraftFormatErrors] = useState(false);
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
   const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
   const [draftCycleId, setDraftCycleId] = useState<string | undefined>();
@@ -312,6 +313,11 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   );
   const salesSubmitBlockedTooltip = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
+  const draftFormatInvalid = useMemo(
+    () => (showDraftFormatErrors ? validateBm02DraftFormat(form.lineItems) : undefined),
+    [showDraftFormatErrors, form.lineItems],
+  );
+
   const saveDraft = async () => {
     if (!canSalesEditDraft(user)) {
       setError("Chỉ nhân viên Sales được lưu nháp báo giá.");
@@ -326,10 +332,13 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       setError("Thêm ít nhất một dòng sản phẩm BM02.");
       return;
     }
-    if (lineErrors.length) {
-      setError(bm02DraftSaveBlockedMessage(lineErrors, form.lineItems));
+    const formatErrors = validateBm02DraftFormat(form.lineItems);
+    if (formatErrors.length) {
+      setError(bm02DraftFormatBlockedMessage(formatErrors, form.lineItems));
+      setShowDraftFormatErrors(true);
       return;
     }
+    setShowDraftFormatErrors(false);
     setPending(true);
     setError(null);
     setSaveOk(null);
@@ -553,6 +562,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                       rows={form.lineItems}
                       maxSavedLineNumber={maxSavedLineNumber}
                       disabled={!canMutate}
+                      extraInvalidFields={draftFormatInvalid}
                       onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
                       quotationCode={mode === "edit" ? editCode : createDraftCode}
                       attachmentCycleId={draftCycleId}

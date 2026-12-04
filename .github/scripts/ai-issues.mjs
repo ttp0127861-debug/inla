@@ -9,7 +9,7 @@ export const MIN_AUTO_SCORE = 40;
 export const BOT = 'github-actions[bot]';
 export const LABELS = {
   triage: ['fbca04', 'AI quét báo, chờ Claude duyệt'],
-  ready: ['0e8a16', 'Claude đã duyệt và enrich; gắn codex thủ công khi muốn'],
+  ready: ['0e8a16', 'Claude đã duyệt và enrich; gắn claude thủ công khi muốn'],
   codex: ['5319e7', 'Giao Codex làm'],
   rejected: ['b60205', 'Claude từ chối'],
   'codex-failed': ['d93f0b', 'Codex không làm được'],

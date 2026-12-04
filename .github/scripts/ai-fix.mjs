@@ -1,6 +1,7 @@
 // Logic of the Claude Fix Review workflow: pick Todo issues whose PR failed review, fix the PR branch, send back to review.
 import { BOT, priorityOf } from './ai-issues.mjs';
 import { STATUS, trustedActor, agentOfBranch } from './ai-review.mjs';
+import { pathsIn } from './ai-context.mjs';
 
 /** At most this many PRs per run. */
 export const MAX_FIX_PRS = 10;
@@ -151,3 +152,13 @@ export function mergePromptText({ mainSha, conflicts = [] } = {}) {
 
 /** True when text still holds a git conflict marker line. */
 export const hasConflictMarkers = (text) => /^(<{7}|>{7})( |$)/m.test(String(text));
+
+/**
+ * Paths whose rules/skills the fix agent gets: files the PR changed, files of the kept (trusted) inline comments,
+ * and repo paths named in trusted text (issue, PR, kept comments). Repo-relative, deduped.
+ */
+export function fixContextPaths({ diff = [], comments = [], texts = [] } = {}) {
+  const norm = (p) => String(p).trim().replace(/\\/g, '/').replace(/^\.?\//, '');
+  const all = [...diff, ...comments.map((c) => c.path).filter(Boolean), ...texts.flatMap((text) => pathsIn(text))];
+  return [...new Set(all.map(norm).filter(Boolean))];
+}
