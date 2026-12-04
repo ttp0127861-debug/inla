@@ -101,7 +101,8 @@ test.describe("E. Regression BM02", () => {
     await page.goto(`/quotations/${code}`);
     await expect(toggles(page).first()).toBeVisible({ timeout: 30_000 });
     for (const i of [0, 1, 2]) await expandLine(page, i);
-    const table = page.getByRole("table", { name: "Bảng quy cách sản phẩm" }).first();
+    // aria-label nằm trên div cuộn bọc bảng (Bm02LineItemsView), không nằm trên <table>.
+    const table = page.locator('[aria-label="Bảng quy cách sản phẩm"]').first();
     const head = table.locator("thead").first();
     const before = (await head.boundingBox())!;
     await table.hover();
@@ -118,7 +119,7 @@ test.describe("E. Regression BM02", () => {
       el.scrollLeft = 300;
       el.dispatchEvent(new Event("scroll"));
       await new Promise((r) => setTimeout(r, 300));
-      const t = document.querySelector(`table[aria-label="${tableAria}"]`);
+      const t = document.querySelector(`[aria-label="${tableAria}"] table`);
       let node: HTMLElement | null = t as HTMLElement | null;
       while (node && node.scrollLeft === 0) node = node.parentElement;
       return { proxy: el.scrollLeft, table: node?.scrollLeft ?? 0 };

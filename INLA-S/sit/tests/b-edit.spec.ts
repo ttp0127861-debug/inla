@@ -77,7 +77,12 @@ test.describe("B. Sửa nháp", () => {
 
   test("B3 (T19 6) chỉ mở dòng 1, sửa header: dòng không mở gửi includesSalesDetail:false, sales còn nguyên", async ({ page, net }) => {
     await openEdit(page, code);
+    // Chờ GET sales của dòng 1 xong: lưu khi sales chưa tải thì dòng đó gửi false (đúng đặc tả QUO-03), không phải điều B3 kiểm.
+    const salesLoaded = page.waitForResponse(
+      (r) => r.request().method() === "GET" && r.url().endsWith(`/quotations/${code}/line-items/1/sales`) && r.ok(),
+    );
     await expandLine(page, 0);
+    await salesLoaded;
     await fillLine(page, 2, { name: `${RUN_TAG} B-3 sửa` });
     const mark = net.mark();
     await saveDraftAndWait(page);
