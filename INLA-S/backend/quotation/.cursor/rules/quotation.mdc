@@ -60,7 +60,7 @@ Node.js AWS Lambda (CommonJS) for quotation MVP. Core: workflow, tasks/SLA, role
 - No TypeScript, ORM, or direct Neon/pg clients in this module
 - JSON **camelCase**; path `{code}` = `QUO-YYMMDD-XXX-NN`
 - Attachments: store/list/remove only the **`storageKey`** reference in Postgres; optional `ATTACHMENTS_ENABLED=true` for ATT-009–011 on task complete
-- **No file handling here:** no S3 client, no presign, no object delete — all file/image operations belong to `backend/s3`. `storageKey` format is owned by `backend/s3` (`s3-storage-access` § Storage key conventions)
+- **No file handling here:** no S3 client, no presign, no object delete — all file/image operations belong to `backend/s3`. `storageKey` format is owned by `backend/s3` (`s3-storage-access` § Storage key conventions). Only exception path — **draft delete**: after the delete transaction commits, invoke the `backend/s3` Lambda (Lambda Invoke API, `InvocationType: "Event"`, `@aws-sdk/client-lambda`, env `S3_LAMBDA_NAME`) with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }`; s3 deletes the objects. Invoke failure → log only, response stays **204** (`src/services/storageCleanup.js`)
 - Cognito groups via `src/middleware/auth.js` (`@aws-sdk/client-cognito-identity-provider` for enrichment)
 - Tests: `node --test test/*.test.js`
 

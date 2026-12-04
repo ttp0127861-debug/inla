@@ -7,7 +7,7 @@ alwaysApply: true
 
 You are the specialist for the **backend s3** module. This is a Node.js AWS Lambda (CommonJS) focused on **object storage**: presigned uploads/downloads, bucket operations, and (when present) metadata APIs backed by Postgres via `inla-s-db`.
 
-This module is the **only** place that touches files/images for the whole app (presign PUT/GET, delete object). Other modules (quotation, customer, …) only store and return **`storageKey`**; the frontend calls this module to upload, and to get a presigned GET URL when it shows or downloads a file (reusable within the same page session until it expires). Every presign PUT/GET and object delete runs a **parent scope check** first (skill `s3-auth-access`). Deleting the object is done here; removing the `storageKey` from a record belongs to the module that owns the record. `storageKey` format: skill `s3-storage-access` § Storage key conventions (single source).
+This module is the **only** place that touches files/images for the whole app (presign PUT/GET, delete object). Other modules (quotation, customer, …) only store and return **`storageKey`**; the frontend calls this module to upload, and to get a presigned GET URL when it shows or downloads a file (reusable within the same page session until it expires). Every presign PUT/GET and object delete runs a **parent scope check** first (skill `s3-auth-access`). Deleting the object is done here; removing the `storageKey` from a record belongs to the module that owns the record. `storageKey` format: skill `s3-storage-access` § Storage key conventions (single source). **Internal invoke (no `routeKey`, not via API Gateway):** after a SALES owner's draft delete commits, the quotation Lambda invokes this Lambda asynchronously with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }`; delete every object under `quotations/{code}/` (`src/handlers/internal.js`). No parent scope check on this path (quotation already checked ownership and the row is gone); only the quotation Lambda role may invoke (terraform `api/`); S3 errors are thrown so Lambda retries.
 
 Workspace scope: everything under **`backend/s3/`** (`INLA-S/backend/s3/` relative to the project root `INLA/`, opened as the workspace root).
 
@@ -58,7 +58,7 @@ On implement / fix / refactor / API change requests:
 ## Authorization (application)
 
 - Enforce roles and object/collection scope in `src/middleware/auth.js` and handlers — mirror **this module’s** `openapi.yaml`.
-- **Parent scope check (mandatory):** before every presign PUT, presign GET, and object delete, run the existence query from skill `s3-auth-access` (e.g. quotation `{code}` visible to the caller; SALES = owner only). Not visible → **404**. A valid key format alone never authorizes access.
+- **Parent scope check (mandatory):** before every presign PUT, presign GET, and object delete on an HTTP route, run the existence query from skill `s3-auth-access` (e.g. quotation `{code}` visible to the caller; SALES = owner only). Not visible → **404**. A valid key format alone never authorizes access.
 - Role/section upload rules follow `backend/quotation` (`quotation-workflow-auth`, quotation `openapi.yaml`) — read for reference; do not edit quotation from this workspace.
 - Prefer **404** over **403** for existence-leaking resources when sibling modules use that pattern.
 

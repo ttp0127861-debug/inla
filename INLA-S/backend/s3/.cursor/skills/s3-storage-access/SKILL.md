@@ -1,6 +1,6 @@
 ---
 name: s3-storage-access
-description: S3 presign PUT/GET and delete, storageKey format and fileName rule, 10 MB limit, env. Use for uploads, downloads, deletes, S3 errors.
+description: S3 presign PUT/GET and delete, storageKey format and fileName rule, 50 MB limit, env. Use for uploads, downloads, deletes, S3 errors.
 ---
 
 # S3 storage access
@@ -48,6 +48,7 @@ Adjust factory if the module documents a non-default region for local developmen
 ## Delete object
 
 - Same key validation + parent scope check (write rules), then `DeleteObjectCommand`. Removing the `storageKey` from the record is the owning module's job.
+- **Draft delete cleanup (internal invoke, no route):** the quotation Lambda invokes this Lambda with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }` after the draft row is deleted; `ListObjectsV2` + `DeleteObjects` every object under `quotations/{code}/` (code must match `QUO-YYMMDD-XXX-NN`, prefix must be allowed). Invalid input → log and drop; S3 error → throw (async retry). See `s3/README.md`.
 
 ## Routes
 
@@ -81,7 +82,7 @@ Field name everywhere: **`storageKey`**. The **client derives** the key; this mo
 
 ## Limits and errors
 
-- **Max upload size: 10 MB (10 × 1024 × 1024 bytes) per file.** Keep it as one constant in the s3 service code and document it in `README.md` (no env var unless the user asks). Enforced by validating the declared size and signing `ContentLength` (see Presigned upload); size > limit → **400** `VALIDATION_ERROR`.
+- **Max upload size: 50 MB (50 × 1024 × 1024 bytes) per file, every type.** Keep it as one constant in the s3 service code and document it in `README.md` (no env var unless the user asks). Enforced by validating the declared size and signing `ContentLength` (see Presigned upload); size > limit → **400** `VALIDATION_ERROR`. **Needs checking:** s3 code currently does not enforce the size (it only signs `ContentLength`); the limit is enforced in quotation `validateAttachmentFile` and frontend `QUOTATION_ATTACHMENT_MAX_MB`.
 - Map AWS SDK errors in `lib/http.js` `mapError` — do not leak raw AWS message bodies to clients.
 - Throttle: rely on API Gateway + sensible presign expiry (e.g. 5–15 minutes).
 

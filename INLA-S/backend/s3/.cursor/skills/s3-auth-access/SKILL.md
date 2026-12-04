@@ -33,6 +33,7 @@ Define rules in **this module’s** OpenAPI, for example:
 | Presign upload | Role + **parent resource scope check** (below) |
 | Download / GET URL | Same scope check; short-lived presigned GET |
 | Delete object | Same scope check (write rules of the parent resource) |
+| Draft delete cleanup (internal invoke from quotation Lambda, no `routeKey`) | No user and no scope check; only `quotations/{code}/` with a valid code; IAM lets only the quotation Lambda role invoke |
 
 When hiding existence of resources, return **404** `NOT_FOUND` instead of **403** if product requires it (match quotation SALES owner pattern).
 
