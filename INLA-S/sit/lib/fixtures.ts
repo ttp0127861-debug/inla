@@ -1,5 +1,6 @@
 import { test as base, expect, type Browser, type Page } from "@playwright/test";
-import { storageStatePath, type Role } from "./accounts.ts";
+import { loadAccounts, storageStatePath, type Role } from "./accounts.ts";
+import { loginViaUi } from "./login.ts";
 import { deleteDraftViaDashboard } from "./app.ts";
 import { NetLog } from "./net.ts";
 
@@ -44,7 +45,7 @@ export async function cleanupDrafts(browser: Browser, codes: string[]): Promise<
   }
 }
 
-/** Page đăng nhập theo role khác (sales2, admin), đóng khi test xong. */
+/** Page đăng nhập theo role khác (admin, director, qa, rnd, accounting), đóng khi test xong. */
 export async function pageAs(browser: Browser, role: Role): Promise<{ page: Page; close: () => Promise<void> }> {
   const context = await browser.newContext({ storageState: storageStatePath(role) });
   const page = await context.newPage();
@@ -124,4 +125,89 @@ export async function findCustomerWithContacts(page: Page, min: number): Promise
     if (active.length >= min) return { code: c.code, name: c.name };
   }
   return null;
+}
+
+/** Gọi API không kèm token (kiểm API Gateway trả 401). */
+export async function apiNoAuth(page: Page, method: string, path: string, body?: unknown): Promise<number> {
+  if (page.url() === "about:blank") await page.goto("/");
+  return page.evaluate(
+    async ({ url, method, body }) =>
+      (
+        await fetch(url, {
+          method,
+          headers: body ? { "content-type": "application/json" } : {},
+          body: body ? JSON.stringify(body) : undefined,
+        })
+      ).status,
+    { url: `${API_URL}${path}`, method, body },
+  );
+}
+
+type ApiCustomer = { id: string; code: string; name: string };
+type ApiContact = { id: string; status: number; isPrimary: boolean };
+
+export async function customersOf(page: Page, query = "status=1&hasPrimaryContact=true&pageSize=100"): Promise<ApiCustomer[]> {
+  const res = await apiCall(page, "GET", `/customers?${query}`);
+  expect(res.status, "GET /customers").toBe(200);
+  return (res.json as { customers: ApiCustomer[] }).customers;
+}
+
+export async function contactsOf(page: Page, customerCode: string): Promise<ApiContact[]> {
+  const res = await apiCall(page, "GET", `/customers/${encodeURIComponent(customerCode)}/contacts?pageSize=100`);
+  expect(res.status, `GET contacts ${customerCode}`).toBe(200);
+  return (res.json as { contacts: ApiContact[] }).contacts;
+}
+
+/** customerId + contactId hợp lệ của Sales (khách đang hoạt động, người liên hệ chính). */
+export async function validDraftRefs(page: Page): Promise<{ customerId: string; contactId: string; customerCode: string }> {
+  for (const c of await customersOf(page)) {
+    const primary = (await contactsOf(page, c.code)).find((x) => x.status === 1 && x.isPrimary);
+    if (primary) return { customerId: c.id, contactId: primary.id, customerCode: c.code };
+  }
+  throw new Error("Sales test cần ít nhất một khách đang hoạt động có người liên hệ chính.");
+}
+
+/** Body Lưu nháp tối thiểu hợp lệ (mọi trường dòng đều tùy chọn khi lưu nháp). */
+export function draftBody(refs: { customerId: string; contactId: string }, lineItems: unknown[] = [{ lineNumber: 1 }]): Record<string, unknown> {
+  return { customerId: refs.customerId, contactId: refs.contactId, lineItems };
+}
+
+/** Tạo nháp qua API (dùng cho case không cần UI); trả mã. Nhớ đẩy mã vào `created` để dọn. */
+export async function createDraftViaApi(page: Page, body: Record<string, unknown>): Promise<string> {
+  const res = await apiCall(page, "POST", "/quotations", body);
+  expect(res.status, `POST /quotations ${JSON.stringify(res.json)}`).toBe(201);
+  return (res.json as { quotation: { code: string } }).quotation.code;
+}
+
+/** Tổng số nháp Sales đang thấy (kiểm request lỗi không tạo nháp). */
+export async function draftCount(page: Page): Promise<number> {
+  const res = await apiCall(page, "GET", "/quotations?workflowStatus=draft&pageSize=1");
+  expect(res.status, "GET /quotations?workflowStatus=draft").toBe(200);
+  return (res.json as { total: number }).total;
+}
+
+/** Báo giá không phải nháp của Sales (nếu có) để kiểm 409. */
+export async function nonDraftOf(page: Page): Promise<string | null> {
+  const res = await apiCall(page, "GET", "/quotations?pageSize=100");
+  expect(res.status, "GET /quotations").toBe(200);
+  const row = (res.json as { quotations: { code: string; workflowStatus: string }[] }).quotations.find((q) => q.workflowStatus !== "draft");
+  return row?.code ?? null;
+}
+
+/**
+ * Phiên đăng nhập mới (token riêng), không dùng phiên lưu sẵn. Dùng cho test làm app đăng xuất
+ * (401): `signOut()` có thể thu hồi refresh token, không được đụng phiên dùng chung của các test khác.
+ */
+export async function freshSession(browser: Browser, role: Role): Promise<{ page: Page; close: () => Promise<void> }> {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await loginViaUi(page, loadAccounts()[role]);
+  return { page, close: () => context.close() };
+}
+
+/** Mã các nháp Sales đang có (so trước/sau để tìm nháp sinh ra ngoài ý muốn). */
+export async function draftCodes(page: Page): Promise<Set<string>> {
+  const res = await apiCall(page, "GET", "/quotations?workflowStatus=draft&pageSize=100");
+  expect(res.status).toBe(200);
+  return new Set((res.json as { quotations: { code: string }[] }).quotations.map((q) => q.code));
 }

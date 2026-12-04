@@ -109,20 +109,19 @@ test.describe("C. File và lỗi", () => {
     await expect(page).toHaveURL(/\/dashboard/);
   });
 
-  test("C6b (T19 16) 403/404 thật từ API: ADMIN sửa nháp → 403; Sales khác sửa nháp → 404", async ({ browser, page, created }) => {
+  test("C6b (T19 16) 403 thật từ API: ADMIN và QA sửa nháp → 403 (ma trận đủ role ở nhóm G)", async ({ browser, page, created }) => {
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} C6b` });
     const code = await saveDraftAndWait(page);
     created.push(code);
     const body = { lineItems: [] };
-    const admin = await pageAs(browser, "admin");
-    const other = await pageAs(browser, "sales2");
-    try {
-      expect((await apiCall(admin.page, "PUT", `/quotations/${code}`, body)).status).toBe(403);
-      expect((await apiCall(other.page, "PUT", `/quotations/${code}`, body)).status).toBe(404);
-    } finally {
-      await admin.close();
-      await other.close();
+    for (const role of ["admin", "qa"] as const) {
+      const other = await pageAs(browser, role);
+      try {
+        expect((await apiCall(other.page, "PUT", `/quotations/${code}`, body)).status, role).toBe(403);
+      } finally {
+        await other.close();
+      }
     }
     expect((await readLineSales(page, code, 1)).status, "nháp không bị đổi").toBe(200);
   });

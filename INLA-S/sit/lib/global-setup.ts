@@ -1,6 +1,7 @@
-import { chromium, expect, type FullConfig } from "@playwright/test";
+import { chromium, type FullConfig } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { loadAccounts, ROLES, storageStatePath } from "./accounts.ts";
+import { loginViaUi } from "./login.ts";
 
 /** Đăng nhập một lần cho mỗi role, lưu phiên (Amplify giữ token trong localStorage) để các test dùng lại. */
 export default async function globalSetup(config: FullConfig): Promise<void> {
@@ -12,11 +13,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   try {
     for (const role of ROLES) {
       const page = await browser.newPage({ baseURL });
-      await page.goto("/");
-      await page.getByPlaceholder("nhapemail@inla.vn").fill(accounts[role].email);
-      await page.getByPlaceholder("Nhập mật khẩu").fill(accounts[role].password);
-      await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-      await expect(page, `Đăng nhập role ${role} không thành công`).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+      await loginViaUi(page, accounts[role]);
       await page.context().storageState({ path: storageStatePath(role) });
       await page.close();
     }

@@ -1,4 +1,5 @@
 import { test, expect, apiCall, objectStatus, pageAs } from "../lib/fixtures.ts";
+import { NON_SALES_ROLES } from "../lib/accounts.ts";
 import {
   RUN_TAG,
   attachToOpenLine,
@@ -29,22 +30,24 @@ test.describe("F. Xóa nháp (chỉ Sales chủ)", () => {
       .not.toBe(200);
   });
 
-  test("F2 Sales khác: không thấy nháp, không có nút xóa, DELETE qua API → 404", async ({ browser, page, created }) => {
+  test("F2 DIRECTOR, QA, R&D, ACCOUNTING: không thấy nháp, không có nút xóa, DELETE qua API → 403, nháp còn", async ({ browser, page, created }) => {
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} F2` });
     const code = await saveDraftAndWait(page);
     created.push(code);
 
-    const other = await pageAs(browser, "sales2");
-    try {
-      await other.page.goto("/dashboard");
-      await expect(other.page.getByRole("row").filter({ hasText: code })).toHaveCount(0);
-      expect((await apiCall(other.page, "DELETE", `/quotations/${code}`)).status).toBe(404);
-    } finally {
-      await other.close();
+    for (const role of NON_SALES_ROLES.filter((r) => r !== "admin")) {
+      const other = await pageAs(browser, role);
+      try {
+        await other.page.goto("/quotations");
+        await expect(other.page.getByRole("row").filter({ hasText: code }), role).toHaveCount(0);
+        await expect(other.page.getByRole("button", { name: "Xóa nháp" }), role).toHaveCount(0);
+        expect((await apiCall(other.page, "DELETE", `/quotations/${code}`)).status, role).toBe(403);
+      } finally {
+        await other.close();
+      }
     }
-    // Nháp vẫn còn với chủ.
-    expect((await apiCall(page, "GET", `/quotations/${code}`)).status).toBe(200);
+    expect((await apiCall(page, "GET", `/quotations/${code}`)).status, "nháp vẫn còn với chủ").toBe(200);
   });
 
   test("F3 ADMIN: không xóa được nháp (DELETE qua API → 403)", async ({ browser, page, created }) => {
