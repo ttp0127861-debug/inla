@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stageSalesAttachments } from "../../../lib/quotationAttachmentUpload";
 import { summaryReadyBm02Row } from "../../../test/bm02Fixtures";
 import {
   customerComboboxLabel,
@@ -75,5 +76,28 @@ describe("salesDraftFormModel", () => {
   it("salesBodyFromForm throws when customer or contact missing", () => {
     expect(() => salesBodyFromForm(formWithIds({ customerId: "" }))).toThrow(/khách hàng/);
     expect(() => salesBodyFromForm(formWithIds({ contactId: " " }))).toThrow(/khách hàng/);
+  });
+
+  it("salesFormCanonical: nạp existing không đổi chữ ký; staged/removed thì đổi", () => {
+    const base = formWithIds();
+    const row = base.lineItems[0]!;
+    const loaded = formWithIds({
+      lineItems: [{ ...row, attachments: { ...row.attachments, existing: [{ fileName: "a.png" } as never] } }],
+    });
+    expect(salesFormCanonical(loaded)).toBe(salesFormCanonical(base));
+    const file = new File(["x"], "b.png", { type: "image/png" });
+    const staged = stageSalesAttachments(row.attachments, [file]).attachments;
+    expect(salesFormCanonical(formWithIds({ lineItems: [{ ...row, attachments: staged }] }))).not.toBe(
+      salesFormCanonical(base),
+    );
+    const removed = { ...row.attachments, removedStorageKeys: ["k"] };
+    expect(salesFormCanonical(formWithIds({ lineItems: [{ ...row, attachments: removed }] }))).not.toBe(
+      salesFormCanonical(base),
+    );
+  });
+
+  it("salesBodyFromForm chưa có key attachments", () => {
+    const body = salesBodyFromForm(formWithIds());
+    expect(JSON.stringify(body)).not.toContain('"attachments"');
   });
 });

@@ -21,6 +21,7 @@ import {
   type ProductionVolumeUnit,
   type QuantityUnit,
 } from "./bm02QuantityUnits";
+import { emptyLineAttachments, type LineAttachmentsState } from "./quotationAttachmentUpload";
 
 export type InkCoverageBand = "le_30" | "le_50" | "le_70" | "le_100";
 
@@ -124,6 +125,8 @@ export type Bm02LineItemDraft = {
   lineNumber: number;
   /** `false` khi dòng đến từ landing và chưa nạp GET sales: không được ghi đè phần sales khi lưu nháp. */
   salesDetailLoaded: boolean;
+  /** File sales của dòng (nháp): đã lưu, đang chờ upload, đã bỏ. Chưa gửi trong body. */
+  attachments: LineAttachmentsState;
   itemCode: string;
   fgCode: string;
   sapCode: string;
@@ -286,6 +289,7 @@ export function emptyBm02LineItemDraft(lineNumber: number): Bm02LineItemDraft {
   return {
     lineNumber,
     salesDetailLoaded: true,
+    attachments: emptyLineAttachments(),
     itemCode: defaultSkuCode(lineNumber),
     fgCode: "",
     sapCode: "",
@@ -437,6 +441,7 @@ function bm02LineItemFromFlat(item: LineItemFlatView): Bm02LineItemDraft {
   return {
     lineNumber: item.lineNumber,
     salesDetailLoaded: false,
+    attachments: { existing: null, staged: [], removedStorageKeys: [] },
     itemCode: item.itemCode ?? defaultSkuCode(item.lineNumber),
     fgCode: item.fgCode ?? "",
     sapCode: item.sapCode ?? "",
@@ -507,6 +512,7 @@ export function mergeLineSalesDetailIntoRow(
   return {
     ...row,
     salesDetailLoaded: true,
+    attachments: { ...row.attachments, existing: detail.attachments ?? row.attachments.existing },
     boxCategory: boxCategory || row.boxCategory || "Khác",
     boxStyle: detail.boxStyle?.trim() ?? row.boxStyle,
     paperStructureNote: paperStructureNote ?? row.paperStructureNote,
