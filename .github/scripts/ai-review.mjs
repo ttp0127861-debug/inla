@@ -38,6 +38,25 @@ export const manualComment = (fails) =>
   `**Claude review không đạt lần thứ ${fails}** (giới hạn ${MAX_REVIEW_FAILS}). ` +
   'Dừng sửa tự động, gắn `manual`: cần người xem lại issue hoặc PR. ' +
   'Muốn Claude thử tiếp thì gỡ `manual`, gắn `claude-review-failed` rồi chạy Claude Fix Review.';
+/** Issue numbers in the «Phụ thuộc» row of the issue's property table (`| **Phụ thuộc** | #107 (T14a), #38 |`). */
+export function dependsOn(body) {
+  const row = String(body ?? '')
+    .split('\n')
+    .find((l) => /^\s*\|\s*\**\s*Phụ thuộc\b/i.test(l));
+  if (!row) return [];
+  const cell = row.split('|').slice(2).join('|');
+  return [...new Set([...cell.matchAll(/#(\d+)/g)].map((m) => Number(m[1])))];
+}
+/**
+ * Blocked issues to hand back to Claude after `resolved` issues closed: every dependency is closed and at least one was
+ * just resolved. `issues` are REST objects with label `blocked`; `isClosed(n)` tells whether issue n is closed.
+ */
+export function unblockable(issues, resolved, isClosed) {
+  const done = new Set(resolved);
+  return issues
+    .map((i) => ({ number: i.number, deps: dependsOn(i.body) }))
+    .filter((i) => i.deps.some((d) => done.has(d)) && i.deps.every((d) => done.has(d) || isClosed(d)));
+}
 /** Issue status names (GitHub issue statuses, public preview). Names first, category key as fallback. */
 export const STATUS = { inReview: 'In review', todo: { name: 'Todo', category: 'planned' } };
 

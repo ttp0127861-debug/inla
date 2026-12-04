@@ -211,6 +211,7 @@ const commands = {
     const comment = (number, text) => gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
 
     const sentBack = [];
+    const resolved = [];
     for (const issue of plan.issues) {
       attempt(`Cập nhật issue #${issue.number}`, () => {
         if (issue.skip) {
@@ -232,6 +233,7 @@ const commands = {
           if (now.state === 'open') gh(['issue', 'close', String(issue.number), '--reason', 'completed']);
           gh(['issue', 'edit', String(issue.number), ...review.resetLabelsArgs(now.labels ?? [], 'claude-resolve')]);
           console.log(`#${issue.number}: đạt, đã đóng.`);
+          resolved.push(issue.number);
           return;
         }
         comment(issue.number, review.failComment(issue));
@@ -255,6 +257,34 @@ const commands = {
     if (sentBack.length) {
       attempt('Chạy Claude Fix Review', () => gh(['workflow', 'run', 'claude-fix-review.yml', '--ref', 'main']));
       console.log(`Đã yêu cầu Claude Fix Review cho ${sentBack.map((n) => `#${n}`).join(', ')}.`);
+    }
+
+    // Issue `blocked` có mọi issue ở dòng «Phụ thuộc» đã đóng (ít nhất một issue vừa đóng ở lần này): gỡ `blocked`,
+    // chuyển Todo, gắn `claude`, rồi chạy Claude Implement Issues (label gắn bằng GITHUB_TOKEN không kích hoạt workflow).
+    if (resolved.length) {
+      const handed = [];
+      attempt('Mở khóa issue phụ thuộc', () => {
+        const states = new Map();
+        const isClosed = (n) => {
+          if (!states.has(n)) states.set(n, JSON.parse(gh(['api', `repos/${repo}/issues/${n}`])).state === 'closed');
+          return states.get(n);
+        };
+        const blocked = list('issues?state=open&labels=blocked&per_page=100').filter((i) => !i.pull_request);
+        for (const { number, deps } of review.unblockable(blocked, resolved, isClosed)) {
+          attempt(`Mở khóa #${number}`, () => {
+            const current = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
+            gh(['issue', 'edit', String(number), '--remove-label', 'blocked', '--add-label', 'claude']);
+            graphql(`mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }`, {
+              issue: current.node_id,
+              status: statusTodo().id,
+            });
+            comment(number, `**Phụ thuộc đã xong** (${deps.map((d) => `#${d}`).join(', ')}). Gỡ \`blocked\`, giao lại Claude Code.`);
+            handed.push(number);
+            console.log(`#${number}: đã mở khóa.`);
+          });
+        }
+      });
+      if (handed.length) attempt('Chạy Claude Implement Issues', () => gh(['workflow', 'run', 'claude-auto-issues.yml', '--ref', 'main']));
     }
   },
 };

@@ -247,3 +247,25 @@ test('review fails: count bot fail comments on the PR, manual at the limit', () 
   assert.equal(review.MAX_REVIEW_FAILS, 3);
   assert.match(review.manualComment(3), /lần thứ 3.*giới hạn 3.*`manual`/s);
 });
+
+test('dependsOn: issue numbers of the «Phụ thuộc» row only', () => {
+  const body = '| Thuộc tính | Giá trị |\n| :--- | :--- |\n| **Phụ thuộc** | #35, #108 (T13a), #35 |\n| **Chặn** | #40 (T18) |\n';
+  assert.deepEqual(review.dependsOn(body), [35, 108]);
+  assert.deepEqual(review.dependsOn('| **Phụ thuộc** | Không |'), []);
+  assert.deepEqual(review.dependsOn('Không có bảng, xem #12'), []);
+  assert.deepEqual(review.dependsOn(null), []);
+});
+
+test('unblockable: all dependencies closed and one just resolved', () => {
+  const row = (deps) => `| **Phụ thuộc** | ${deps} |`;
+  const issues = [
+    { number: 109, body: row('#35, #108') },
+    { number: 40, body: row('#38, #39, #35, #109') },
+    { number: 50, body: row('#38') },
+    { number: 51, body: 'không có bảng' },
+  ];
+  const closed = new Set([38, 39, 108]);
+  const got = review.unblockable(issues, [35], (n) => closed.has(n));
+  assert.deepEqual(got, [{ number: 109, deps: [35, 108] }]);
+  assert.deepEqual(review.unblockable(issues, [109, 35], (n) => closed.has(n)).map((i) => i.number), [109, 40]);
+});
