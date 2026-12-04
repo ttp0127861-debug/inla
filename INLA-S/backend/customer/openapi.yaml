@@ -190,6 +190,13 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - name: status
+          in: query
+          required: false
+          description: Filter by contact status (0 inactive, 1 active). Omit to return all.
+          schema:
+            type: integer
+            enum: [0, 1]
       responses:
         "200":
           description: Contacts for the customer
@@ -197,6 +204,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ContactListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

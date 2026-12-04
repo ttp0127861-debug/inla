@@ -8,8 +8,18 @@ async function list(event) {
   const code = pathParam(event, "code");
   const loaded = await loadCustomerForAccess(event, code);
   if (loaded.response) return loaded.response;
-  const pagination = parsePagination(event.queryStringParameters || {});
-  return json(200, await contactService.listContacts(loaded.customer.id, pagination));
+  const qs = event.queryStringParameters || {};
+  const pagination = parsePagination(qs);
+  let status;
+  if (qs.status !== undefined && qs.status !== "") {
+    if (qs.status !== "0" && qs.status !== "1") {
+      const error = new Error("status must be 0 or 1.");
+      error.name = "ValidationError";
+      throw error;
+    }
+    status = Number(qs.status);
+  }
+  return json(200, await contactService.listContacts(loaded.customer.id, pagination, { status }));
 }
 
 async function create(event) {
