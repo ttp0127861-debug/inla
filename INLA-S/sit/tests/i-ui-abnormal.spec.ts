@@ -205,7 +205,6 @@ test.describe("I. UI bất thường (Sales)", () => {
 
   test("I8 mở màn sửa của báo giá đã gửi (không còn là nháp) → không cho Lưu nháp", async ({ page }) => {
     const code = await nonDraftOf(page);
-    test.skip(!code, "test.sales chưa có báo giá nào đã gửi trên dev.");
     await page.goto(`/quotations/${code}/edit`);
     await page.waitForLoadState("networkidle");
     await expect(saveDraftButton(page).and(page.locator(":enabled"))).toHaveCount(0);
@@ -225,7 +224,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     expect(net.api("PUT", new RegExp(`/quotations/${code}$`), mark)).toHaveLength(1);
   });
 
-  test("I10 @gap mất response của POST (server đã lưu): Thử lại không được sinh nháp trùng (T19 3)", async ({ page, browser }) => {
+  test("I10 mất response của POST (server đã lưu): Thử lại gửi lại cùng clientRequestId, không sinh nháp trùng (T19 3)", async ({ page, browser }) => {
     const before = await draftCodes(page);
     await openNewDraft(page);
     await fillLine(page, 0, { name: `${RUN_TAG} I10` });

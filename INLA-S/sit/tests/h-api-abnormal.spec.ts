@@ -163,7 +163,6 @@ test.describe("H. API bất thường (Sales)", () => {
 
   test("H7 báo giá đã gửi (không còn là nháp): sửa → 409, xóa → 409", async ({ page }) => {
     const code = await nonDraftOf(page);
-    test.skip(!code, "test.sales chưa có báo giá nào đã gửi trên dev.");
     const refs = await validDraftRefs(page);
     expect((await apiCall(page, "PUT", `/quotations/${code}`, draftBody(refs))).status).toBe(409);
     expect((await apiCall(page, "DELETE", `/quotations/${code}`)).status).toBe(409);

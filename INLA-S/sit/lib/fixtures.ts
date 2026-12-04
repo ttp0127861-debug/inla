@@ -191,12 +191,52 @@ export async function draftCount(page: Page): Promise<number> {
   return (res.json as { total: number }).total;
 }
 
-/** Báo giá không phải nháp của Sales (nếu có) để kiểm 409. */
-export async function nonDraftOf(page: Page): Promise<string | null> {
-  const res = await apiCall(page, "GET", "/quotations?pageSize=100");
-  expect(res.status, "GET /quotations").toBe(200);
-  const row = (res.json as { quotations: { code: string; workflowStatus: string }[] }).quotations.find((q) => q.workflowStatus !== "draft");
-  return row?.code ?? null;
+const NON_DRAFT_STATUSES = ["qa_rnd_review", "executor_consolidation", "director_review", "approved", "rejected", "cancelled"];
+
+/** Một dòng đủ điều kiện gửi (app `validateSalesLineRow` + DB `assert_quotation_submitted_rules`). */
+export const SUBMITTABLE_LINE = {
+  lineNumber: 1,
+  itemName: "SIT báo giá đã gửi (giữ lại cho H7, I8)",
+  quantity: 1000,
+  quantityUnit: "/đơn hàng",
+  innerLengthMm: 300,
+  innerWidthMm: 200,
+  innerHeightMm: 150,
+  layerCount: 3,
+  fluteType: "B",
+  boxCategory: "Thùng",
+  boxStyle: "Thùng A1",
+  paperStructure1: "Mặt Kraft 150 gsm",
+  paperStructure2: "Sóng B 115 gsm",
+  paperStructure3: "Lót Test 135 gsm",
+  burstWithDriverNote: "10",
+  compressionStrengthNote: "5",
+  productWeightG: 250,
+  printColorCount: 0,
+  moistureResistance: "Không chống thấm",
+  laminationKind: "Không cán màng",
+  outerCoating: "Không",
+  deliveryLocation: "Kho khách hàng",
+};
+
+/**
+ * Báo giá không phải nháp của Sales để kiểm 409 / màn sửa bị khóa.
+ * Chưa có thì tạo nháp qua API rồi gửi; báo giá này được giữ lại (không xóa được) và các lần chạy sau dùng lại.
+ */
+export async function nonDraftOf(page: Page): Promise<string> {
+  for (const status of NON_DRAFT_STATUSES) {
+    const res = await apiCall(page, "GET", `/quotations?workflowStatus=${status}&pageSize=1`);
+    expect(res.status, `GET /quotations?workflowStatus=${status}`).toBe(200);
+    const row = (res.json as { quotations: { code: string }[] }).quotations[0];
+    if (row) return row.code;
+  }
+  const code = await createDraftViaApi(page, draftBody(await validDraftRefs(page), [SUBMITTABLE_LINE]));
+  const submitted = await apiCall(page, "POST", `/quotations/${code}/submit`, {});
+  if (submitted.status !== 200) {
+    await apiCall(page, "DELETE", `/quotations/${code}`);
+    throw new Error(`Không gửi được báo giá mẫu: ${submitted.status} ${JSON.stringify(submitted.json)}`);
+  }
+  return code;
 }
 
 /**

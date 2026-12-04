@@ -101,7 +101,7 @@ Ngoài T19:
 | H4 | Khách không tồn tại, liên hệ không tồn tại, liên hệ của khách khác, khách không thuộc Sales → 400, không tạo nháp |
 | H5 | Mã sai định dạng → 400; mã không tồn tại → 404 (GET, PUT, DELETE, GET sales) |
 | H6 | PUT body sai trên nháp thật → 400, nháp không đổi; xóa rồi xóa lại / sửa / đọc → 404 |
-| H7 | Báo giá đã gửi: PUT, DELETE → 409 (bỏ qua nếu Sales test chưa có báo giá đã gửi) |
+| H7 | Báo giá đã gửi: PUT, DELETE → 409. Sales test chưa có báo giá đã gửi thì `nonDraftOf` tạo một báo giá qua API rồi gửi; báo giá này giữ lại cho các lần chạy sau |
 | H8 | Presign sai (action, bucket, key ngoài prefix, traversal, `/` đầu, `\`, thiếu/0/âm contentLength, thiếu contentType) → 400 |
 | H9 | S3 từ chối upload khác dung lượng đã ký và URL dùng cho key khác |
 
@@ -116,8 +116,8 @@ Ngoài T19:
 | I5 | Thay ảnh mà xóa object cũ lỗi: vẫn báo thành công, ảnh cũ bị xóa mềm |
 | I6 | Sửa nháp đã bị xóa ở nơi khác: PUT 404, toast lỗi; Thử lại vẫn 404, không tạo nháp thay thế |
 | I7 | Màn sửa với mã không tồn tại → không tìm thấy |
-| I8 | Màn sửa của báo giá đã gửi → không Lưu nháp được (bỏ qua nếu không có) |
+| I8 | Màn sửa của báo giá đã gửi → không Lưu nháp được (báo giá lấy như H7) |
 | I9 | Bấm đúp Lưu nháp ở màn sửa → 1 PUT |
-| I10 `@gap` | POST đã lưu ở server nhưng mất phản hồi, bấm Thử lại → chỉ 1 nháp (T19 3). Hàng đợi hiện POST lại khi job chưa có mã nên **dự kiến fail** (sinh nháp trùng); test dọn cả bản trùng |
+| I10 | POST đã lưu ở server nhưng mất phản hồi, bấm Thử lại → chỉ 1 nháp (T19 3). Thử lại gửi lại cùng `clientRequestId`, backend trả nháp đã tạo; test vẫn dọn mọi bản nếu sinh trùng |
 
 `@gap`: case kỳ vọng theo rule/đặc tả nhưng code hiện chưa đáp ứng. Chạy `--grep-invert @gap` để xem phần còn lại.
