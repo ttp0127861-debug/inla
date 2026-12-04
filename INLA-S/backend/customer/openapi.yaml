@@ -56,6 +56,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     post:
       operationId: createCustomer
       tags: [Customers]
@@ -83,6 +85,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -105,6 +109,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     put:
       operationId: updateCustomer
       tags: [Customers]
@@ -134,6 +140,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/deactivate:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -157,6 +165,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/activate:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -180,6 +190,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/contacts:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -214,6 +226,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     post:
       operationId: createContact
       tags: [Contacts]
@@ -241,6 +255,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/contacts/{contactId}:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -264,6 +280,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     put:
       operationId: updateContact
       tags: [Contacts]
@@ -293,6 +311,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/contacts/{contactId}/history:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -322,6 +342,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/contacts/{contactId}/deactivate:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -346,6 +368,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/sales:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -371,6 +395,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     post:
       operationId: addSalesRelation
       tags: [Sales]
@@ -403,6 +429,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/sales/{salesUsername}/remove:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -426,6 +454,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /customers/{code}/history:
     parameters:
       - $ref: "#/components/parameters/CustomerCode"
@@ -453,6 +483,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     cognitoAccessToken:
@@ -1211,6 +1243,16 @@ components:
             error:
               code: CONFLICT
               message: A customer with this tax ID (MST) already exists.
+    ServiceUnavailable:
+      description: Caller identity (email) could not be resolved from Cognito (GetUser failed or no token). Retry later.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: SERVICE_UNAVAILABLE
+              message: Unable to resolve user identity. Please retry.
     InternalError:
       description: Missing DATABASE_URL or unexpected error
       content:
