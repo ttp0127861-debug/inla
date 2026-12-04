@@ -175,7 +175,7 @@ export function activateCustomer(code: string): Promise<{ customer: ApiCustomer 
 }
 
 export function listContacts(code: string): Promise<{ contacts: ApiContact[] }> {
-  return request(`${customerPath(code)}/contacts`);
+  return request(`${customerPath(code)}/contacts?status=1&pageSize=100`);
 }
 
 export function getContact(code: string, contactId: string): Promise<{ contact: ApiContact }> {

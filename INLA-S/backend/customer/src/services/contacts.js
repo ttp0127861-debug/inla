@@ -24,17 +24,23 @@ async function customerHasPrimaryContact(customerId, excludeContactId) {
   return result.rows.length > 0;
 }
 
-async function listContacts(customerId, pagination) {
+async function listContacts(customerId, pagination, { status } = {}) {
+  const params = [customerId];
+  let where = "customer_id = $1";
+  if (status !== undefined) {
+    params.push(status);
+    where += ` AND status = $${params.length}`;
+  }
   const countResult = await query(
-    `SELECT count(*)::int AS total FROM customer_contacts WHERE customer_id = $1`,
-    [customerId]
+    `SELECT count(*)::int AS total FROM customer_contacts WHERE ${where}`,
+    params
   );
   const result = await query(
     `SELECT * FROM customer_contacts
-     WHERE customer_id = $1
+     WHERE ${where}
      ORDER BY is_primary DESC, full_name ASC
-     LIMIT $2 OFFSET $3`,
-    [customerId, pagination.pageSize, pagination.offset]
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    [...params, pagination.pageSize, pagination.offset]
   );
   return {
     contacts: result.rows.map(mapContact),
