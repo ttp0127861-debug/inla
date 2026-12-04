@@ -365,8 +365,11 @@ function parseUpdateContact(body) {
 }
 
 function parseAddSales(body) {
-  const salesUsername = cleanEmailFormat(body.salesUsername) || cleanText(body.salesUsername, 254);
-  if (!salesUsername) throw invalid("salesUsername");
+  const salesUsername =
+    body.salesUsername === undefined || body.salesUsername === null
+      ? null
+      : cleanEmailFormat(body.salesUsername);
+  if (!salesUsername) throw invalid("salesUsername", "salesUsername must be a valid email.");
   return { salesUsername: salesUsername.toLowerCase() };
 }
 

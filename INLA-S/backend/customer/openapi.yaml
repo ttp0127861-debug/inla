@@ -375,6 +375,9 @@ paths:
       operationId: addSalesRelation
       tags: [Sales]
       summary: Assign sales user (ADMIN)
+      description: |
+        `salesUsername` must be a valid email of an existing, enabled Cognito user in group SALES
+        (checked for both new and reactivated relations); otherwise 400.
       requestBody:
         required: true
         content:
@@ -1052,7 +1055,10 @@ components:
       properties:
         salesUsername:
           type: string
-          description: Cognito username (email), stored lowercase.
+          format: email
+          description: |
+            Email of an existing, enabled Cognito user in group SALES; stored lowercase.
+            400 if not an email, user not found, disabled, or not in SALES.
     CustomerResponse:
       type: object
       required: [customer]

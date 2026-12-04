@@ -7,6 +7,7 @@ Node.js ≥ 20 (CommonJS) Lambda for customer, contact, sales-relation, and audi
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres connection string (same as `backend/db` migrations). |
+| `USER_POOL_ID` | Yes | Cognito User Pool id; `POST /customers/{code}/sales` verifies the user (`AdminGetUser`, `AdminListGroupsForUser`). |
 
 ## Local setup
 
