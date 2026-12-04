@@ -33,7 +33,7 @@ resource "aws_s3_bucket_cors_configuration" "quotation_attachments" {
 
   cors_rule {
     allowed_headers = ["content-type", "x-amz-*"]
-    allowed_methods = ["PUT", "HEAD", "GET"]
+    allowed_methods = ["PUT", "HEAD", "GET", "DELETE"]
     allowed_origins = var.cors_allowed_origins
     expose_headers  = ["ETag"]
     max_age_seconds = 3600

@@ -87,14 +87,41 @@ describe("SalesImageUpload attachment list", () => {
 
   it("tải xuống file đã lưu presign GET đúng storageKey", async () => {
     vi.mocked(presignedDownloadUrl).mockResolvedValue("https://s3.example/file");
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"]) });
+    vi.stubGlobal("fetch", fetchMock);
+    const createUrl = vi.fn(() => "blob:local/1");
+    const revokeUrl = vi.fn();
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+    const anchors: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      anchors.push(this.href);
+    });
     render(
       <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate={false} attachmentsCache={[salesFile()]} embedded />,
     );
     await userEvent.setup().click(screen.getAllByRole("button", { name: "Tải xuống" })[0]!);
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(presignedDownloadUrl).toHaveBeenCalledWith("key");
+    expect(fetchMock).toHaveBeenCalledWith("https://s3.example/file");
+    expect(anchors).toEqual(["blob:local/1"]);
     click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("S3 trả 403 hiện thông báo lỗi, không điều hướng", async () => {
+    vi.mocked(presignedDownloadUrl).mockResolvedValue("https://s3.example/file");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate={false} attachmentsCache={[salesFile()]} embedded />,
+    );
+    await userEvent.setup().click(screen.getAllByRole("button", { name: "Tải xuống" })[0]!);
+    expect(
+      await screen.findByText("Tệp chưa tải lên xong hoặc bị lỗi. Mở nháp và đính kèm lại."),
+    ).toBeInTheDocument();
+    expect(click).not.toHaveBeenCalled();
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it("lỗi presign hiện thông báo", async () => {

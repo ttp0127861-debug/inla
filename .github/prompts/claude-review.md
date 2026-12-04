@@ -12,7 +12,7 @@ Làm lần lượt cả ba, mỗi lượt **gọi skill tương ứng bằng too
 2. `security`: skill `inla-security-review`. Phân quyền, phạm vi dữ liệu, SQL, input, secret.
 3. `consistency`: skill `inla-cross-module-consistency`. Với mỗi thực thể bị đổi, `Grep` toàn repo tìm nơi định nghĩa và nơi dùng ở module khác (frontend ↔ `openapi.yaml` ↔ handler ↔ `SCHEMA.md`/SQL ↔ terraform ↔ đặc tả) và kiểm tra còn khớp.
 
-Đọc code thật, không chỉ đọc diff. Tài liệu tham chiếu chèn bên dưới (`SCHEMA.md`, `openapi.yaml`, rule, skill của vùng) là bản trên `main`; code trong thư mục hiện tại là bản của PR.
+Đọc code thật, không chỉ đọc diff. Rule, skill của vùng chèn bên dưới là bản trên `main`; `SCHEMA.md`, `openapi.yaml` không chèn sẵn mà liệt kê đường dẫn bản `main` ở mục «Tài liệu tham chiếu xuyên module» để tự tra đúng phần cần. Code trong thư mục hiện tại là bản của PR.
 
 Test, lint, build và kiểm tra vùng cấm do workflow chạy riêng sau bạn; không suy đoán kết quả của chúng.
 

@@ -72,8 +72,8 @@ jobs:
           node-version: '22'
       - name: Check secrets
         env:
-          HAS_CLAUDE: ${{ secrets.CLAUDE_REVIEW_OAUTH_TOKEN != '' }}
-        run: '[ "$HAS_CLAUDE" = true ] || { echo "::error::Thiếu secret CLAUDE_REVIEW_OAUTH_TOKEN"; exit 1; }'
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: '[ "$HAS_CLAUDE" = true ] || { echo "::error::Thiếu secret CLAUDE_CODE_OAUTH_TOKEN"; exit 1; }'
       - name: Keep a copy of the trusted scripts
         run: cp -r trusted/.github "$RUNNER_TEMP/trusted-github"
       - name: Build prompt
@@ -94,7 +94,7 @@ jobs:
       # Claude chạy trước khi cài dependencies hay chạy code của PR, để code PR không đụng được tới token.
       - name: Review with Claude
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_REVIEW_OAUTH_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_REVIEW_MODEL: ${{ vars.CLAUDE_REVIEW_MODEL }} # để trống = opus
         run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" claude pr "$RUNNER_TEMP/trusted-github/prompts/claude-review.schema.json" "$RUNNER_TEMP/out"
       - name: Install dependencies

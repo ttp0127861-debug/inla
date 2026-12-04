@@ -119,7 +119,14 @@ export function SalesImageUpload({
         url = await presignedDownloadUrl(file.storageKey);
         presignedUrls.current.set(file.storageKey, { url, expiresAt: nowMs() + PRESIGN_ASSUMED_TTL_MS });
       }
-      triggerBlobDownload(url, file.fileName);
+      const res = await fetch(url);
+      if (!res.ok) {
+        presignedUrls.current.delete(file.storageKey);
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const blobUrl = URL.createObjectURL(await res.blob());
+      triggerBlobDownload(blobUrl, file.fileName);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
     } catch {
       setError(DOWNLOAD_FAILED_MESSAGE);
     }

@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, write
 import { join, resolve } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
+import * as tf from './ai-terraform.mjs';
 import * as review from './ai-review.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
@@ -81,20 +82,10 @@ const commands = {
     // Cross-module references from main: db schema, openapi of the modules involved, plus each area's own refs.
     const refFiles = [...new Set([...review.counterpartFiles(paths, (f) => existsSync(join(trusted, f))), ...areas.flatMap((a) => a.refs)])]
       .filter((f) => !paths.includes(f) && existsSync(join(trusted, f)));
-    let refBudget = review.MAX_REF_BYTES;
-    const refs = [];
-    const skippedRefs = [];
-    for (const f of refFiles) {
-      const body = readFileSync(join(trusted, f), 'utf8');
-      if (Buffer.byteLength(body) > refBudget) skippedRefs.push(f);
-      else {
-        refBudget -= Buffer.byteLength(body);
-        refs.push(`<reference file="${f}">\n${body}\n</reference>`);
-      }
-    }
-    const refText =
-      `\n## Tài liệu tham chiếu xuyên module (bản trên main)\n\n${refs.join('\n\n') || '(không có)'}\n` +
-      (skippedRefs.length ? `\nKhông chèn vì quá lớn, tự mở nếu cần: ${skippedRefs.join(', ')}\n` : '');
+    // Chỉ liệt kê đường dẫn; Claude tự Grep bản main (thư mục được mở bằng --add-dir ở bước claude).
+    const mainDir = resolve(trusted);
+    writeFileSync(join(outDir, review.MAIN_DIR_FILE), mainDir);
+    const refText = review.referencesText(refFiles, mainDir);
     const text =
       `${readFileSync(promptFile, 'utf8')}\n## AGENTS.md (bản trên main)\n\n${readFileSync(join(trusted, 'AGENTS.md'), 'utf8')}\n${rules}\n${refText}\n` +
       issues.map((i) => `<issue number="${i.number}">\n# ${i.title}\n\n${i.body ?? ''}\n</issue>\n`).join('\n') +
@@ -113,11 +104,21 @@ const commands = {
       '-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(json(schemaFile)),
       '--tools', tools, '--allowedTools', tools, '--strict-mcp-config', '--setting-sources', 'user',
     ];
+    // Bản main của SCHEMA.md/openapi.yaml (prompt chỉ liệt kê đường dẫn): cho Read/Grep đọc thư mục đó.
+    const mainDirFile = join(outDir, review.MAIN_DIR_FILE);
+    if (existsSync(mainDirFile)) args.push(`--add-dir=${readFileSync(mainDirFile, 'utf8').trim()}`);
     const input = readFileSync(join(outDir, 'prompt.md'), 'utf8');
     const run = spawnSync('claude', args, { ...opts, cwd: prDir, input, timeout: 45 * 60 * 1000 });
     writeFileSync(join(outDir, 'claude-stream.jsonl'), run.stdout ?? '');
     if (run.error) throw run.error;
-    if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(-300)}`);
+    if (run.status !== 0) {
+      const message = review.streamError(run.stdout);
+      if (message && review.isUsageLimit(message)) {
+        // apply giữ nguyên issue để lần chạy sau review lại, không đánh PR là không đạt.
+        writeFileSync(join(outDir, review.UNAVAILABLE_FILE), JSON.stringify({ reason: message }));
+      }
+      throw new Error(`Claude dừng (exit ${run.status}): ${message ?? (run.stderr || run.stdout).slice(-300)}`);
+    }
     const { review: parsed, loaded, used } = review.parseStream(run.stdout);
     const missingSkills = review.REVIEW_SKILLS.filter((s) => !loaded.includes(s));
     if (missingSkills.length) console.log(`::warning::Danh sách skill lúc khởi động không có: ${missingSkills.join(', ')}`);
@@ -141,7 +142,7 @@ const commands = {
     const checks = [
       ...lib.checksFor(paths).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
       ...(lib.canEditTerraform(pr.agent)
-        ? lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(root, d, '.terraform.lock.hcl'))))
+        ? tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(root, d, '.terraform.lock.hcl')))))
         : []),
     ];
     const failed = checks.filter(
@@ -176,8 +177,10 @@ const commands = {
         checked = undefined;
       }
       const c = read('checks.json');
+      const u = checked ? undefined : read(review.UNAVAILABLE_FILE);
       results[pr.number] = {
         review: checked,
+        unavailable: u ? String(u.reason ?? 'Claude không chạy được').slice(0, 300) : undefined,
         checks: c && { ok: c.ok === true, lines: String(c.lines ?? '').slice(0, 3000), problems: (c.problems ?? []).map((p) => String(p).slice(0, 500)) },
       };
     }
@@ -208,6 +211,10 @@ const commands = {
 
     for (const issue of plan.issues) {
       attempt(`Cập nhật issue #${issue.number}`, () => {
+        if (issue.skip) {
+          console.log(`::warning::#${issue.number}: Claude không chạy được (${issue.skip}); giữ nguyên trạng thái, lần chạy sau review lại.`);
+          return;
+        }
         const current = JSON.parse(gh(['api', `repos/${repo}/issues/${issue.number}`]));
         for (const pr of issue.prs) {
           const why = mergeErrors.has(pr.number) && `Không merge được: ${mergeErrors.get(pr.number)}`;

@@ -44,7 +44,7 @@ See `backend/quotation/README.md` and `backend/s3/README.md` for route and env d
 
 **S3 Lambda env:** `ATTACHMENTS_BUCKET` (quotation attachments bucket id), `ALLOWED_KEY_PREFIXES` (Terraform variable `s3_allowed_key_prefixes`, default `quotations/`). Optional `PRESIGN_EXPIRES_SECONDS` in application config.
 
-**Upload flow:** Browser calls `POST /storage/presign` → uploads **directly to S3** with the presigned URL. The private bucket uses CORS (`PUT`, `HEAD`, `GET`) for the same origins as the HTTP API (`cors_allowed_origins`). Output `quotation_attachments_bucket_name` is the bucket id.
+**Upload flow:** Browser calls `POST /storage/presign` → uploads **directly to S3** with the presigned URL. The private bucket uses CORS (`PUT`, `HEAD`, `GET`, `DELETE`) for the same origins as the HTTP API (`cors_allowed_origins`). Output `quotation_attachments_bucket_name` is the bucket id.
 
 Routes hang off `api_url` with no stage name. Send a Cognito access token:
 
