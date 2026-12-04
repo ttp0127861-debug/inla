@@ -24,6 +24,14 @@ async function customerHasPrimaryContact(customerId, excludeContactId) {
   return result.rows.length > 0;
 }
 
+async function contactUsedByDraftQuotation(contactId) {
+  const result = await query(
+    `SELECT 1 FROM quotations WHERE contact_id = $1 AND workflow_status = 'draft' LIMIT 1`,
+    [contactId]
+  );
+  return result.rows.length > 0;
+}
+
 async function listContacts(customerId, pagination, { status } = {}) {
   const params = [customerId];
   let where = "customer_id = $1";
@@ -129,6 +137,11 @@ async function updateContact(event, customerId, contactId, data, existing) {
   }
 
   if (data.customerId !== undefined && data.customerId !== customerId) {
+    if (await contactUsedByDraftQuotation(contactId)) {
+      throw conflict(
+        "Contact is used by a draft quotation; remove or change it on the draft before moving."
+      );
+    }
     const staysPrimary = existing.isPrimary && data.isPrimary !== false;
     if (staysPrimary && (await customerHasPrimaryContact(data.customerId, contactId))) {
       throw conflict("Target customer already has a primary contact.");
