@@ -875,7 +875,7 @@ function RndMinutesFields({
   );
 }
 
-function RndAttachmentBlock() {
+function RndAttachmentBlock({ lineNumber }: { lineNumber: number }) {
   const { code } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
@@ -887,7 +887,7 @@ function RndAttachmentBlock() {
   const reload = () => {
     const cycleId = detail.quotation.currentCycleId;
     if (!cycleId) return;
-    listAttachments(code, { cycleId, section: "rnd" })
+    listAttachments(code, { cycleId, section: "rnd", lineNumber })
       .then((result) => setFiles(result.attachments.filter((file) => !file.deletedAt && file.section === "rnd")))
       .catch((loadError: unknown) => setError(quotationsErrorMessage(loadError)));
   };
@@ -895,7 +895,7 @@ function RndAttachmentBlock() {
   useEffect(() => {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, detail.quotation.currentCycleId]);
+  }, [code, detail.quotation.currentCycleId, lineNumber]);
 
   const uploadFiles = async (incoming: File[]) => {
     if (!canUpload || incoming.length === 0) return;
@@ -903,7 +903,7 @@ function RndAttachmentBlock() {
     setError(null);
     try {
       for (const file of incoming) {
-        await uploadAttachmentFile(code, file, "rnd");
+        await uploadAttachmentFile(code, file, "rnd", lineNumber);
       }
       reload();
     } catch (uploadError: unknown) {
@@ -1104,7 +1104,7 @@ function RndLineFieldsBody({
         sales={sales}
         line={line}
       />
-      <RndAttachmentBlock />
+      {line ? <RndAttachmentBlock lineNumber={line.lineNumber} /> : null}
           </div>
         ) : null}
       </div>
@@ -1873,6 +1873,14 @@ function QuoteFilesPageBody() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<UploadSection>(() => defaultUploadSection(user?.role));
+  const [lineNumber, setLineNumber] = useState<number | null>(null);
+  const lineOptions = useMemo(
+    () => [
+      { value: "", label: "Chọn dòng SKU" },
+      ...(detail.lineItems ?? []).map((l) => ({ value: String(l.lineNumber), label: `Dòng ${l.lineNumber}` })),
+    ],
+    [detail.lineItems],
+  );
 
   const canUpload = user && !isAdmin(user.groups);
 
@@ -1906,12 +1914,12 @@ function QuoteFilesPageBody() {
   );
 
   const uploadFiles = async (incoming: File[]) => {
-    if (!canUpload || incoming.length === 0) return;
+    if (!canUpload || lineNumber == null || incoming.length === 0) return;
     setUploading(true);
     setError(null);
     try {
       for (const file of incoming) {
-        await uploadAttachmentFile(code, file, section);
+        await uploadAttachmentFile(code, file, section, lineNumber);
       }
       reloadFiles();
     } catch (uploadError: unknown) {
@@ -1943,14 +1951,24 @@ function QuoteFilesPageBody() {
           value={section}
           onChange={(v) => setSection(v as UploadSection)}
         />
+        <Field
+          label="Dòng SKU"
+          as="select"
+          options={lineOptions}
+          value={lineNumber == null ? "" : String(lineNumber)}
+          onChange={(v) => setLineNumber(v ? Number(v) : null)}
+        />
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <AttachmentUploadWizard
         currentCount={sectionAttachments.length}
-        disabled={!canUpload || uploading}
+        disabled={!canUpload || uploading || lineNumber == null}
         uploading={uploading}
         onFilesAccepted={(picked) => void uploadFiles(picked)}
       />
+      {lineNumber == null ? (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">Chọn dòng SKU trước khi tải tệp lên.</p>
+      ) : null}
       {sectionAttachments.length >= QUOTATION_ATTACHMENT_MAX_FILES ? (
         <p className="mt-2 text-xs text-[var(--color-text-muted)]">
           Đã đủ {QUOTATION_ATTACHMENT_MAX_FILES} files cho phân vùng «

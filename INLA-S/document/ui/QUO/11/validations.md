@@ -14,3 +14,4 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 - Phân vùng: QA chỉ `qa`, R&D chỉ `rnd`, còn lại full list; default theo `user.role`.
 - Tối đa **`QUOTATION_ATTACHMENT_MAX_FILES` (5)** / phân vùng (`quotationAttachmentUpload`).
 - List theo `currentCycleId`; bỏ attachment có `deletedAt`.
+- Upload cần chọn **dòng SKU** (`lineItems` của báo giá); chưa chọn → vùng upload bị disable. `storageKey = quotations/{code}/{lineNumber}/{section}/{fileName}`, presign qua `backend/s3`, confirm kèm `lineNumber`.

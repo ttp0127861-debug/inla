@@ -1,3 +1,5 @@
+import type { AttachmentSection } from "../api/quotations";
+
 /** Quy ước tên file + storageKey: backend/s3 skill `s3-storage-access` § Storage key conventions. */
 
 const MAX_FILE_NAME_LENGTH = 120;
@@ -37,6 +39,6 @@ export function isValidStorageFileName(name: string): boolean {
   return true;
 }
 
-export function quotationAttachmentStorageKey(code: string, lineNumber: number, section: "sales", fileName: string): string {
+export function quotationAttachmentStorageKey(code: string, lineNumber: number, section: AttachmentSection, fileName: string): string {
   return `quotations/${code}/${lineNumber}/${section}/${fileName}`;
 }
