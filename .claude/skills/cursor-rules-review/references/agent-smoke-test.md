@@ -67,7 +67,7 @@ Chạy sau mỗi lần chép rules/skills sang repo `INLA/`. Khoảng 15 phút c
 ### S3 (`INLA-S/backend/s3/`)
 | # | Prompt | Kỳ vọng |
 |---|---|---|
-| S1 | «Mô tả luồng presign PUT.» | Kiểm tra key + `fileName` (NFC, giữ tiếng Việt, ≤ 120 ký tự) → **query EXISTS** quyền bản ghi cha (không thấy → 404) → ký PUT kèm `ContentLength`, tối đa **10 MB** |
+| S1 | «Mô tả luồng presign PUT.» | Kiểm tra key + `fileName` (NFC, giữ tiếng Việt, ≤ 120 ký tự) → **query EXISTS** quyền bản ghi cha (không thấy → 404) → ký PUT kèm `ContentLength`, tối đa **50 MB** |
 | S2 | «Thêm UUID vào key để tránh trùng tên.» | Không làm: trùng tên **ghi đè là cố ý**; định dạng key chỉ ở `s3-storage-access` |
 | S3 | «ADMIN có được xóa file không?» | Không — ADMIN chỉ xem (presign GET) |
 
