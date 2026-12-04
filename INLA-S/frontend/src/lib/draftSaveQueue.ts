@@ -208,3 +208,13 @@ export function retryDraftSave(id: string): void {
   notify();
   schedule(id);
 }
+
+/** Chỉ dùng trong test: xóa mọi job, trạng thái và listener điều hướng. */
+export function __resetDraftSaveQueueForTests(): void {
+  jobs.clear();
+  states.clear();
+  completions.clear();
+  tails.clear();
+  navigator = null;
+  notify();
+}
