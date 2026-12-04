@@ -198,6 +198,25 @@ describe("SalesImageUpload surface nháp (điều khiển, không gọi API)", (
     expect(onStage.mock.calls[0]![0]).toHaveLength(5);
   });
 
+  it("đã đủ 5 file đã lưu → vẫn chọn được file trùng tên để thay thế (replacesSaved)", async () => {
+    const saved = [1, 2, 3, 4, 5].map((n) => ({
+      ...salesFile(),
+      id: `f${n}`,
+      fileName: `a${n}.png`,
+      fileExtension: "png",
+      mimeType: "image/png",
+      storageKey: `key${n}`,
+    }));
+    const { input, onStage } = renderDraft({ existing: saved });
+    expect(input).toBeTruthy();
+    fireEvent.change(input, { target: { files: [new File(["x"], "a3.png", { type: "image/png" })] } });
+    await waitFor(() => expect(onStage).toHaveBeenCalledTimes(1));
+    const staged = onStage.mock.calls[0]![0] as { fileName: string; replacesSaved?: boolean }[];
+    expect(staged).toHaveLength(1);
+    expect(staged[0]!.replacesSaved).toBe(true);
+    expectNoApiCall();
+  });
+
   it("xóa file đã lưu → onRemoveExisting(storageKey), không gọi API", () => {
     const { onRemoveExisting } = renderDraft();
     fireEvent.click(screen.getByTitle("Xóa"));

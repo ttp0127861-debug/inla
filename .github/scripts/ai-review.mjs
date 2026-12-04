@@ -47,15 +47,31 @@ export function dependsOn(body) {
   const cell = row.split('|').slice(2).join('|');
   return [...new Set([...cell.matchAll(/#(\d+)/g)].map((m) => Number(m[1])))];
 }
+/** Hidden marker Claude Implement adds to its `blocked` comment, listing the issues it waits for. */
+export const dependsMarker = (numbers) => `<!-- ai-depends-on: ${numbers.join(',')} -->`;
+/** Issue numbers of the last `ai-depends-on` marker in `text`. */
+export function markerDeps(text) {
+  const all = [...String(text ?? '').matchAll(/<!-- ai-depends-on: ([\d,\s]*) -->/g)];
+  if (!all.length) return [];
+  return [...new Set(all.at(-1)[1].split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0))];
+}
 /**
- * Blocked issues to hand back to Claude after `resolved` issues closed: every dependency is closed and at least one was
- * just resolved. `issues` are REST objects with label `blocked`; `isClosed(n)` tells whether issue n is closed.
+ * Dependencies of a blocked issue: the «Phụ thuộc» row of its body plus the marker of the newest bot comment that has one
+ * (comments: REST objects, oldest first). Markers from people are ignored.
  */
-export function unblockable(issues, resolved, isClosed) {
-  const done = new Set(resolved);
-  return issues
-    .map((i) => ({ number: i.number, deps: dependsOn(i.body) }))
-    .filter((i) => i.deps.some((d) => done.has(d)) && i.deps.every((d) => done.has(d) || isClosed(d)));
+export function issueDeps(body, comments = []) {
+  const marked = [...comments].reverse().find((c) => c.user?.type === 'Bot' && markerDeps(c.body).length);
+  return [...new Set([...dependsOn(body), ...markerDeps(marked?.body)])];
+}
+/**
+ * Blocked issues to hand back to Claude: every dependency is closed and, when `resolved` is given, at least one of them
+ * is in `resolved` (issues closed just now). `items` are `{ number, deps }`; `isClosed(n)` tells whether issue n is closed.
+ */
+export function unblockable(items, resolved, isClosed) {
+  const done = new Set(resolved ?? []);
+  return items.filter(
+    (i) => i.deps.length && (!resolved || i.deps.some((d) => done.has(d))) && i.deps.every((d) => done.has(d) || isClosed(d)),
+  );
 }
 /** Issue status names (GitHub issue statuses, public preview). Names first, category key as fallback. */
 export const STATUS = { inReview: 'In review', todo: { name: 'Todo', category: 'planned' } };

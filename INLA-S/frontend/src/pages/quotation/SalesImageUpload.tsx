@@ -410,7 +410,9 @@ function DraftSalesImageUpload({
   return (
     <div className={`w-full max-w-full min-w-0 ${embedded ? "mt-4" : "mt-6 min-w-0"}`}>
       <AttachmentUploadWizard
-        currentCount={listCount}
+        currentCount={0}
+        maxFiles={Number.MAX_SAFE_INTEGER}
+        hint={`Kéo thả file vào khung này hoặc dùng liên kết «Đính kèm file». Tối đa ${QUOTATION_ATTACHMENT_MAX_FILES} files.`}
         disabled={!canMutate || loading}
         onFilesAccepted={(files) => void onFilesAccepted(files)}
       />

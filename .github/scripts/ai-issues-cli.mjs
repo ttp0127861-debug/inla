@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import * as lib from './ai-issues.mjs';
 import * as ctx from './ai-context.mjs';
 import * as tf from './ai-terraform.mjs';
-import { STATUS, isInReview, todoStatus } from './ai-review.mjs';
+import { STATUS, dependsMarker, isInReview, todoStatus } from './ai-review.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const opts = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
@@ -389,7 +389,8 @@ const commands = {
       // Phụ thuộc code/test chưa có: nâng priority của issue được phụ thuộc lên 1 bậc, issue này chờ (`blocked`).
       const blocked = (result) => {
         const raised = [];
-        for (const dep of lib.parseBlocked(JSON.stringify(result), number)?.dependsOn ?? []) {
+        const deps = lib.parseBlocked(JSON.stringify(result), number)?.dependsOn ?? [];
+        for (const dep of deps) {
           attempt(`Nâng priority #${dep}`, () => {
             const target = JSON.parse(gh(['api', `repos/${repo}/issues/${dep}`]));
             if (target.pull_request || target.state !== 'open') return;
@@ -400,7 +401,10 @@ const commands = {
         }
         if (!raised.length) return manual(`Phụ thuộc issue không còn mở: ${result.reason}`);
         edit(number, lib.claudeStateArgs('blocked'));
-        const text = `**Chờ issue khác.** ${String(result.reason).slice(0, 1500)}\n\nĐã nâng priority: ${raised.join(', ')}. Làm xong thì gỡ label \`blocked\` và gắn lại \`${agent}\`.`;
+        const text = `**Chờ issue khác.** ${String(result.reason).slice(0, 1500)}\n\nĐã nâng priority: ${raised.join(', ')}. ` +
+          (manualFlow
+            ? `Các issue này đóng hết thì workflow Claude Unblock tự gỡ \`blocked\` và giao lại.\n\n${dependsMarker(deps)}`
+            : `Làm xong thì gỡ label \`blocked\` và gắn lại \`${agent}\`.`);
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
       const handle = () => {
