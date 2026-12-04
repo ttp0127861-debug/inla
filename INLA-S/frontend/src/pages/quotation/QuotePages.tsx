@@ -110,7 +110,7 @@ import {
   validateRndLines,
 } from "../../lib/qaRndLineData";
 import { PriceFormatGrid } from "./PriceFormatGrid";
-import { consolidationLinePayload, pricesFromLineItems } from "./priceFormatGridPayload";
+import { consolidationLinePayload, missingUnitPriceLines, pricesFromLineItems } from "./priceFormatGridPayload";
 import { quoteHref, useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
 import { QuotationLayout } from "./QuotationLayout";
 import { QuoteRequestViewLoading } from "./QuoteRequestViewLoading";
@@ -1647,6 +1647,10 @@ function QuoteConsolidationPageBody() {
 
   const complete = async () => {
     if (!canEdit) return;
+    if (missingUnitPriceLines(items, linePrices).length > 0) {
+      setError("Vui lòng nhập đơn giá cho tất cả các dòng");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
