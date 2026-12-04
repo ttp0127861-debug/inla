@@ -8,11 +8,10 @@ import {
 } from "../../api/quotations";
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
 import { AttachmentItemCard } from "../../components/ui/AttachmentItemCard";
+import { downloadStoredAttachment } from "../../lib/attachmentDownload";
 import { QUOTATION_ATTACHMENT_MAX_FILES } from "../../lib/quotationAttachmentUpload";
 import { guessFileMime, isImageMimeOrName, normalizeSalesImageFile } from "../../lib/salesImageFiles";
 import { readImageDataUrl, releasePreviewUrl } from "./salesImagePreview";
-
-const DOWNLOAD_PENDING_HINT = "Tải xuống sẽ khả dụng sau khi có API S3.";
 
 function triggerBlobDownload(url: string, fileName: string) {
   const anchor = document.createElement("a");
@@ -129,6 +128,15 @@ export function SalesImageUpload({
     if (attachmentsCache !== undefined) return;
     reload();
   }, [reload, attachmentsCache, lineNumber]);
+
+  const onDownloadStored = async (file: QuotationAttachment) => {
+    setError(null);
+    try {
+      await downloadStoredAttachment(file.storageKey, file.fileName);
+    } catch (downloadError: unknown) {
+      setError(downloadError instanceof Error ? downloadError.message : String(downloadError));
+    }
+  };
 
   const removeClientFile = (key: string) => {
     setClientFiles((prev) => {
@@ -281,15 +289,16 @@ export function SalesImageUpload({
                 thumbnailUrl={item.previewUrl || null}
                 state={item.phase === "uploading" ? "uploading" : item.phase === "error" ? "error" : "default"}
                 errorMessage={item.errorMessage}
-                downloadDisabledReason={DOWNLOAD_PENDING_HINT}
-                onDownload={() => triggerBlobDownload(item.previewUrl, item.fileName)}
+                downloadDisabledReason="Tệp chưa lưu không có bản xem trước để tải."
+                onDownload={
+                  item.previewUrl ? () => triggerBlobDownload(item.previewUrl, item.fileName) : undefined
+                }
                 onDelete={canMutate ? () => removeClientFile(item.key) : undefined}
               />
             </li>
           ))}
           {images.map((file) => {
             const preview = localPreviews[file.id];
-            const canBlobDownload = Boolean(preview);
             return (
               <li key={file.id}>
                 <AttachmentItemCard
@@ -300,10 +309,7 @@ export function SalesImageUpload({
                   fileExtension={file.fileExtension}
                   thumbnailUrl={preview ?? null}
                   state={itemState}
-                  downloadDisabledReason={DOWNLOAD_PENDING_HINT}
-                  onDownload={
-                    canBlobDownload ? () => triggerBlobDownload(preview!, file.fileName) : undefined
-                  }
+                  onDownload={() => void onDownloadStored(file)}
                   onDelete={canMutate ? () => void onDelete(file.id) : undefined}
                 />
               </li>
