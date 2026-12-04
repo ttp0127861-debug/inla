@@ -8,8 +8,7 @@ import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache"
 import type { Bm02LineItemDraft } from "../../lib/bm02LineItems";
 import { TEST_QUOTATION_CODE, mockLineItemSales, summaryReadyBm02Row, validBm02Row } from "../../test/bm02Fixtures";
 
-const { listSalesLineAttachments, getQuotationLineItemSales } = vi.hoisted(() => ({
-  listSalesLineAttachments: vi.fn(),
+const { getQuotationLineItemSales } = vi.hoisted(() => ({
   getQuotationLineItemSales: vi.fn(),
 }));
 
@@ -17,7 +16,6 @@ vi.mock("../../api/quotations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/quotations")>();
   return {
     ...actual,
-    listSalesLineAttachments,
     getQuotationLineItemSales,
   };
 });
@@ -86,10 +84,8 @@ async function toggleLineExpand(user: ReturnType<typeof userEvent.setup>, open: 
 describe("Bm02LineItemsEditor surfaces", () => {
   beforeEach(() => {
     cleanup();
-    listSalesLineAttachments.mockReset();
     getQuotationLineItemSales.mockReset();
     clearQuotationLineSalesCache();
-    listSalesLineAttachments.mockResolvedValue({ attachments: [], page: 1, pageSize: 20, total: 0 });
     getQuotationLineItemSales.mockImplementation((_code: string, lineNumber: number) =>
       Promise.resolve(mockLineItemSales(lineNumber)),
     );
@@ -187,23 +183,38 @@ describe("Bm02LineItemsEditor surfaces", () => {
     });
   });
 
-  it("view: expand/collapse 3 lần — list sales attachments một lần cho mỗi dòng", async () => {
+  it("view: mở dòng → 1 GET sales, file từ attachments của response, mở lại không GET thêm, không có nút xóa", async () => {
     const user = userEvent.setup();
+    const file = {
+      id: "f1",
+      fileName: "ban-ve.pdf",
+      fileExtension: "pdf",
+      mimeType: "application/pdf",
+      fileSizeBytes: 2048,
+      storageKey: "quotations/Q/1/sales/ban-ve.pdf",
+      section: "sales",
+    };
+    getQuotationLineItemSales.mockImplementation((_c: string, n: number) =>
+      Promise.resolve(mockLineItemSales(n, { attachments: [file] as never })),
+    );
     render(<EditorHarness surface="view" />);
 
     for (let i = 0; i < 3; i++) {
       await toggleLineExpand(user, true);
-      await waitFor(() => expect(listSalesLineAttachments).toHaveBeenCalled());
-      if (i < 2) {
-        await toggleLineExpand(user, false);
-      }
+      expect(await screen.findByText("ban-ve.pdf")).toBeInTheDocument();
+      if (i < 2) await toggleLineExpand(user, false);
     }
 
-    expect(listSalesLineAttachments).toHaveBeenCalledTimes(1);
-    expect(listSalesLineAttachments).toHaveBeenCalledWith(TEST_QUOTATION_CODE, 1);
+    expect(getQuotationLineItemSales).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTitle("Xóa")).not.toBeInTheDocument();
   });
 
-  it("draft: mở dòng → 1 GET sales, 0 list attachments, file từ attachments của response, mở lại không GET thêm", async () => {
+  it("frontend không còn hàm listSalesLineAttachments", async () => {
+    const api = await vi.importActual<Record<string, unknown>>("../../api/quotations");
+    expect("listSalesLineAttachments" in api).toBe(false);
+  });
+
+  it("draft: mở dòng → 1 GET sales, file từ attachments của response, mở lại không GET thêm", async () => {
     const user = userEvent.setup();
     const file = {
       id: "f1",
@@ -229,7 +240,6 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await toggleLineExpand(user, false);
     await toggleLineExpand(user, true);
     expect(getQuotationLineItemSales).toHaveBeenCalledTimes(1);
-    expect(listSalesLineAttachments).not.toHaveBeenCalled();
   });
 
   it("view: lazy sales hiển thị không gọi onChange", async () => {

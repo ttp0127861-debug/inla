@@ -10,7 +10,6 @@ vi.mock("../../api/quotations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/quotations")>();
   return {
     ...actual,
-    listSalesLineAttachments: vi.fn(),
     deleteAttachment: vi.fn(),
     uploadAttachmentFile: vi.fn(),
   };
@@ -57,10 +56,13 @@ describe("SalesImageUpload attachment list", () => {
   it("view shows size and upload time", () => {
     render(
       <SalesImageUpload
-        quotationCode="QUO-1"
-        lineNumber={1}
         canMutate={false}
-        attachmentsCache={[salesFile()]}
+        existing={[salesFile()]}
+        staged={[]}
+        removedStorageKeys={[]}
+        onStage={vi.fn()}
+        onUnstage={vi.fn()}
+        onRemoveExisting={vi.fn()}
         embedded
       />,
     );
@@ -73,11 +75,13 @@ describe("SalesImageUpload attachment list", () => {
   it("edit shows size and hides upload time", () => {
     render(
       <SalesImageUpload
-        quotationCode="QUO-1"
-        lineNumber={1}
         canMutate
-        formValidForUpload
-        attachmentsCache={[salesFile()]}
+        existing={[salesFile()]}
+        staged={[]}
+        removedStorageKeys={[]}
+        onStage={vi.fn()}
+        onUnstage={vi.fn()}
+        onRemoveExisting={vi.fn()}
         embedded
       />,
     );
@@ -90,7 +94,7 @@ describe("SalesImageUpload attachment list", () => {
   it("tải file đã lưu bằng presign theo storageKey", async () => {
     vi.mocked(downloadStoredAttachment).mockResolvedValue(undefined);
     render(
-      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate={false} attachmentsCache={[salesFile()]} embedded />,
+      <SalesImageUpload canMutate={false} existing={[salesFile()]} staged={[]} removedStorageKeys={[]} onStage={vi.fn()} onUnstage={vi.fn()} onRemoveExisting={vi.fn()} embedded />,
     );
     fireEvent.click(screen.getByTitle("Tải xuống"));
     await waitFor(() => expect(downloadStoredAttachment).toHaveBeenCalledWith("key", "yeu-cau-khach.pdf"));
@@ -99,7 +103,7 @@ describe("SalesImageUpload attachment list", () => {
   it("tải lỗi → hiện thông báo", async () => {
     vi.mocked(downloadStoredAttachment).mockRejectedValue(new Error("Tệp chưa tải lên xong hoặc bị lỗi. Mở nháp và đính kèm lại."));
     render(
-      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate={false} attachmentsCache={[salesFile()]} embedded />,
+      <SalesImageUpload canMutate={false} existing={[salesFile()]} staged={[]} removedStorageKeys={[]} onStage={vi.fn()} onUnstage={vi.fn()} onRemoveExisting={vi.fn()} embedded />,
     );
     fireEvent.click(screen.getByTitle("Tải xuống"));
     expect(await screen.findByText(/Tệp chưa tải lên xong/)).toBeInTheDocument();
@@ -108,14 +112,29 @@ describe("SalesImageUpload attachment list", () => {
   it("file chờ (chưa lưu) bấm tải → không presign, tải bằng bản xem trước cục bộ", async () => {
     vi.mocked(downloadStoredAttachment).mockReset();
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const { container } = render(
-      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate attachmentsCache={[]} embedded />,
+    const staged = [
+      {
+        key: "s1",
+        file: new File(["x"], "anh.png", { type: "image/png" }),
+        fileName: "anh.png",
+        mimeType: "image/png",
+        size: 1,
+        previewUrl: "data:image/png;base64,eA==",
+      },
+    ];
+    render(
+      <SalesImageUpload
+        canMutate
+        existing={[]}
+        staged={staged}
+        removedStorageKeys={[]}
+        onStage={vi.fn()}
+        onUnstage={vi.fn()}
+        onRemoveExisting={vi.fn()}
+        embedded
+      />,
     );
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File(["x"], "anh.png", { type: "image/png" });
-    fireEvent.change(input, { target: { files: [file] } });
-    const btn = await screen.findByTitle("Tải xuống");
-    fireEvent.click(btn);
+    fireEvent.click(await screen.findByTitle("Tải xuống"));
     expect(downloadStoredAttachment).not.toHaveBeenCalled();
     expect(click).toHaveBeenCalledTimes(1);
     click.mockRestore();
@@ -127,7 +146,6 @@ describe("SalesImageUpload surface nháp (điều khiển, không gọi API)", (
   beforeEach(() => {
     cleanup();
     vi.mocked(showToast).mockReset();
-    vi.mocked(quotationsApi.listSalesLineAttachments).mockReset();
     vi.mocked(quotationsApi.deleteAttachment).mockReset();
     vi.mocked(quotationsApi.uploadAttachmentFile).mockReset();
   });
@@ -154,7 +172,6 @@ describe("SalesImageUpload surface nháp (điều khiển, không gọi API)", (
   }
 
   function expectNoApiCall() {
-    expect(quotationsApi.listSalesLineAttachments).not.toHaveBeenCalled();
     expect(quotationsApi.deleteAttachment).not.toHaveBeenCalled();
     expect(quotationsApi.uploadAttachmentFile).not.toHaveBeenCalled();
   }

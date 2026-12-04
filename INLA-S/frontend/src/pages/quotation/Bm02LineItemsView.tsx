@@ -16,10 +16,7 @@ import { createPortal } from "react-dom";
 import { CircleIconButton, CollapseChevron } from "../../components/ui/CollapsibleSection";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { LoadingFieldGrid, SkeletonBar, StaticIconValueSkeleton } from "../../components/ui/Skeleton";
-import {
-  type QuotationAttachment,
-  type QuotationLineItemSales,
-} from "../../api/quotations";
+import { type QuotationLineItemSales } from "../../api/quotations";
 import { CompactFormField } from "../../components/ui/CompactFormField";
 import { resolveFieldIcon, type FieldIconKind } from "../../components/ui/fieldIcons";
 import { fetchQuotationLineSalesCached } from "../../lib/quotationLineSalesCache";
@@ -61,6 +58,7 @@ import {
   type Bm02SummaryValidationStep,
 } from "../../lib/bm02LineItems";
 import { SalesImageUpload } from "./SalesImageUpload";
+import type { StagedSalesAttachment } from "../../lib/quotationAttachmentUpload";
 
 const inputClass =
   "h-9 w-full min-w-0 rounded border border-[#d1d5db] bg-white px-1.5 text-sm disabled:bg-[#f9fafb] disabled:text-[#6b7280]";
@@ -1747,15 +1745,8 @@ function ExpandedRowPanel({
   updateRow,
   productionColWidthsRem,
   onProductionColResize,
-  quotationCode,
-  attachmentCycleId,
-  canUploadImages,
-  formValidForUpload,
-  ensureQuotationForUpload,
   onFieldBlur,
   valuesLoading,
-  attachmentsCache,
-  onAttachmentsCache,
   detailLoadError,
   onRetryLoadDetail,
   salesDetail,
@@ -1782,8 +1773,6 @@ function ExpandedRowPanel({
   ensureQuotationForUpload?: () => Promise<string | null>;
   onFieldBlur?: () => void;
   valuesLoading?: boolean;
-  attachmentsCache?: QuotationAttachment[];
-  onAttachmentsCache?: (attachments: QuotationAttachment[]) => void;
   detailLoadError?: boolean;
   onRetryLoadDetail?: () => void;
   salesDetail?: QuotationLineItemSales | null;
@@ -2351,20 +2340,23 @@ function ExpandedRowPanel({
 
         <SalesImageUpload
           embedded
-          quotationCode={quotationCode ?? null}
-          cycleId={attachmentCycleId}
-          lineNumber={lineNumber}
-          attachmentsCache={attachmentsCache}
-          onAttachmentsCache={onAttachmentsCache}
-          canMutate={Boolean(canUploadImages)}
-          formValidForUpload={Boolean(formValidForUpload)}
-          ensureQuotationCode={ensureQuotationForUpload}
+          canMutate={false}
+          existing={detailLoadError ? [] : (salesDetail?.attachments ?? null)}
+          staged={NO_STAGED_FILES}
+          removedStorageKeys={NO_REMOVED_KEYS}
+          onStage={noopFileHandler}
+          onUnstage={noopFileHandler}
+          onRemoveExisting={noopFileHandler}
         />
       </div>
       </div>
     </div>
   );
 }
+
+const NO_STAGED_FILES: StagedSalesAttachment[] = [];
+const NO_REMOVED_KEYS: string[] = [];
+const noopFileHandler = () => {};
 
 /** View chỉ đọc: onChange cố định để useCallback không đổi mỗi render. */
 const noopLineItemsChange: (next: Bm02LineItemDraft[]) => void = () => {};
@@ -2409,7 +2401,6 @@ export function Bm02LineItemsView({
   const [lineSalesDetailByLine, setLineSalesDetailByLine] = useState<
     Record<number, QuotationLineItemSales>
   >({});
-  const [attachmentsByLine, setAttachmentsByLine] = useState<Record<number, QuotationAttachment[]>>({});
   const rowsRef = useRef(rows);
   // Ref cập nhật sau commit (layout effect chạy trước mọi effect đọc ref), không ghi ref trong render.
   useLayoutEffect(() => {
@@ -2428,7 +2419,6 @@ export function Bm02LineItemsView({
   if (stateForCode !== quotationCode) {
     setStateForCode(quotationCode);
     setLineSalesDetailByLine({});
-    setAttachmentsByLine({});
     setLineSalesLoad({});
     setExpanded(new Set());
   }
@@ -2469,7 +2459,6 @@ export function Bm02LineItemsView({
     };
 
     setLineSalesDetailByLine(pruneLineRecord);
-    setAttachmentsByLine(pruneLineRecord);
     setLineSalesLoad(pruneLineRecord);
   }
   const lineSalesLoadRef = useRef(lineSalesLoad);
@@ -2962,14 +2951,6 @@ export function Bm02LineItemsView({
                               ensureQuotationForUpload={ensureQuotationForUpload}
                               onFieldBlur={() => emitFieldBlur(row.lineNumber)}
                               valuesLoading={lineSalesLoad[row.lineNumber] === "loading"}
-                              attachmentsCache={
-                                row.lineNumber in attachmentsByLine
-                                  ? attachmentsByLine[row.lineNumber]
-                                  : undefined
-                              }
-                              onAttachmentsCache={(items) =>
-                                setAttachmentsByLine((prev) => ({ ...prev, [row.lineNumber]: items }))
-                              }
                               salesDetail={disabled ? lineSalesDetailByLine[row.lineNumber] : undefined}
                               detailLoadError={lineSalesLoad[row.lineNumber] === "error"}
                               onRetryLoadDetail={() => {
