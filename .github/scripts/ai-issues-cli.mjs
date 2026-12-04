@@ -160,7 +160,7 @@ const commands = {
       const issue = json(join(dir, file));
       console.log(`::group::Issue #${issue.number}`);
       attempt(`Duyệt issue #${issue.number}`, () => {
-        const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)));
+        const rules = ctx.contextText(ctx.areasForIssue(issue));
         const input = `${prompt}\n${rules}\n<issue>\n${JSON.stringify(issue)}\n</issue>\n`;
         const run = spawnSync('claude', args, { ...opts, input, timeout: 10 * 60 * 1000 });
         if (run.error) throw run.error;
@@ -194,15 +194,16 @@ const commands = {
     };
     for (const v of plan.ready) attempt(`Enrich #${v.number}`, () => enrich(v));
     for (const v of plan.codex) {
-      attempt(`Giao Codex #${v.number}`, () => {
+      attempt(`Giao Claude Code #${v.number}`, () => {
         // `ready` first: if the PAT call fails, the issue still waits for a manual label.
         enrich(v);
         // A label added with GITHUB_TOKEN does not start workflows, so this one call uses the PAT.
-        edit(v.number, ['--add-label', 'codex'], { env: { ...process.env, GH_TOKEN: process.env.GH_PAT } });
+        // Giao Claude Code (Codex CLI không dùng được với license hiện tại).
+        edit(v.number, ['--add-label', 'claude'], { env: { ...process.env, GH_TOKEN: process.env.GH_PAT } });
         edit(v.number, ['--remove-label', 'ready']);
       });
     }
-    console.log(`Từ chối ${plan.rejected.length}, codex ${plan.codex.length}, ready ${plan.ready.length}.`);
+    console.log(`Từ chối ${plan.rejected.length}, claude ${plan.codex.length}, ready ${plan.ready.length}.`);
   },
 
   // ---------------------------------------------------------------- Codex / Claude Code (AI_AGENT)
@@ -260,7 +261,7 @@ const commands = {
     const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
     if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
     const prompt = [promptFile, ...extraFiles].map((f) => readFileSync(f, 'utf8')).join('\n');
-    const rules = ctx.contextText(ctx.areasFor(ctx.pathsIn(issue.body)), { skills: true });
+    const rules = ctx.contextText(ctx.areasForIssue(issue), { skills: true });
     // Claude Code: danh sách issue mở để chỉ ra issue mà issue này phụ thuộc vào.
     const open = lib.usesManualFlow(agent)
       ? `## Issue đang mở (P0 cao nhất, mặc định P3)\n${issuesOf('state=open')

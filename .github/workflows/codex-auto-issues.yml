@@ -1,8 +1,7 @@
 name: Codex Implement Issues
 
+# Tắt trigger label: license OpenAI hiện tại không có Codex CLI. Chỉ chạy tay.
 on:
-  issues:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       labels:
@@ -13,14 +12,13 @@ on:
 permissions: {}
 
 # Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
-# Label khác dùng group riêng để không đẩy mất lần chạy đang chờ.
 concurrency:
-  group: ${{ (github.event_name == 'issues' && github.event.label.name != 'codex') && format('skip-{0}', github.run_id) || 'codex' }}
+  group: codex
   cancel-in-progress: false
 
 jobs:
   select:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'codex'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
