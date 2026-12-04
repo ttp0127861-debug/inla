@@ -22,7 +22,8 @@ const CYCLE_PAYLOAD_TABLES = [
 ];
 
 function deleteDraftQuotationTxStmts(txn, code) {
-  const stmts = [];
+  // quotation_attachments có FK RESTRICT tới quotation_line_items → xóa trước dòng.
+  const stmts = [txn.query(`DELETE FROM quotation_attachments WHERE quotation_code = $1`, [code])];
   for (const table of LINE_CHILD_TABLES) {
     stmts.push(txn.query(`DELETE FROM ${table} WHERE quotation_code = $1`, [code]));
   }
@@ -32,7 +33,6 @@ function deleteDraftQuotationTxStmts(txn, code) {
   }
   stmts.push(
     txn.query(`DELETE FROM quotation_tasks WHERE quotation_code = $1`, [code]),
-    txn.query(`DELETE FROM quotation_attachments WHERE quotation_code = $1`, [code]),
     txn.query(`DELETE FROM quotation_revisions WHERE quotation_code = $1`, [code]),
     txn.query(`DELETE FROM quotation_workflow_events WHERE quotation_code = $1`, [code]),
     txn.query(

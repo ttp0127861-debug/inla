@@ -113,3 +113,39 @@ test("xóa nháp không chạm 4 bảng đã drop ở 041; mọi bảng có tron
   assert.ok(tables.includes("quotation_line_items_sales"));
   assert.ok(tables.indexOf("quotation_line_items_sales") < tables.indexOf("quotation_line_items"));
 });
+
+test("xóa nháp: mọi bảng có FK tới quotation_line_items bị xóa trước quotation_line_items", async () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "../../db/migrations");
+  const children = new Set();
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) {
+    const sql = fs.readFileSync(path.join(dir, f), "utf8");
+    // Đọc theo thứ tự dòng: một migration có thể DROP rồi CREATE lại cùng bảng.
+    let table = null;
+    for (const line of sql.split(/\r?\n/)) {
+      const drop = /DROP TABLE (?:IF EXISTS )?public\.([a-z_]+)/.exec(line);
+      if (drop) children.delete(drop[1]);
+      // Câu lệnh mới bắt đầu ở cột 0; chỉ CREATE/ALTER TABLE mới đặt bảng hiện tại.
+      if (/^[A-Z]/.test(line)) {
+        const t = /^(?:CREATE|ALTER) TABLE (?:IF (?:NOT )?EXISTS )?public\.([a-z_]+)/.exec(line);
+        table = t ? t[1] : null;
+      }
+      const rename = /RENAME TO ([a-z_]+)/.exec(line);
+      if (rename && table && children.delete(table)) children.add(rename[1]);
+      if (table && /REFERENCES public\.quotation_line_items \(quotation_code, line_number\)/.test(line)) {
+        children.add(table);
+      }
+    }
+  }
+  assert.ok(children.has("quotation_attachments"));
+  assert.ok(children.has("quotation_line_items_rnd_print_plates"));
+  txResults = [{ rows: [{ quotation_code: CODE }] }];
+  await hardDeleteDraftQuotation({}, { quotation_code: CODE, workflow_status: "draft" });
+  const order = txTexts.map((q) => /(?:FROM|UPDATE)\s+([a-z_]+)/.exec(q.text)[1]);
+  const header = order.indexOf("quotation_line_items");
+  for (const t of children) {
+    assert.ok(order.includes(t), `${t} không được xóa`);
+    assert.ok(order.indexOf(t) < header, `${t} phải xóa trước quotation_line_items`);
+  }
+});
