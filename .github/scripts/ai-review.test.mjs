@@ -256,16 +256,36 @@ test('dependsOn: issue numbers of the «Phụ thuộc» row only', () => {
   assert.deepEqual(review.dependsOn(null), []);
 });
 
-test('unblockable: all dependencies closed and one just resolved', () => {
-  const row = (deps) => `| **Phụ thuộc** | ${deps} |`;
-  const issues = [
-    { number: 109, body: row('#35, #108') },
-    { number: 40, body: row('#38, #39, #35, #109') },
-    { number: 50, body: row('#38') },
-    { number: 51, body: 'không có bảng' },
+test('unblockable: all dependencies closed; with resolved, one of them just closed', () => {
+  const items = [
+    { number: 109, deps: [35, 108] },
+    { number: 40, deps: [38, 39, 35, 109] },
+    { number: 50, deps: [38] },
+    { number: 51, deps: [] },
   ];
   const closed = new Set([38, 39, 108]);
-  const got = review.unblockable(issues, [35], (n) => closed.has(n));
-  assert.deepEqual(got, [{ number: 109, deps: [35, 108] }]);
-  assert.deepEqual(review.unblockable(issues, [109, 35], (n) => closed.has(n)).map((i) => i.number), [109, 40]);
+  const isClosed = (n) => closed.has(n);
+  assert.deepEqual(review.unblockable(items, [35], isClosed).map((i) => i.number), [109]);
+  assert.deepEqual(review.unblockable(items, [109, 35], isClosed).map((i) => i.number), [109, 40]);
+  // Chạy tay, không có resolved: mọi issue có đủ phụ thuộc đã đóng; issue không rõ phụ thuộc thì bỏ qua.
+  assert.deepEqual(review.unblockable(items, null, isClosed).map((i) => i.number), [50]);
+});
+
+test('depends marker: written by Implement, read from the newest bot comment, merged with the body row', () => {
+  assert.equal(review.dependsMarker([38, 39]), '<!-- ai-depends-on: 38,39 -->');
+  assert.deepEqual(review.markerDeps(`text
+${review.dependsMarker([38, 39])}`), [38, 39]);
+  assert.deepEqual(review.markerDeps('<!-- ai-depends-on: 1 --> <!-- ai-depends-on: 2, 3,2 -->'), [2, 3]);
+  assert.deepEqual(review.markerDeps('không có'), []);
+  const bot = { type: 'Bot' };
+  const comments = [
+    { user: bot, body: review.dependsMarker([30]) },
+    { user: bot, body: `**Chờ issue khác.**
+
+${review.dependsMarker([38, 39])}` },
+    { user: { type: 'User' }, body: review.dependsMarker([99]) },
+    { user: bot, body: 'comment khác' },
+  ];
+  assert.deepEqual(review.issueDeps('| **Phụ thuộc** | #35, #38 |', comments), [35, 38, 39]);
+  assert.deepEqual(review.issueDeps('', []), []);
 });

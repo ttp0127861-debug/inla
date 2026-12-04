@@ -1,0 +1,44 @@
+name: Claude Unblock
+
+on:
+  issues:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: 'Số issue vừa đóng, cách nhau dấu phẩy (để trống = xét mọi issue blocked)'
+        required: false
+        default: ''
+
+permissions: {}
+
+# Issue `blocked` có mọi phụ thuộc đã đóng thì gỡ `blocked`, chuyển status Todo, gắn `claude` rồi chạy Claude Implement Issues.
+# Phụ thuộc = các #N ở dòng «Phụ thuộc» trong bảng của thân issue + marker `ai-depends-on` trong comment `blocked` của bot.
+# Chạy khi người đóng issue (đóng tay, hoặc merge PR có Closes #N). Issue do Claude Review đóng (GITHUB_TOKEN) không
+# phát event này; Claude Review tự mở khóa ngay trong job apply.
+concurrency:
+  group: claude-unblock
+  cancel-in-progress: false
+
+jobs:
+  unblock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: write # chạy Claude Implement Issues
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Unblock issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CLOSED: ${{ github.event_name == 'issues' && github.event.issue.number || inputs.issues }}
+        run: node .github/scripts/ai-review-cli.mjs unblock "$CLOSED"
