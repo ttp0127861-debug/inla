@@ -1,3 +1,6 @@
+import type { DraftLineAttachmentInput, QuotationAttachment } from "../api/quotations";
+import { sanitizeStorageFileName } from "./storageKey";
+
 export const QUOTATION_ATTACHMENT_MAX_FILES = 5;
 
 export const QUOTATION_ATTACHMENT_MAX_FILES_ERROR = "Chỉ được upload tối đa 5 files!";
@@ -15,4 +18,197 @@ export function selectFilesWithinUploadLimit(
     return { accepted: incoming, limitRejected: false };
   }
   return { accepted: incoming.slice(0, remaining), limitRejected: true };
+}
+
+/* ---------- File nháp của Sales (logic thuần, chưa nối UI/body) ---------- */
+
+const MB = 1024 * 1024;
+
+type AttachmentRule = { mimes: string[]; maxBytes: number; label: string };
+
+/** Luật như backend `validateAttachmentFile`: đuôi → MIME hợp lệ + dung lượng tối đa. */
+const ATTACHMENT_RULES: Record<string, AttachmentRule> = {
+  jpg: { mimes: ["image/jpeg"], maxBytes: 10 * MB, label: "ảnh" },
+  jpeg: { mimes: ["image/jpeg"], maxBytes: 10 * MB, label: "ảnh" },
+  png: { mimes: ["image/png"], maxBytes: 10 * MB, label: "ảnh" },
+  webp: { mimes: ["image/webp"], maxBytes: 10 * MB, label: "ảnh" },
+  mp4: { mimes: ["video/mp4"], maxBytes: 100 * MB, label: "video" },
+  mov: { mimes: ["video/quicktime"], maxBytes: 100 * MB, label: "video" },
+  webm: { mimes: ["video/webm"], maxBytes: 100 * MB, label: "video" },
+  pdf: { mimes: ["application/pdf"], maxBytes: 20 * MB, label: "tài liệu" },
+  doc: { mimes: ["application/msword"], maxBytes: 20 * MB, label: "tài liệu" },
+  docx: {
+    mimes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    maxBytes: 20 * MB,
+    label: "tài liệu",
+  },
+  xls: { mimes: ["application/vnd.ms-excel"], maxBytes: 20 * MB, label: "tài liệu" },
+  xlsx: {
+    mimes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    maxBytes: 20 * MB,
+    label: "tài liệu",
+  },
+};
+
+export const SALES_ATTACHMENT_NAME_INVALID_ERROR = "Tên tệp không hợp lệ.";
+
+/** `null` nếu hợp lệ, ngược lại thông báo lỗi. `normalizedName` là tên đã qua `sanitizeStorageFileName`. */
+export function validateSalesAttachmentFile(
+  file: Pick<File, "type" | "size">,
+  normalizedName: string,
+): string | null {
+  const dot = normalizedName.lastIndexOf(".");
+  const ext = dot >= 0 ? normalizedName.slice(dot + 1).toLowerCase() : "";
+  const rule = ATTACHMENT_RULES[ext];
+  if (!rule) return `Loại tệp không được hỗ trợ: ${normalizedName}`;
+  const mime = (file.type ?? "").trim().toLowerCase();
+  if (!rule.mimes.includes(mime)) return `Định dạng tệp không khớp đuôi .${ext}: ${normalizedName}`;
+  if (file.size > rule.maxBytes) {
+    return `Tệp ${rule.label} ${normalizedName} vượt quá ${rule.maxBytes / MB} MB.`;
+  }
+  return null;
+}
+
+export type StagedSalesAttachment = {
+  key: string;
+  file: File;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  previewUrl: string;
+  /** Trùng tên file đã lưu: khi lưu sẽ ghi đè cùng key (UI hiện «Thay thế tệp đã lưu»). */
+  replacesSaved?: boolean;
+};
+
+export type LineAttachmentsState = {
+  /** `null` = dòng chưa nạp GET sales. */
+  existing: QuotationAttachment[] | null;
+  staged: StagedSalesAttachment[];
+  removedStorageKeys: string[];
+};
+
+export function emptyLineAttachments(): LineAttachmentsState {
+  return { existing: [], staged: [], removedStorageKeys: [] };
+}
+
+function savedAttachments(a: LineAttachmentsState): QuotationAttachment[] {
+  return (a.existing ?? []).filter((e) => !a.removedStorageKeys.includes(e.storageKey));
+}
+
+let stagedSeq = 0;
+
+export function stageSalesAttachments(
+  current: LineAttachmentsState,
+  files: File[],
+  previewUrlFor: (file: File) => string = () => "",
+): { attachments: LineAttachmentsState; errors: string[] } {
+  const errors: string[] = [];
+  let staged = [...current.staged];
+  let limitHit = false;
+
+  for (const file of files) {
+    const fileName = sanitizeStorageFileName(file.name);
+    if (!fileName) {
+      errors.push(SALES_ATTACHMENT_NAME_INVALID_ERROR);
+      continue;
+    }
+    const invalid = validateSalesAttachmentFile(file, fileName);
+    if (invalid) {
+      errors.push(invalid);
+      continue;
+    }
+    const interim: LineAttachmentsState = { ...current, staged };
+    const sameStaged = staged.some((s) => s.fileName === fileName);
+    if (!sameStaged) {
+      const savedNames = new Set(savedAttachments(interim).map((e) => e.fileName));
+      const count = new Set([...savedNames, ...staged.map((s) => s.fileName)]).size;
+      if (count >= QUOTATION_ATTACHMENT_MAX_FILES) {
+        limitHit = true;
+        continue;
+      }
+    }
+    const replacesSaved = savedAttachments(interim).some((e) => e.fileName === fileName);
+    const item: StagedSalesAttachment = {
+      key: `staged-${++stagedSeq}`,
+      file,
+      fileName,
+      mimeType: file.type,
+      size: file.size,
+      previewUrl: previewUrlFor(file),
+      ...(replacesSaved ? { replacesSaved: true } : {}),
+    };
+    staged = [...staged.filter((s) => s.fileName !== fileName), item];
+  }
+  if (limitHit) errors.push(QUOTATION_ATTACHMENT_MAX_FILES_ERROR);
+  return { attachments: { ...current, staged }, errors };
+}
+
+/** Phần `attachments` của một dòng khi lưu nháp; `undefined` khi chưa biết file của dòng. */
+export function lineAttachmentsBody(row: { attachments: LineAttachmentsState }): DraftLineAttachmentInput[] | undefined {
+  const a = row.attachments;
+  if (a.existing === null && a.staged.length === 0) return undefined;
+  const byName = new Map<string, DraftLineAttachmentInput>();
+  for (const e of savedAttachments(a)) {
+    byName.set(e.fileName, { fileName: e.fileName, mimeType: e.mimeType, size: e.fileSizeBytes });
+  }
+  for (const s of a.staged) {
+    byName.set(s.fileName, { fileName: s.fileName, mimeType: s.mimeType, size: s.size });
+  }
+  return [...byName.values()];
+}
+
+type RowWithAttachments = { lineNumber: number; attachments: LineAttachmentsState };
+
+/** Upload + delete cho `DraftSaveJob` (key upload do hàng đợi tính khi đã có mã). */
+export function draftAttachmentOps(
+  rows: RowWithAttachments[],
+  removedSavedLines: RowWithAttachments[],
+): {
+  uploads: { lineNumber: number; fileName: string; file: File; contentType: string }[];
+  deletes: { storageKey: string }[];
+} {
+  const uploads = rows.flatMap((r) =>
+    r.attachments.staged.map((s) => ({
+      lineNumber: r.lineNumber,
+      fileName: s.fileName,
+      file: s.file,
+      contentType: s.mimeType,
+    })),
+  );
+  const candidates: { lineNumber: number; fileName: string | null; storageKey: string }[] = [];
+  for (const r of rows) {
+    for (const storageKey of r.attachments.removedStorageKeys) {
+      const fileName = r.attachments.existing?.find((e) => e.storageKey === storageKey)?.fileName ?? null;
+      candidates.push({ lineNumber: r.lineNumber, fileName, storageKey });
+    }
+  }
+  for (const r of removedSavedLines) {
+    for (const e of r.attachments.existing ?? []) {
+      candidates.push({ lineNumber: r.lineNumber, fileName: e.fileName, storageKey: e.storageKey });
+    }
+  }
+  const seen = new Set<string>();
+  const deletes: { storageKey: string }[] = [];
+  for (const c of candidates) {
+    if (seen.has(c.storageKey)) continue;
+    seen.add(c.storageKey);
+    // Upload cùng lineNumber + fileName ghi đè object cũ: không cần xóa.
+    if (c.fileName && uploads.some((u) => u.lineNumber === c.lineNumber && u.fileName === c.fileName)) continue;
+    deletes.push({ storageKey: c.storageKey });
+  }
+  return { uploads, deletes };
+}
+
+export function hasPendingAttachments(rows: RowWithAttachments[], removedSavedLines: RowWithAttachments[]): boolean {
+  if (rows.some((r) => r.attachments.staged.length > 0 || r.attachments.removedStorageKeys.length > 0)) return true;
+  return removedSavedLines.some((r) => (r.attachments.existing?.length ?? 0) > 0);
+}
+
+/** Chữ ký file chờ cho dirty check: không gồm `existing` hay `File`. */
+export function attachmentsSignature(rows: RowWithAttachments[]): { lineNumber: number; staged: string[]; removed: string[] }[] {
+  return rows.map((r) => ({
+    lineNumber: r.lineNumber,
+    staged: r.attachments.staged.map((s) => `${s.fileName}:${s.size}`),
+    removed: [...r.attachments.removedStorageKeys],
+  }));
 }

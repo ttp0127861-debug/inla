@@ -1,6 +1,7 @@
 import type { ApiCustomer } from "../../../api/customers";
 import type { QuotationDraftSaveBody } from "../../../api/quotations";
 import { lineItemsToDraftInput } from "../../../lib/bm02LineItems";
+import { attachmentsSignature } from "../../../lib/quotationAttachmentUpload";
 import { emptyLineItemDraft, type LineItemDraft } from "../../../lib/lineItems";
 
 export type SalesFormState = {
@@ -58,6 +59,7 @@ export function salesFormCanonical(form: SalesFormState): string {
     customerId: form.customerId.trim(),
     contactId: form.contactId.trim(),
     lineItems: lineItemsToDraftInput(form.lineItems),
+    attachments: attachmentsSignature(form.lineItems),
     printingDescription: form.printingDescription.trim(),
     deliveryLocation: form.deliveryLocation.trim(),
     desiredDeliveryTime: form.desiredDeliveryTime.trim(),
