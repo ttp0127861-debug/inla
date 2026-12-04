@@ -230,3 +230,20 @@ test('pass comment lists the three passes', () => {
   assert.match(text, /Đúng sai và nghiệp vụ: đạt/);
   assert.match(text, /Nhất quán xuyên module: đạt/);
 });
+
+test('review fails: count bot fail comments on the PR, manual at the limit', () => {
+  const bot = { type: 'Bot' };
+  const fail = review.prFailComment(107, ['[correctness] a', '[security] b']);
+  assert.equal(fail, '**Claude review không đạt** cho issue #107.\n\n- [correctness] a\n- [security] b');
+  const comments = [
+    { user: bot, body: fail },
+    { user: bot, body: '**Claude Code đã sửa theo comment review.**' },
+    { user: { type: 'User' }, body: fail },
+    { user: bot, body: '**Claude review không đạt.** Vui lòng sửa' },
+    { user: bot, body: fail },
+  ];
+  assert.equal(review.countReviewFails(comments), 2);
+  assert.equal(review.countReviewFails([]), 0);
+  assert.equal(review.MAX_REVIEW_FAILS, 3);
+  assert.match(review.manualComment(3), /lần thứ 3.*giới hạn 3.*`manual`/s);
+});
