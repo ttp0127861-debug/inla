@@ -266,6 +266,12 @@ function cleanContactNotes(value) {
   return text;
 }
 
+function parseContactId(value) {
+  const id = cleanUuid(value);
+  if (!id) throw invalid("contactId");
+  return id;
+}
+
 function cleanUuid(value) {
   if (value === undefined) return undefined;
   const text = String(value).trim();
@@ -421,6 +427,7 @@ module.exports = {
   parseCreateContact,
   parseUpdateContact,
   parseAddSales,
+  parseContactId,
   parseListFilters,
   phoneSearchPatterns,
 };
