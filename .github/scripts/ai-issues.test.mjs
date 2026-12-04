@@ -249,6 +249,13 @@ test('terraform: Claude may edit it, Codex may not, secrets stay forbidden', () 
   assert.deepEqual(lib.forbiddenPaths(['INLA-S/terraform/.cursor/rules/terraform.mdc', '.github/x.yml'], 'claude').length, 2);
 });
 
+test('env files: Claude may edit them, Codex may not', () => {
+  const paths = ['INLA-S/frontend/.env.development', 'INLA-S/backend/.env', '.env'];
+  assert.deepEqual(lib.forbiddenPaths(paths, 'codex'), paths);
+  assert.deepEqual(lib.forbiddenPaths(paths, 'claude'), []);
+  assert.deepEqual(lib.forbiddenPaths(['INLA-S/frontend/.env.development', 'INLA-S/backend/db/migrations/1.sql'], 'claude'), ['INLA-S/backend/db/migrations/1.sql']);
+});
+
 test('terraform roots: nearest dir with a lock file, else the file dir', () => {
   const roots = new Set(['INLA-S/terraform', 'INLA-S/terraform/api', 'terraform']);
   const paths = ['INLA-S/terraform/api/lambda/main.tf', 'INLA-S/terraform/outputs.tf', 'terraform/github.tf', 'INLA-S/frontend/a.ts', 'INLA-S/terraform/README.md'];

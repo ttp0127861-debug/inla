@@ -32,6 +32,10 @@ export const LABELS = {
 const TERRAFORM = /(^|\/)terraform\//i;
 export const canEditTerraform = (agent) => agent === 'claude';
 
+/** `.env*`: forbidden for Codex, allowed for Claude Code (files ignored by git never reach the change). */
+const ENV_FILE = /(^|\/)\.env(\.|$)/i;
+export const canEditEnv = (agent) => agent === 'claude';
+
 /** Paths an automated change must not touch: terraform, migrations, .github, plus agent config, env and terraform secrets. */
 const FORBIDDEN = [
   TERRAFORM,
@@ -43,10 +47,11 @@ const FORBIDDEN = [
   /(^|\/)\.(claude|cursor|codex|gemini)\//i,
   /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/i,
   /(^|\/)\.gitmodules$/i,
-  /(^|\/)\.env(\.|$)/i,
+  ENV_FILE,
 ];
+const allowed = (re, agent) => (re === TERRAFORM && canEditTerraform(agent)) || (re === ENV_FILE && canEditEnv(agent));
 export const forbiddenPaths = (paths, agent = 'codex') =>
-  paths.filter((p) => FORBIDDEN.some((re) => re.test(p) && !(re === TERRAFORM && canEditTerraform(agent))));
+  paths.filter((p) => FORBIDDEN.some((re) => re.test(p) && !allowed(re, agent)));
 
 /** Terraform root dirs to check for changed paths: nearest ancestor for which `isRoot(dir)` holds, else the file's dir. */
 export function terraformRoots(paths, isRoot) {

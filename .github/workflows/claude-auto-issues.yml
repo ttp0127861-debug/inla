@@ -18,7 +18,8 @@ permissions: {}
 # Xử lý xong, issue giữ đúng một label trạng thái:
 #   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ), `claude-answered` (chỉ comment kết quả, không đổi code),
 #   `claude-failed`, `manual` (cần người làm), `blocked`.
-# Khác Codex: Claude được sửa terraform (trừ state/tfvars/.terraform), kiểm tra bằng fmt/init -backend=false/validate.
+# Khác Codex: Claude được sửa terraform (trừ state/tfvars/.terraform), kiểm tra bằng fmt/init -backend=false/validate,
+# và được sửa `.env*` (file bị git ignore không vào PR).
 # Claude được đọc DB Neon dev bằng role chỉ đọc (secret NEON_DEV_READONLY_URL) và output terraform user chép vào
 # biến Actions (vars.QUOTATION_ATTACHMENTS_BUCKET); kết quả ghi .ai-comment.md, job publish đăng lên issue.
 # Priority: label P0 (cao nhất) .. P3, không có thì là P3; issue priority cao được chọn và làm trước.
