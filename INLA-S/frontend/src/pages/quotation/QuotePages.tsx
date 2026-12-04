@@ -1747,13 +1747,20 @@ function QuoteApprovalPageBody() {
       setError("Nhập lý do từ chối.");
       return;
     }
+    if (items.length === 0) {
+      setError("Báo giá chưa có dòng hàng để quyết định.");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
       const next = await directorDecision(code, {
-        decision,
-        approvalNote: nullIfBlank(approvalNote),
-        rejectionReason: decision === "rejected" ? nullIfBlank(rejectionReason) : null,
+        lines: items.map((item) => ({
+          lineNumber: item.lineNumber,
+          decision,
+          approvalNote: nullIfBlank(approvalNote),
+          rejectionReason: decision === "rejected" ? nullIfBlank(rejectionReason) : null,
+        })),
       });
       applyDetail(next);
     } catch (decideError: unknown) {
