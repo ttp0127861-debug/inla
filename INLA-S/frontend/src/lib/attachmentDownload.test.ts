@@ -34,6 +34,19 @@ describe("downloadStoredAttachment", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
   });
 
+  it("không đổi window.location; anchor tải có href blob:, không phải URL S3", async () => {
+    const before = window.location.href;
+    const hrefs: string[] = [];
+    click.mockImplementation(function (this: HTMLAnchorElement) {
+      hrefs.push(this.href);
+    });
+    await downloadStoredAttachment("k/1", "a.pdf");
+    expect(window.location.href).toBe(before);
+    expect(hrefs).toHaveLength(1);
+    expect(hrefs[0].startsWith("blob:")).toBe(true);
+    expect(hrefs[0]).not.toContain("s3.test");
+  });
+
   it.each([403, 404])("fetch trả %i → báo lỗi, không tải", async (status) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
     await expect(downloadStoredAttachment("k/1", "a.pdf")).rejects.toThrow(ATTACHMENT_DOWNLOAD_ERROR);

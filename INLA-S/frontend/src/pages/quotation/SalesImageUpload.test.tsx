@@ -100,4 +100,20 @@ describe("SalesImageUpload attachment list", () => {
     fireEvent.click(screen.getByTitle("Tải xuống"));
     expect(await screen.findByText(/Tệp chưa tải lên xong/)).toBeInTheDocument();
   });
+
+  it("file chờ (chưa lưu) bấm tải → không presign, tải bằng bản xem trước cục bộ", async () => {
+    vi.mocked(downloadStoredAttachment).mockReset();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { container } = render(
+      <SalesImageUpload quotationCode="QUO-1" lineNumber={1} canMutate attachmentsCache={[]} embedded />,
+    );
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["x"], "anh.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const btn = await screen.findByTitle("Tải xuống");
+    fireEvent.click(btn);
+    expect(downloadStoredAttachment).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
 });
