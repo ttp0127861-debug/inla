@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { enqueueDraftSave, pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
 import {
@@ -27,7 +27,8 @@ import { ViewOnlyField, ViewOnlyFieldValueLoading } from "../../../components/ui
 import { fieldIcons } from "../../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../../components/ui/HoverTooltip";
 import { bm02DraftFormatBlockedMessage, validateBm02DraftFormat } from "../../../lib/bm02LineItems";
-import { lineItemsFromDetail, validateLineItemDrafts } from "../../../lib/lineItems";
+import { lineItemsFromDetail, validateLineItemDrafts, type LineItemDraft } from "../../../lib/lineItems";
+import { draftAttachmentOps, hasPendingAttachments } from "../../../lib/quotationAttachmentUpload";
 import {
   canSalesEditDraft,
   quotationOwnerMatches,
@@ -75,9 +76,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [showDraftFormatErrors, setShowDraftFormatErrors] = useState(false);
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
   const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
-  const [draftCycleId, setDraftCycleId] = useState<string | undefined>();
-  /** Set after first save on create (stays on form until navigate) so sales images can upload without leaving new. */
-  const [createDraftCode, setCreateDraftCode] = useState<string | null>(null);
+  /** Dòng đã lưu bị xóa khỏi form: file của chúng phải xóa trên S3 khi Lưu nháp. */
+  const [removedSavedLines, setRemovedSavedLines] = useState<LineItemDraft[]>([]);
   const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
 
   const canMutate = canSalesEditDraft(user);
@@ -149,7 +149,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         setMaxSavedLineNumber(Math.max(0, ...loadedForm.lineItems.map((r) => r.lineNumber)));
         setBaselineSignature(salesFormCanonical(loadedForm));
         setClonedFromSnapshotId(detail.quotation.clonedFromSnapshotId);
-        setDraftCycleId(detail.quotation.currentCycleId ?? undefined);
+        setRemovedSavedLines([]);
         const customerCode = detail.quotation.customerCode?.trim();
         if (customerCode) {
           try {
@@ -274,40 +274,31 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       />
     ) : undefined;
   const lineErrors = useMemo(() => validateLineItemDrafts(form.lineItems), [form.lineItems]);
-  const salesFormValidForUpload = useMemo(
-    () => form.lineItems.length >= 1 && lineErrors.length === 0,
-    [form.lineItems.length, lineErrors.length],
-  );
   const contactRuleOk = Boolean(form.contactId.trim());
-  const ensureQuotationForUpload = useCallback(async (): Promise<string | null> => {
-    if (mode === "edit" && editCode) return editCode;
-    if (createDraftCode) return createDraftCode;
-    if (!canMutate || !form.customerId || !contactRuleOk || lineErrors.length > 0) {
-      return null;
-    }
-    try {
-      const created = await createQuotation(salesBodyFromForm(form));
-      setCreateDraftCode(created.quotation.code);
-      setDraftCycleId(created.quotation.currentCycleId ?? undefined);
-      setClonedFromSnapshotId(created.quotation.clonedFromSnapshotId);
-      return created.quotation.code;
-    } catch (saveError: unknown) {
-      setError(quotationsErrorMessage(saveError));
-      return null;
-    }
-  }, [mode, editCode, createDraftCode, canMutate, form, contactRuleOk, lineErrors.length]);
+  const pendingAttachments = hasPendingAttachments(form.lineItems, removedSavedLines);
   const canSaveDraft = Boolean(
     canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && formDirty,
   );
   const canSubmitSales = Boolean(
-    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0,
+    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0 && !pendingAttachments,
   );
-  const salesSubmitBlockedTooltip = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
+  const salesSubmitBlockedTooltip = pendingAttachments
+    ? "Lưu nháp trước khi gửi xử lý."
+    : "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
   const draftFormatInvalid = useMemo(
     () => (showDraftFormatErrors ? validateBm02DraftFormat(form.lineItems) : undefined),
     [showDraftFormatErrors, form.lineItems],
   );
+
+  const changeLineItems = (lineItems: LineItemDraft[]) => {
+    const kept = new Set(lineItems.map((r) => r.lineNumber));
+    const dropped = form.lineItems.filter(
+      (r) => !kept.has(r.lineNumber) && (r.attachments.existing?.length ?? 0) > 0,
+    );
+    if (dropped.length) setRemovedSavedLines((prev) => [...prev, ...dropped]);
+    setForm((f) => ({ ...f, lineItems }));
+  };
 
   const saveDraft = () => {
     if (!canSalesEditDraft(user)) {
@@ -331,13 +322,13 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     }
     setShowDraftFormatErrors(false);
     setError(null);
-    const code = mode === "edit" ? editCode : createDraftCode;
+    const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
     enqueueDraftSave({
-      mode: code ? "edit" : "create",
-      code: code ?? null,
+      mode: mode === "edit" && editCode ? "edit" : "create",
+      code: mode === "edit" ? editCode : null,
       body: salesBodyFromForm(form),
-      uploads: [],
-      deletes: [],
+      uploads,
+      deletes,
     });
     navigate(homeFor(user?.groups ?? []));
   };
@@ -530,12 +521,9 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                       maxSavedLineNumber={maxSavedLineNumber}
                       disabled={!canMutate}
                       extraInvalidFields={draftFormatInvalid}
-                      onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
-                      quotationCode={mode === "edit" ? editCode : createDraftCode}
-                      attachmentCycleId={draftCycleId}
+                      onChange={changeLineItems}
+                      quotationCode={mode === "edit" ? editCode : null}
                       canUploadImages={Boolean(canMutate)}
-                      formValidForUpload={salesFormValidForUpload}
-                      ensureQuotationForUpload={ensureQuotationForUpload}
                     />
                   )}
                 </div>

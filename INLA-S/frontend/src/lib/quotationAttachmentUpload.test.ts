@@ -108,6 +108,16 @@ describe("stageSalesAttachments", () => {
     expect(attachments.staged[0]!.replacesSaved).toBe(true);
   });
 
+  it("dòng đủ 5 file đã lưu: file trùng tên thay thế được, file tên mới bị chặn", () => {
+    const existing = ["1", "2", "3", "4", "5"].map((n) => saved(`s${n}.png`));
+    const same = stageSalesAttachments(state({ existing }), [fileOf("s1.png", "image/png")]);
+    expect(same.errors).toEqual([]);
+    expect(same.attachments.staged[0]!.replacesSaved).toBe(true);
+    const other = stageSalesAttachments(state({ existing }), [fileOf("moi.png", "image/png")]);
+    expect(other.attachments.staged).toHaveLength(0);
+    expect(other.errors).toHaveLength(1);
+  });
+
   it("file đã xóa không tính vào giới hạn", () => {
     const existing = ["1", "2", "3", "4", "5"].map((n) => saved(`s${n}.png`));
     const cur = state({ existing, removedStorageKeys: [existing[0]!.storageKey] });

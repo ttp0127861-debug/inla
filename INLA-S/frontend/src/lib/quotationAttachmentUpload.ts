@@ -120,7 +120,9 @@ export function stageSalesAttachments(
     }
     const interim: LineAttachmentsState = { ...current, staged };
     const sameStaged = staged.some((s) => s.fileName === fileName);
-    if (!sameStaged) {
+    const sameSaved = savedAttachments(interim).some((e) => e.fileName === fileName);
+    // File thay thế file đã lưu/đang chờ cùng tên không làm tăng số file của dòng.
+    if (!sameStaged && !sameSaved) {
       const savedNames = new Set(savedAttachments(interim).map((e) => e.fileName));
       const count = new Set([...savedNames, ...staged.map((s) => s.fileName)]).size;
       if (count >= QUOTATION_ATTACHMENT_MAX_FILES) {

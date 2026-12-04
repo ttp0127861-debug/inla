@@ -203,6 +203,35 @@ describe("Bm02LineItemsEditor surfaces", () => {
     expect(listSalesLineAttachments).toHaveBeenCalledWith(TEST_QUOTATION_CODE, 1);
   });
 
+  it("draft: mở dòng → 1 GET sales, 0 list attachments, file từ attachments của response, mở lại không GET thêm", async () => {
+    const user = userEvent.setup();
+    const file = {
+      id: "f1",
+      fileName: "ban-ve.pdf",
+      fileExtension: "pdf",
+      mimeType: "application/pdf",
+      fileSizeBytes: 2048,
+      storageKey: "quotations/Q/1/sales/ban-ve.pdf",
+      section: "sales",
+    };
+    getQuotationLineItemSales.mockImplementation((_c: string, n: number) =>
+      Promise.resolve(mockLineItemSales(n, { attachments: [file] as never })),
+    );
+    function DraftWithCode() {
+      const [rows, setRows] = useState([summaryReadyBm02Row(1)]);
+      return (
+        <Bm02LineItemsEditor rows={rows} onChange={setRows} quotationCode={TEST_QUOTATION_CODE} canUploadImages />
+      );
+    }
+    render(<DraftWithCode />);
+    await toggleLineExpand(user, true);
+    expect(await screen.findByText("ban-ve.pdf")).toBeInTheDocument();
+    await toggleLineExpand(user, false);
+    await toggleLineExpand(user, true);
+    expect(getQuotationLineItemSales).toHaveBeenCalledTimes(1);
+    expect(listSalesLineAttachments).not.toHaveBeenCalled();
+  });
+
   it("view: lazy sales hiển thị không gọi onChange", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();

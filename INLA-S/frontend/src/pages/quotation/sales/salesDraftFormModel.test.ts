@@ -96,8 +96,15 @@ describe("salesDraftFormModel", () => {
     );
   });
 
-  it("salesBodyFromForm chưa có key attachments", () => {
-    const body = salesBodyFromForm(formWithIds());
-    expect(JSON.stringify(body)).not.toContain('"attachments"');
+  it("salesBodyFromForm gắn attachments của dòng đã nạp sales; dòng chưa nạp thì không", () => {
+    const row = formWithIds().lineItems[0]!;
+    const file = new File(["x"], "b.png", { type: "image/png" });
+    const staged = stageSalesAttachments(row.attachments, [file]).attachments;
+    const loaded = salesBodyFromForm(formWithIds({ lineItems: [{ ...row, attachments: staged }] }));
+    expect(loaded.lineItems[0]!.attachments).toEqual([{ fileName: "b.png", mimeType: "image/png", size: 1 }]);
+    const notLoaded = salesBodyFromForm(
+      formWithIds({ lineItems: [{ ...row, salesDetailLoaded: false, attachments: staged }] }),
+    );
+    expect(notLoaded.lineItems[0]).not.toHaveProperty("attachments");
   });
 });
