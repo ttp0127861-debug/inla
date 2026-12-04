@@ -681,6 +681,21 @@ export function lineItemFieldLabel(field: string): string {
   return map[field] ?? field;
 }
 
+/** Nhãn bổ sung cho field chỉ xuất hiện ở lỗi định dạng Lưu nháp (catalog Submit giữ nguyên). */
+const DRAFT_EXTRA_LABELS: Record<string, string> = {
+  unitsPerBundle: "Số cái/bó",
+  bundlesPerPallet: "Số bó/pallet",
+  salesLineNote: "Ghi chú dòng",
+  palletStackStrapped: "Pallet xếp có đai",
+  palletStackUnstrapped: "Pallet xếp không đai",
+  shrinkWrap: "Quấn màng co",
+  noShrinkWrap: "Không quấn màng co",
+};
+
+function draftFieldLabel(field: string): string {
+  return DRAFT_EXTRA_LABELS[field] ?? lineItemFieldLabel(field);
+}
+
 /** Banner khi lưu nháp bị chặn vì một dòng SKU thiếu hoặc sai. */
 export function bm02DraftSaveBlockedMessage(
   errors: LineItemValidation[],
@@ -808,7 +823,7 @@ export function bm02DraftFormatBlockedMessage(
   rows?: Pick<Bm02LineItemDraft, "lineNumber">[],
 ): string {
   const first = errors[0];
-  const fields = first?.fields.map(lineItemFieldLabel).join(", ") ?? "";
+  const fields = first?.fields.map(draftFieldLabel).join(", ") ?? "";
   if (!first || !fields) return "Sửa dữ liệu sai định dạng trước khi lưu nháp.";
   const pos = rows ? rows.findIndex((r) => r.lineNumber === first.lineNumber) + 1 : 0;
   return `SKU dòng ${pos > 0 ? pos : first.lineNumber}: sai định dạng ${fields}.`;

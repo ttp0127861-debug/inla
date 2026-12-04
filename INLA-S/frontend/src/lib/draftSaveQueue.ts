@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from "react";
 import { createQuotation, quotationsErrorMessage, updateQuotationDraft, type QuotationDraftSaveBody } from "../api/quotations";
 import { deleteObjectFromS3, putObjectToS3 } from "../api/storage";
 import { showToast, type ToastAction } from "../components/ui/toast";
@@ -54,6 +55,16 @@ export function pendingDraftSaveFor(code: string): Promise<void> | null {
   const active = [...jobs.values()].filter((j) => j.code === code && (j.status === "pending" || j.status === "running"));
   if (active.length === 0) return null;
   return Promise.all(active.map((j) => completions.get(j.id) ?? Promise.resolve())).then(() => undefined);
+}
+
+/** Gọi `callback` mỗi khi một job Lưu nháp thành công (event `inla:draft-saved`). */
+export function useDraftSavedListener(callback: () => void): void {
+  const onSaved = useEffectEvent(callback);
+  useEffect(() => {
+    const handler = () => onSaved();
+    window.addEventListener(DRAFT_SAVED_EVENT, handler);
+    return () => window.removeEventListener(DRAFT_SAVED_EVENT, handler);
+  }, []);
 }
 
 function uploadId(u: { lineNumber: number; fileName: string }): string {

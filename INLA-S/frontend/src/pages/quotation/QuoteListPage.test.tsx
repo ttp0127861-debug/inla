@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
@@ -6,6 +6,7 @@ import type { QuotationTableRow } from "../../lib/quotationMappers";
 import { QuoteListPage } from "./QuotePages";
 
 const auth = { user: null as AuthUser | null };
+const listCalls = vi.hoisted(() => vi.fn());
 const listState = vi.hoisted(() => ({ quotations: [] as QuotationTableRow[] }));
 
 vi.mock("../../auth/AuthContext", () => ({
@@ -16,13 +17,15 @@ vi.mock("../../api/quotations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/quotations")>();
   return {
     ...actual,
-    listQuotations: () =>
-      Promise.resolve({
+    listQuotations: (params: unknown) => {
+      listCalls(params);
+      return Promise.resolve({
         quotations: listState.quotations,
         page: 1,
         pageSize: 50,
         total: listState.quotations.length,
-      }),
+      });
+    },
   };
 });
 
@@ -77,6 +80,28 @@ async function renderRows(groups: string[], rows: QuotationTableRow[]) {
   );
   await screen.findByRole("link", { name: rows[0]?.code ?? "" });
 }
+
+describe("QuoteListPage làm mới sau Lưu nháp", () => {
+  afterEach(() => {
+    cleanup();
+    auth.user = null;
+    listState.quotations = [];
+    listCalls.mockReset();
+  });
+
+  it("gọi lại listQuotations khi có inla:draft-saved, không gọi sau unmount", async () => {
+    await renderRows(["SALES"], [listRow("QUO-1", "draft", "user@example.com")]);
+    expect(listCalls).toHaveBeenCalledTimes(1);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("inla:draft-saved", { detail: { code: "QUO-1" } }));
+    });
+    await waitFor(() => expect(listCalls).toHaveBeenCalledTimes(2));
+    expect(listCalls).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 50 }));
+    cleanup();
+    window.dispatchEvent(new CustomEvent("inla:draft-saved", { detail: { code: "QUO-1" } }));
+    expect(listCalls).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("QuoteListPage header actions", () => {
   afterEach(() => {

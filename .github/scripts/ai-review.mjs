@@ -5,8 +5,23 @@ import { BOT, forbiddenPaths, trustedAuthor } from './ai-issues.mjs';
 export const MAX_REVIEW_PRS = 10;
 /** Diff text sent in the prompt; Claude reads the rest of the files itself. */
 export const MAX_DIFF_BYTES = 200_000;
-/** Reference files (schema, openapi) inlined for the cross-module pass. */
-export const MAX_REF_BYTES = 250_000;
+/** Where the review job writes the main checkout path for the Claude step (`--add-dir`), next to prompt.md. */
+export const MAIN_DIR_FILE = 'main-dir.txt';
+
+/**
+ * Cross-module reference files (schema, openapi), listed instead of inlined: they were ~80% of the prompt
+ * while a review needs only the operations and tables the diff touches. Claude greps the main copy in `mainDir`.
+ */
+export function referencesText(files, mainDir) {
+  if (!files.length) return '\n## Tài liệu tham chiếu xuyên module\n\n(không có)\n';
+  return (
+    `\n## Tài liệu tham chiếu xuyên module (bản trên main, không chèn sẵn)\n\n` +
+    `Bản trên \`main\` nằm trong \`${mainDir}/\` (đọc được bằng \`Read\`, \`Grep\`). ` +
+    'Dùng `Grep` tìm đúng path, operation, schema hay bảng mà diff chạm tới, rồi `Read` đoạn đó bằng `offset`/`limit`; ' +
+    'không đọc cả file. File PR có sửa thì đọc bản của PR trong thư mục hiện tại.\n\n' +
+    `${files.map((f) => `- \`${mainDir}/${f}\``).join('\n')}\n`
+  );
+}
 /** Labels this workflow sets; colors and descriptions live in `LABELS` of ai-issues.mjs. */
 export const REVIEW_LABELS = ['claude-review-failed', 'claude-resolve'];
 /** Issue status names (GitHub issue statuses, public preview). Names first, category key as fallback. */

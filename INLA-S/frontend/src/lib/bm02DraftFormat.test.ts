@@ -79,3 +79,12 @@ describe("validateBm02DraftFormat", () => {
     expect(bm02DraftFormatBlockedMessage([])).toBe("Sửa dữ liệu sai định dạng trước khi lưu nháp.");
   });
 });
+
+describe("bm02DraftFormatBlockedMessage nhãn", () => {
+  it("dùng nhãn tiếng Việt cho pallet/shrink", () => {
+    const msg = bm02DraftFormatBlockedMessage([
+      { lineNumber: 1, fields: ["palletStackStrapped", "shrinkWrap", "unitsPerBundle", "salesLineNote"] },
+    ]);
+    expect(msg).not.toMatch(/palletStack|shrinkWrap|unitsPerBundle|salesLineNote/);
+  });
+});

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SaleQuoteForm } from "./SaleQuoteForm";
@@ -6,6 +6,11 @@ import { SaleQuoteForm } from "./SaleQuoteForm";
 const mockNavigate = vi.fn();
 const getQuotation = vi.fn();
 const listCustomers = vi.fn();
+const pendingDraftSaveFor = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../lib/draftSaveQueue", () => ({
+  pendingDraftSaveFor: (code: string) => pendingDraftSaveFor(code),
+}));
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
@@ -53,6 +58,8 @@ describe("SaleQuoteForm", () => {
   beforeEach(() => {
     mockNavigate.mockReset();
     getQuotation.mockReset();
+    pendingDraftSaveFor.mockReset();
+    pendingDraftSaveFor.mockReturnValue(null);
     listCustomers.mockResolvedValue({ customers: [] });
   });
 
@@ -101,6 +108,25 @@ describe("SaleQuoteForm", () => {
     expect(screen.queryByText("Mã báo giá")).not.toBeInTheDocument();
     expect(screen.queryByText("Mã số yêu cầu báo giá")).not.toBeInTheDocument();
     expect(screen.getByText("QUO-261201-963-01 · Bản nháp")).toBeInTheDocument();
+  });
+
+  it("edit chờ job Lưu nháp của mã xong rồi mới nạp báo giá", async () => {
+    let finish: () => void = () => {};
+    pendingDraftSaveFor.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    getQuotation.mockReturnValue(new Promise(() => {}));
+    render(
+      <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01/edit"]}>
+        <Routes>
+          <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Đang lưu bản nháp… Vui lòng chờ.")).toBeInTheDocument();
+    expect(getQuotation).not.toHaveBeenCalled();
+    await act(async () => finish());
+    await waitFor(() => expect(getQuotation).toHaveBeenCalledTimes(1));
+    expect(getQuotation).toHaveBeenCalledWith("QUO-261201-963-01");
+    expect(screen.queryByText("Đang lưu bản nháp… Vui lòng chờ.")).not.toBeInTheDocument();
   });
 
   it("edit mode redirects to view when quotation is not draft", async () => {

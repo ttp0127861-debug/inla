@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
 import {
   getCustomer,
   customersErrorMessage,
@@ -69,10 +70,12 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [customerQuery, setCustomerQuery] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<ApiCustomer | null>(null);
   const [loading, setLoading] = useState(mode === "edit");
+  const [waitingDraftSave, setWaitingDraftSave] = useState(() => mode === "edit" && Boolean(editCode) && pendingDraftSaveFor(editCode ?? "") !== null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveOk, setSaveOk] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [showDraftFormatErrors, setShowDraftFormatErrors] = useState(false);
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
   const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
   const [draftCycleId, setDraftCycleId] = useState<string | undefined>();
@@ -130,9 +133,15 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   useEffect(() => {
     if (mode !== "edit" || !editCode) return;
     let active = true;
-    getQuotation(editCode)
+    const waiting = pendingDraftSaveFor(editCode);
+    (waiting ?? Promise.resolve())
+      .then(() => {
+        if (!active) return null;
+        setWaitingDraftSave(false);
+        return getQuotation(editCode);
+      })
       .then(async (detail) => {
-        if (!active) return;
+        if (!active || !detail) return;
         if (leaveIfNotEditable(detail, editCode)) return;
         const loadedForm: SalesFormState = {
           ...emptySalesForm,
@@ -304,6 +313,11 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   );
   const salesSubmitBlockedTooltip = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
+  const draftFormatInvalid = useMemo(
+    () => (showDraftFormatErrors ? validateBm02DraftFormat(form.lineItems) : undefined),
+    [showDraftFormatErrors, form.lineItems],
+  );
+
   const saveDraft = async () => {
     if (!canSalesEditDraft(user)) {
       setError("Chỉ nhân viên Sales được lưu nháp báo giá.");
@@ -321,8 +335,10 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     const formatErrors = validateBm02DraftFormat(form.lineItems);
     if (formatErrors.length) {
       setError(bm02DraftFormatBlockedMessage(formatErrors, form.lineItems));
+      setShowDraftFormatErrors(true);
       return;
     }
+    setShowDraftFormatErrors(false);
     setPending(true);
     setError(null);
     setSaveOk(null);
@@ -406,6 +422,11 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         aria-busy={formHydrating || undefined}
         aria-label={formHydrating ? "Đang tải báo giá" : undefined}
       >
+        {formHydrating && waitingDraftSave ? (
+          <p role="status" className="text-sm text-[var(--color-text-muted)]">
+            Đang lưu bản nháp… Vui lòng chờ.
+          </p>
+        ) : null}
         <Card>
           <CollapsibleSection
             title="Thông tin khách hàng"
@@ -541,6 +562,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                       rows={form.lineItems}
                       maxSavedLineNumber={maxSavedLineNumber}
                       disabled={!canMutate}
+                      extraInvalidFields={draftFormatInvalid}
                       onChange={(lineItems) => setForm((f) => ({ ...f, lineItems }))}
                       quotationCode={mode === "edit" ? editCode : createDraftCode}
                       attachmentCycleId={draftCycleId}
