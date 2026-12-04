@@ -10,6 +10,7 @@ export {
   emptyBm02LineItemDraft,
   emptyLineItemDraft,
   flattenQuotationLineItem,
+  formatLineDimensions,
   formatLineItemsSummary,
   isNestedQuotationLineItem,
   lineItemDraftFromApi,
