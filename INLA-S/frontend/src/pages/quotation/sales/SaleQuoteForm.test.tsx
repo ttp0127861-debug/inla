@@ -46,7 +46,13 @@ vi.mock("../../../api/quotations", () => ({
   submitQuotation: (...args: unknown[]) => submitQuotation(...args),
   updateQuotationDraft: (...args: unknown[]) => updateQuotationDraft(...args),
   quotationsErrorMessage: (e: unknown) => String(e),
-  QuotationsApiError: class QuotationsApiError extends Error {},
+  QuotationsApiError: class QuotationsApiError extends Error {
+    status: number;
+    constructor(status: number, message = "x") {
+      super(message);
+      this.status = status;
+    }
+  },
 }));
 
 vi.mock("../../../lib/lineItems", async (importOriginal) => ({
@@ -314,6 +320,33 @@ describe("SaleQuoteForm", () => {
       expect(updateQuotationDraft.mock.calls[0]![1]).not.toHaveProperty("clientRequestId");
       expect(submitQuotation).toHaveBeenCalledTimes(2);
       expect(submitQuotation.mock.calls.map((c) => c[0])).toEqual(["QUO-261205-001-001", "QUO-261205-001-001"]);
+    });
+
+    it("Lưu & xử lý (SS-H7): submit 409 mà báo giá đã không còn nháp → sang màn xem", async () => {
+      const { QuotationsApiError } = await import("../../../api/quotations");
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-003" } });
+      submitQuotation.mockRejectedValue(new QuotationsApiError(409));
+      getQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-003", workflowStatus: "submitted" } });
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-003"));
+    });
+
+    it("Lưu & xử lý (SS-H3): submit 409 mà báo giá vẫn nháp → hiện banner lỗi", async () => {
+      const { QuotationsApiError } = await import("../../../api/quotations");
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-004" } });
+      submitQuotation.mockRejectedValue(new QuotationsApiError(409, "conflict-msg"));
+      getQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-004", workflowStatus: "draft" } });
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      expect(await screen.findByText(/conflict-msg/)).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it("Lưu & xử lý: POST tạo lỗi (mất phản hồi), bấm lại gửi cùng clientRequestId", async () => {

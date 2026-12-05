@@ -12,6 +12,7 @@ import {
 import {
   createQuotation,
   getQuotation,
+  QuotationsApiError,
   quotationsErrorMessage,
   submitQuotation,
   updateQuotationDraft,
@@ -380,7 +381,20 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         await updateQuotationDraft(editCode, salesBodyFromForm(form));
       }
       if (!code) return;
-      const submitted = await submitQuotation(code);
+      let submitted;
+      try {
+        submitted = await submitQuotation(code);
+      } catch (submitError: unknown) {
+        // 409: lần submit trước đã được server nhận (mất phản hồi) → báo giá không còn là nháp thì coi là thành công.
+        if (submitError instanceof QuotationsApiError && submitError.status === 409) {
+          const current = await getQuotation(code).catch(() => null);
+          if (current && current.quotation.workflowStatus !== "draft") {
+            navigate(quoteHref(code));
+            return;
+          }
+        }
+        throw submitError;
+      }
       navigate(quoteHref(submitted.quotation.code));
     } catch (submitError: unknown) {
       setError(quotationsErrorMessage(submitError));
