@@ -33,6 +33,23 @@ function cleanNullablePreserveWhitespace(value, maxLen) {
   return text;
 }
 
+function cleanWebsiteUrl(value, maxLen = 256) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const text = String(value).trim();
+  let ok = Boolean(text) && text.length <= maxLen && !/[\u0000-\u001F\u007F\s]/.test(text);
+  if (ok) {
+    try {
+      const url = new URL(text);
+      ok = (url.protocol === "http:" || url.protocol === "https:") && Boolean(url.hostname);
+    } catch {
+      ok = false;
+    }
+  }
+  if (!ok) throw invalid("website", "Website phải là URL http/https hợp lệ.");
+  return text;
+}
+
 function cleanCustomerPhone(value) {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
@@ -106,7 +123,7 @@ function parseCreateCustomer(body) {
   const email = cleanNullablePreserveWhitespace(body.email, 256);
   const addressLine = cleanNullablePreserveWhitespace(body.addressLine, 4000);
   const province = cleanProvince(body.province);
-  const website = cleanNullablePreserveWhitespace(body.website, 256);
+  const website = cleanWebsiteUrl(body.website, 256);
   const notes = cleanNullablePreserveWhitespace(body.notes, 4000);
 
   if (!customerType) throw invalid("customerType");
@@ -177,7 +194,7 @@ function parseUpdateCustomer(body) {
         : undefined;
   const province = body.province !== undefined ? cleanProvince(body.province) : undefined;
   const website =
-    body.website === null ? null : body.website !== undefined ? cleanNullablePreserveWhitespace(body.website, 256) : undefined;
+    body.website === null ? null : body.website !== undefined ? cleanWebsiteUrl(body.website, 256) : undefined;
   const notes =
     body.notes === null ? null : body.notes !== undefined ? cleanNullablePreserveWhitespace(body.notes, 4000) : undefined;
 

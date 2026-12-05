@@ -117,6 +117,16 @@ export function formFromCustomer(customer: {
   };
 }
 
+function isValidWebsiteUrl(text: string): boolean {
+  if (!text || /\s/.test(text)) return false;
+  try {
+    const url = new URL(text);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
 export function validateCustomerForm(form: CustomerFormState): Partial<Record<keyof CustomerFormState, string>> {
   const errors: Partial<Record<keyof CustomerFormState, string>> = {};
   const name = form.name.trim();
@@ -131,6 +141,9 @@ export function validateCustomerForm(form: CustomerFormState): Partial<Record<ke
   if (form.shortName.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.shortName = "Tối đa 256 ký tự.";
   if (form.email.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.email = "Tối đa 256 ký tự.";
   if (form.website.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.website = "Tối đa 256 ký tự.";
+  else if (form.website !== "" && !isValidWebsiteUrl(form.website.trim())) {
+    errors.website = "Website phải là URL http:// hoặc https:// hợp lệ.";
+  }
   if (form.addressLine.length > CUSTOMER_LONG_TEXT_MAX) errors.addressLine = "Tối đa 4000 ký tự.";
   if (form.notes.length > CUSTOMER_LONG_TEXT_MAX) errors.notes = "Tối đa 4000 ký tự.";
   return errors;
@@ -146,7 +159,7 @@ export function buildCustomerPayload(form: CustomerFormState): CustomerInput {
     email: customerOptionalEmptyToNull(form.email),
     addressLine: customerOptionalEmptyToNull(form.addressLine),
     shortName: customerOptionalEmptyToNull(form.shortName),
-    website: customerOptionalEmptyToNull(form.website),
+    website: customerOptionalEmptyToNull(form.website.trim()),
     notes: customerOptionalEmptyToNull(form.notes),
   };
 }
