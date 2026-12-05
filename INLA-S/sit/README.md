@@ -131,12 +131,14 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 **Điều kiện chạy**
 - Tài khoản `sales2=test.sales2@inla.vn` (nhóm SALES) trong `env/dev/.accounts`, tạo trước khi chạy. Thiếu thì chỉ các case dùng Sales thứ hai báo lỗi rõ ràng.
 - **Khách SIT riêng** «SIT sale-submit» (2 liên hệ, quan hệ với `sales`): ADMIN tạo ở lần chạy đầu, các lần sau dùng lại và đưa về trạng thái chuẩn trước mỗi file. Khách không xóa được.
-- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi test (hoặc cuối file với dữ liệu dùng chung) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999. Case SS-A7 tạo thêm một khách «SIT inline …» rồi khóa nó.
+- **Khách inline cố định** «SIT inline-submit» (SS-A7): lần đầu tạo bằng drawer trên form, các lần sau chọn lại (ADMIN mở khóa và gắn quan hệ với `sales` nếu cần). Khách này không có liên hệ nên nút «Lưu & xử lý» khóa.
+- **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Đổi tên trường ở frontend phải giữ id.
+- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi test (hoặc cuối file với dữ liệu dùng chung) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
 - Mỗi case tối đa 2 phút.
 
 | Nhóm | Nội dung |
 |---|---|
-| SS-A | Tạo mới → «Lưu & xử lý»: 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, chỉ lọt lòng (khóa nút), pallet, liên hệ phụ, bấm đúp, bảng bật/tắt nút theo từng trường bắt buộc + tooltip, file chờ, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
+| SS-A | Tạo mới → «Lưu & xử lý»: 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, chỉ lọt lòng (khóa nút, giống backend: phủ bì ≥ 2 chiều là bắt buộc), pallet, liên hệ phụ, bấm đúp, bảng bật/tắt nút theo từng trường bắt buộc + tooltip, file chờ, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
 | SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), nháp thiếu dữ liệu, file đã lưu, xóa file, thêm/xóa dòng |
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 2 task SLA 4 giờ/5 giờ, REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409 |
 | SS-D | Chuyển giao: 7 role đọc được; QA, R&D có task pending; sales2 không thấy; UI chỉ đọc |

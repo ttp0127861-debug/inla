@@ -214,6 +214,11 @@ export const SUBMITTABLE_LINE = {
   innerLengthMm: 300,
   innerWidthMm: 200,
   innerHeightMm: 150,
+  outerLengthMm: 320,
+  outerWidthMm: 220,
+  outerHeightMm: 170,
+  productionVolume: 5000,
+  productionVolumeUnit: "/tháng",
   layerCount: 3,
   fluteType: "B",
   boxCategory: "Thùng",
@@ -228,6 +233,8 @@ export const SUBMITTABLE_LINE = {
   moistureResistance: "Không chống thấm",
   laminationKind: "Không cán màng",
   outerCoating: "Không",
+  outerCoatingSpec: "Không",
+  unitsPerBundle: 50,
   deliveryLocation: "Kho khách hàng",
 };
 

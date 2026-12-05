@@ -414,6 +414,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
               <>
               <Combobox
                 label="Tìm khách hàng"
+                testId="quote-customer"
                 icon={fieldIcons.customer}
                 required
                 requiredInside
@@ -475,6 +476,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                       allowEmpty
                       as="select"
                       placeholder="Chọn người liên hệ"
+                      testId="quote-contact"
                       options={contacts.map((c) => ({ value: c.id, label: c.fullName }))}
                       value={form.contactId}
                       onChange={(value) => setForm((f) => ({ ...f, contactId: value }))}
@@ -550,6 +552,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                   <Button
                     variant="secondary"
                     disabled={formHydrating || pending || !canSaveDraft}
+                    testId="quote-save-draft"
                     onClick={saveDraft}
                   >
                     Lưu nháp
@@ -557,13 +560,13 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                   {!canSubmitSales ? (
                     <HoverTooltip title={salesSubmitBlockedTooltip} placement="above">
                       <span className="inline-flex">
-                        <Button disabled={formHydrating || pending || !canSubmitSales} onClick={() => void sendSubmit()}>
+                        <Button testId="quote-submit" disabled={formHydrating || pending || !canSubmitSales} onClick={() => void sendSubmit()}>
                           Lưu & xử lý
                         </Button>
                       </span>
                     </HoverTooltip>
                   ) : (
-                    <Button disabled={formHydrating || pending} onClick={() => void sendSubmit()}>
+                    <Button testId="quote-submit" disabled={formHydrating || pending} onClick={() => void sendSubmit()}>
                       Lưu & xử lý
                     </Button>
                   )}

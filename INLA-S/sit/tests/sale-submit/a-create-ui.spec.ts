@@ -8,10 +8,11 @@ import {
   submitAndWait,
   readDetail,
   expectSubmitted,
-  detailOf,
+  addSalesRelation,
+  salesEmail,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
-import { RUN_TAG, addLine, attachToOpenLine, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
+import { RUN_TAG, addLine, attachToOpenLine, lineField, lineNumberOf, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
 import { makeFile } from "../../lib/files.ts";
 
 /**
@@ -19,6 +20,8 @@ import { makeFile } from "../../lib/files.ts";
  * Mỗi case xong để lại một báo giá `qa_rnd_review`: ADMIN cancel ở bước dọn (fixture `tracked`).
  */
 const sit = useSitCustomer();
+const INLINE_CUSTOMER_NAME = "SIT inline-submit";
+const INLINE_CUSTOMER_TAX_ID = "9999000002";
 const TOOLTIP = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
 test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
@@ -105,9 +108,10 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3c`, { strapped: true, bundlesPerPallet: "10" }));
     await expect(submitButton(page)).toBeEnabled();
-    await detailOf(page, 0).getByLabel("Bó/pallet", { exact: true }).fill("");
+    const bundles = lineField(page, await lineNumberOf(page, 0), "bundlesPerPallet");
+    await bundles.fill("");
     await expect(submitButton(page)).toBeDisabled();
-    await detailOf(page, 0).getByLabel("Bó/pallet", { exact: true }).fill("10");
+    await bundles.fill("10");
     const code = await submitAndWait(page);
     tracked.push(code);
     await expectSubmitted(page, code);
@@ -147,32 +151,31 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await fillLineViaUi(page, 0, spec);
     await expect(submitButton(page)).toBeEnabled();
 
-    const d = detailOf(page, 0);
-    const row = lineRow(page, 0);
+    const n = await lineNumberOf(page, 0);
     const required = [
-      { label: "Tên SP", at: row, value: spec.name },
-      { label: "Số lượng", at: row, value: spec.quantity },
-      { label: "Sản lượng", at: row, value: spec.productionVolume! },
-      { label: "Thùng/bó", at: d, value: spec.unitsPerBundle },
-      { label: "Kiểu dáng thùng", at: d, value: spec.boxStyle },
-      { label: "Kết cấu giấy 1", at: d, value: spec.paper[0]! },
-      { label: "Bục", at: d, value: spec.burst },
-      { label: "Nén", at: d, value: spec.compression },
-      { label: "Trọng lượng", at: d, value: spec.weight },
-      { label: "Lớp phủ ngoài", at: d, value: spec.outerCoating },
-      { label: "Địa điểm giao", at: d, value: spec.delivery },
+      { label: "Tên SP", id: "itemName", value: spec.name },
+      { label: "Số lượng", id: "quantity", value: spec.quantity },
+      { label: "Sản lượng", id: "productionVolume", value: spec.productionVolume! },
+      { label: "Thùng/bó", id: "unitsPerBundle", value: spec.unitsPerBundle },
+      { label: "Kiểu dáng thùng", id: "boxStyle", value: spec.boxStyle },
+      { label: "Kết cấu giấy 1", id: "paperLayer1", value: spec.paper[0]! },
+      { label: "Bục", id: "burst", value: spec.burst },
+      { label: "Nén", id: "compression", value: spec.compression },
+      { label: "Trọng lượng", id: "productWeightG", value: spec.weight },
+      { label: "Lớp phủ ngoài", id: "outerCoating", value: spec.outerCoating },
+      { label: "Địa điểm giao", id: "deliveryLocation", value: spec.delivery },
     ];
     for (const f of required) {
-      const input = f.at.getByLabel(f.label, { exact: true });
+      const input = lineField(page, n, f.id);
       await input.fill("");
       await expect(submitButton(page), `xóa «${f.label}» phải khóa nút`).toBeDisabled();
       await input.fill(f.value);
       await expect(submitButton(page), `điền lại «${f.label}» phải mở nút`).toBeEnabled();
     }
     // Phủ bì: xóa 2 trong 3 chiều thì còn 1 chiều → khóa; điền lại thì mở.
-    for (const side of ["rộng", "cao"]) await row.getByLabel(`Chiều ${side} phủ bì`).fill("");
+    for (const side of ["Width", "Height"]) await lineField(page, n, `outer${side}Mm`).fill("");
     await expect(submitButton(page)).toBeDisabled();
-    await row.getByLabel("Chiều rộng phủ bì").fill("220");
+    await lineField(page, n, "outerWidthMm").fill("220");
     await expect(submitButton(page)).toBeEnabled();
   });
 
@@ -186,36 +189,45 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(saveDraftButton(page)).toBeEnabled();
   });
 
-  test("SS-A7 tạo khách mới từ drawer rồi gửi: khách được chọn sẵn, báo giá gửi được hoặc báo lỗi rõ ràng", async ({ page, browser, tracked }) => {
-    const suffix = String(Date.now()).slice(-8);
-    const name = `SIT inline ${suffix}`;
-    await page.goto("/quotations/new");
-    await page.getByRole("button", { name: /Tạo khách hàng mới/ }).click();
-    await page.getByPlaceholder("Nhập tên khách hàng").fill(name);
-    await page.getByPlaceholder("Nhập mã số thuế").fill(`99${suffix}`);
-    await page.getByPlaceholder("Nhập Tỉnh/Thành phố").fill("Hà Nội");
-    await page.getByRole("button", { name: /^Lưu/ }).click();
+  test("SS-A7 khách tạo từ drawer (cố định, dùng lại): khách được chọn sẵn, chưa có liên hệ chính thì nút khóa", async ({ page, browser, tracked }) => {
+    // Khách này không xóa được nên cố định tên và MST: chưa có thì tạo bằng drawer trên form, có rồi thì chọn lại trên form.
+    const admin = await pageAs(browser, "admin");
+    let existing: { code: string; status: number } | undefined;
     try {
-      await expect(page.getByRole("combobox", { name: /Tìm khách hàng|Nhập tên hoặc mã KH/ })).toHaveValue(new RegExp(name), { timeout: 20_000 });
-      await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A7`));
-      if (await submitButton(page).isEnabled()) {
-        const code = await submitAndWait(page);
-        tracked.push(code);
-        await expectSubmitted(page, code);
-      } else {
-        // Khách mới chưa có liên hệ chính: nút khóa là hành vi đúng theo rule «Customer must have an active primary contact».
-        await expect(submitButton(page)).toBeDisabled();
+      const found = await apiCall(admin.page, "GET", `/customers?q=${encodeURIComponent(INLINE_CUSTOMER_NAME)}&pageSize=50`);
+      expect(found.status).toBe(200);
+      existing = (found.json as { customers: { code: string; name: string; status: number }[] }).customers.find((c) => c.name === INLINE_CUSTOMER_NAME);
+      if (existing && existing.status !== 1) {
+        expect((await apiCall(admin.page, "POST", `/customers/${existing.code}/activate`, {})).status).toBe(200);
       }
+      if (existing) await addSalesRelation(admin.page, existing.code, salesEmail("sales"));
     } finally {
-      // Khách không xóa được: khóa để không làm rác danh sách chọn khách.
-      const admin = await pageAs(browser, "admin");
-      try {
-        const found = await apiCall(admin.page, "GET", `/customers?q=${encodeURIComponent(name)}&pageSize=5`);
-        const code = (found.json as { customers?: { code: string }[] })?.customers?.[0]?.code;
-        if (code) await apiCall(admin.page, "POST", `/customers/${code}/deactivate`, {});
-      } finally {
-        await admin.close();
-      }
+      await admin.close();
+    }
+
+    await page.goto("/quotations/new");
+    const customer = page.getByTestId("quote-customer");
+    if (existing) {
+      await expect(customer).toBeEnabled();
+      await customer.click();
+      await customer.fill(INLINE_CUSTOMER_NAME);
+      await page.getByRole("option").filter({ hasText: INLINE_CUSTOMER_NAME }).first().click();
+    } else {
+      await page.getByRole("button", { name: /Tạo khách hàng mới/ }).click();
+      await page.getByPlaceholder("Nhập tên khách hàng").fill(INLINE_CUSTOMER_NAME);
+      await page.getByPlaceholder("Nhập mã số thuế").fill(INLINE_CUSTOMER_TAX_ID);
+      await page.getByPlaceholder("Nhập Tỉnh/Thành phố").fill("Hà Nội");
+      await page.getByRole("button", { name: /^Lưu/ }).click();
+    }
+    await expect(customer).toHaveValue(new RegExp(INLINE_CUSTOMER_NAME), { timeout: 20_000 });
+    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A7`));
+    if (await submitButton(page).isEnabled()) {
+      const code = await submitAndWait(page);
+      tracked.push(code);
+      await expectSubmitted(page, code);
+    } else {
+      // Khách chưa có liên hệ chính: nút khóa là hành vi đúng theo rule «Customer must have an active primary contact».
+      await expect(submitButton(page)).toBeDisabled();
     }
   });
 

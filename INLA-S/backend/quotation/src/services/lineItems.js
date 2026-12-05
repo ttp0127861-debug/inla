@@ -11,10 +11,7 @@ const {
   LAMINATION_KIND_NONE,
 } = require("./bm02LineLiterals");
 const {
-  dimensionTripletFull,
-  dimensionTripletPartial,
   outerAtLeastTwo,
-  effectiveInnerDimensions,
 } = require("./bm02Dimensions");
 const { validateLineItemQuantityPairFromDb } = require("../lib/lineItemQuantity");
 
@@ -58,29 +55,12 @@ function validateSalesLineRow(row) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires quantity >= 1 (LIN-08).");
   }
 
-  const inner = effectiveInnerDimensions(row);
-  if (dimensionTripletPartial(inner.l, inner.w, inner.h)) {
-    return fail(400, "VALIDATION_ERROR", "Each line item requires a full inner dimension set (LIN-04i…06i).");
-  }
-  if (
-    dimensionTripletPartial(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm) &&
-    !outerAtLeastTwo(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm)
-  ) {
+  // Same as the form (QUO-02): outer dimensions need at least two sides > 0; inner dimensions are optional.
+  if (!outerAtLeastTwo(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm)) {
     return fail(400, "VALIDATION_ERROR", "Outer dimensions require at least two sides > 0 (LIN-04o…06o).");
   }
-
-  const innerFull = dimensionTripletFull(inner.l, inner.w, inner.h);
-  const outerTwo = outerAtLeastTwo(
-    row.outer_length_mm,
-    row.outer_width_mm,
-    row.outer_height_mm
-  );
-  if (!innerFull && !outerTwo) {
-    return fail(
-      400,
-      "VALIDATION_ERROR",
-      "Each line item requires a full inner dimension set or at least two outer sides > 0."
-    );
+  if (row.production_volume == null || Number(row.production_volume) < 1 || !nonEmptyText(row.production_volume_unit)) {
+    return fail(400, "VALIDATION_ERROR", "Each line item requires productionVolume >= 1 and productionVolumeUnit.");
   }
 
   if (!nonEmptyText(row.box_category)) {
@@ -135,6 +115,15 @@ function validateSalesLineRow(row) {
 
   if (!nonEmptyText(row.outer_coating)) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires outerCoating.");
+  }
+  if (!nonEmptyText(row.outer_coating_spec)) {
+    return fail(400, "VALIDATION_ERROR", "Each line item requires outerCoatingSpec when outerCoating is set.");
+  }
+  if (row.units_per_bundle == null || Number(row.units_per_bundle) < 1) {
+    return fail(400, "VALIDATION_ERROR", "Each line item requires unitsPerBundle >= 1.");
+  }
+  if (row.pallet_stack_strapped === true && (row.bundles_per_pallet == null || Number(row.bundles_per_pallet) < 1)) {
+    return fail(400, "VALIDATION_ERROR", "bundlesPerPallet >= 1 is required when palletStackStrapped is true.");
   }
   if (!nonEmptyText(row.delivery_location)) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires deliveryLocation (LIN-14).");

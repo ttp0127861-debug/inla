@@ -23,6 +23,8 @@ type CompactFormFieldProps = {
   /** BM02 detail: tránh tooltip bị cắt — dùng HoverTooltip như ô phủ bì summary. */
   useHoverTooltip?: boolean;
   tooltipPlacement?: "above" | "below" | "right";
+  /** `data-testid` của ô nhập (SIT). */
+  testId?: string;
 };
 
 const controlBase =
@@ -51,6 +53,7 @@ export function CompactFormField({
   labelPlacement = "above",
   useHoverTooltip = false,
   tooltipPlacement = "below",
+  testId,
 }: CompactFormFieldProps) {
   const resolvedIcon = resolveFieldIcon({ icon, iconKind, label, type, as });
   const border = errorHighlight ? "border-[#ef4444] bg-[#fef2f2]" : "";
@@ -99,6 +102,7 @@ export function CompactFormField({
       {as === "textarea" ? (
         <textarea
           aria-label={label}
+          data-testid={testId}
           placeholder={placeholder}
           className={`${controlBase} ${controlTextSizeClass} min-h-[var(--form-control-h)] w-full resize-y py-1 ${border}`}
           rows={rows}
@@ -110,6 +114,7 @@ export function CompactFormField({
       ) : (
         <input
           aria-label={label}
+          data-testid={testId}
           type={type}
           placeholder={placeholder}
           className={`${controlBase} ${controlTextSizeClass} h-[var(--form-control-h)] w-full ${border}`}

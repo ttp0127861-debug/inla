@@ -36,6 +36,8 @@ type ComboboxProps = {
   onDraftChange?: (draft: string) => void;
   /** Absolutely positioned inside the control (right edge), e.g. add button. */
   trailing?: ReactNode;
+  /** `data-testid` của ô nhập (SIT). */
+  testId?: string;
 };
 
 export function Combobox({
@@ -57,6 +59,7 @@ export function Combobox({
   error,
   onDraftChange,
   trailing,
+  testId,
 }: ComboboxProps) {
   const autoId = useId();
   const inputId = idProp ?? autoId;
@@ -143,6 +146,7 @@ export function Combobox({
       <input
         id={inputId}
         type="text"
+        data-testid={testId}
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}

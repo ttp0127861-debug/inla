@@ -1698,8 +1698,10 @@ components:
         **Submit** (server): per line — `itemName`, `fluteType`, `layerCount` > 0, `quantity` ≥ 1,
         `boxCategory`, `boxStyle`, `paperStructureNote`, `productWeightG` > 0,
         `burstWithDriverNote` / `compressionStrengthNote` (numeric kgf/cm² strings),
-        `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoating`, `deliveryLocation`;
-        dimensions — **full inner** OR **outer ≥ 2 sides** > 0 (no partial triplets);
+        `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoating` + `outerCoatingSpec`,
+        `productionVolume` ≥ 1 + `productionVolumeUnit`, `unitsPerBundle` ≥ 1, `deliveryLocation`;
+        `bundlesPerPallet` ≥ 1 when `palletStackStrapped` is true;
+        dimensions — **outer ≥ 2 sides** > 0 (inner dimensions are optional);
         when `moistureResistance` ≠ `Không chống thấm` → `moistureResistanceTc` > 0;
         when `laminationKind` ≠ `Không cán màng` → `laminationSpec` non-empty;
         when `printColorCount` > 0 → `inkCoverageBand` required; when 0 → must omit/null ink band.

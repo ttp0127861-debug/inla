@@ -44,7 +44,25 @@ export async function pickContactIfNeeded(page: Page): Promise<void> {
 
 /** Dòng SKU thứ `index` (0-based) trong bảng tóm tắt BM02. */
 export function lineRow(page: Page, index: number): Locator {
-  return page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).nth(index).locator("xpath=ancestor::tr[1]");
+  return lineToggle(page, index).locator("xpath=ancestor::tr[1]");
+}
+
+/** Nút mở/thu gọn của dòng thứ `index` (0-based); data-testid `bm02-{số dòng}-toggle`. */
+export function lineToggle(page: Page, index: number): Locator {
+  return page.locator('[data-testid^="bm02-"][data-testid$="-toggle"]').nth(index);
+}
+
+/** Số dòng (lineNumber) của dòng thứ `index`, đọc từ data-testid của nút mở/thu gọn. */
+export async function lineNumberOf(page: Page, index: number): Promise<number> {
+  const id = await lineToggle(page, index).getAttribute("data-testid");
+  const m = id?.match(/^bm02-(\d+)-toggle$/);
+  if (!m) throw new Error(`Không đọc được số dòng của dòng ${index}: ${id}`);
+  return Number(m[1]);
+}
+
+/** Ô nhập của dòng theo tên trường (data-testid `bm02-{số dòng}-{name}`). */
+export function lineField(page: Page, lineNumber: number, name: string): Locator {
+  return page.getByTestId(`bm02-${lineNumber}-${name}`);
 }
 
 export async function fillLine(page: Page, index: number, values: { name?: string; quantity?: string }): Promise<void> {
@@ -58,13 +76,13 @@ export async function addLine(page: Page): Promise<void> {
 }
 
 export async function expandLine(page: Page, index: number): Promise<void> {
-  const toggle = page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).nth(index);
+  const toggle = lineToggle(page, index);
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
 export async function collapseLine(page: Page, index: number): Promise<void> {
-  const toggle = page.getByRole("button", { name: /Mở rộng dòng|Thu gọn dòng/ }).nth(index);
+  const toggle = lineToggle(page, index);
   if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 }
@@ -84,11 +102,11 @@ export async function attachToOpenLine(page: Page, paths: string[]): Promise<voi
 }
 
 export function saveDraftButton(page: Page): Locator {
-  return page.getByRole("button", { name: "Lưu nháp", exact: true });
+  return page.getByTestId("quote-save-draft");
 }
 
 export function submitButton(page: Page): Locator {
-  return page.getByRole("button", { name: "Lưu & xử lý", exact: true });
+  return page.getByTestId("quote-submit");
 }
 
 /** Bấm Lưu nháp, chờ về dashboard và toast thành công; trả mã báo giá. */

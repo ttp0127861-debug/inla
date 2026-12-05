@@ -92,6 +92,8 @@ type Common = {
   className?: string;
   block?: boolean;
   loading?: boolean;
+  /** `data-testid` (SIT). */
+  testId?: string;
 };
 
 type ButtonProps = Common & ButtonHTMLAttributes<HTMLButtonElement> & { to?: undefined };
@@ -123,7 +125,7 @@ export function Button(props: ButtonProps | LinkProps) {
 
   if ("to" in props && props.to) {
     return (
-      <Link to={props.to} className={className} aria-disabled={loading || undefined}>
+      <Link to={props.to} className={className} aria-disabled={loading || undefined} data-testid={props.testId}>
         {content}
       </Link>
     );
@@ -136,6 +138,7 @@ export function Button(props: ButtonProps | LinkProps) {
       onClick={buttonProps.onClick}
       disabled={buttonProps.disabled || loading}
       aria-busy={loading || undefined}
+      data-testid={buttonProps.testId}
       className={className}
     >
       {content}

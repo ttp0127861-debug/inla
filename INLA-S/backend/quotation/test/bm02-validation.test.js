@@ -19,9 +19,14 @@ function baseSubmitRow(overrides = {}) {
     length_mm: 400,
     width_mm: 300,
     height_mm: 200,
-    outer_length_mm: null,
-    outer_width_mm: null,
+    outer_length_mm: 410,
+    outer_width_mm: 310,
     outer_height_mm: null,
+    production_volume: 5000,
+    production_volume_unit: "/tháng",
+    units_per_bundle: 50,
+    bundles_per_pallet: null,
+    outer_coating_spec: "Không",
     box_category: "Thùng nắp đối khẩu",
     box_style: "Dán",
     paper_structure_note: "3 lớp sóng B",
@@ -163,4 +168,63 @@ test("validateSalesLineRow: moisture TC required when enabled", () => {
     })
   );
   assert.ok(err);
+});
+
+function messageOf(err) {
+  assert.ok(err, "expected a validation error");
+  return JSON.parse(err.body).error.message;
+}
+
+test("validateSalesLineRow: outer needs two sides even when the inner set is full", () => {
+  const err = validateSalesLineRow(
+    baseSubmitRow({ outer_length_mm: 410, outer_width_mm: null, outer_height_mm: null })
+  );
+  assert.match(messageOf(err), /Outer dimensions require at least two sides/);
+});
+
+test("validateSalesLineRow: inner dimensions are optional", () => {
+  const err = validateSalesLineRow(
+    baseSubmitRow({
+      inner_length_mm: null,
+      inner_width_mm: null,
+      inner_height_mm: null,
+      length_mm: 410,
+      width_mm: 310,
+      height_mm: 310,
+    })
+  );
+  assert.equal(err, null);
+});
+
+test("validateSalesLineRow: productionVolume and its unit are required", () => {
+  for (const patch of [
+    { production_volume: null, production_volume_unit: null },
+    { production_volume: 0 },
+    { production_volume_unit: null },
+  ]) {
+    assert.match(messageOf(validateSalesLineRow(baseSubmitRow(patch))), /productionVolume|both be set/, JSON.stringify(patch));
+  }
+});
+
+test("validateSalesLineRow: unitsPerBundle >= 1 is required", () => {
+  for (const units_per_bundle of [null, 0]) {
+    assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ units_per_bundle }))), /unitsPerBundle/);
+  }
+});
+
+test("validateSalesLineRow: bundlesPerPallet is required only when pallet-strapped", () => {
+  assert.equal(validateSalesLineRow(baseSubmitRow({ pallet_stack_strapped: false, bundles_per_pallet: null })), null);
+  assert.equal(validateSalesLineRow(baseSubmitRow({ pallet_stack_strapped: true, bundles_per_pallet: 10 })), null);
+  for (const bundles_per_pallet of [null, 0]) {
+    assert.match(
+      messageOf(validateSalesLineRow(baseSubmitRow({ pallet_stack_strapped: true, bundles_per_pallet }))),
+      /bundlesPerPallet/
+    );
+  }
+});
+
+test("validateSalesLineRow: outerCoatingSpec is required with outerCoating", () => {
+  for (const outer_coating_spec of [null, "   "]) {
+    assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ outer_coating_spec }))), /outerCoatingSpec/);
+  }
 });

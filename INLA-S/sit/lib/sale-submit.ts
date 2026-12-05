@@ -1,7 +1,7 @@
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { hasAccount, loadAccounts, storageStatePath, type Role } from "./accounts.ts";
 import { apiCall, API_URL, pageAs, SUBMITTABLE_LINE, test as base } from "./fixtures.ts";
-import { expandLine, lineRow, submitButton } from "./app.ts";
+import { expandLine, lineField, lineNumberOf, lineRow, submitButton } from "./app.ts";
 
 export { expect };
 
@@ -152,19 +152,11 @@ export function submittableLine(lineNumber: number, name: string, overrides: Rec
 }
 
 /**
- * Dòng đủ điều kiện gửi ở CẢ frontend và backend: thêm phủ bì, sản lượng, thùng/bó (frontend bắt buộc; backend chỉ cần lọt lòng đủ bộ hoặc phủ bì ≥ 2 chiều).
+ * Dòng đủ điều kiện gửi (frontend và backend dùng chung một bộ rule: phủ bì ≥ 2 chiều, sản lượng, thùng/bó, TC lớp phủ ngoài).
  * Dùng cho nháp tạo qua API rồi mở màn sửa bấm «Lưu & xử lý».
  */
 export function uiReadyLine(lineNumber: number, name: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return submittableLine(lineNumber, name, {
-    outerLengthMm: 320,
-    outerWidthMm: 220,
-    outerHeightMm: 170,
-    productionVolume: 5000,
-    productionVolumeUnit: "/tháng",
-    unitsPerBundle: 50,
-    ...overrides,
-  });
+  return submittableLine(lineNumber, name, overrides);
 }
 
 export async function createDraftFor(page: Page, customer: SitCustomer, lines: Record<string, unknown>[], contactId = customer.primaryContactId): Promise<string> {
@@ -279,6 +271,7 @@ export function validLineSpec(name: string, overrides: Partial<LineSpec> = {}): 
     compression: "5",
     weight: "250",
     outerCoating: "Không",
+    outerCoatingTc: "Không",
     delivery: "Kho khách hàng",
     ...overrides,
   };
@@ -294,60 +287,60 @@ export function detailOf(page: Page, index: number): Locator {
  * Chỉ thao tác thật trên giao diện; không gọi API.
  */
 export async function fillLineViaUi(page: Page, index: number, spec: LineSpec): Promise<void> {
-  const row = lineRow(page, index);
-  await row.getByLabel("Tên SP", { exact: true }).fill(spec.name);
-  await row.getByLabel("Số lượng", { exact: true }).fill(spec.quantity);
-  if (spec.quantityUnit) await row.getByLabel("Đơn vị số lượng").selectOption(spec.quantityUnit);
-  if (spec.productionVolume) await row.getByLabel("Sản lượng", { exact: true }).fill(spec.productionVolume);
-  if (spec.productionVolumeUnit) await row.getByLabel("Đơn vị sản lượng").selectOption(spec.productionVolumeUnit);
-  const dims = async (kind: "lọt lòng" | "phủ bì", v?: [string, string, string]) => {
+  const n = await lineNumberOf(page, index);
+  const f = (name: string) => lineField(page, n, name);
+  await f("itemName").fill(spec.name);
+  await f("quantity").fill(spec.quantity);
+  if (spec.quantityUnit) await f("quantityUnit").selectOption(spec.quantityUnit);
+  if (spec.productionVolume) await f("productionVolume").fill(spec.productionVolume);
+  if (spec.productionVolumeUnit) await f("productionVolumeUnit").selectOption(spec.productionVolumeUnit);
+  const dims = async (kind: "inner" | "outer", v?: [string, string, string]) => {
     if (!v) return;
-    await row.getByLabel(`Chiều dài ${kind}`).fill(v[0]);
-    await row.getByLabel(`Chiều rộng ${kind}`).fill(v[1]);
-    await row.getByLabel(`Chiều cao ${kind}`).fill(v[2]);
+    await f(`${kind}LengthMm`).fill(v[0]);
+    await f(`${kind}WidthMm`).fill(v[1]);
+    await f(`${kind}HeightMm`).fill(v[2]);
   };
-  await dims("lọt lòng", spec.inner);
-  await dims("phủ bì", spec.outer);
-  if (spec.layerCount) await row.getByLabel("Lớp", { exact: true }).selectOption(spec.layerCount);
-  if (spec.flute) await row.getByLabel("Sóng", { exact: true }).selectOption(spec.flute);
+  await dims("inner", spec.inner);
+  await dims("outer", spec.outer);
+  if (spec.layerCount) await f("layerCount").selectOption(spec.layerCount);
+  if (spec.flute) await f("fluteType").selectOption(spec.flute);
 
   await expandLine(page, index);
-  const d = detailOf(page, index);
   if (spec.boxCategory) {
-    await d.getByRole("button", { name: "Loại thùng" }).click();
+    await f("boxCategory").click();
     await page.getByRole("listbox", { name: "Loại thùng" }).getByRole("button", { name: new RegExp(`^${spec.boxCategory}`) }).click();
   }
-  await d.getByLabel("Kiểu dáng thùng", { exact: true }).fill(spec.boxStyle);
-  for (const [i, text] of spec.paper.entries()) await d.getByLabel(`Kết cấu giấy ${i + 1}`, { exact: true }).fill(text);
-  await d.getByLabel("Bục", { exact: true }).fill(spec.burst);
-  await d.getByLabel("Nén", { exact: true }).fill(spec.compression);
-  await d.getByLabel("Trọng lượng", { exact: true }).fill(spec.weight);
-  if (spec.printColors) await d.getByLabel("Số màu mực", { exact: true }).selectOption(spec.printColors);
-  if (spec.inkBand) await d.getByLabel("Diện tích phủ mực", { exact: true }).selectOption(spec.inkBand);
-  if (spec.moisture) await d.getByLabel("Chống thấm", { exact: true }).selectOption(spec.moisture);
-  if (spec.moistureTc) await d.getByLabel("TC chống thấm", { exact: true }).fill(spec.moistureTc);
-  if (spec.lamination) await d.getByLabel("Cán màng", { exact: true }).selectOption(spec.lamination);
-  if (spec.laminationTc) await d.getByLabel("TC cán màng", { exact: true }).fill(spec.laminationTc);
-  await d.getByLabel("Lớp phủ ngoài", { exact: true }).fill(spec.outerCoating);
-  if (spec.outerCoatingTc) await d.getByLabel("TC lớp phủ ngoài", { exact: true }).fill(spec.outerCoatingTc);
-  await d.getByLabel("Thùng/bó", { exact: true }).fill(spec.unitsPerBundle);
+  await f("boxStyle").fill(spec.boxStyle);
+  for (const [i, text] of spec.paper.entries()) await f(`paperLayer${i + 1}`).fill(text);
+  await f("burst").fill(spec.burst);
+  await f("compression").fill(spec.compression);
+  await f("productWeightG").fill(spec.weight);
+  if (spec.printColors) await f("printColorCount").selectOption(spec.printColors);
+  if (spec.inkBand) await f("inkCoverageBand").selectOption(spec.inkBand);
+  if (spec.moisture) await f("moistureResistance").selectOption(spec.moisture);
+  if (spec.moistureTc) await f("moistureResistanceTc").fill(spec.moistureTc);
+  if (spec.lamination) await f("lamination").selectOption(spec.lamination);
+  if (spec.laminationTc) await f("laminationTc").fill(spec.laminationTc);
+  await f("outerCoating").fill(spec.outerCoating);
+  if (spec.outerCoatingTc) await f("outerCoatingTc").fill(spec.outerCoatingTc);
+  await f("unitsPerBundle").fill(spec.unitsPerBundle);
   if (spec.strapped) {
-    await d.getByLabel("Chất xá", { exact: true }).check();
-    await d.getByLabel("Bó/pallet", { exact: true }).fill(spec.bundlesPerPallet ?? "10");
+    await f("palletStackStrapped").check();
+    await f("bundlesPerPallet").fill(spec.bundlesPerPallet ?? "10");
   }
-  await d.getByLabel("Địa điểm giao", { exact: true }).fill(spec.delivery);
-  if (spec.note) await d.getByLabel("Ghi chú", { exact: true }).fill(spec.note);
+  await f("deliveryLocation").fill(spec.delivery);
+  if (spec.note) await f("salesLineNote").fill(spec.note);
 }
 
 /** Chọn khách SIT trên form tạo mới (và liên hệ nếu cần chọn tay). `contactName` để chọn liên hệ cụ thể. */
 export async function openNewFormForSitCustomer(page: Page, contactName?: string): Promise<void> {
   await page.goto("/quotations/new");
-  const customer = page.getByRole("combobox", { name: /Tìm khách hàng|Nhập tên hoặc mã KH/ });
+  const customer = page.getByTestId("quote-customer");
   await expect(customer).toBeEnabled();
   await customer.click();
   await customer.fill(SIT_CUSTOMER_NAME);
   await page.getByRole("option").filter({ hasText: SIT_CUSTOMER_NAME }).first().click();
-  const select = page.locator("select").filter({ has: page.locator("option", { hasText: "Chọn người liên hệ" }) });
+  const select = page.getByTestId("quote-contact");
   await expect(select).toBeVisible({ timeout: 15_000 });
   if (contactName) await select.selectOption({ label: contactName });
   else await select.selectOption({ label: SIT_CONTACTS[0]!.fullName });

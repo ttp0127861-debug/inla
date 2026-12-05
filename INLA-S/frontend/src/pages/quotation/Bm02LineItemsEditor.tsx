@@ -31,6 +31,7 @@ import {
   type QuantityUnit,
 } from "../../lib/bm02QuantityUnits";
 import { BM02_FIELD_META } from "../../lib/bm02FieldMeta";
+import { bm02TestId } from "../../lib/bm02TestIds";
 import {
   LAMINATION_NONE,
   LAMINATION_OPTIONS,
@@ -581,6 +582,7 @@ function DimTripleInput({
   widthKey,
   heightKey,
   index,
+  lineNumber,
   disabled,
   showError,
   dimKind,
@@ -595,6 +597,7 @@ function DimTripleInput({
   widthKey: keyof Bm02LineItemDraft;
   heightKey: keyof Bm02LineItemDraft;
   index: number;
+  lineNumber: number;
   disabled?: boolean;
   showError?: boolean;
   dimKind: "inner" | "outer";
@@ -623,6 +626,7 @@ function DimTripleInput({
           <HoverTooltip title={tip}>
             <input
               className={`${dimNumericClass} ${errClass}`}
+              data-testid={bm02TestId(lineNumber, String(field))}
               aria-invalid={Boolean(errClass) || undefined}
               value={value}
               disabled={disabled}
@@ -762,6 +766,7 @@ function InputWithInlineSuffix({
   disabled,
   onChange,
   ariaLabel,
+  testId,
   hasError,
   mode = "decimal",
   onBlur,
@@ -771,6 +776,7 @@ function InputWithInlineSuffix({
   disabled?: boolean;
   onChange: (next: string) => void;
   ariaLabel: string;
+  testId?: string;
   hasError?: boolean;
   mode?: "decimal" | "integer" | "text";
   onBlur?: () => void;
@@ -786,6 +792,7 @@ function InputWithInlineSuffix({
         className={inlineFieldInputClass}
         inputMode={mode === "text" ? "text" : mode === "integer" ? "numeric" : "decimal"}
         aria-label={ariaLabel}
+        data-testid={testId}
         aria-invalid={hasError || undefined}
         value={value}
         disabled={disabled}
@@ -810,6 +817,7 @@ function TechNumericInput(props: {
   disabled?: boolean;
   onChange: (next: string) => void;
   ariaLabel: string;
+  testId?: string;
   hasError?: boolean;
   onBlur?: () => void;
 }) {
@@ -822,6 +830,7 @@ function Bm02SubSelect({
   disabled,
   onChange,
   ariaLabel,
+  testId,
   className = "",
   hasError,
   includeEmptyOption = true,
@@ -832,6 +841,7 @@ function Bm02SubSelect({
   disabled?: boolean;
   onChange: (next: string) => void;
   ariaLabel: string;
+  testId?: string;
   className?: string;
   hasError?: boolean;
   includeEmptyOption?: boolean;
@@ -841,6 +851,7 @@ function Bm02SubSelect({
     <select
       className={`${selectClass} ${hasError ? errorClass : ""} ${className}`}
       aria-label={ariaLabel}
+      data-testid={testId}
       aria-invalid={hasError || undefined}
       value={value}
       disabled={disabled}
@@ -868,7 +879,9 @@ function Bm02BoxCategorySelect({
   hasError,
   onBlur,
   tooltipPlacement = "below",
+  testId,
 }: {
+  testId?: string;
   value: string;
   disabled?: boolean;
   onChange: (next: string) => void;
@@ -942,6 +955,7 @@ function Bm02BoxCategorySelect({
             type="button"
             className={`${selectClass} ${hasError ? errorClass : ""} w-full truncate text-left`}
             aria-label={label}
+            data-testid={testId}
             aria-invalid={hasError || undefined}
             aria-haspopup="listbox"
             aria-expanded={open}
@@ -994,7 +1008,9 @@ function InkCoverageSelect({
   hasError,
   inactive,
   onBlur,
+  testId,
 }: {
+  testId?: string;
   band: InkCoverageBand | "";
   disabled?: boolean;
   onSelect: (value: InkCoverageBand | "") => void;
@@ -1011,6 +1027,7 @@ function InkCoverageSelect({
       value={band}
       disabled={disabled}
       aria-label="Diện tích phủ mực"
+      data-testid={testId}
       aria-invalid={hasError || undefined}
       onChange={(e) => onSelect(e.target.value as InkCoverageBand)}
       onBlur={onBlur}
@@ -1159,6 +1176,7 @@ function Bm02SummaryCells({
           className="inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded p-0 text-[var(--color-text-muted)] hover:bg-[#f3f4f6]"
           aria-expanded={isOpen}
           aria-label={isOpen ? "Thu gọn dòng" : "Mở rộng dòng"}
+          data-testid={bm02TestId(lineNumber, "toggle")}
           onClick={onToggle}
         >
           <CollapseChevron open={isOpen} />
@@ -1205,6 +1223,7 @@ function Bm02SummaryCells({
                 className={`${inlineFieldInputClass} text-center tabular-nums`}
                 inputMode="numeric"
                 aria-label="Số lượng"
+                data-testid={bm02TestId(lineNumber, "quantity")}
                 aria-invalid={fieldInvalid("quantity") || undefined}
                 value={row.quantity}
                 disabled={disabled}
@@ -1214,6 +1233,7 @@ function Bm02SummaryCells({
               <select
                 className={`${selectClass} h-9 min-w-[5.25rem] max-w-[6.5rem] shrink-0 rounded-none border-0 border-l border-[#d1d5db] px-1 text-xs`}
                 aria-label="Đơn vị số lượng"
+                data-testid={bm02TestId(lineNumber, "quantityUnit")}
                 value={row.quantityUnit}
                 disabled={disabled}
                 onChange={(e) => updateRow(index, { quantityUnit: e.target.value as QuantityUnit })}
@@ -1241,6 +1261,7 @@ function Bm02SummaryCells({
                 className={`${inlineFieldInputClass} text-center tabular-nums`}
                 inputMode="numeric"
                 aria-label="Sản lượng"
+                data-testid={bm02TestId(lineNumber, "productionVolume")}
                 aria-invalid={fieldInvalid("productionVolume") || undefined}
                 value={row.productionVolume}
                 disabled={disabled}
@@ -1250,6 +1271,7 @@ function Bm02SummaryCells({
               <select
                 className={`${selectClass} h-9 min-w-[4.5rem] max-w-[5.5rem] shrink-0 rounded-none border-0 border-l border-[#d1d5db] px-1 text-xs`}
                 aria-label="Đơn vị sản lượng"
+                data-testid={bm02TestId(lineNumber, "productionVolumeUnit")}
                 aria-invalid={fieldInvalid("productionVolumeUnit") || undefined}
                 value={row.productionVolumeUnit}
                 disabled={disabled}
@@ -1281,6 +1303,7 @@ function Bm02SummaryCells({
               widthKey="innerWidthMm"
               heightKey="innerHeightMm"
               index={index}
+              lineNumber={lineNumber}
               disabled={disabled}
               showError={false}
               freeInput
@@ -1302,6 +1325,7 @@ function Bm02SummaryCells({
               widthKey="outerWidthMm"
               heightKey="outerHeightMm"
               index={index}
+              lineNumber={lineNumber}
               disabled={disabled}
               showError={fieldInvalid("outerDimensions")}
               dimKind="outer"
@@ -1317,6 +1341,7 @@ function Bm02SummaryCells({
             <Bm02SubSelect
               className="min-w-[3rem] max-w-full text-center"
               ariaLabel="Lớp"
+              testId={bm02TestId(lineNumber, "layerCount")}
               value={
                 (LAYER_COUNT_OPTIONS as readonly string[]).includes(row.layerCount) ? row.layerCount : "3"
               }
@@ -1343,6 +1368,7 @@ function Bm02SummaryCells({
             <Bm02SubSelect
               className="min-w-[3.5rem] max-w-full text-center"
               ariaLabel="Sóng"
+              testId={bm02TestId(lineNumber, "fluteType")}
               value={
                 fluteOptionsForLayer(row.layerCount).includes(row.fluteType.trim().toUpperCase())
                   ? row.fluteType.trim().toUpperCase()
@@ -1701,6 +1727,7 @@ function ExpandedRowPanel({
             <tr className="max-md:flex max-md:flex-col max-md:gap-2">
               <SubTd className="min-w-0 max-md:w-full max-md:block">
                 <Bm02BoxCategorySelect
+                  testId={bm02TestId(lineNumber, "boxCategory")}
                   value={row.boxCategory.trim() || "Khác"}
                   disabled={disabled}
                   hasError={detailFieldErr("boxCategory")}
@@ -1714,6 +1741,7 @@ function ExpandedRowPanel({
                   label={BM02_FIELD_META.boxStyle?.label ?? "Kiểu dáng thùng"}
                   className="w-full min-w-0 max-w-full"
                   iconKind={BM02_FIELD_META.boxStyle?.iconKind ?? "product"}
+                  testId={bm02TestId(lineNumber, "boxStyle")}
                   placeholder="Ví dụ: Dán, ghim, bế, tấm lót..."
                   controlTextSizeClass="text-xs"
                   useHoverTooltip
@@ -1757,6 +1785,7 @@ function ExpandedRowPanel({
                   <input
                     className={`${inputClass} h-9 text-center text-xs ${detailFieldErr("paperStructureNote") && !layer.trim() ? errorClass : ""}`}
                     aria-label={`Kết cấu giấy ${layerIndex + 1}`}
+                    data-testid={bm02TestId(lineNumber, `paperLayer${layerIndex + 1}`)}
                     aria-invalid={(detailFieldErr("paperStructureNote") && !layer.trim()) || undefined}
                     value={layer}
                     disabled={disabled}
@@ -1775,6 +1804,7 @@ function ExpandedRowPanel({
                 <div className="mx-auto w-full min-w-0 max-w-[10rem]">
                   <TechNumericInput
                     ariaLabel="Bục"
+                    testId={bm02TestId(lineNumber, "burst")}
                     value={row.burstWithDriverNote}
                     disabled={disabled}
                     hasError={detailFieldErr("burstWithDriverNote")}
@@ -1788,6 +1818,7 @@ function ExpandedRowPanel({
                   <InputWithInlineSuffix
                     suffix="(kgf)"
                     ariaLabel="Nén"
+                    testId={bm02TestId(lineNumber, "compression")}
                     value={row.compressionStrengthNote}
                     disabled={disabled}
                     hasError={detailFieldErr("compressionStrengthNote")}
@@ -1802,6 +1833,7 @@ function ExpandedRowPanel({
                   <InputWithInlineSuffix
                     suffix="(g)"
                     ariaLabel="Trọng lượng"
+                    testId={bm02TestId(lineNumber, "productWeightG")}
                     value={row.productWeightG}
                     disabled={disabled}
                     hasError={detailFieldErr("productWeightG")}
@@ -1910,6 +1942,7 @@ function ExpandedRowPanel({
                   <Bm02SubSelect
                     className="min-w-[4.75rem] max-w-[5.5rem] text-center"
                     ariaLabel="Số màu mực"
+                    testId={bm02TestId(lineNumber, "printColorCount")}
                     value={row.printColorCount}
                     options={PRINT_COLOR_OPTIONS}
                     includeEmptyOption={false}
@@ -1931,6 +1964,7 @@ function ExpandedRowPanel({
               <SubTd className={PRODUCTION_CELL_CLASS}>
                 <div className="flex items-center justify-center">
                   <InkCoverageSelect
+                    testId={bm02TestId(lineNumber, "inkCoverageBand")}
                     band={row.inkCoverageBand}
                     disabled={disabled}
                     inactive={inkInactive}
@@ -1944,6 +1978,7 @@ function ExpandedRowPanel({
                 <div className="flex items-center justify-center">
                   <Bm02SubSelect
                     ariaLabel="Chống thấm"
+                    testId={bm02TestId(lineNumber, "moistureResistance")}
                     value={row.moistureResistance}
                     options={MOISTURE_RESISTANCE_OPTIONS}
                     includeEmptyOption={false}
@@ -1964,6 +1999,7 @@ function ExpandedRowPanel({
                     <InputWithInlineSuffix
                       suffix="s"
                       ariaLabel="TC chống thấm"
+                      testId={bm02TestId(lineNumber, "moistureResistanceTc")}
                       value={row.moistureResistanceTc}
                       disabled={disabled}
                       hasError={detailFieldErr("moistureResistanceTc")}
@@ -1980,6 +2016,7 @@ function ExpandedRowPanel({
                 <div className="flex items-center justify-center">
                   <Bm02SubSelect
                     ariaLabel="Cán màng"
+                    testId={bm02TestId(lineNumber, "lamination")}
                     value={row.lamination}
                     options={LAMINATION_OPTIONS}
                     includeEmptyOption={false}
@@ -1999,6 +2036,7 @@ function ExpandedRowPanel({
                   <input
                     className={`${inputClass} mx-auto h-9 min-w-[8rem] text-center text-xs ${detailFieldErr("laminationTc") ? errorClass : ""}`}
                     aria-label="TC cán màng"
+                    data-testid={bm02TestId(lineNumber, "laminationTc")}
                     aria-invalid={detailFieldErr("laminationTc") || undefined}
                     placeholder="Ví dụ: Cán màng mờ, cán màng bóng..."
                     value={row.laminationTc}
@@ -2014,6 +2052,7 @@ function ExpandedRowPanel({
                 <input
                     className={`${inputClass} mx-auto h-9 min-w-[8rem] text-center text-xs ${detailFieldErr("outerCoating") ? errorClass : ""}`}
                     aria-label="Lớp phủ ngoài"
+                    data-testid={bm02TestId(lineNumber, "outerCoating")}
                     aria-invalid={detailFieldErr("outerCoating") || undefined}
                     placeholder="Phủ bóng, phủ mờ, chống trượt..."
                     value={row.outerCoating}
@@ -2032,6 +2071,7 @@ function ExpandedRowPanel({
                   <input
                     className={`${inputClass} mx-auto h-9 min-w-[8rem] text-center text-xs ${detailFieldErr("outerCoatingTc") ? errorClass : ""}`}
                     aria-label="TC lớp phủ ngoài"
+                    data-testid={bm02TestId(lineNumber, "outerCoatingTc")}
                     aria-invalid={detailFieldErr("outerCoatingTc") || undefined}
                     placeholder="Ví dụ: Độ bóng, góc trượt..."
                     value={row.outerCoatingTc}
@@ -2113,6 +2153,7 @@ function ExpandedRowPanel({
                           });
                         }}
                         aria-label={palletModeLabel}
+                        data-testid={bm02TestId(lineNumber, "palletStackStrapped")}
                       />
                       <span className={PACKAGING_CHECKBOX_CAPTION_CLASS}>({palletModeLabel})</span>
                     </label>
@@ -2135,6 +2176,7 @@ function ExpandedRowPanel({
                         checked={strapChecked}
                         onChange={(e) => updateRow(index, { palletColumnStrap: e.target.checked })}
                         aria-label={strapLabel}
+                        data-testid={bm02TestId(lineNumber, "palletColumnStrap")}
                       />
                       <span className={PACKAGING_CHECKBOX_CAPTION_CLASS}>({strapLabel})</span>
                     </label>
@@ -2161,6 +2203,7 @@ function ExpandedRowPanel({
                           });
                         }}
                         aria-label={shrinkLabel}
+                        data-testid={bm02TestId(lineNumber, "shrinkWrap")}
                       />
                       <span className={PACKAGING_CHECKBOX_CAPTION_CLASS}>({shrinkLabel})</span>
                     </label>
@@ -2176,6 +2219,7 @@ function ExpandedRowPanel({
         <CompactFormField
           label={BM02_FIELD_META.deliveryLocation?.label ?? "Địa điểm giao"}
           iconKind={BM02_FIELD_META.deliveryLocation?.iconKind ?? "address"}
+          testId={bm02TestId(lineNumber, "deliveryLocation")}
           as="textarea"
           rows={2}
           controlTextSizeClass="text-xs"
@@ -2190,6 +2234,7 @@ function ExpandedRowPanel({
         <CompactFormField
           label={BM02_FIELD_META.salesLineNote?.label ?? "Ghi chú"}
           iconKind={BM02_FIELD_META.salesLineNote?.iconKind ?? "note"}
+          testId={bm02TestId(lineNumber, "salesLineNote")}
           as="textarea"
           rows={2}
           className="w-full min-w-0 max-w-full"
@@ -2668,6 +2713,7 @@ export function Bm02LineItemsEditor({
     <input
       className={`${inputClass} ${extraClass} ${showError ? errorClass : ""}`}
       aria-label={BM02_FIELD_META[field]?.label}
+      data-testid={bm02TestId(lineNumber, String(field))}
       aria-invalid={showError || undefined}
       value={field === "fluteType" ? value.toUpperCase() : value}
       inputMode={numericOnly ? "numeric" : undefined}

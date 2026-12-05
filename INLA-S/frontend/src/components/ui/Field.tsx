@@ -33,6 +33,8 @@ type FieldProps = {
   /** Allow clearing select to empty value (filters). */
   allowEmpty?: boolean;
   trailing?: ReactNode;
+  /** `data-testid` của ô nhập (SIT). */
+  testId?: string;
   onChange?: (value: string) => void;
   onBlur?: () => void;
 };
@@ -71,6 +73,7 @@ export function Field({
   alignWithControl = false,
   allowEmpty = false,
   trailing,
+  testId,
   onChange,
   onBlur,
 }: FieldProps) {
@@ -168,6 +171,7 @@ export function Field({
     disabled,
     placeholder,
     autoComplete,
+    "data-testid": testId,
     "aria-label": hoverLabel ? label : undefined,
     "aria-required": required || undefined,
     "aria-invalid": error ? true : undefined,
