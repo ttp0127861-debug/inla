@@ -384,10 +384,12 @@ function parseAddSales(body) {
   return { salesUsername: salesUsername.toLowerCase() };
 }
 
+const escapeLike = (s) => String(s).replace(/[\\%_]/g, "\\$&");
+
 function phoneSearchPatterns(q) {
   const trimmed = String(q).trim();
   const digits = trimmed.replace(/\D/g, "");
-  const patterns = [`%${trimmed}%`];
+  const patterns = [`%${escapeLike(trimmed)}%`];
   if (digits) patterns.push(`%${digits}%`);
   return [...new Set(patterns)];
 }
@@ -428,4 +430,5 @@ module.exports = {
   parseContactId,
   parseListFilters,
   phoneSearchPatterns,
+  escapeLike,
 };
