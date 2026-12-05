@@ -23,7 +23,10 @@ async function downloadFrom(page: Page, net: NetLog, fileName: string): Promise<
   const presign = net.presign("get", mark);
   expect(presign.length, "lần tải đầu trong trang phải xin presign get").toBeGreaterThanOrEqual(1);
   expect(presign.every((p) => p.status === 200)).toBe(true);
-  expect(net.s3("GET", mark).some((g) => g.status === 200)).toBe(true);
+  // Phản hồi S3 ghi nhận bất đồng bộ (requestfinished), có thể đến sau sự kiện download: chờ thay vì đọc ngay.
+  await expect
+    .poll(() => net.s3("GET", mark).map((g) => g.status ?? g.failed ?? "pending"), { message: "trạng thái các S3 GET", timeout: 10_000 })
+    .toContain(200);
 }
 
 test.describe("C. File và lỗi", () => {

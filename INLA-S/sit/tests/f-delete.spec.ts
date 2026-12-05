@@ -1,4 +1,4 @@
-import { test, expect, apiCall, objectStatus, pageAs } from "../lib/fixtures.ts";
+import { test, expect, apiCall, presignGetUrl, pageAs, urlStatus } from "../lib/fixtures.ts";
 import { NON_SALES_ROLES } from "../lib/accounts.ts";
 import {
   RUN_TAG,
@@ -19,14 +19,16 @@ test.describe("F. Xóa nháp (chỉ Sales chủ)", () => {
     await attachToOpenLine(page, [makeFile("f1.png")]);
     const code = await saveDraftAndWait(page);
     const key = `quotations/${code}/1/sales/f1.png`;
-    expect(await objectStatus(page, key), "file có trên S3 trước khi xóa").toBe(200);
+    // Xóa nháp rồi thì presign get → 404 (báo giá cha không còn): lấy URL trước để kiểm object S3 được dọn.
+    const url = await presignGetUrl(page, key);
+    expect(await urlStatus(page, url), "file có trên S3 trước khi xóa").toBe(200);
 
     await deleteDraftViaDashboard(page, code);
     expect((await apiCall(page, "GET", `/quotations/${code}`)).status).toBe(404);
 
     // Lambda s3 dọn bất đồng bộ: chờ tối đa 60 giây.
     await expect
-      .poll(() => objectStatus(page, key), { timeout: 30_000, intervals: [2000, 3000] })
+      .poll(() => urlStatus(page, url), { timeout: 30_000, intervals: [2000, 3000] })
       .not.toBe(200);
   });
 

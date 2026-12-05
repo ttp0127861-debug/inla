@@ -89,9 +89,21 @@ export async function apiCall(
 
 /** Status khi tải object qua presign GET của app (200 = còn; 403/404 = không còn). */
 export async function objectStatus(page: Page, objectKey: string): Promise<number> {
+  return urlStatus(page, await presignGetUrl(page, objectKey));
+}
+
+/**
+ * Xin URL presign GET (phải 200). s3 chỉ ký khi báo giá còn và còn dòng attachment khớp, nên muốn kiểm object
+ * sau khi dòng/báo giá bị xóa thì lấy URL TRƯỚC khi xóa (hiệu lực 15 phút) rồi hỏi S3 bằng `urlStatus`.
+ */
+export async function presignGetUrl(page: Page, objectKey: string): Promise<string> {
   const presigned = await apiCall(page, "POST", "/storage/presign", { action: "get", bucket: ATTACHMENTS_BUCKET, objectKey });
   expect(presigned.status, "presign get").toBe(200);
-  const url = (presigned.json as { url: string }).url;
+  return (presigned.json as { url: string }).url;
+}
+
+/** Status khi GET thẳng URL presign đã có (200 = object còn; 404 = đã xóa). */
+export async function urlStatus(page: Page, url: string): Promise<number> {
   return page.evaluate(async (u) => (await fetch(u)).status, url);
 }
 

@@ -1,4 +1,15 @@
-import { test, expect, cleanupDrafts, objectStatus, readDraft, readLineSales } from "../lib/fixtures.ts";
+import {
+  test,
+  expect,
+  apiCall,
+  ATTACHMENTS_BUCKET,
+  cleanupDrafts,
+  objectStatus,
+  presignGetUrl,
+  readDraft,
+  readLineSales,
+  urlStatus,
+} from "../lib/fixtures.ts";
 import { storageStatePath } from "../lib/accounts.ts";
 import {
   RUN_TAG,
@@ -156,6 +167,8 @@ test.describe("B. Sửa nháp", () => {
     await openEdit(page, code);
     await expandLine(page, 1);
     await expect(page.getByText("b2.png").first()).toBeVisible();
+    // Sau khi lưu dòng 2 không còn nên presign get → 404; lấy URL trước để kiểm object S3 đã xóa.
+    const b2Url = await presignGetUrl(page, `quotations/${code}/2/sales/b2.png`);
     await removeLine(page, 1);
     await addLine(page);
     await fillLine(page, 2, { name: `${RUN_TAG} B-4` });
@@ -170,7 +183,11 @@ test.describe("B. Sửa nháp", () => {
     expect((await readDraft(page, code)).lineItems.map((l) => l.lineNumber)).toEqual([1, 3, 4]);
     expect((await readLineSales(page, code, 2)).status).toBe(404);
     expect(await readLineSales(page, code, 4)).toEqual({ status: 200, files: [] });
-    expect(await objectStatus(page, `quotations/${code}/2/sales/b2.png`)).not.toBe(200);
+    expect(await urlStatus(page, b2Url)).not.toBe(200);
+    expect(
+      (await apiCall(page, "POST", "/storage/presign", { action: "get", bucket: ATTACHMENTS_BUCKET, objectKey: `quotations/${code}/2/sales/b2.png` })).status,
+      "dòng đã xóa: presign get → 404",
+    ).toBe(404);
   });
 
   test("B7 (T19 10) xóa dòng chưa mở: DB xóa line + attachment, không DELETE S3, object còn (GAP đã chấp nhận)", async ({ page, net }) => {
