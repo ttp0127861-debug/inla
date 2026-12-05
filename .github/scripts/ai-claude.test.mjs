@@ -31,6 +31,29 @@ test('claudeTokens: A3 then INLA, trimmed, empty and duplicates dropped', () => 
   assert.deepEqual(claude.claudeTokens({}), []);
 });
 
+test('CLAUDE_TOKEN_CHOICE: empty/auto = A3 then INLA; A3 or INLA = only that token', () => {
+  assert.deepEqual(claude.claudeTokens(env({ CLAUDE_TOKEN_CHOICE: '' })), [A3, INLA]);
+  assert.deepEqual(claude.claudeTokens(env({ CLAUDE_TOKEN_CHOICE: 'auto' })), [A3, INLA]);
+  assert.deepEqual(claude.claudeTokens(env({ CLAUDE_TOKEN_CHOICE: 'A3' })), [A3]);
+  assert.deepEqual(claude.claudeTokens(env({ CLAUDE_TOKEN_CHOICE: ' inla ' })), [INLA]);
+  assert.throws(() => claude.claudeTokens(env({ CLAUDE_TOKEN_CHOICE: 'X' })), /CLAUDE_TOKEN_CHOICE không hợp lệ/);
+});
+
+test('runClaude: chosen token out of usage -> no retry with the other token', () => {
+  const { spawn, calls } = fakeSpawn({ status: 1, stdout: 'usage limit reached' });
+  const run = claude.runClaude([], {}, { env: env({ CLAUDE_TOKEN_CHOICE: 'INLA' }), spawn, log: quiet().log, beforeRetry: () => assert.fail('no retry') });
+  assert.equal(run.status, 1);
+  assert.deepEqual(calls.map((c) => c.token), [INLA]);
+});
+
+test('runClaude: chosen token empty -> error names that secret, even if the other exists', () => {
+  const { spawn } = fakeSpawn();
+  assert.throws(
+    () => claude.runClaude([], {}, { env: env({ CLAUDE_TOKEN_CHOICE: 'A3', CLAUDE_OAUTH_TOKEN_A3: '' }), spawn }),
+    /Thiếu secret CLAUDE_OAUTH_TOKEN_A3$/,
+  );
+});
+
 test('isTokenExhausted: limit, quota and auth errors only', () => {
   for (const text of [
     'Claude AI usage limit reached|1764900000',

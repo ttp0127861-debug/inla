@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '47 0 * * *' # 07:47 giờ Việt Nam
   workflow_dispatch:
+    inputs:
+      claude_token:
+        description: 'Token Claude: auto = A3 trước, hết hạn mức/lỗi token thì chạy lại với INLA; A3 hoặc INLA = chỉ dùng token đó'
+        type: choice
+        options: [auto, A3, INLA]
+        default: auto
 
 permissions: {}
 
@@ -96,9 +102,10 @@ jobs:
       # Claude chạy trước khi cài dependencies hay chạy code của PR, để code PR không đụng được tới token.
       - name: Review with Claude
         env:
-          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
+          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA. Chạy tay chọn claude_token A3/INLA = chỉ token đó (.github/scripts/ai-claude.mjs).
           CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
           CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
+          CLAUDE_TOKEN_CHOICE: ${{ inputs.claude_token }} # trống (lịch, label, workflow khác gọi) = auto
           CLAUDE_REVIEW_MODEL: ${{ vars.CLAUDE_REVIEW_MODEL }} # để trống = sonnet, PR chạm auth/DB/migrations/terraform thì opus
         run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" claude pr "$RUNNER_TEMP/trusted-github/prompts/claude-review.schema.json" "$RUNNER_TEMP/out"
       - name: Install dependencies

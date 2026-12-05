@@ -9,6 +9,11 @@ on:
         description: 'Label cần duyệt (để trống = triage)'
         required: false
         default: ''
+      claude_token:
+        description: 'Token Claude: auto = A3 trước, hết hạn mức/lỗi token thì chạy lại với INLA; A3 hoặc INLA = chỉ dùng token đó'
+        type: choice
+        options: [auto, A3, INLA]
+        default: auto
 
 permissions:
   contents: read
@@ -48,9 +53,10 @@ jobs:
       - name: Review issues
         if: steps.collect.outputs.count != '0'
         env:
-          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
+          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA. Chạy tay chọn claude_token A3/INLA = chỉ token đó (.github/scripts/ai-claude.mjs).
           CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
           CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
+          CLAUDE_TOKEN_CHOICE: ${{ inputs.claude_token }} # trống (lịch, label, workflow khác gọi) = auto
         run: |
           node .github/scripts/ai-issues-cli.mjs run-claude "$RUNNER_TEMP/issues" \
             .github/prompts/claude-triage.schema.json .github/prompts/claude-triage.md "$RUNNER_TEMP/verdicts"

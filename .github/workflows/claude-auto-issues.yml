@@ -9,6 +9,11 @@ on:
         description: 'Làm issue có một trong các label này, cách nhau dấu phẩy (để trống = claude)'
         required: false
         default: ''
+      claude_token:
+        description: 'Token Claude: auto = A3 trước, hết hạn mức/lỗi token thì chạy lại với INLA; A3 hoặc INLA = chỉ dùng token đó'
+        type: choice
+        options: [auto, A3, INLA]
+        default: auto
 
 permissions: {}
 
@@ -116,9 +121,10 @@ jobs:
         env:
           CLAUDE_MODEL: ${{ contains(fromJSON(needs.select.outputs.p0 || '[]'), matrix.issue) && 'opus' || vars.CLAUDE_IMPLEMENT_MODEL || 'sonnet' }}
           CLAUDE_MAX_TURNS: ${{ vars.CLAUDE_MAX_TURNS }}
-          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
+          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA. Chạy tay chọn claude_token A3/INLA = chỉ token đó (.github/scripts/ai-claude.mjs).
           CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
           CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
+          CLAUDE_TOKEN_CHOICE: ${{ inputs.claude_token }} # trống (lịch, label, workflow khác gọi) = auto
           DATABASE_URL_DEV_READONLY: ${{ secrets.NEON_DEV_READONLY_URL }}
           QUOTATION_ATTACHMENTS_BUCKET: ${{ vars.QUOTATION_ATTACHMENTS_BUCKET }}
         run: |

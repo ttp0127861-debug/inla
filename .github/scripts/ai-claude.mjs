@@ -1,4 +1,5 @@
 // Chạy Claude Code với token A3 trước; token đó hết hạn mức hoặc không hợp lệ thì chạy lại một lần với token INLA.
+// CLAUDE_TOKEN_CHOICE=A3|INLA (input `claude_token` khi chạy tay): chỉ dùng token đó.
 //   node ai-claude.mjs run [--reset] -- <tham số claude>   (prompt đọc từ stdin)
 // --reset: agent sửa code; trước lần chạy lại, đưa thư mục hiện tại về đúng trạng thái trước lần chạy đầu.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -9,11 +10,23 @@ import { fileURLToPath } from 'node:url';
 /** Secret theo thứ tự dùng. */
 export const TOKEN_VARS = ['CLAUDE_OAUTH_TOKEN_A3', 'CLAUDE_OAUTH_TOKEN_INLA'];
 
+/**
+ * Token user chọn khi chạy tay (input `claude_token` → env CLAUDE_TOKEN_CHOICE): `A3` hoặc `INLA` = chỉ dùng token đó,
+ * không chạy lại với token khác. Trống hoặc `auto` = A3 trước, INLA dự phòng.
+ */
+export function tokenVars(env = process.env) {
+  const choice = String(env.CLAUDE_TOKEN_CHOICE ?? '').trim().toUpperCase();
+  if (!choice || choice === 'AUTO') return TOKEN_VARS;
+  const name = `CLAUDE_OAUTH_TOKEN_${choice}`;
+  if (!TOKEN_VARS.includes(name)) throw new Error(`CLAUDE_TOKEN_CHOICE không hợp lệ: ${choice} (dùng auto, A3 hoặc INLA)`);
+  return [name];
+}
+
 /** [{ name, token }] có giá trị, theo thứ tự, bỏ token trùng. */
 export function tokenEntries(env = process.env) {
   const seen = new Set();
   const out = [];
-  for (const name of TOKEN_VARS) {
+  for (const name of tokenVars(env)) {
     const token = String(env[name] ?? '').trim();
     if (!token || seen.has(token)) continue;
     seen.add(token);
@@ -41,7 +54,7 @@ const tailText = (run) => `${String(run.stdout ?? '').slice(-2000)}\n${String(ru
  */
 export function runClaude(args, opts = {}, { env = process.env, spawn = spawnSync, beforeRetry = () => {}, log = console.log, errorText = tailText } = {}) {
   const entries = tokenEntries(env);
-  if (!entries.length) throw new Error(`Thiếu secret ${TOKEN_VARS.join(' và ')}`);
+  if (!entries.length) throw new Error(`Thiếu secret ${tokenVars(env).join(' và ')}`);
   const base = { ...env };
   for (const name of [...TOKEN_VARS, 'CLAUDE_CODE_OAUTH_TOKEN']) delete base[name];
   let run;
