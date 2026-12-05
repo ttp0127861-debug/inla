@@ -140,6 +140,7 @@ export function validateCustomerForm(form: CustomerFormState): Partial<Record<ke
   else if (form.province.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.province = "Tối đa 256 ký tự.";
   if (form.shortName.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.shortName = "Tối đa 256 ký tự.";
   if (form.email.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.email = "Tối đa 256 ký tự.";
+  else if (form.email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = "Email không hợp lệ.";
   if (form.website.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.website = "Tối đa 256 ký tự.";
   else if (form.website !== "" && !isValidWebsiteUrl(form.website.trim())) {
     errors.website = "Website phải là URL http:// hoặc https:// hợp lệ.";
