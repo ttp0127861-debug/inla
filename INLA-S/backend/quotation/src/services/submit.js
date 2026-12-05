@@ -17,7 +17,7 @@ async function nextRevisionNumber(quotationId) {
   return result.rows[0].n;
 }
 
-async function submitQuotation(event, row, { resubmitReason }) {
+async function submitQuotation(event, row, { resubmitReason }, { requireResubmit = false } = {}) {
   if (row.workflow_status !== "draft") {
     return fail(409, "CONFLICT", "Quotation must be in draft to submit.");
   }
@@ -26,6 +26,9 @@ async function submitQuotation(event, row, { resubmitReason }) {
   const cycleRow = cycleResult.rows[0];
   if (!cycleRow || cycleRow.submitted_at) {
     return fail(409, "CONFLICT", "Current cycle was already submitted.");
+  }
+  if (requireResubmit && cycleRow.cycle_type !== "re_submit") {
+    return fail(400, "VALIDATION_ERROR", "Quotation is not in a re-submit cycle; use POST /quotations/{code}/submit.");
   }
   if (cycleRow.cycle_type === "re_submit" && !resubmitReason) {
     return fail(400, "VALIDATION_ERROR", "resubmitReason is required for re-submit.");
