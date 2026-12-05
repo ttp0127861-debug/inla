@@ -4,6 +4,7 @@ import {
   createCustomer,
   CustomersApiError,
   customersErrorMessage,
+  listContacts,
   listCustomers,
   type ApiCustomer,
 } from "../../api/customers";
@@ -166,8 +167,19 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
       if (isAdmin && selectedSales.size > 0) {
         await Promise.all([...selectedSales].map((username) => addSalesRelation(customer.code, username)));
       }
+      // Chỉ form nhúng (drawer báo giá) cần biết contact primary vừa tạo; lỗi tra cứu không chặn việc tạo KH.
+      let primaryContactId: string | undefined;
+      if (embedded && contactsToCreate?.length) {
+        try {
+          const { contacts } = await listContacts(customer.code);
+          const active = contacts.filter((c) => c.status === 1);
+          primaryContactId = (active.find((c) => c.isPrimary) ?? active[0])?.id;
+        } catch {
+          primaryContactId = undefined;
+        }
+      }
       setSaving(false);
-      onSuccess(customer);
+      onSuccess(customer, primaryContactId);
     } catch (saveError: unknown) {
       const message = customersErrorMessage(saveError);
       if (

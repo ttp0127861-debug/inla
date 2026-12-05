@@ -41,7 +41,7 @@ Chọn khách: gán `customerId`, xóa `contactId`, mở section BM02. Sửa ch�
 
 Liên hệ chỉ load khi đã có `customerId` và `selectedCustomer.code`. Chỉ giữ `status === 1`. Đúng một liên hệ active thì tự gán và hiện read-only. Nhiều hơn thì dropdown bắt buộc. Liên hệ cũ không còn trong danh sách thì xóa, trừ khi chỉ còn đúng một người. MST, SĐT, địa chỉ lấy từ khách, read-only.
 
-Drawer **Tạo khách hàng mới** (khi được sửa): chỉ nhận khách có `primaryContactId`, rồi chọn khách đó và gán liên hệ primary. Drawer **Thêm người liên hệ**: reload liên hệ active và chọn người vừa tạo.
+Drawer **Tạo khách hàng mới** luôn chọn khách vừa tạo; có `primaryContactId` (form tra `listContacts` sau khi tạo, lỗi thì bỏ qua) thì gán thêm liên hệ primary. Drawer **Thêm người liên hệ**: reload liên hệ active và chọn người vừa tạo.
 
 `contactRuleOk` = `contactId` trim khác rỗng.
 
