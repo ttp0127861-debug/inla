@@ -67,7 +67,8 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
          submitted_at = now(), submitted_by = $2 WHERE id = $3`,
         [resubmitReason || null, username, row.current_cycle_id]
       ),
-      captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy),
+      // Gộp chụp snapshot khách/liên hệ + đổi trạng thái draft → qa_rnd_review (xem headerImages.js).
+      captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy, "qa_rnd_review"),
     ];
     for (const taskType of SUBMIT_TASK_TYPES) {
       const hours = slaHoursForTask(taskType, cycleRow.cycle_type);
@@ -93,11 +94,6 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
         [qc, row.current_cycle_id, revisionNumber, revisionCode, snapshotJson, username]
       ),
       txn.query(
-        `UPDATE quotations SET workflow_status = $1::workflow_status_enum
-         WHERE quotation_code = $2 AND workflow_status = 'draft'::workflow_status_enum RETURNING quotation_code`,
-        ["qa_rnd_review", qc]
-      ),
-      txn.query(
         `INSERT INTO quotation_workflow_events (
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
          ) VALUES ($1, $2, $3::workflow_status_enum, 'qa_rnd_review'::workflow_status_enum,
@@ -108,14 +104,8 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
     return stmts;
   });
 
-  const headerSnap = results[1];
-  const statusUpdate = results.find(
-    (r) => r.command === "UPDATE" && r.rows?.[0]?.quotation_code === qc
-  );
-  if (!headerSnap?.rows?.[0]?.quotation_code) {
-    return fail(409, "CONFLICT", "Could not capture customer/contact header.");
-  }
-  if (!statusUpdate?.rows?.[0]) {
+  const headerSnapAndStatus = results[1];
+  if (headerSnapAndStatus?.rows?.[0]?.quotation_code !== qc) {
     return fail(409, "CONFLICT", "Quotation must be in draft to submit.");
   }
 

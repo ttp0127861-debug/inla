@@ -30,7 +30,13 @@ function captureUsername(username) {
   return trimmed.slice(0, 256);
 }
 
-function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capturedBy) {
+/**
+ * Chụp ảnh khách/liên hệ và chuyển báo giá khỏi `draft` trong CÙNG một câu UPDATE.
+ * CHECK `quotations_draft_live_pair_chk` (không deferrable) chỉ cho: draft + id sống + snapshot NULL,
+ * hoặc khác draft + id NULL + snapshot có. Đổi trạng thái ở câu riêng sẽ để dòng ở trạng thái lai
+ * (draft + snapshot) giữa hai câu → lỗi 23514. Trả 0 dòng khi báo giá không còn là nháp.
+ */
+function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capturedBy, toStatus) {
   return txn.query(
     `WITH cust_img AS (
        INSERT INTO quotation_customer_images (
@@ -54,6 +60,7 @@ function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capt
      ),
      snap AS (
        UPDATE quotations q SET
+         workflow_status = $5::workflow_status_enum,
          customer_snapshot_id = cust_img.id,
          contact_snapshot_id = cont_img.id,
          customer_id = NULL,
@@ -63,7 +70,7 @@ function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capt
        RETURNING q.quotation_code
      )
      SELECT quotation_code FROM snap`,
-  [quotationId, customerId, contactId, capturedBy]
+    [quotationId, customerId, contactId, capturedBy, toStatus]
   );
 }
 

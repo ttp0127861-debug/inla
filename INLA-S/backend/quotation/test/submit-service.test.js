@@ -30,8 +30,7 @@ const stub = {
     txnCalls.push(calls);
     if (txError) throw txError;
     return calls.map(({ text }) => {
-      if (/quotation_customer_images/.test(text)) return { command: "INSERT", rows: [{ quotation_code: CODE }] };
-      if (/UPDATE quotations SET workflow_status/.test(text)) return { command: "UPDATE", rows: statusRows };
+      if (/quotation_customer_images/.test(text)) return { command: "SELECT", rows: statusRows };
       return { command: /^\s*UPDATE/.test(text) ? "UPDATE" : "INSERT", rows: [] };
     });
   },
@@ -126,10 +125,29 @@ test("submit draft hợp lệ → trả detail, ghi đủ câu lệnh trong mộ
   assert.ok(texts.some((t) => /quotation_customer_images/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_tasks/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_revisions/.test(t)));
-  assert.ok(texts.some((t) => /UPDATE quotations SET workflow_status/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_workflow_events/.test(t)));
   const rev = txnCalls[0].find((c) => /INSERT INTO quotation_revisions/.test(c.text));
   assert.equal(rev.params[3], "REV-01");
+});
+
+test("đổi trạng thái nằm cùng câu UPDATE chụp snapshot (không vi phạm quotations_draft_live_pair_chk)", async () => {
+  setup();
+  await submitQuotation(event, draftRow(), {});
+  const calls = txnCalls[0];
+  const snapIdx = calls.findIndex((c) => /quotation_customer_images/.test(c.text));
+  assert.ok(snapIdx >= 0);
+  const snap = calls[snapIdx];
+  assert.match(snap.text, /UPDATE quotations q SET\s+workflow_status = \$5::workflow_status_enum/);
+  assert.match(snap.text, /customer_id = NULL/);
+  assert.match(snap.text, /q\.workflow_status = 'draft'::workflow_status_enum/);
+  assert.deepEqual(snap.params, [CODE, C, K, "sales.user@example.com", "qa_rnd_review"]);
+  assert.equal(
+    calls.filter((c) => /UPDATE quotations SET workflow_status/.test(c.text)).length,
+    0,
+    "không còn câu đổi trạng thái riêng sau khi id khách/liên hệ đã bị xóa"
+  );
+  const eventIdx = calls.findIndex((c) => /INSERT INTO quotation_workflow_events/.test(c.text));
+  assert.ok(snapIdx < eventIdx, "đổi trạng thái trước khi ghi workflow event");
 });
 
 test("không phải draft → 409, không mở transaction", async () => {
@@ -239,7 +257,7 @@ test("dòng không hợp lệ (validator thật, thiếu tên hàng) → 400", a
   assert.equal(txnCalls.length, 0);
 });
 
-test("UPDATE trạng thái trả 0 dòng → 409", async () => {
+test("UPDATE snapshot + trạng thái trả 0 dòng (đã rời draft) → 409", async () => {
   setup();
   statusRows = [];
   const res = await submitQuotation(event, draftRow(), {});
