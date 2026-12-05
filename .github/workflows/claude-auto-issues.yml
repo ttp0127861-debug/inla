@@ -19,6 +19,7 @@ permissions: {}
 #   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ; issue chuyển status In review và workflow chạy Claude Review PRs),
 #   `claude-answered` (chỉ comment kết quả, không đổi code),
 #   `claude-failed`, `manual` (cần người làm), `blocked`.
+# Issue đã được code hiện tại đáp ứng (Claude ghi .ai-resolved.md kèm căn cứ): đăng căn cứ, gỡ label trạng thái, đóng issue.
 # Claude được sửa terraform (trừ state/tfvars/.terraform, kiểm tra bằng fmt/init -backend=false/validate), migration và .github (trừ workflows/).
 # Claude được sửa `.env*` (file bị git ignore không vào PR).
 # Claude được đọc DB Neon dev bằng role chỉ đọc (secret NEON_DEV_READONLY_URL) và output terraform user chép vào

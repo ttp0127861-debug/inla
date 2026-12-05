@@ -84,6 +84,9 @@ export const terraformChecks = (roots) =>
 
 /** Claude Code: labels that describe where an issue stands. Exactly one is kept after each step. */
 export const CLAUDE_STATE_LABELS = ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'manual', 'blocked', 'ready'];
+/** Gỡ mọi label trạng thái Claude (issue đóng vì đã đúng sẵn: không giữ label trạng thái nào). */
+export const claudeClearArgs = () => CLAUDE_STATE_LABELS.flatMap((l) => ['--remove-label', l]);
+
 export const claudeStateArgs = (label) => [
   ...CLAUDE_STATE_LABELS.filter((l) => l !== label).flatMap((l) => ['--remove-label', l]),
   '--add-label',
@@ -256,6 +259,17 @@ export const BLOCKED_FILE = '.ai-blocked.json';
 /** File agent ghi ở gốc repo: kết quả kiểm tra/xác nhận, workflow đăng thành comment issue (không commit). */
 export const COMMENT_FILE = '.ai-comment.md';
 export const MAX_COMMENT = 6000;
+/**
+ * File agent ghi ở gốc repo khi kiểm xong thấy issue đã được code hiện tại đáp ứng hoặc không còn đúng:
+ * lý do kèm file:dòng làm căn cứ. Workflow đăng lý do và đóng issue (không coi là thất bại).
+ */
+export const RESOLVED_FILE = '.ai-resolved.md';
+export const MAX_RESOLVED = 3000;
+
+/** Comment khi đóng issue vì đã đúng sẵn. */
+export const resolvedComment = (agentName, reason) =>
+  `**Đã đúng sẵn, đóng issue.** ${agentName} kiểm tra và không cần sửa code:\n\n${String(reason).trim().slice(0, MAX_RESOLVED)}\n\n` +
+  'Nếu kết luận sai, mở lại issue và ghi comment bổ sung rồi gắn lại label `claude`.';
 
 /** Secret values (and the password inside a connection URL) that occur in `text`; empty when none. */
 export function leakedSecrets(text, secrets) {

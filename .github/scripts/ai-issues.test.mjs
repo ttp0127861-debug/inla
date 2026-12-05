@@ -211,6 +211,23 @@ test('claude state labels: exactly one kept', () => {
   assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr'] && lib.LABELS['claude-answered']);
 });
 
+test('issue đã đúng sẵn: gỡ mọi label trạng thái, không gắn label nào', () => {
+  const args = lib.claudeClearArgs();
+  assert.ok(!args.includes('--add-label'));
+  for (const l of lib.CLAUDE_STATE_LABELS) assert.ok(args.includes(l), l);
+  assert.equal(args.filter((a) => a === '--remove-label').length, lib.CLAUDE_STATE_LABELS.length);
+  assert.equal(lib.RESOLVED_FILE, '.ai-resolved.md');
+});
+
+test('issue đã đúng sẵn: comment nêu căn cứ, cắt theo MAX_RESOLVED, chỉ cách mở lại', () => {
+  const text = lib.resolvedComment('Claude Code', '  auth.js:104 đã chặn  ');
+  assert.match(text, /^\*\*Đã đúng sẵn, đóng issue\.\*\* Claude Code/);
+  assert.match(text, /auth\.js:104 đã chặn\n/);
+  assert.match(text, /mở lại issue/);
+  const long = lib.resolvedComment('Claude Code', 'x'.repeat(lib.MAX_RESOLVED + 50));
+  assert.ok(!long.includes('x'.repeat(lib.MAX_RESOLVED + 1)));
+});
+
 test('secret leaks: full value or URL password, empty secrets ignored', () => {
   const url = 'postgresql://reader:s3cr3t-pass-123@ep-x.neon.tech/inla?sslmode=require';
   assert.deepEqual(lib.leakedSecrets('ok, không có gì', [url, '', undefined]), []);

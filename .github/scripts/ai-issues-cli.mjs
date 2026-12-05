@@ -273,6 +273,13 @@ const commands = {
     if (existsSync(lib.MANUAL_FILE)) {
       return finish('manual', readFileSync(lib.MANUAL_FILE, 'utf8').trim() || 'Agent báo issue cần làm thủ công.');
     }
+    // Issue đã được code hiện tại đáp ứng / không còn đúng: đóng issue, bỏ mọi thay đổi khác.
+    if (existsSync(lib.RESOLVED_FILE)) {
+      const reason = readFileSync(lib.RESOLVED_FILE, 'utf8').trim().slice(0, lib.MAX_RESOLVED);
+      if (!reason) return finish('failed', `${lib.RESOLVED_FILE} rỗng: agent không nêu căn cứ.`);
+      if (lib.leakedSecrets(reason, secrets).length) return finish('failed', `${lib.RESOLVED_FILE} chứa secret, đã bỏ.`);
+      return finish('resolved', reason);
+    }
     git('add', '-A');
     const paths = git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean);
     if (!paths.length) {
@@ -299,7 +306,8 @@ const commands = {
   'implement-publish'(root, numbers) {
     ensureLabels();
     const base = git('rev-parse', 'HEAD').trim();
-    // Mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-answered, claude-failed, manual, blocked).
+    // Mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-answered, claude-failed, manual, blocked),
+    // trừ issue đã đúng sẵn (.ai-resolved.md): gỡ hết label trạng thái và đóng.
     const comment = (number, text) =>
       gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
     const list = JSON.parse(numbers).map(Number);
@@ -363,6 +371,11 @@ const commands = {
         if (result.status === 'answered') {
           edit(number, lib.claudeStateArgs('claude-answered'));
           return comment(number, `${result.reason} Xem lại rồi tự đóng issue, hoặc gắn lại label \`${agent}\` để làm tiếp.`);
+        }
+        if (result.status === 'resolved') {
+          comment(number, lib.resolvedComment(agentName, result.reason));
+          edit(number, lib.claudeClearArgs());
+          return gh(['issue', 'close', String(number), '--reason', 'completed']);
         }
         if (result.status === 'manual') return manual(result.reason);
         if (result.status === 'blocked') return blocked(result);
