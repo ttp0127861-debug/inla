@@ -762,6 +762,7 @@ components:
         email:
           type: string
           nullable: true
+          maxLength: 254
         phone:
           type: string
           pattern: "^[0-9]{1,16}$"
@@ -810,6 +811,7 @@ components:
         email:
           type: string
           nullable: true
+          maxLength: 254
         phone:
           type: string
           pattern: "^[0-9]{1,16}$"
@@ -1057,6 +1059,8 @@ components:
           maxLength: 256
         email:
           type: string
+          nullable: true
+          maxLength: 254
         phone:
           type: string
           pattern: "^[0-9]{1,16}$"
@@ -1087,6 +1091,7 @@ components:
         email:
           type: string
           nullable: true
+          maxLength: 254
         phone:
           type: string
           pattern: "^[0-9]{1,16}$"

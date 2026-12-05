@@ -245,9 +245,7 @@ function cleanContactPhone(value) {
 function cleanContactOptionalEmail(value) {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
-  const text = String(value);
-  if (/[\u0000-\u001F]/.test(text)) return null;
-  return text;
+  return cleanEmailFormat(value);
 }
 
 function cleanContactOptionalText(value, maxLen) {
@@ -308,7 +306,7 @@ function parseCreateContact(body) {
     throw invalid("department");
   }
   if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
-    throw invalid("email");
+    throw invalid("email", "Email không hợp lệ.");
   }
   if (!phone) throw invalid("phone", "Phone must be 1–16 digits.");
   if (body.notes !== undefined && body.notes !== null && body.notes !== "" && notes === null) {
@@ -356,7 +354,7 @@ function parseUpdateContact(body) {
     throw invalid("department");
   }
   if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
-    throw invalid("email");
+    throw invalid("email", "Email không hợp lệ.");
   }
   if (body.phone !== undefined && !phone) throw invalid("phone", "Phone must be 1–16 digits.");
   if (body.notes !== undefined && body.notes !== null && body.notes !== "" && notes === null) {
