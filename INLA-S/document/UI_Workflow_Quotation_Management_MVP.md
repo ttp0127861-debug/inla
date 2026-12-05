@@ -137,7 +137,7 @@ Thông tin carton.
 3
 Thông tin carton
 Nhập loại thùng, D/R/C, vật liệu, tải trọng, in, số lượng, giao hàng và thời gian.
-Validate định dạng; chưa bắt buộc đầy đủ khi Lưu nháp.
+Lưu nháp không kiểm giá trị (chỉ khách + liên hệ); validation đầy đủ khi Submit.
 Attachment/Ghi chú.
 4
 Attachment

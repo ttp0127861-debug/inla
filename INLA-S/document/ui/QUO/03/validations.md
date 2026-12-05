@@ -52,7 +52,7 @@ Effect load hủy khi unmount (`active = false`).
 
 ## Lưu nháp trên edit
 
-Cùng các check và hàng đợi với create ([QUO-02](../02/validations.md), mục «Lưu nháp»): validation định dạng, không dùng catalog submit. Khác ở bước ghi:
+Cùng các check và hàng đợi với create ([QUO-02](../02/validations.md), mục «Lưu nháp»): không kiểm giá trị nào (chỉ khách + liên hệ), không dùng catalog submit. Khác ở bước ghi:
 
 - `PUT /quotations/{code}` gửi mọi SKU.
 - Dòng chưa mở (chưa tải sales) gửi `includesSalesDetail: false` để giữ nguyên dữ liệu sales đã lưu.

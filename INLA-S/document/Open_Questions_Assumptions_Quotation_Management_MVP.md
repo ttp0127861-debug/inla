@@ -130,7 +130,7 @@ BA/Tech Lead
 Trước implementation final.
 OQ-CUS-09
 Quy tắc format cho số điện thoại và mã số thuế là gì?
-Validation định dạng cơ bản, không đặt pattern nghiệp vụ cứng.
+Validation định dạng cơ bản, không đặt pattern nghiệp vụ cứng. Lưu nháp không áp rule này.
 Validation.
 Business Owner
 Trước API validation.
