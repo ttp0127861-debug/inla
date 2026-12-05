@@ -99,12 +99,15 @@ test.describe("H. API bất thường (Sales)", () => {
     const refs = await validDraftRefs(page);
     const salesNote = "x".repeat(4001);
     const itemName = "y".repeat(501);
-    const code = await createDraftViaApi(page, { ...draftBody(refs, [{ lineNumber: 1, itemName }]), salesNote });
+    const res = await apiCall(page, "POST", "/quotations", { ...draftBody(refs, [{ lineNumber: 1, itemName }]), salesNote });
+    expect(res.status, `POST /quotations ${JSON.stringify(res.json).slice(0, 200)}`).toBe(201);
+    const saved = res.json as { quotation: { code: string }; salesData: { salesNote?: string } | null };
+    const code = saved.quotation.code;
     created.push(code);
-    // GET /quotations/{code}: ghi chú Sales nằm ở salesData (mapSalesData), không ở quotation.
-    const detail = (await readDraft(page, code)) as unknown as { salesData: { salesNote?: string } | null; lineItems: { itemName?: string }[] };
+    // GET /quotations/{code} (landing) không trả salesData theo openapi; ghi chú Sales đọc ở phản hồi POST (QuotationDetailResponse).
+    expect(saved.salesData?.salesNote).toBe(salesNote);
+    const detail = (await readDraft(page, code)) as unknown as { lineItems: { itemName?: string }[] };
     expect(detail.lineItems[0].itemName).toBe(itemName);
-    expect(detail.salesData?.salesNote).toBe(salesNote);
   });
 
   test("H4 tham chiếu khách sai → 400, không tạo nháp: khách không tồn tại, khách không thuộc Sales, liên hệ của khách khác, liên hệ không tồn tại", async ({ browser, page }) => {
