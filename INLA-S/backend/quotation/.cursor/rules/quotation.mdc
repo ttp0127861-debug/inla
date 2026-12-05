@@ -97,6 +97,8 @@ Use project skills under `.cursor/skills/` for patterns and workflow detail.
 ## Workflow
 
 - App owns `quotation_workflow_events` (single writer); transitions update `quotations.workflow_status` + insert event
+- **Draft save** (`POST /quotations`, `PUT /quotations/{code}`, `parseDraftSave`): no data rule may block it. That means no completeness, business rule, range, length, text value set, flag pair or "at least one line". Only `customerId` + `contactId` are required (draft identity, plus the sales–customer relation). The contract limits stay: body shape, UUID, integer `lineNumber` ≥ 1 and unique, ≤ 200 lines, attachment rules, wrong JSON/column type → 400. Values of the right type are stored as sent. Never add a value rule to draft save.
+- **Submit and every later step** keep full validation (`lineItems.validateSalesLineRow`, `validateSalesHeaderForSubmit`, DB trigger `043`). A rule removed from draft save must be checked at submit. Do not confuse the two paths.
 - Submit creates snapshot, tasks (SLA from `services/sla.js`), revision milestone
 - TR-09: `executor_consolidation` only after **both** QA and R&D tasks completed
 - Optimistic lock: optional `version` on mutating requests → 409 on mismatch

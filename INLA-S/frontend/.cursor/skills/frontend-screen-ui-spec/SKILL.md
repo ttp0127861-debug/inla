@@ -62,7 +62,7 @@ When adding a screen folder, add one row to `document/ui/README.md` index.
 
 - Route and page guard (redirect, who can open).
 - Who can mutate (role, workflow status, task status).
-- Client checks before save / submit / complete, including UI messages that exist in code.
+- Client checks before save / submit / complete, including UI messages that exist in code. Sales **Lưu nháp** blocks only on missing customer/contact (plus permission, unchanged form, double click); it has no data checks — do not document any.
 - When buttons are enabled.
 - Lib/function names the page calls (`canSalesEditDraft`, `validateLineItemDrafts`, …).
 

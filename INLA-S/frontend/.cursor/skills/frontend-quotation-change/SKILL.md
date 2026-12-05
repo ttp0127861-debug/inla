@@ -18,6 +18,7 @@ Quotation screens are large and regression-prone. Work **small, explicit, test-g
 
 - **Trước plan hoặc sửa code:** đọc `../document/ui/QUO/{NN}/` của màn (và `QUO/_shared` nếu file đó link). Skill `frontend-screen-ui-spec`. Plan nêu file đã đọc và rule ràng buộc.
 - Use the files the user `@`-mentions; otherwise look them up in `docs/screen-map.md` (skill `frontend-screen-map`) and list them at the top of the plan — no broad scans.
+- **Lưu nháp vs Lưu & xử lý (product owner decision):** no data rule may block **Lưu nháp** — no completeness, business rule, range, length, value set, flag pair or "at least one line". The only block is a missing customer or contact. Also kept: Sales permission, the button disabled while the form is unchanged (`formDirty`), the double-click guard, and number inputs that refuse invalid characters while typing. Values of the right type are sent as typed, including out of range. **Lưu & xử lý** (submit) keeps full validation. Never add a draft-save check; do not confuse the two paths.
 - Field names, required/enum/length/pattern: the owning module's `openapi.yaml` (skill `frontend-api-contract`). Decisive business rules (pricing, status transitions) live in **backend quotation** — frontend mirrors them; if they differ, report instead of inventing.
 
 ## Request template (ask the user to fill gaps)
