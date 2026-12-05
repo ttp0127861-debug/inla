@@ -85,13 +85,16 @@ function renderSales() {
   );
 }
 
-function intersectSentinel() {
-  const observer = observers.at(-1);
-  if (!observer) throw new Error("missing sentinel observer");
-  observer.callback(
-    [{ isIntersecting: true } as IntersectionObserverEntry],
-    observer as unknown as IntersectionObserver,
-  );
+/** Observer được tạo trong useEffect (sau khi DOM đã có link) — chờ nó xuất hiện thay vì giả định đã có. */
+async function intersectSentinel() {
+  await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+  const observer = observers.at(-1)!;
+  act(() => {
+    observer.callback(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      observer as unknown as IntersectionObserver,
+    );
+  });
 }
 
 afterEach(() => {
@@ -120,8 +123,8 @@ describe("DashSalesPage quotation list", () => {
     expect(listQuotations).toHaveBeenCalledTimes(1);
     expect(listQuotations).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
 
-    intersectSentinel();
-    intersectSentinel();
+    await intersectSentinel();
+    await intersectSentinel();
 
     expect(await screen.findByRole("status")).toHaveTextContent("Đang tải thêm");
     expect(screen.getByRole("link", { name: "QUO-261201-963-01" })).toBeInTheDocument();
