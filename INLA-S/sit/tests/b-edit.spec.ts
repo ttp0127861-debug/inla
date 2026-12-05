@@ -192,6 +192,8 @@ test.describe("B. Sửa nháp", () => {
 
   test("B7 (T19 10) xóa dòng chưa mở: DB xóa line + attachment, không DELETE S3, object còn (GAP đã chấp nhận)", async ({ page, net }) => {
     await openEdit(page, code);
+    // Xóa dòng rồi thì presign get → 404 (hàng attachment đã mất): lấy URL trước để kiểm object còn trên S3.
+    const b1Url = await presignGetUrl(page, `quotations/${code}/1/sales/b1-new.png`);
     await removeLine(page, 0);
     const mark = net.mark();
     await saveDraftAndWait(page);
@@ -201,7 +203,7 @@ test.describe("B. Sửa nháp", () => {
     expect((await readDraft(page, code)).lineItems.map((l) => l.lineNumber)).toEqual([3, 4]);
     expect((await readLineSales(page, code, 1)).status).toBe(404);
     // GAP: object còn lại; khi xóa nháp ở cuối, Lambda s3 dọn cả prefix nên không để rác.
-    expect(await objectStatus(page, `quotations/${code}/1/sales/b1-new.png`)).toBe(200);
+    expect(await urlStatus(page, b1Url)).toBe(200);
   });
 
   test("B8 (T19 11) mở lại nháp khi đang lưu: «Đang lưu bản nháp…», sau đó form có dữ liệu mới", async ({ page }) => {
