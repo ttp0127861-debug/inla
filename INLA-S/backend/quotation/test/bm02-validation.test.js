@@ -10,7 +10,7 @@ const {
 function baseSubmitRow(overrides = {}) {
   return {
     item_name: "Thùng test",
-    flute_type: "BC",
+    flute_type: "B",
     layer_count: 3,
     quantity: 1000,
     inner_length_mm: 400,
@@ -245,4 +245,29 @@ test("validateSalesLineRow: paper layer beyond layerCount rejected", () => {
 test("validateSalesLineRow: blank paper layer counts as missing", () => {
   const err = validateSalesLineRow(baseSubmitRow({ paper_structure_3: "  " }));
   assert.match(messageOf(err), /paperStructure3 is required/);
+});
+
+test("validateSalesLineRow: layerCount must be 2, 3, 5 or 7", () => {
+  for (const layer_count of [1, 4, 6, 8]) {
+    assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ layer_count }))), /layerCount must be one of/, String(layer_count));
+  }
+});
+
+test("validateSalesLineRow: fluteType must match layerCount", () => {
+  const bad = [
+    { layer_count: 3, flute_type: "BC" },
+    { layer_count: 2, flute_type: "AB" },
+    { layer_count: 5, flute_type: "B" },
+    { layer_count: 7, flute_type: "BC" },
+  ];
+  for (const patch of bad) {
+    assert.match(messageOf(validateSalesLineRow(baseSubmitRow(patch))), /fluteType must be one of/, JSON.stringify(patch));
+  }
+});
+
+test("validateSalesLineRow: valid flute/layer pairs pass", () => {
+  const paper = { paper_structure_4: "D", paper_structure_5: "E", paper_structure_6: "F", paper_structure_7: "G" };
+  assert.equal(validateSalesLineRow(baseSubmitRow({ layer_count: 2, flute_type: "E", paper_structure_3: null })), null);
+  assert.equal(validateSalesLineRow(baseSubmitRow({ layer_count: 5, flute_type: "BC", paper_structure_4: "D", paper_structure_5: "E" })), null);
+  assert.equal(validateSalesLineRow(baseSubmitRow({ layer_count: 7, flute_type: "CTE", ...paper })), null);
 });
