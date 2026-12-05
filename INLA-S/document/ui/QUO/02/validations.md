@@ -55,7 +55,7 @@ State create bắt đầu từ `emptySalesForm`: một dòng BM02 trống.
 
 `lineErrors` = `validateLineItemDrafts` (`validateBm02LineItemDrafts` trong `bm02LineItems.ts`). Mỗi dòng thiếu/sai thì `{ lineNumber, fields }`. Form không tự kiểm field; nó chỉ đọc mảng lỗi.
 
-“Có ít nhất một dòng” gần như luôn đúng vì state bắt đầu với một dòng trống. Chặn thực tế là dòng đó phải qua catalog dưới đây. Catalog này là điều kiện **Lưu & xử lý** (submit), **không** chặn Lưu nháp; Lưu nháp dùng mục «Validation nháp (định dạng)» bên dưới. Catalog mô tả **hiện trạng code**, kể cả chỗ danh sách lỗi, field đầu tiên, nhãn banner và payload lệch nhau.
+“Có ít nhất một dòng” gần như luôn đúng vì state bắt đầu với một dòng trống. Chặn thực tế là dòng đó phải qua catalog dưới đây. Catalog này là điều kiện **Lưu & xử lý** (submit), **không** chặn Lưu nháp; Lưu nháp theo mục «Rule Lưu nháp» bên dưới. Catalog mô tả **hiện trạng code**, kể cả chỗ danh sách lỗi, field đầu tiên, nhãn banner và payload lệch nhau.
 
 ## Catalog validation dòng BM02 (hiện trạng code)
 
@@ -112,36 +112,24 @@ Năm field header trên `SalesFormState` (`printingDescription`, `deliveryLocati
 
 ### Banner khi submit bị chặn
 
-`bm02DraftSaveBlockedMessage` chỉ đọc **dòng lỗi đầu** trong mảng `validateBm02LineItemDrafts` (thứ tự mảng form, không sort). Có nhãn thì `SKU dòng {n}: thiếu/sai {nhãn}.`. Không có field hoặc mảng rỗng thì `Sửa lỗi BM02 trước khi lưu nháp.` Field không có trong map nhãn hiện đúng key. Banner này thuộc catalog submit; Lưu nháp dùng banner định dạng ở mục dưới.
+`bm02DraftSaveBlockedMessage` chỉ đọc **dòng lỗi đầu** trong mảng `validateBm02LineItemDrafts` (thứ tự mảng form, không sort). Có nhãn thì `SKU dòng {n}: thiếu/sai {nhãn}.`. Không có field hoặc mảng rỗng thì `Sửa lỗi BM02 trước khi lưu nháp.` Field không có trong map nhãn hiện đúng key. Banner này thuộc catalog submit; Lưu nháp không có banner kiểm giá trị.
 
-## Validation nháp (định dạng)
+## Rule Lưu nháp
 
-Áp dụng cho **Lưu nháp**. Field trống luôn qua. Field đã nhập phải đúng định dạng. Không dùng catalog «thiếu field» ở trên.
+Không rule nào chặn Lưu nháp: không độ đầy đủ, không rule nghiệp vụ, không khoảng giá trị, không độ dài, không cặp cờ, không bắt có dòng. **Ngoại lệ duy nhất:** khách + liên hệ (danh tính của nháp). Giá trị ngoài khoảng vẫn lưu. Ô số trên UI chỉ nhận ký tự hợp lệ; body sai kiểu JSON bị backend trả 400.
 
-| Field | Quy tắc khi đã nhập |
-|-------|---------------------|
-| SL, Sản lượng, Số bó/kiện, Số kiện/pallet, Trọng lượng | số nguyên ≥ 1 |
-| Lớp | số nguyên ≥ 1 |
-| 6 ô kích thước (phủ bì D/R/C, lọt lòng D/R/C) | số > 0; nhập ô nào cũng được, không đòi đủ cụm |
-| Số màu | số nguyên 0–7 |
-| TC chống thấm | số > 0 |
-| Tên SP | tối đa 500 ký tự |
-| Mã FG | tối đa 100 ký tự |
-| Loại thùng, Kiểu thùng | tối đa 200 ký tự mỗi field |
-| Kết cấu từng lớp, TC cán màng, Lớp phủ ngoài, TC lớp phủ ngoài, Địa điểm giao | tối đa 500 ký tự mỗi field |
-| Bục, Nén | tối đa 2000 ký tự mỗi field |
-| Ghi chú dòng | tối đa 4000 ký tự |
+Giữ lại vì là giới hạn bảo mật/hợp đồng, không phải rule dữ liệu: quyền Sales và quan hệ Sales–khách, hình dạng body, id UUID, `lineNumber` duy nhất, file đính kèm (đuôi/MIME/dung lượng/số file/tên), tối đa 200 dòng, nút **Lưu nháp** khóa khi form chưa đổi.
 
-Lỗi: tô viền đỏ và nền hồng đúng field sai (không chỉ field đầu). Banner: `SKU dòng {n}: sai định dạng {nhãn}.` (dòng lỗi đầu, nhãn field đầu). Ở lại form, không đưa vào hàng đợi.
+Validation đầy đủ (catalog ở trên và trigger DB) chỉ áp khi submit và mọi bước sau.
 
 ## Ba ngưỡng nút
 
 | Việc | Điều kiện trên form |
 |------|---------------------|
-| **Lưu nháp** bật | được sửa, có khách, có liên hệ, ≥ 1 dòng, form dirty. Dirty tính cả file chờ upload và file chờ xóa |
+| **Lưu nháp** bật | được sửa, có khách, có liên hệ, form dirty. Dirty tính cả file chờ upload và file chờ xóa |
 | **Lưu & xử lý** bật | được sửa, có khách, có liên hệ, ≥ 1 dòng, `lineErrors` rỗng **và** không có file chờ upload/xóa |
 
-**Lưu nháp** không nhìn `lineErrors` (catalog submit); chỉ lỗi định dạng chặn khi bấm.
+**Lưu nháp** không nhìn `lineErrors` (catalog submit) và không kiểm giá trị nào khi bấm.
 
 **Lưu & xử lý** khi chưa đủ thì disabled. Tooltip *"Bạn không thể submit báo giá khi chưa đủ thông tin!"*; nếu lý do là còn file chờ thì tooltip *"Lưu nháp trước khi gửi xử lý."* Submit không đòi form dirty: bản chưa sửa vẫn gửi được nếu dữ liệu đã đủ.
 
@@ -154,9 +142,7 @@ Trong lúc đang hydrate: cả hai nút và **Hủy** khóa. Hydrate chỉ xảy
 1. Không phải Sales → banner lỗi, dừng.
 2. Không dirty → dừng im lặng.
 3. Thiếu khách hoặc liên hệ → *"Chọn khách hàng và người liên hệ."*
-4. Không có dòng → *"Thêm ít nhất một dòng sản phẩm BM02."*
-5. Lỗi định dạng (mục «Validation nháp») → banner + tô đỏ, ở lại form.
-6. Đưa job vào hàng đợi lưu nền: body **mọi SKU** (`salesBodyFromForm`, chuỗi blank thành `null`) + file chờ upload + file chờ xóa.
+4. Đưa job vào hàng đợi lưu nền (không kiểm giá trị, không đòi có dòng):  Đưa job vào hàng đợi lưu nền: body **mọi SKU** (`salesBodyFromForm`, chuỗi blank thành `null`) + file chờ upload + file chờ xóa.
 7. **Chuyển ngay** tới `homeFor(groups)` (Sales → `/dashboard`), không chờ API.
 8. Hàng đợi: tạo → `POST /quotations` rồi upload file (presign PUT cho từng file chờ, dùng mã vừa có); sửa → `PUT /quotations/{code}` song song upload file. Xóa object S3 chỉ sau khi DB thành công.
 9. Xong → toast *"Đã lưu nháp {mã}."* Lỗi → toast lỗi kèm nút **Thử lại** và **Mở nháp** (nút sau chỉ có khi đã có mã).
@@ -218,7 +204,7 @@ Có nhóm **SALES** (`viewerIsSales`) → `homeFor(groups)`. Còn lại → `/qu
 Case mới (thêm ở T11–T18):
 
 - Lưu nháp với dòng thiếu field (catalog submit) vẫn được lưu.
-- Lỗi định dạng chặn Lưu nháp, tô đỏ field sai.
+- Lưu nháp với giá trị sai khoảng/độ dài vẫn được lưu; chỉ thiếu khách/liên hệ mới chặn.
 - Chuyển trang trước khi API trả.
 - Một request chứa mọi SKU.
 - Presign PUT cho mỗi file chờ.

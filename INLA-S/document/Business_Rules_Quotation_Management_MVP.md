@@ -258,9 +258,9 @@ Quotation mới được tạo ở DRAFT.
 MUST
 Chỉ Sales Owner sửa.
 QUO-017
-Lưu nháp không yêu cầu toàn bộ field bắt buộc phải hoàn chỉnh.
+Không rule nào chặn Lưu nháp, trừ khách + liên hệ. Giá trị ngoài khoảng, độ dài, thiếu field, không có dòng vẫn lưu được. Giữ giới hạn bảo mật/hợp đồng (quyền, body, UUID, `lineNumber` duy nhất, file đính kèm, tối đa 200 dòng).
 MUST
-Validation đầy đủ khi Submit.
+Validation đầy đủ chỉ khi Submit.
 QUO-018
 Submit chỉ hợp lệ khi field bắt buộc, Customer và Contact rule đều hợp lệ.
 MUST
