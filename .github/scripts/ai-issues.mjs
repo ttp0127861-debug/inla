@@ -1,4 +1,4 @@
-// Helpers for the AI issue pipeline (Gemini or Cursor -> Claude -> Codex).
+// Helpers for the AI issue pipeline (Cursor scan -> Claude triage -> Claude Code implement).
 import { createHash } from 'node:crypto';
 import { locationProblem } from './ai-context.mjs';
 
@@ -140,17 +140,6 @@ export function parseFindings(text) {
   return items;
 }
 
-/** Gemini `generateContent` response -> array of findings. Throws when the answer is not usable. */
-export function parseGemini(raw) {
-  const response = JSON.parse(raw);
-  if (response.error) throw new Error(`Gemini error: ${JSON.stringify(response.error)}`);
-  const candidate = response.candidates?.[0];
-  if (candidate?.finishReason !== 'STOP') {
-    throw new Error(`Gemini dừng giữa chừng: ${candidate?.finishReason ?? JSON.stringify(response.promptFeedback ?? {})}`);
-  }
-  return parseFindings((candidate.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join(''));
-}
-
 /** Cursor CLI `--output-format json` result (last line) -> array of findings. Throws when the answer is not usable. */
 export function parseCursor(raw) {
   const result = JSON.parse(raw.trim().split('\n').at(-1));
@@ -176,60 +165,6 @@ export function cursorScan(call, pause) {
     if (/api key|authenticat|cannot use this model|usage limit|upgrade|unknown option/i.test(run.text)) break;
   }
   throw new Error(`Cursor lỗi:\n${last}`);
-}
-
-/** The free tier allows 20 requests a day for this model; each try is one request. */
-/** The free tier allows 20 requests a day for this model; each try is one request. */
-export const GEMINI_MODEL = 'gemini-3.8-flash';
-/** Model and wait (minutes) before each try: the preferred model first, then the fallbacks, twice each. */
-export function geminiTries(preferred) {
-  const [first, ...rest] = new Set([preferred || GEMINI_MODEL, GEMINI_MODEL, 'gemini-flash-latest']);
-  return [...[0, 2, 5].map((wait) => ({ model: first, wait })), ...rest.flatMap((model) => [5, 10].map((wait) => ({ model, wait })))];
-}
-
-/** This key cannot use the model today: unknown model, no quota, or the daily quota is used up. Waiting is useless. */
-export function isExhausted(text) {
-  return /"?code"?:\s*404\b|\blimit:\s*0\b|PerDay|daily quota|TerminalQuotaError|(?:retry in|reset after) \d+h/i.test(text);
-}
-
-/** Worth another try: overload, rate limit, server error, timeout. Bad key or bad request is not. */
-export function isTransient(text) {
-  const code = Number(/"?code"?:\s*(\d{3})\b/.exec(text)?.[1] ?? 0);
-  if (code) return code === 429 || code >= 500;
-  return /high demand|overloaded|UNAVAILABLE|RESOURCE_EXHAUSTED|curl: \(\d+\)/i.test(text);
-}
-
-/** `call(model)` -> { ok, stdout, text }. Returns the first usable findings; throws when tries run out. */
-export function scanWithRetry(call, pause, tries = geminiTries(), warn = () => {}) {
-  const exhausted = new Set();
-  let calls = 0;
-  let last = '';
-  let skipWait = false;
-  for (const { model, wait } of tries) {
-    if (exhausted.has(model)) continue;
-    if (wait && !skipWait) pause(wait, last);
-    skipWait = false;
-    const run = call(model);
-    calls += 1;
-    if (run.ok) {
-      try {
-        return { model, items: parseGemini(run.stdout) };
-      } catch (error) {
-        last = error.message;
-        continue;
-      }
-    }
-    last = run.text.trim().split('\n').slice(-12).join('\n');
-    if (isExhausted(run.text)) {
-      exhausted.add(model);
-      skipWait = true;
-      warn(model, run.text);
-    } else if (!isTransient(run.text)) {
-      throw new Error(`Gemini lỗi, không thử lại (lần ${calls}, ${model}):\n${last}`);
-    }
-  }
-  const quota = exhausted.size ? ` Model hết hạn mức, không có quyền dùng hoặc không tồn tại: ${[...exhausted].join(', ')}.` : '';
-  throw new Error(`Gemini vẫn lỗi sau ${calls} lần.${quota}\n${last}`);
 }
 
 /** Keep findings whose every cited location is a real file and line. */

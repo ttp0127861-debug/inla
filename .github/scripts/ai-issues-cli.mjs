@@ -40,54 +40,6 @@ function ensureLabels() {
 }
 
 const commands = {
-  // ---------------------------------------------------------------- Gemini
-  'gemini-prompt'(promptFile, outFile) {
-    const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));
-    const manual = (process.env.SCOPE ?? '').trim();
-    const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
-    const scan = manual ? ctx.scanOfScope(manual, tracked) : ctx.scanOfDay(ctx.scanPlan(tracked));
-    const prompt = `${readFileSync(promptFile, 'utf8')}\n${ctx.scanText(scan, tracked)}\n## Issue đã có (mở và đóng)\n${JSON.stringify(rows)}\n`;
-    console.log(`Phạm vi: ${scan.title} — ${scan.files.length} file, prompt ${Math.round(Buffer.byteLength(prompt) / 1000)} KB`);
-    writeFileSync(outFile, prompt);
-  },
-
-  'run-gemini'(promptFile, outFile) {
-    const bodyFile = `${outFile}.request`;
-    writeFileSync(
-      bodyFile,
-      JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: readFileSync(promptFile, 'utf8') }] }],
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 65536 },
-      }),
-    );
-    // One try = one request. curl, because fetch gives up after 5 minutes without an answer. The key goes through stdin.
-    const call = (model) => {
-      if (!/^[\w.-]+$/.test(model)) throw new Error(`Tên model không hợp lệ: ${model}`);
-      console.log(`Gọi Gemini (${model})...`);
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const args = ['-sS', '--max-time', '900', '--keepalive-time', '30', '--config', '-', '-H', 'Content-Type: application/json', '--data-binary', `@${bodyFile}`, '-w', '\n%{http_code}', url];
-      const run = spawnSync('curl', args, { ...opts, input: `header = "x-goog-api-key: ${process.env.GEMINI_API_KEY.trim()}"\n` });
-      if (run.error) throw run.error;
-      const cutAt = run.stdout.lastIndexOf('\n');
-      const stdout = run.stdout.slice(0, cutAt);
-      const status = run.stdout.slice(cutAt + 1).trim();
-      const ok = run.status === 0 && status === '200';
-      if (ok) console.log('Token:', JSON.stringify(/"usageMetadata":\s*(\{[\s\S]*?\n {2}\})/.exec(stdout)?.[1]?.replace(/\s+/g, ' ') ?? '?'));
-      return { ok, stdout, text: `${run.status === 0 ? `code: ${status}` : ''}\n${run.stderr}\n${stdout}` };
-    };
-    const pause = (minutes, reason) => {
-      console.log(`::warning::Gemini chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-300)}`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, minutes * 60 * 1000);
-    };
-    const { model, items } = lib.scanWithRetry(call, pause, lib.geminiTries(process.env.GEMINI_MODEL), (name, text) =>
-      console.log(`::warning::Bỏ qua ${name}: ${text.replace(/\s+/g, ' ').slice(0, 1500)}`),
-    );
-    const { kept, dropped } = lib.withEvidence(items);
-    for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
-    writeFileSync(outFile, JSON.stringify(kept));
-    console.log(`Gemini (${model}) trả về ${items.length} mục, giữ ${kept.length}.`);
-  },
-
   // ---------------------------------------------------------------- Cursor
   'cursor-prompt'(promptFile, outFile) {
     const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));

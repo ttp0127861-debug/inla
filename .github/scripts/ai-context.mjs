@@ -1,4 +1,4 @@
-// Areas of the repo: what Gemini scans each day, and which rules/skills an agent must get for a path.
+// Areas of the repo: what Cursor scans each day, and which rules/skills an agent must get for a path.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize, isAbsolute } from 'node:path';
 

@@ -12,15 +12,15 @@ on:
 
 permissions: {}
 
-# Giống Codex Implement Issues, nhưng agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
+# Agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
 # Chọn issue theo label, chỉ giữ issue có status Todo hoặc chưa có status (issue status của GitHub, như Claude Review).
 # Bắt đầu làm: gỡ label dùng để tìm ra issue, gắn `claude-working`.
 # Xử lý xong, issue giữ đúng một label trạng thái:
 #   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ; issue chuyển status In review và workflow chạy Claude Review PRs),
 #   `claude-answered` (chỉ comment kết quả, không đổi code),
 #   `claude-failed`, `manual` (cần người làm), `blocked`.
-# Như Codex, Claude được sửa terraform (trừ state/tfvars/.terraform, kiểm tra bằng fmt/init -backend=false/validate), migration và .github (trừ workflows/).
-# Khác Codex: Claude được sửa `.env*` (file bị git ignore không vào PR).
+# Claude được sửa terraform (trừ state/tfvars/.terraform, kiểm tra bằng fmt/init -backend=false/validate), migration và .github (trừ workflows/).
+# Claude được sửa `.env*` (file bị git ignore không vào PR).
 # Claude được đọc DB Neon dev bằng role chỉ đọc (secret NEON_DEV_READONLY_URL) và output terraform user chép vào
 # biến Actions (vars.QUOTATION_ATTACHMENTS_BUCKET); kết quả ghi .ai-comment.md, job publish đăng lên issue.
 # Priority: label P0 (cao nhất) .. P3, không có thì là P3; issue priority cao được chọn và làm trước.
@@ -104,7 +104,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      # Như safety-strategy drop-sudo của Codex: agent không được dùng sudo.
+      # Agent không được dùng sudo.
       - name: Drop sudo
         run: |
           sudo rm -f /etc/sudoers.d/runner
