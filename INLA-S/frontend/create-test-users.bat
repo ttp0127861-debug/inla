@@ -3,7 +3,11 @@ setlocal
 
 set AWS_PROFILE=general-admin
 set USER_POOL_ID=ap-southeast-1_2d8iwcBko
-set TEMP_PASSWORD=InlaTest@2026!
+if "%SIT_USER_PWD%"=="" (
+  echo Thieu bien moi truong SIT_USER_PWD
+  exit /b 1
+)
+set TEMP_PASSWORD=%SIT_USER_PWD%
 
 echo Creating test users...
 
