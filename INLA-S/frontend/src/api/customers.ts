@@ -174,8 +174,27 @@ export function activateCustomer(code: string): Promise<{ customer: ApiCustomer 
   return request(`${customerPath(code)}/activate`, { method: "POST" });
 }
 
-export function listContacts(code: string): Promise<{ contacts: ApiContact[] }> {
-  return request(`${customerPath(code)}/contacts?status=1&pageSize=100`);
+const LIST_PAGE_SIZE = 100;
+
+async function fetchAllPages<T>(
+  fetchPage: (page: number) => Promise<{ items: T[]; total: number }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const { items, total } = await fetchPage(page);
+    all.push(...items);
+    if (items.length === 0 || all.length >= total) return all;
+  }
+}
+
+export async function listContacts(code: string): Promise<{ contacts: ApiContact[] }> {
+  const contacts = await fetchAllPages(async (page) => {
+    const res = await request<{ contacts: ApiContact[]; total?: number }>(
+      `${customerPath(code)}/contacts${queryString({ status: 1, pageSize: LIST_PAGE_SIZE, page })}`,
+    );
+    return { items: res.contacts, total: res.total ?? res.contacts.length };
+  });
+  return { contacts };
 }
 
 export function getContact(code: string, contactId: string): Promise<{ contact: ApiContact }> {
@@ -194,8 +213,14 @@ export function deactivateContact(code: string, contactId: string): Promise<{ co
   return request(`${customerPath(code)}/contacts/${encodeURIComponent(contactId)}/deactivate`, { method: "POST" });
 }
 
-export function listSalesRelations(code: string): Promise<{ sales: ApiSalesRelation[] }> {
-  return request(`${customerPath(code)}/sales`);
+export async function listSalesRelations(code: string): Promise<{ sales: ApiSalesRelation[] }> {
+  const sales = await fetchAllPages(async (page) => {
+    const res = await request<{ sales: ApiSalesRelation[]; total?: number }>(
+      `${customerPath(code)}/sales${queryString({ pageSize: LIST_PAGE_SIZE, page })}`,
+    );
+    return { items: res.sales, total: res.total ?? res.sales.length };
+  });
+  return { sales };
 }
 
 export function addSalesRelation(code: string, salesUsername: string): Promise<{ relation: ApiSalesRelation }> {

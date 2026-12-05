@@ -67,14 +67,17 @@ describe("SaleQuoteForm — tạo KH từ drawer", () => {
   it("chọn KH mới và gán contact primary", async () => {
     listContacts.mockResolvedValue({
       contacts: [
-        { id: "ct-1", status: 1, isPrimary: true },
-        { id: "ct-2", status: 1, isPrimary: false },
+        { id: "ct-1", fullName: "Người Một", status: 1, isPrimary: true },
+        { id: "ct-2", fullName: "Người Hai", status: 1, isPrimary: false },
       ],
     });
     await openDrawer();
     fireEvent.click(await screen.findByText("created-with-contact"));
     await waitFor(() => expect(listContacts).toHaveBeenCalledWith("KH-000001"));
     expect(screen.getByDisplayValue(/Công ty Mới/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect((screen.getByRole("combobox", { name: /Người liên hệ/ }) as HTMLSelectElement).value).toBe("ct-1"),
+    );
   });
 
   it("KH không có contact vẫn được chọn", async () => {
@@ -82,5 +85,6 @@ describe("SaleQuoteForm — tạo KH từ drawer", () => {
     await openDrawer();
     fireEvent.click(await screen.findByText("created-no-contact"));
     await waitFor(() => expect(screen.getByDisplayValue(/Công ty Mới/)).toBeInTheDocument());
+    expect((screen.getByRole("combobox", { name: /Người liên hệ/ }) as HTMLSelectElement).value).toBe("");
   });
 });

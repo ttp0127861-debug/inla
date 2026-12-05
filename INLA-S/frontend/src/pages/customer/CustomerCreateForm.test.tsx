@@ -1,0 +1,86 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CustomerCreateForm } from "./CustomerCreateForm";
+
+const api = vi.hoisted(() => ({
+  createCustomer: vi.fn(),
+  listContacts: vi.fn(),
+}));
+const customer = { id: "c1", code: "KH-000001", name: "Công ty A", status: 1 };
+
+vi.mock("../../api/customers", () => ({
+  addSalesRelation: vi.fn(),
+  createCustomer: (...a: unknown[]) => api.createCustomer(...a),
+  listContacts: (...a: unknown[]) => api.listContacts(...a),
+  listCustomers: () => Promise.resolve({ customers: [] }),
+  customersErrorMessage: (e: unknown) => String(e),
+  CustomersApiError: class CustomersApiError extends Error {},
+}));
+vi.mock("../../api/users", () => ({ listUsers: () => Promise.resolve({ users: [] }) }));
+vi.mock("../../auth/AuthContext", () => ({
+  useAuth: () => ({ user: { groups: ["SALES"], role: "SALES", username: "s" } }),
+}));
+
+function fillAndSave(withContact: boolean) {
+  fireEvent.change(screen.getByPlaceholderText("Nhập tên khách hàng"), { target: { value: "Công ty A" } });
+  fireEvent.change(screen.getByPlaceholderText("Nhập mã số thuế"), { target: { value: "0123456789" } });
+  for (const input of screen.getAllByPlaceholderText("Nhập số điện thoại")) {
+    fireEvent.change(input, { target: { value: "0901234567" } });
+  }
+  fireEvent.change(screen.getByPlaceholderText("Nhập Tỉnh/Thành phố"), { target: { value: "Hà Nội" } });
+  if (withContact) {
+    fireEvent.change(screen.getAllByLabelText(/Họ và tên/)[0]!, { target: { value: "Nguyễn Văn A" } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: /^Lưu/ }));
+}
+
+describe("CustomerCreateForm — contact primary sau khi tạo", () => {
+  beforeEach(() => {
+    api.createCustomer.mockReset().mockResolvedValue({ customer });
+    api.listContacts.mockReset();
+  });
+  afterEach(cleanup);
+
+  it("embedded có contact: onSuccess nhận id contact primary", async () => {
+    api.listContacts.mockResolvedValue({
+      contacts: [
+        { id: "ct-2", status: 1, isPrimary: false },
+        { id: "ct-1", status: 1, isPrimary: true },
+      ],
+    });
+    const onSuccess = vi.fn();
+    render(<CustomerCreateForm embedded onSuccess={onSuccess} onCancel={() => {}} />);
+    fillAndSave(true);
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(customer, "ct-1"));
+    expect(api.listContacts).toHaveBeenCalledWith("KH-000001");
+  });
+
+  it("không có primary thì lấy contact active đầu tiên", async () => {
+    api.listContacts.mockResolvedValue({
+      contacts: [
+        { id: "ct-0", status: 0, isPrimary: false },
+        { id: "ct-3", status: 1, isPrimary: false },
+      ],
+    });
+    const onSuccess = vi.fn();
+    render(<CustomerCreateForm embedded onSuccess={onSuccess} onCancel={() => {}} />);
+    fillAndSave(true);
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(customer, "ct-3"));
+  });
+
+  it("listContacts lỗi: vẫn onSuccess(customer, undefined)", async () => {
+    api.listContacts.mockRejectedValue(new Error("boom"));
+    const onSuccess = vi.fn();
+    render(<CustomerCreateForm embedded onSuccess={onSuccess} onCancel={() => {}} />);
+    fillAndSave(true);
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(customer, undefined));
+  });
+
+  it("không embedded: không gọi listContacts", async () => {
+    const onSuccess = vi.fn();
+    render(<CustomerCreateForm onSuccess={onSuccess} onCancel={() => {}} />);
+    fillAndSave(true);
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(customer, undefined));
+    expect(api.listContacts).not.toHaveBeenCalled();
+  });
+});
