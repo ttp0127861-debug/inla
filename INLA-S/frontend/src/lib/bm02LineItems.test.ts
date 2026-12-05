@@ -227,6 +227,18 @@ describe("lineItemsToInput", () => {
     expect(inputs[0]?.paperStructureNote).toBe("Kraft\nMedium\nLót");
   });
 });
+describe("lineItemsToInput lọt lòng/phủ bì một phần", () => {
+  it("giữ từng chiều lọt lòng khi chỉ nhập 1–2 ô", () => {
+    const row = { ...validBm02Row(1), innerLengthMm: "100", innerWidthMm: "", innerHeightMm: "" };
+    const [out] = lineItemsToInput([row]);
+    expect(out?.innerLengthMm).toBe(100);
+    expect(out?.innerWidthMm).toBeUndefined();
+    const [two] = lineItemsToInput([{ ...row, innerWidthMm: "50" }]);
+    expect(two?.innerLengthMm).toBe(100);
+    expect(two?.innerWidthMm).toBe(50);
+    expect(two?.innerHeightMm).toBeUndefined();
+  });
+});
 describe("lineItemsToDraftInput", () => {
   it("giữ lineNumber, SL trống là null", () => {
     const rows = [1, 3, 7].map((n) => emptyBm02LineItemDraft(n));

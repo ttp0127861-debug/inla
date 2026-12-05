@@ -362,10 +362,6 @@ export function isValidLayerCount(raw: string): boolean {
   return bm02LayerCount(raw) != null;
 }
 
-function tripletFull(l: string, w: string, h: string): boolean {
-  return numPositive(l) != null && numPositive(w) != null && numPositive(h) != null;
-}
-
 export function isNestedQuotationLineItem(
   item: QuotationDetailLineItem,
 ): item is QuotationLineItem {
@@ -900,17 +896,18 @@ export function lineItemsToDraftInput(rows: Bm02LineItemDraft[]): DraftLineItemI
 
 export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInput[] {
   return drafts.map((row) => {
-    const innerFull = tripletFull(row.innerLengthMm, row.innerWidthMm, row.innerHeightMm);
-    const outerFull = tripletFull(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm);
-    const innerL = innerFull ? numPositive(row.innerLengthMm)! : null;
-    const innerW = innerFull ? numPositive(row.innerWidthMm)! : null;
-    const innerH = innerFull ? numPositive(row.innerHeightMm)! : null;
-    const outerL = outerFull ? numPositive(row.outerLengthMm)! : null;
-    const outerW = outerFull ? numPositive(row.outerWidthMm)! : null;
-    const outerH = outerFull ? numPositive(row.outerHeightMm)! : null;
-  const lengthMm = innerFull ? innerL! : outerL!;
-  const widthMm = innerFull ? innerW! : outerW!;
-  const heightMm = innerFull ? innerH! : outerH!;
+    // Mỗi chiều lọt lòng/phủ bì giữ độc lập: nhập 1–2 ô vẫn hiển thị đúng ô đã nhập.
+    const innerL = numPositive(row.innerLengthMm);
+    const innerW = numPositive(row.innerWidthMm);
+    const innerH = numPositive(row.innerHeightMm);
+    const outerL = numPositive(row.outerLengthMm);
+    const outerW = numPositive(row.outerWidthMm);
+    const outerH = numPositive(row.outerHeightMm);
+    const innerFull = innerL != null && innerW != null && innerH != null;
+    // Giữ null khi chưa nhập chiều nào (hành vi cũ, test hiện có dựa vào).
+    const lengthMm = (innerFull ? innerL : (innerL ?? outerL)) as number;
+    const widthMm = (innerFull ? innerW : (innerW ?? outerW)) as number;
+    const heightMm = (innerFull ? innerH : (innerH ?? outerH)) as number;
 
     return {
       lineNumber: row.lineNumber,
