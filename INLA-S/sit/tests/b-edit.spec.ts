@@ -26,10 +26,12 @@ import {
   submitButton,
 } from "../lib/app.ts";
 import { MB, makeFile } from "../lib/files.ts";
-import { isS3Host, s3Key } from "../lib/net.ts";
+import { isApiHost, isS3Host, s3Key } from "../lib/net.ts";
 
 /** Chỉ request S3 tới object của báo giá (không chặn API Gateway). */
 const s3Object = (url: URL) => isS3Host(url.hostname) && url.pathname.includes("/quotations/");
+/** `PUT /quotations/{code}` (cùng path với GET; handler lọc theo method). */
+const isDraftPut = (code: string) => (url: URL) => isApiHost(url.hostname) && url.pathname.endsWith(`/quotations/${code}`);
 
 /**
  * Một nháp dùng chung, các bước chạy nối tiếp: L1 có b1.png, L2 có b2.png, L3 không file.
@@ -110,24 +112,68 @@ test.describe("B. Sửa nháp", () => {
     expect(await readLineSales(page, code, 3)).toEqual({ status: 200, files: [] });
   });
 
-  test("B4 (T19 7) xóa ảnh + thêm ảnh mới: PUT DB và upload song song, S3 DELETE sau khi DB 200, ảnh cũ bị xóa mềm", async ({ page, net }) => {
+  test("B4b (T19 7) PUT DB lỗi: không presign, không upload, không DELETE S3; DB và file cũ nguyên vẹn", async ({ page, net }) => {
+    await openEdit(page, code);
+    await expandLine(page, 0);
+    await page.getByRole("listitem").filter({ hasText: "b1.png" }).getByRole("button", { name: "Xóa" }).click();
+    await attachToOpenLine(page, [makeFile("b1-new.png")]);
+    // PUT không tới server: trả 500 ngay tại trình duyệt.
+    const putMatcher = isDraftPut(code);
+    await page.route(putMatcher, (route) =>
+      route.request().method() === "PUT"
+        ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "boom" } }) })
+        : route.continue(),
+    );
+    const mark = net.mark();
+    await saveDraftButton(page).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    // Toast lỗi = job đã kết thúc (DB lỗi thì dừng, không còn bước nào chạy sau), nên kiểm "không có request" là tất định.
+    await expect(page.getByRole("button", { name: "Thử lại" }).first()).toBeVisible({ timeout: 30_000 });
+    expect(net.api("PUT", new RegExp(`/quotations/${code}$`), mark)).toHaveLength(1);
+    expect(net.api("POST", /\/storage\/presign$/, mark), "DB lỗi: không presign put/delete nào").toHaveLength(0);
+    expect(net.since(mark).filter((e) => isS3Host(e.url.hostname)), "DB lỗi: không request S3 nào").toHaveLength(0);
+    await page.unroute(putMatcher);
+    // Không có request S3 nào (ở trên) nên không thể có object mồ côi; DB cũng không có dòng attachment mới.
+    expect(await readLineSales(page, code, 1)).toEqual({ status: 200, files: ["b1.png"] });
+    expect(await objectStatus(page, `quotations/${code}/1/sales/b1.png`)).toBe(200);
+    expect(
+      (await apiCall(page, "POST", "/storage/presign", { action: "get", bucket: ATTACHMENTS_BUCKET, objectKey: `quotations/${code}/1/sales/b1-new.png` })).status,
+      "không có dòng attachment b1-new.png: presign get → 404",
+    ).toBe(404);
+  });
+
+  test("B4 (T19 7) xóa ảnh + thêm ảnh mới: PUT DB xong mới upload và DELETE S3, ảnh cũ bị xóa mềm", async ({ page, net }) => {
     await openEdit(page, code);
     await expandLine(page, 0);
     const card = page.getByRole("listitem").filter({ hasText: "b1.png" });
     await card.getByRole("button", { name: "Xóa" }).click();
     await attachToOpenLine(page, [makeFile("b1-new.png")]);
+    // Server xử lý PUT xong (DB đã commit) nhưng phản hồi bị giữ thêm 2 giây mới trả cho trình duyệt.
+    // Frontend tuần tự thì không request presign/S3 nào bắt đầu trước khi nhận phản hồi, dù giữ bao lâu: test luôn xanh.
+    // Nếu frontend quay lại chạy song song, presign phát cùng lúc với PUT nên chắc chắn rơi vào khoảng bị giữ: test đỏ.
+    const putMatcher = isDraftPut(code);
+    await page.route(putMatcher, async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      const response = await route.fetch();
+      await new Promise((r) => setTimeout(r, 2000));
+      await route.fulfill({ response });
+    });
     const mark = net.mark();
     await saveDraftAndWait(page);
-    const put = net.api("PUT", new RegExp(`/quotations/${code}$`), mark)[0]!;
+    await page.unroute(putMatcher);
+    const put = net.api("PUT", new RegExp(`/quotations/${code}$`), mark);
+    expect(put).toHaveLength(1);
+    expect(put[0]!.status).toBe(200);
+    const putEnd = put[0]!.endSeq!;
     const presign = net.presign("put", mark);
     const s3Put = net.s3("PUT", mark);
     const s3Del = net.s3("DELETE", mark);
-    expect(put.status).toBe(200);
     expect(s3Put.map(s3Key)).toEqual([`quotations/${code}/1/sales/b1-new.png`]);
-    expect(presign[0]!.seq < put.endSeq!, "upload (presign) bắt đầu trước khi PUT DB xong, tức chạy song song").toBe(true);
     expect(s3Del.map(s3Key)).toEqual([`quotations/${code}/1/sales/b1.png`]);
-    expect(s3Del[0]!.seq > put.endSeq!, "S3 DELETE chỉ chạy sau khi PUT DB trả 200").toBe(true);
     expect([200, 204]).toContain(s3Del[0]!.status);
+    const storage = [...net.api("POST", /\/storage\/presign$/, mark), ...s3Put, ...s3Del];
+    expect(storage.filter((e) => e.seq < putEnd).map((e) => `${e.method} ${e.url.pathname}`), "presign/S3 chỉ bắt đầu sau khi PUT DB trả 200").toEqual([]);
+    expect(presign).toHaveLength(1);
 
     await openEdit(page, code);
     await expandLine(page, 0);

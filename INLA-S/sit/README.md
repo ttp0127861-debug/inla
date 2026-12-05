@@ -60,7 +60,7 @@ Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F
 | 4. Thiếu khách / liên hệ; giá trị sai rule vẫn lưu | A5, A6, A7 (ô SL chỉ nhận số), A8 (SL 0, tên > 500 ký tự: vẫn lưu, giá trị được giữ) |
 | 5. Mở dòng: 1 GET sales, 0 GET attachments | B1 |
 | 6. Dòng không mở: `includesSalesDetail:false`, sales còn | B3 |
-| 7. Thay ảnh: song song, DELETE sau PUT 200, ảnh cũ xóa mềm | B4 |
+| 7. Thay ảnh: PUT DB xong mới presign/upload và DELETE S3 (tuần tự), ảnh cũ xóa mềm; PUT lỗi thì không request S3 nào | B4 (giữ phản hồi PUT 2 giây để chứng minh không có request S3 bắt đầu trước), B4b (PUT 500) |
 | 8. Xóa rồi chọn lại cùng tên: không DELETE | B5, B5b |
 | 9. Xóa dòng đã mở + thêm dòng: lineNumber 4, line/attachment/object dòng 2 không còn | B6 |
 | 10. Xóa dòng chưa mở: line/attachment không còn, object còn (GAP) | B7 |

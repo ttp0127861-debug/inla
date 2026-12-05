@@ -142,7 +142,7 @@ Trong lúc đang hydrate: cả hai nút và **Hủy** khóa. Hydrate chỉ xảy
 3. Thiếu khách hoặc liên hệ → *"Chọn khách hàng và người liên hệ."*
 4. Đưa job vào hàng đợi lưu nền (không kiểm giá trị, không đòi có dòng): body **mọi SKU** (`salesBodyFromForm`, chuỗi blank thành `null`) + file chờ upload + file chờ xóa.
 5. **Chuyển ngay** tới `homeFor(groups)` (Sales → `/dashboard`), không chờ API.
-6. Hàng đợi: tạo → `POST /quotations` rồi upload file (presign PUT cho từng file chờ, dùng mã vừa có); sửa → `PUT /quotations/{code}` song song upload file. Xóa object S3 chỉ sau khi DB thành công.
+6. Hàng đợi: tạo → `POST /quotations` rồi upload file (presign PUT cho từng file chờ, dùng mã vừa có); sửa → `PUT /quotations/{code}` trước, **chỉ khi PUT thành công** mới upload file và xóa object S3 (tuần tự, không song song: PUT lỗi thì không để lại object mồ côi trên S3; issue #127). PUT lỗi → không presign, không upload, không xóa; **Thử lại** chạy lại từ PUT. Upload lỗi → **Thử lại** chỉ upload lại file lỗi, không PUT lại.
 7. Xong → toast *"Đã lưu nháp {mã}."* Lỗi → toast lỗi kèm nút **Thử lại** và **Mở nháp** (nút sau chỉ có khi đã có mã).
 8. Đóng hoặc tải lại tab khi còn job → trình duyệt hỏi xác nhận.
 

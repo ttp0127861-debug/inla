@@ -64,7 +64,7 @@ Cùng các check và hàng đợi với create ([QUO-02](../02/validations.md), 
 
 ## Upload
 
-Theo mục «Đính kèm file trên form nháp» của [QUO-02](../02/validations.md): chọn file chỉ vào danh sách chờ; upload chạy trong hàng đợi, song song với `PUT /quotations/{code}`.
+Theo mục «Đính kèm file trên form nháp» của [QUO-02](../02/validations.md): chọn file chỉ vào danh sách chờ; upload chạy trong hàng đợi, **sau khi** `PUT /quotations/{code}` thành công (tuần tự; PUT lỗi thì không upload, không xóa object S3).
 
 ## Test cover edit
 
