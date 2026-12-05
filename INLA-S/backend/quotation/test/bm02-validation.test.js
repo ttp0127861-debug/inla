@@ -30,6 +30,9 @@ function baseSubmitRow(overrides = {}) {
     box_category: "Thùng nắp đối khẩu",
     box_style: "Dán",
     paper_structure_note: "3 lớp sóng B",
+    paper_structure_1: "A",
+    paper_structure_2: "B",
+    paper_structure_3: "C",
     product_weight_g: 12000,
     burst_with_driver_note: "14",
     compression_strength_note: "8",
@@ -227,4 +230,19 @@ test("validateSalesLineRow: outerCoatingSpec is required with outerCoating", () 
   for (const outer_coating_spec of [null, "   "]) {
     assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ outer_coating_spec }))), /outerCoatingSpec/);
   }
+});
+
+test("validateSalesLineRow: paper layers must be 1..layerCount (gap in the middle)", () => {
+  const err = validateSalesLineRow(baseSubmitRow({ paper_structure_2: null }));
+  assert.match(messageOf(err), /paperStructure2 is required/);
+});
+
+test("validateSalesLineRow: paper layer beyond layerCount rejected", () => {
+  const err = validateSalesLineRow(baseSubmitRow({ paper_structure_4: "X" }));
+  assert.match(messageOf(err), /paperStructure4 must be empty/);
+});
+
+test("validateSalesLineRow: blank paper layer counts as missing", () => {
+  const err = validateSalesLineRow(baseSubmitRow({ paper_structure_3: "  " }));
+  assert.match(messageOf(err), /paperStructure3 is required/);
 });

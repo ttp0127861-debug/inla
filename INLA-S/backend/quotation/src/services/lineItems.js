@@ -69,8 +69,16 @@ function validateSalesLineRow(row) {
   if (!nonEmptyText(row.box_style)) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires boxStyle.");
   }
-  if (!nonEmptyText(row.paper_structure_note)) {
-    return fail(400, "VALIDATION_ERROR", "Each line item requires paperStructureNote.");
+  // Paper layers 1..layerCount filled, layerCount+1..7 empty (blank = null) — same as DB trigger 043.
+  const layers = Number(row.layer_count);
+  for (let i = 1; i <= 7; i += 1) {
+    const filled = nonEmptyText(row[`paper_structure_${i}`]);
+    if (i <= layers && !filled) {
+      return fail(400, "VALIDATION_ERROR", `paperStructure${i} is required for layerCount ${layers}.`);
+    }
+    if (i > layers && filled) {
+      return fail(400, "VALIDATION_ERROR", `paperStructure${i} must be empty for layerCount ${layers}.`);
+    }
   }
   if (row.product_weight_g == null || Number(row.product_weight_g) <= 0) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires productWeightG > 0.");
