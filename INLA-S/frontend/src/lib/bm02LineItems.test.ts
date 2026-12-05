@@ -280,6 +280,19 @@ describe("hiển thị lọt lòng/phủ bì một phần", () => {
     expect(out?.innerWidthMm).toBeUndefined();
   });
 });
+describe("productionVolumeUnit /đơn hàng", () => {
+  it("giữ /đơn hàng khi map từ API và khi dựng input lưu nháp", () => {
+    const draft = bm02LineItemFromApi({
+      lineNumber: 1,
+      productionVolume: 1000,
+      productionVolumeUnit: "/đơn hàng",
+    } as QuotationDetailLineItem);
+    expect(draft.productionVolumeUnit).toBe("/đơn hàng");
+    const [out] = lineItemsToDraftInput([draft]);
+    expect(out!.productionVolumeUnit).toBe("/đơn hàng");
+  });
+});
+
 describe("lineItemsToDraftInput", () => {
   it("giữ lineNumber, SL trống là null", () => {
     const rows = [1, 3, 7].map((n) => emptyBm02LineItemDraft(n));

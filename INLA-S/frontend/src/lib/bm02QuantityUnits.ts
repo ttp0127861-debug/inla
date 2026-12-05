@@ -3,7 +3,7 @@
 export const QUANTITY_UNIT_VALUES = ["/đơn hàng", "/tuần", "/tháng", "/quý"] as const;
 export type QuantityUnit = (typeof QUANTITY_UNIT_VALUES)[number];
 
-export const PRODUCTION_VOLUME_UNIT_VALUES = ["/tháng", "/quý", "/năm"] as const;
+export const PRODUCTION_VOLUME_UNIT_VALUES = ["/đơn hàng", "/tháng", "/quý", "/năm"] as const;
 export type ProductionVolumeUnit = (typeof PRODUCTION_VOLUME_UNIT_VALUES)[number];
 
 export const DEFAULT_QUANTITY_UNIT: QuantityUnit = "/đơn hàng";
