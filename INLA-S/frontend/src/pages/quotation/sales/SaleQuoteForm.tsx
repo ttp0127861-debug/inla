@@ -12,6 +12,7 @@ import {
 import {
   createQuotation,
   getQuotation,
+  QuotationsApiError,
   quotationsErrorMessage,
   submitQuotation,
   updateQuotationDraft,
@@ -91,6 +92,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const submitCreatedCodeRef = useRef<string | null>(null);
   /** `clientRequestId` của POST trong «Lưu & xử lý»: giữ đến khi POST thành công, để mất phản hồi cũng không tạo trùng. */
   const submitCreateRequestIdRef = useRef<string | null>(null);
+  /** Đã gửi lệnh submit mà chưa nhận phản hồi thành công: lần bấm lại gặp 409 có thể do server đã nhận submit trước. */
+  const submitSentRef = useRef(false);
 
   const canMutate = canSalesEditDraft(user);
   const navigateApiError = useQuotationApiNavigation();
@@ -364,8 +367,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     if (lineErrors.length) return;
     setPending(true);
     setError(null);
+    let code = editCode;
     try {
-      let code = editCode;
       if (mode === "create") {
         code = submitCreatedCodeRef.current;
         if (code) {
@@ -380,9 +383,18 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         await updateQuotationDraft(editCode, salesBodyFromForm(form));
       }
       if (!code) return;
+      submitSentRef.current = true;
       const submitted = await submitQuotation(code);
       navigate(quoteHref(submitted.quotation.code));
     } catch (submitError: unknown) {
+      // 409 sau khi đã gửi submit (mất phản hồi): báo giá không còn là nháp thì coi là thành công.
+      if (submitSentRef.current && code && submitError instanceof QuotationsApiError && submitError.status === 409) {
+        const current = await getQuotation(code).catch(() => null);
+        if (current && current.quotation.workflowStatus !== "draft") {
+          navigate(quoteHref(code));
+          return;
+        }
+      }
       setError(quotationsErrorMessage(submitError));
     } finally {
       setPending(false);
