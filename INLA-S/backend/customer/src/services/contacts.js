@@ -143,7 +143,11 @@ async function updateContact(event, customerId, contactId, data, existing) {
       );
     }
     const staysPrimary = existing.isPrimary && data.isPrimary !== false;
-    if (staysPrimary && (await customerHasPrimaryContact(data.customerId, contactId))) {
+    if (
+      staysPrimary &&
+      data.isPrimary !== true &&
+      (await customerHasPrimaryContact(data.customerId, contactId))
+    ) {
       throw conflict("Target customer already has a primary contact.");
     }
   }
