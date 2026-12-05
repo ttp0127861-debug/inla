@@ -117,14 +117,11 @@ export type WorkflowCycle = {
 
 export type InkCoverageBand = "le_30" | "le_50" | "le_70" | "le_100";
 
-/** Cycle-level Sales header — carton spec lives on `lineItems` (OpenAPI `SalesData`). */
+/**
+ * Cycle-level legacy carton fields (OpenAPI `SalesData`) — carton spec lives on `lineItems`.
+ * Không có header text (ghi chú, mô tả in, nơi/thời gian giao, yêu cầu bổ sung): khách hàng đã bỏ header BM02.
+ */
 export type SalesData = {
-  salesNote?: string | null;
-  deliveryLocation?: string | null;
-  desiredDeliveryTime?: string | null;
-  additionalRequirements?: string | null;
-  /** Cycle-level print description (SAL-19); OpenAPI marks deprecated vs line grid. */
-  printingDescription?: string | null;
   updatedAt?: string;
   /** @deprecated Legacy single-row carton — use `lineItems`. */
   boxType?: string | null;
@@ -790,11 +787,6 @@ export type QuotationDraftSaveBody = {
   customerId: string;
   contactId: string;
   lineItems: DraftLineItemInput[];
-  salesNote?: string | null;
-  deliveryLocation?: string | null;
-  desiredDeliveryTime?: string | null;
-  additionalRequirements?: string | null;
-  printingDescription?: string | null;
   /** Chỉ POST: UUID chống tạo trùng; gửi lại đúng giá trị khi Thử lại → backend trả nháp đã tạo. */
   clientRequestId?: string;
 };

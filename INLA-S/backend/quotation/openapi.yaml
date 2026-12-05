@@ -362,9 +362,7 @@ paths:
         - Khoảng: kích thước trong/ngoài đã nhập > 0; `bundlesPerPallet` ≥ 1 khi nhập (bắt buộc khi xếp pallet có đai).
         - Cặp cờ: pallet có đai / không đai, màng co / không màng co không cùng bật.
         - Độ dài: itemName 500, fgCode 100, fluteType 100, boxCategory/boxStyle 200, paperStructure 500/lớp,
-          laminationSpec/outerCoating/outerCoatingSpec/deliveryLocation 500, burst/compression 2000, salesLineNote 4000;
-          header chu kỳ printingDescription 4000, deliveryLocation 500, desiredDeliveryTime 200, salesNote 4000,
-          additionalRequirements 4000.
+          laminationSpec/outerCoating/outerCoatingSpec/deliveryLocation 500, burst/compression 2000, salesLineNote 4000.
         Trigger DB `043` kiểm lại khi commit; vi phạm từ DB cũng trả 400 (không 500).
       requestBody:
         content:
@@ -1280,7 +1278,9 @@ components:
     SalesData:
       type: object
       description: |
-        Cycle-level Sales header (delivery location, notes, legacy optional carton fields).
+        Cycle-level legacy optional carton fields. No Sales header text (note, printing description, delivery place/time,
+        additional requirements): the customer removed the BM02 header from the software (migration 049).
+        Notes and delivery place are per line (`salesLineNote`, `deliveryLocation`).
         Carton spec for submit is validated on **lineItems** (PRICE-FORMAT / LIN-02…08), not single-row SAL dimensions.
       properties:
         boxType:
@@ -1311,9 +1311,6 @@ components:
         productLoadKg:
           type: number
           deprecated: true
-        printingDescription:
-          type: string
-          deprecated: true
         printColorCount:
           type: integer
           deprecated: true
@@ -1323,14 +1320,6 @@ components:
         quantityPieces:
           type: integer
           deprecated: true
-        deliveryLocation:
-          type: string
-        desiredDeliveryTime:
-          type: string
-        salesNote:
-          type: string
-        additionalRequirements:
-          type: string
     InkCoverageBand:
       type: string
       enum: [le_30, le_50, le_70, le_100]
@@ -1898,15 +1887,12 @@ components:
         **Giới hạn hợp đồng vẫn trả 400:** body là object, UUID sai, `lineNumber` không nguyên ≥ 1 hoặc trùng, > 200 dòng,
         file đính kèm sai luật, **sai kiểu** (chữ cho trường số, số lẻ cho trường nguyên, object cho trường chữ, ký tự NUL,
         `inkCoverageBand` ngoài enum vì cột DB là enum, giá trị vượt kiểu cột).
-        Field trống/`null`/chỉ khoảng trắng được lưu NULL. Field header vắng = giữ nguyên, `null` = xóa.
+        Field trống/`null`/chỉ khoảng trắng được lưu NULL.
+        Không có field header chu kỳ (ghi chú, mô tả in, nơi/thời gian giao, yêu cầu bổ sung): đã bỏ theo quyết định khách hàng
+        (migration 049); ghi chú và nơi giao nhập theo dòng. Field lạ trong body bị bỏ qua.
       properties:
         customerId: { type: string, format: uuid }
         contactId: { type: string, format: uuid }
-        printingDescription: { type: string, nullable: true }
-        deliveryLocation: { type: string, nullable: true }
-        desiredDeliveryTime: { type: string, nullable: true }
-        salesNote: { type: string, nullable: true }
-        additionalRequirements: { type: string, nullable: true }
         clientRequestId:
           type: string
           format: uuid

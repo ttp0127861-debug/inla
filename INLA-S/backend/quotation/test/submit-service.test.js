@@ -16,14 +16,12 @@ let lineValidator;
 let custErr;
 let statusRows;
 let txError;
-let headerRow;
 
 const stub = {
   query: async (text, params) => {
     queries.push({ text, params });
     if (/FROM workflow_cycles WHERE id = \$1/.test(text)) return { rows: cycleRow ? [cycleRow] : [] };
     if (/FROM quotation_revisions/.test(text)) return { rows: [{ n: 1 }] };
-    if (/FROM quotation_sales_data/.test(text)) return { rows: headerRow ? [headerRow] : [] };
     return { rows: [] };
   },
   runWithRequestContext: async (_event, fn) => {
@@ -110,7 +108,6 @@ function setup() {
   custErr = null;
   statusRows = [{ quotation_code: CODE }];
   txError = null;
-  headerRow = null;
 }
 
 function errorOf(res) {
@@ -260,15 +257,14 @@ test("dòng không hợp lệ (validator thật, thiếu tên hàng) → 400", a
   assert.equal(txnCalls.length, 0);
 });
 
-test("header chu kỳ quá độ dài (trước đây chặn ở Lưu nháp) → 400, không mở transaction", async () => {
+test("submit không đọc header chu kỳ quotation_sales_data (5 field header đã bỏ, migration 049)", async () => {
   setup();
-  headerRow = { desired_delivery_time: "x".repeat(201) };
   const res = await submitQuotation(event, draftRow(), {});
-  assert.equal(res.statusCode, 400);
-  assert.match(errorOf(res).message, /desiredDeliveryTime/);
-  assert.equal(txnCalls.length, 0);
-  const q = queries.find((x) => /FROM quotation_sales_data/.test(x.text));
-  assert.deepEqual(q.params, [CYCLE]);
+  assert.equal(res.statusCode, undefined);
+  assert.equal(queries.some((x) => /quotation_sales_data/.test(x.text)), false);
+  for (const col of ["sales_note", "printing_description", "delivery_location", "desired_delivery_time", "additional_requirements"]) {
+    assert.equal(queries.some((x) => x.text.includes(col)), false, col);
+  }
 });
 
 test("UPDATE snapshot + trạng thái trả 0 dòng (đã rời draft) → 409", async () => {

@@ -100,7 +100,7 @@ Ngoài T19:
 | H1 | Không token: tạo, sửa, xóa, đọc, presign → 401 |
 | H2 | Token giả → 401 |
 | H3 | 32 body sai → 400, không tạo nháp: body không phải object; thiếu/sai uuid `customerId`, `contactId`; `lineItems` thiếu, không phải mảng, quá 200 dòng; `lineNumber` 0, âm, chữ, trùng; `includesSalesDetail` sai kiểu; file: quá 5, trùng tên, size 0/thập phân/quá 50 MB, `.gif`, `.exe`, mime lệch đuôi, thiếu mime, tên có `/`, `..`, rỗng, dấu cách, `--`, bắt đầu `.`, quá 120 ký tự |
-| H3b | `salesNote` > 4000 và `itemName` > 500 ký tự vẫn lưu 201, giá trị được giữ |
+| H3b | `salesLineNote` (ghi chú theo dòng) > 4000 và `itemName` > 500 ký tự vẫn lưu 201, giá trị được giữ |
 | H4 | Khách không tồn tại, liên hệ không tồn tại, liên hệ của khách khác, khách không thuộc Sales → 400, không tạo nháp |
 | H5 | Mã sai định dạng → 400; mã không tồn tại → 404 (GET, PUT, DELETE, GET sales) |
 | H6 | PUT body sai trên nháp thật → 400, nháp không đổi; xóa rồi xóa lại / sửa / đọc → 404 |

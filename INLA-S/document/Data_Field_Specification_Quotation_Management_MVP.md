@@ -161,6 +161,9 @@ System
 Tính động từ deadline.
 
 3. Dữ liệu Sales nhập
+
+> **Không follow phần header của template BM02 (quyết định khách hàng, 2026-12-06).** Form BM02 (`document/reference/BM02-QT01-BH/`) là mẫu khách hàng dùng trước đây; khi thiết kế phần mềm, khách hàng yêu cầu bỏ phần header vì không còn cần thiết. Báo giá **không có** ghi chú yêu cầu chung (SAL-03 `salesNote`), nội dung in chung (SAL-19 `printingDescription`), địa điểm giao (SAL-23), thời gian mong muốn (SAL-24) hay yêu cầu khác (SAL-25) ở mức báo giá/chu kỳ: không có trên UI, API, hay DB (migration `049`). Ghi chú và nơi giao nhập **theo từng dòng** (LIN-09s `salesLineNote`, LIN-14 `deliveryLocation`).
+
 3.1 Thông tin chung của báo giá
 ID
 Label UI
@@ -186,14 +189,6 @@ Search Select
 Liên hệ chính
 Sales Owner
 Doanh nghiệp bắt buộc; Cá nhân có thể dùng chính Customer.
-SAL-03
-Ghi chú yêu cầu
-salesNote
-Textarea
-Không
-Trống
-Sales Owner
-Trim; độ dài tối đa sẽ chốt ở API spec.
 SAL-04
 Lý do gửi lại
 resubmitReason
@@ -230,7 +225,7 @@ Map BM02 “Số …/YCBG”; lưu `quotation_sales_data.customer_request_no`.
 3.2 Thông tin sản phẩm thùng carton (per line — BM02)
 **Source of truth chi tiết cột:** `document/annex/BM02-field-map.md` và `document/reference/BM02-QT01-BH/`.
 
-Các ID SAL-10…22 **mức quotation đơn** được **thay bằng line item** (LIN-*) khi tạo báo giá. Chỉ giữ header cycle: SAL-19 `printingDescription`, SAL-23/24 có thể lặp lại mức cycle **hoặc** per line `delivery_location` (LIN-14) — MVP: **per line** theo BM02.
+Các ID SAL-10…22 **mức quotation đơn** được **thay bằng line item** (LIN-*) khi tạo báo giá. Không có header chu kỳ: SAL-19, SAL-23, SAL-24, SAL-25 đã bỏ (xem ghi chú đầu mục 3); nơi giao chỉ có theo dòng (LIN-14 `delivery_location`).
 
 Bảng dòng bắt buộc Submit (tối thiểu): `itemName`, `fluteType`, `layerCount`, `quantity`, và **inner** hoặc **outer** (3 kích thước mm > 0).
 
@@ -317,14 +312,6 @@ Có
 Trống
 Sales Owner
 Số > 0.
-SAL-19
-Nội dung in ấn
-printingDescription
-Textarea
-Có
-Trống
-Sales Owner
-Ví dụ: Logo 1 màu đen, 2 mặt.
 SAL-20
 Số màu in
 printColorCount
@@ -349,30 +336,6 @@ Có
 Trống
 Sales Owner
 Số nguyên > 0; 1 piece = 1 thùng.
-SAL-23
-Địa điểm giao hàng
-deliveryLocation
-Text/Textarea
-Có
-Trống
-Sales Owner
-Không chỉ whitespace.
-SAL-24
-Thời gian mong muốn
-desiredDeliveryTime
-Date/Month/Text
-Có
-Trống
-Sales Owner
-Mẫu: Trong tháng 11/2026; widget cuối sẽ chốt ở UI spec.
-SAL-25
-Yêu cầu khác
-additionalRequirements
-Textarea
-Không
-Trống
-Sales Owner
-Thông tin bổ sung.
 
 Sales được lưu Draft khi form chưa hoàn chỉnh. Toàn bộ trường bắt buộc chỉ được enforce đầy đủ khi Submit. Sau Submit, các trường Sales chuyển read-only cho tới khi một cycle Re-submit mới được chuẩn bị.
 
@@ -1320,7 +1283,7 @@ DF-OPEN-01
 Danh mục chuẩn cho Loại thùng, Chất liệu, Số lớp và Kiểu sóng.
 Select/master data.
 DF-OPEN-02
-Kiểu nhập Thời gian mong muốn: date, month picker hay text có cấu trúc.
+Kiểu nhập Thời gian mong muốn: date, month picker hay text có cấu trúc. **Đã đóng (2026-12-06): field bỏ, khách hàng bỏ header BM02.**
 Sales form/UI/API.
 DF-OPEN-03
 Kiểu dữ liệu Thời gian sản xuất: số ngày hay mô tả text.

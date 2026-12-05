@@ -42,7 +42,7 @@ Run **quotation down before customer down** — `quotations.customer_id` is `ON 
 
 | Column | Required | Values |
 |--------|----------|--------|
-| `scenario_id` | yes | Stable id (`Q01` …) stored in `sales_note` prefix |
+| `scenario_id` | yes | Stable id (`Q01` …) stored as the prefix of each line's `sales_line_note` |
 | `customer_name` | yes | Must match `customers.tsv` (seed:dev customers) |
 | `sales_label` | yes | Key in `sales-label-map.json`; must match customer’s sales row |
 | `workflow_status` | yes | `draft`, `cancelled`, `executor_intake`, `qa_rnd_review`, `executor_consolidation`, `director_review`, `approved`, `rejected` |

@@ -262,6 +262,8 @@ Khác
 Yêu cầu khác.
 
 Một piece tương ứng một thùng carton. MVP không sử dụng quotation line item.
+
+> **Cập nhật 2026-12-06:** không có ghi chú chung, nội dung in chung, địa điểm/thời gian giao mong muốn hay yêu cầu khác ở mức báo giá. Khách hàng đã bỏ phần header của form BM02 khi thiết kế phần mềm; ghi chú và nơi giao nhập theo từng dòng (xem `Data_Field_Specification_Quotation_Management_MVP.md` mục 3).
 13. Dữ liệu và validation theo phòng ban
 13.1 EXECUTOR tiếp nhận
 Kiểm tra yêu cầu Sales; không có field chuyên môn bắt buộc.

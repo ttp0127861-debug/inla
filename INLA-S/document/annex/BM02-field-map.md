@@ -14,13 +14,15 @@ API naming: **camelCase**. DB: **snake_case** trên `quotation_line_items` trừ
 
 ## Header (quotation / cycle)
 
+> **Không follow phần header của template BM02.** BM02 là form khách hàng dùng trước đây và được giữ làm tài liệu tham khảo. Khi thiết kế phần mềm, khách hàng đã quyết định bỏ phần header vì không còn cần thiết (2026-12-06). Phần mềm chỉ giữ khách hàng và người liên hệ; các ô header khác không có trên UI, API hay DB. Ghi chú và nơi giao nhập theo từng dòng (bảng 1).
+
 | BM02 | Spec ID | API / DB | Bắt buộc Submit |
 |------|---------|----------|-----------------|
 | Tên khách hàng | SAL-01 | `customerId` | Có |
 | Người liên hệ | SAL-02 | `contactId` | Điều kiện |
-| Số …/YCBG | SAL-07 | `quotation_sales_data.customer_request_no` (text) | Không |
-| Ghi chú chung footer | SAL-03 | `sales_note` | Không |
-| Mô tả in chung | SAL-19 | `printing_description` (cycle) | Không (khuyến nghị Có nếu có in) |
+| Số …/YCBG | SAL-07 | **Không dùng** (cột `customer_request_no` đã xóa ở `042`) | — |
+| Ghi chú chung footer | SAL-03 | **Không dùng** (cột `sales_note` đã xóa ở `049`) | — |
+| Mô tả in chung | SAL-19 | **Không dùng** (cột `printing_description` đã xóa ở `049`) | — |
 
 ## Bảng 1 — per `quotation_line_items`
 
@@ -99,4 +101,4 @@ Read (GET / submit validate): `quotation_line_items_flat_v` (tạm; roadmap expl
 | Flat `lineItems[]` trên GET | `QuotationLineItem` + `salesData.*` |
 | `length_mm`, `width_mm`, `height_mm` (inner implicit) | Alias read → `inner_*`; write accepts cả hai |
 | `item_code` auto SKU | Giữ; hiển thị FGCODE ưu tiên `fg_code` |
-| SAL-10…22 single-row trên `quotation_sales_data` | Per-line + header only `sales_note`, `printing_description`, `customer_request_no` |
+| SAL-10…22 single-row trên `quotation_sales_data` | Per-line; không có header chu kỳ (`sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements` xóa ở `049`; `customer_request_no` xóa ở `042`) |

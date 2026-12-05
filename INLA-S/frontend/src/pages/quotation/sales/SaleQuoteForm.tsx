@@ -154,11 +154,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
           customerId: detail.quotation.customerId ?? "",
           contactId: detail.quotation.contactId ?? "",
           lineItems: lineItemsFromDetail(detail),
-          printingDescription: detail.salesData?.printingDescription ?? "",
-          deliveryLocation: detail.salesData?.deliveryLocation ?? "",
-          desiredDeliveryTime: detail.salesData?.desiredDeliveryTime ?? "",
-          salesNote: detail.salesData?.salesNote ?? "",
-          additionalRequirements: detail.salesData?.additionalRequirements ?? "",
         };
         setForm(loadedForm);
         setMaxSavedLineNumber(Math.max(0, ...loadedForm.lineItems.map((r) => r.lineNumber)));

@@ -574,7 +574,7 @@ Giữ reference nếu contact còn hợp lệ.
 Thông tin carton
 Có
 Sales được sửa trong Draft mới.
-Ghi chú Sales
+Ghi chú Sales (theo dòng; không có ghi chú mức báo giá)
 Có, nếu thuộc dữ liệu đầu vào
 Không copy ghi chú phòng ban.
 Attachment Sales

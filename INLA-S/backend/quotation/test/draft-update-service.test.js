@@ -87,17 +87,10 @@ test("UPDATE quotations ghi customer_code, customer_name, contact_full_name", as
   assert.match(q, /contact_full_name = cc\.full_name/);
 });
 
-test("header: vắng thì không ghi quotation_sales_data, null thì set NULL", async () => {
+test("Lưu nháp không ghi quotation_sales_data, kể cả khi body còn gửi field header cũ (đã bỏ, migration 049)", async () => {
   setup([]);
-  await updateDraftQuotation({}, row, parse({}, []));
+  await updateDraftQuotation({}, row, parse({ salesNote: "x", deliveryLocation: "HN", printingDescription: null }, []));
   assert.ok(!rwrCalls[0].some((c) => /quotation_sales_data/.test(c.text)));
-
-  setup([]);
-  await updateDraftQuotation({}, row, parse({ salesNote: null, deliveryLocation: "HN" }, []));
-  const h = rwrCalls[0].find((c) => /quotation_sales_data/.test(c.text));
-  assert.match(h.text, /ON CONFLICT \(workflow_cycle_id\)/);
-  assert.doesNotMatch(h.text, /box_type|length_mm/);
-  assert.deepEqual(h.params.slice(2), ["HN", null]);
 });
 
 test("nháp đã submit → 409, không ghi", async () => {

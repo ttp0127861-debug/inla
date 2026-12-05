@@ -40,8 +40,6 @@ Write-Host "1. POST /quotations (draft + BM02 lineItems including 023 fields)...
 $createBody = @{
   customerId    = $CustomerId
   contactId     = $ContactId
-  salesNote     = "smoke"
-  printingDescription = "Logo 1 màu"
   lineItems     = @($bm02Line)
 } | ConvertTo-Json -Depth 8
 

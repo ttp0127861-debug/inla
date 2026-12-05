@@ -768,7 +768,7 @@ Task panel; SLA không đổi.
 UI-O03
 Bước tiếp nhận đã bỏ. Không còn form EXI.
 UI-O04
-Widget cho Thời gian mong muốn và Thời gian sản xuất.
+Widget cho Thời gian mong muốn và Thời gian sản xuất. (Thời gian mong muốn đã bỏ 2026-12-06: khách hàng bỏ header BM02.)
 Form controls.
 UI-O05
 Actor/UX thêm gỡ Sales relation.

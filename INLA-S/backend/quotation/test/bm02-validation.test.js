@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateSalesLineRow, validateSalesHeaderForSubmit } = require("../src/services/lineItems");
+const { validateSalesLineRow } = require("../src/services/lineItems");
 const {
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
@@ -244,20 +244,6 @@ test("validateSalesLineRow: màng co và không màng co cùng bật → 400", (
     /Shrink wrap/
   );
   assert.equal(validateSalesLineRow(baseSubmitRow({ shrink_wrap: true, no_shrink_wrap: false })), null);
-});
-
-test("validateSalesHeaderForSubmit: header chu kỳ quá độ dài → 400", () => {
-  assert.equal(validateSalesHeaderForSubmit(undefined), null);
-  assert.equal(validateSalesHeaderForSubmit({ desired_delivery_time: "x".repeat(200) }), null);
-  for (const [col, max, re] of [
-    ["printing_description", 4000, /printingDescription/],
-    ["delivery_location", 500, /deliveryLocation/],
-    ["desired_delivery_time", 200, /desiredDeliveryTime/],
-    ["sales_note", 4000, /salesNote/],
-    ["additional_requirements", 4000, /additionalRequirements/],
-  ]) {
-    assert.match(messageOf(validateSalesHeaderForSubmit({ [col]: "x".repeat(max + 1) })), re);
-  }
 });
 
 test("validateSalesLineRow: valid flute/layer pairs pass", () => {

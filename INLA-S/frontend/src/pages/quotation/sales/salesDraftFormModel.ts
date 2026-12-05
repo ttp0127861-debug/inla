@@ -8,22 +8,12 @@ export type SalesFormState = {
   customerId: string;
   contactId: string;
   lineItems: LineItemDraft[];
-  printingDescription: string;
-  deliveryLocation: string;
-  desiredDeliveryTime: string;
-  salesNote: string;
-  additionalRequirements: string;
 };
 
 export const emptySalesForm: SalesFormState = {
   customerId: "",
   contactId: "",
   lineItems: [emptyLineItemDraft(1)],
-  printingDescription: "",
-  deliveryLocation: "",
-  desiredDeliveryTime: "",
-  salesNote: "",
-  additionalRequirements: "",
 };
 
 export function customerComboboxLabel(customer: ApiCustomer): string {
@@ -49,11 +39,6 @@ export function salesBodyFromForm(form: SalesFormState): QuotationDraftSaveBody 
       const attachments = row.salesDetailLoaded ? lineAttachmentsBody(row) : undefined;
       return attachments ? { ...input, attachments } : input;
     }),
-    printingDescription: nullIfBlank(form.printingDescription),
-    deliveryLocation: nullIfBlank(form.deliveryLocation),
-    desiredDeliveryTime: nullIfBlank(form.desiredDeliveryTime),
-    salesNote: nullIfBlank(form.salesNote),
-    additionalRequirements: nullIfBlank(form.additionalRequirements),
   };
 }
 
@@ -64,10 +49,5 @@ export function salesFormCanonical(form: SalesFormState): string {
     contactId: form.contactId.trim(),
     lineItems: lineItemsToDraftInput(form.lineItems),
     attachments: attachmentsSignature(form.lineItems),
-    printingDescription: form.printingDescription.trim(),
-    deliveryLocation: form.deliveryLocation.trim(),
-    desiredDeliveryTime: form.desiredDeliveryTime.trim(),
-    salesNote: form.salesNote.trim(),
-    additionalRequirements: form.additionalRequirements.trim(),
   });
 }

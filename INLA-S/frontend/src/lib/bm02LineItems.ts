@@ -574,7 +574,6 @@ export function lineItemsFromDetail(detail: QuotationDetailResponse): Bm02LineIt
     row.innerHeightMm = sales.heightMm != null ? String(sales.heightMm) : "";
     row.layerCount = sales.layerCount != null ? String(sales.layerCount) : "";
     row.quantity = sales.quantityPieces != null ? String(sales.quantityPieces) : "";
-    row.deliveryLocation = sales.deliveryLocation ?? "";
     return [row];
   }
   return [emptyBm02LineItemDraft(1)];

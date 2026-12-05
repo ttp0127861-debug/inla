@@ -40,33 +40,22 @@ describe("salesDraftFormModel", () => {
   });
 
   it("salesFormCanonical treats surrounding spaces as the same value", () => {
-    const a = formWithIds({ salesNote: "alpha", customerId: " cust-1 " });
-    const b = formWithIds({ salesNote: "  alpha  ", customerId: "cust-1" });
+    const a = formWithIds({ customerId: " cust-1 ", contactId: "contact-1 " });
+    const b = formWithIds({ customerId: "cust-1", contactId: "contact-1" });
     expect(salesFormCanonical(a)).toBe(salesFormCanonical(b));
   });
 
   it("salesFormCanonical changes when trimmed fields differ", () => {
-    const a = formWithIds({ salesNote: "alpha" });
-    const b = formWithIds({ salesNote: "beta" });
+    const a = formWithIds({ contactId: "contact-1" });
+    const b = formWithIds({ contactId: "contact-2" });
     expect(salesFormCanonical(a)).not.toBe(salesFormCanonical(b));
   });
 
-  it("salesBodyFromForm maps blank optional strings to null", () => {
-    const body = salesBodyFromForm(formWithIds({ salesNote: "  ", printingDescription: "Mô tả" }));
+  it("salesBodyFromForm chỉ gửi khách, liên hệ và dòng (không có field header chu kỳ)", () => {
+    const body = salesBodyFromForm(formWithIds());
     expect(body.customerId).toBe("cust-1");
     expect(body.contactId).toBe("contact-1");
-    expect(Object.keys(body).sort()).toEqual([
-      "additionalRequirements",
-      "contactId",
-      "customerId",
-      "deliveryLocation",
-      "desiredDeliveryTime",
-      "lineItems",
-      "printingDescription",
-      "salesNote",
-    ]);
-    expect(body.salesNote).toBeNull();
-    expect(body.printingDescription).toBe("Mô tả");
+    expect(Object.keys(body).sort()).toEqual(["contactId", "customerId", "lineItems"]);
     expect(body.lineItems.length).toBe(1);
     const trimmed = salesBodyFromForm(formWithIds({ customerId: "  cust-1  ", contactId: "  contact-1 " }));
     expect(trimmed.customerId).toBe("cust-1");

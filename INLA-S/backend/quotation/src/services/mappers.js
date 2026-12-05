@@ -173,7 +173,6 @@ function mapQuotation(row) {
 function mapSalesData(row) {
   if (!row) return null;
   return {
-    salesNote: row.sales_note,
     boxType: row.box_type,
     lengthMm: row.length_mm != null ? Number(row.length_mm) : null,
     widthMm: row.width_mm != null ? Number(row.width_mm) : null,
@@ -183,13 +182,9 @@ function mapSalesData(row) {
     layerCount: row.layer_count,
     fluteType: row.flute_type,
     productLoadKg: row.product_load_kg != null ? Number(row.product_load_kg) : null,
-    printingDescription: row.printing_description,
     printColorCount: row.print_color_count,
     printSideCount: row.print_side_count,
     quantityPieces: row.quantity_pieces,
-    deliveryLocation: row.delivery_location,
-    desiredDeliveryTime: row.desired_delivery_time,
-    additionalRequirements: row.additional_requirements,
     updatedAt: row.updated_at,
   };
 }

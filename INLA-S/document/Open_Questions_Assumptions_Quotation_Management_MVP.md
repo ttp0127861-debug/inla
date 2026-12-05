@@ -173,7 +173,7 @@ Form/master data.
 Business Owner
 Trước implementation final.
 OQ-QUO-05
-Thời gian mong muốn dùng Date, Month Picker hay Text có cấu trúc?
+Thời gian mong muốn dùng Date, Month Picker hay Text có cấu trúc? **Đã đóng (2026-12-06): field bỏ, khách hàng bỏ header BM02.**
 Prototype dùng field linh hoạt; ưu tiên month/date nếu đủ ngữ cảnh.
 UI/API type.
 BA/UX

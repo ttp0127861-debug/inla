@@ -123,28 +123,6 @@ async function listQuotationsForCustomer(event, customerCode, pagination) {
   };
 }
 
-const DRAFT_HEADER_COLUMNS = [
-  ["printingDescription", "printing_description"],
-  ["deliveryLocation", "delivery_location"],
-  ["desiredDeliveryTime", "desired_delivery_time"],
-  ["salesNote", "sales_note"],
-  ["additionalRequirements", "additional_requirements"],
-];
-
-function draftHeaderUpsert(txn, row, header) {
-  const cols = DRAFT_HEADER_COLUMNS.filter(([k]) => header?.[k] !== undefined);
-  if (!cols.length) return null;
-  const list = cols.map(([, c]) => c).join(", ");
-  const ph = cols.map((_, i) => `$${i + 3}`).join(", ");
-  const sets = cols.map(([, c]) => `${c} = EXCLUDED.${c}`).join(", ");
-  return txn.query(
-    `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code, ${list})
-     VALUES ($1, $2, ${ph})
-     ON CONFLICT (workflow_cycle_id) DO UPDATE SET ${sets}, updated_at = now()`,
-    [row.current_cycle_id, quotationCode(row), ...cols.map(([k]) => header[k])]
-  );
-}
-
 async function updateDraftQuotation(event, row, data) {
   const cycle = await query(`SELECT submitted_at FROM workflow_cycles WHERE id = $1`, [row.current_cycle_id]);
   const lock = assertDraftQuotationEditable(row.workflow_status, cycle.rows[0]?.submitted_at);
@@ -183,8 +161,6 @@ async function updateDraftQuotation(event, row, data) {
         [data.customerId, data.contactId, code]
       ),
     ];
-    const headerStmt = draftHeaderUpsert(txn, row, data.header);
-    if (headerStmt) stmts.push(headerStmt);
 
     for (const n of toDelete) {
       stmts.push(
@@ -287,13 +263,10 @@ async function insertDraftQuotation(event, data, username, clientRequestId) {
         [code]
       ),
       txn.query(
-        `INSERT INTO quotation_sales_data (
-           workflow_cycle_id, quotation_code, printing_description, delivery_location,
-           desired_delivery_time, sales_note, additional_requirements
-         )
-         SELECT id, quotation_code, $2, $3, $4, $5, $6 FROM workflow_cycles
+        `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code)
+         SELECT id, quotation_code FROM workflow_cycles
          WHERE quotation_code = $1 AND cycle_number = 1`,
-        [code, ...DRAFT_HEADER_COLUMNS.map(([k]) => data.header?.[k] ?? null)]
+        [code]
       ),
     ];
     for (const table of [

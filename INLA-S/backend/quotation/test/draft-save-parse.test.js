@@ -28,14 +28,16 @@ test("missing ids / lineItems", () => {
   assert.deepEqual(parseDraftSave(base([])).lineItems, []);
 });
 
-test("header fields: không giới hạn độ dài, chỉ sai kiểu mới 400", () => {
-  const r = parseDraftSave(base([], { salesNote: "", deliveryLocation: " HN ", desiredDeliveryTime: "x".repeat(201) }));
-  assert.equal(r.header.salesNote, null);
-  assert.equal(r.header.deliveryLocation, "HN");
-  assert.equal(r.header.printingDescription, undefined);
-  assert.equal(r.header.desiredDeliveryTime.length, 201);
-  assert.equal(parseDraftSave(base([], { salesNote: "dòng 1\ndòng 2" })).header.salesNote, "dòng 1\ndòng 2");
-  bad(base([], { salesNote: { x: 1 } }), "salesNote");
+test("field header chu kỳ đã bỏ (migration 049): bị bỏ qua, không lỗi, không vào kết quả", () => {
+  const old = {
+    salesNote: { x: 1 },
+    printingDescription: "in",
+    deliveryLocation: " HN ",
+    desiredDeliveryTime: 5,
+    additionalRequirements: "y".repeat(5000),
+  };
+  const r = parseDraftSave(base([], old));
+  assert.deepEqual(Object.keys(r).sort(), ["clientRequestId", "contactId", "customerId", "lineItems"]);
 });
 
 test("lineNumber errors", () => {

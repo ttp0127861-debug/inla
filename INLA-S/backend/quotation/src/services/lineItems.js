@@ -216,25 +216,6 @@ function validateSalesLineRowValues(row) {
   return null;
 }
 
-/** Header của chu kỳ (`quotation_sales_data`): độ dài trước đây chặn ở Lưu nháp, nay kiểm khi submit. */
-const SALES_HEADER_TEXT_MAX = [
-  ["printing_description", "printingDescription", 4000],
-  ["delivery_location", "deliveryLocation", 500],
-  ["desired_delivery_time", "desiredDeliveryTime", 200],
-  ["sales_note", "salesNote", 4000],
-  ["additional_requirements", "additionalRequirements", 4000],
-];
-
-function validateSalesHeaderForSubmit(headerRow) {
-  if (!headerRow) return null;
-  for (const [col, field, max] of SALES_HEADER_TEXT_MAX) {
-    if (textTooLong(headerRow[col], max)) {
-      return fail(400, "VALIDATION_ERROR", `${field} must be at most ${max} characters.`);
-    }
-  }
-  return null;
-}
-
 function validateLineItemsForSubmit(rows) {
   if (!rows.length) {
     return fail(400, "VALIDATION_ERROR", "At least one line item is required to submit.");
@@ -295,7 +276,6 @@ module.exports = {
   fetchLineItemRows,
   validateSalesLineRow,
   validateLineItemsForSubmit,
-  validateSalesHeaderForSubmit,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
   applyConsolidationLinePatches,

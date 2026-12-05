@@ -47,7 +47,7 @@ Drawer **Tạo khách hàng mới** luôn chọn khách vừa tạo; có `primar
 
 ## Dirty
 
-`formDirty` khi baseline đã có và `salesFormCanonical(form)` khác baseline. Canonical trim customer, contact, dòng BM02 (`lineItemsToInput`), và năm field header: `printingDescription`, `deliveryLocation`, `desiredDeliveryTime`, `salesNote`, `additionalRequirements`. Form không render input cho năm field đó; chúng vẫn đi vào payload và vào so sánh dirty. Dirty tính cả file chờ upload và file chờ xóa.
+`formDirty` khi baseline đã có và `salesFormCanonical(form)` khác baseline. Canonical trim customer, contact và dòng BM02 (`lineItemsToInput`). Form không có field header chu kỳ (ghi chú, mô tả in, nơi/thời gian giao, yêu cầu bổ sung): không follow header của template BM02 vì khách hàng đã quyết định bỏ; payload Lưu nháp chỉ có `customerId`, `contactId`, `lineItems`. Dirty tính cả file chờ upload và file chờ xóa.
 
 State create bắt đầu từ `emptySalesForm`: một dòng BM02 trống.
 
@@ -88,7 +88,7 @@ Nguồn: `invalidFieldsForBm02Row`, `firstInvalidBm02SummaryStep`, `firstInvalid
 | `outerCoatingTc` | lớp phủ ngoài **sau trim** khác rỗng và TC trim rỗng. Phủ trống hoặc chỉ khoảng trắng thì không thêm TC | TC lớp phủ ngoài |
 | `unitsPerBundle` | không `intPositive` | giữ nguyên key `unitsPerBundle` (chưa có nhãn) |
 | `bundlesPerPallet` | `palletStackStrapped` và số bó không `intPositive`. Không buộc pallet thì ô trống vẫn qua | giữ nguyên key `bundlesPerPallet` |
-| `deliveryLocation` | trim rỗng. Đây là địa điểm trên **dòng**, không phải header | Địa điểm giao |
+| `deliveryLocation` | trim rỗng. Địa điểm giao chỉ có trên **dòng** | Địa điểm giao |
 
 Sóng theo số lớp, chỉ mã: lớp `2` và `3` là `T E B C A`; lớp `5` là `BT BE BC AB`; lớp `7` là `CTE CBE ATE ABE`. So khớp không phân hoa thường. Đổi số lớp trên UI (`fluteAfterLayerChange`): mã còn trong list mới thì giữ, không còn thì gán option đầu (`5` → `BT`, `7` → `CTE`, về `2`/`3` → `T`). Lớp không hợp lệ thì hàm trả `""`.
 
@@ -99,8 +99,6 @@ Dòng mới trống lỗi đúng các field: `itemName`, `quantity`, `production
 ### Field có trên dòng nhưng không vào danh sách lỗi
 
 `fgCode`, `sapCode`, `itemCode`, `quantityUnit`, lọt lòng (`innerLengthMm` / `innerWidthMm` / `innerHeightMm`), `burstWithoutDriverNote`, `salesLineNote`, `lineSalesNote`, `palletColumnStrap`, `palletStackUnstrapped`, `shrinkWrap`, `noShrinkWrap`. `firstInvalidBm02SummaryStep` có bước `innerDimensions` nhưng hàm kiểm luôn trả false, nên lọt lòng không bao giờ là bước lỗi.
-
-Năm field header trên `SalesFormState` (`printingDescription`, `deliveryLocation`, `desiredDeliveryTime`, `salesNote`, `additionalRequirements`) không có input và không bị `lineErrors` chặn. `deliveryLocation` của header khác `deliveryLocation` của dòng.
 
 ### Hai lối đọc lỗi
 

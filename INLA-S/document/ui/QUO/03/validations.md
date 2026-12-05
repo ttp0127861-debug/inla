@@ -37,7 +37,7 @@ Edit bắt đầu `loading`. Đang tải: `aria-busy` *"Đang tải báo giá"*,
 
 Hydrate sau khi qua hai check draft và owner:
 
-- Form: `customerId`, `contactId`, dòng BM02 (`lineItemsFromDetail`), và header `printingDescription`, `deliveryLocation`, `desiredDeliveryTime`, `salesNote`, `additionalRequirements`.
+- Form: `customerId`, `contactId`, dòng BM02 (`lineItemsFromDetail`). Không có field header chu kỳ (khách hàng đã bỏ header của template BM02).
 - Baseline dirty = canonical của form vừa load. Đổi `editCode` thì xóa baseline trước khi load xong.
 - Giữ `clonedFromSnapshotId` và `currentCycleId`.
 - Có `customerCode` thì `getCustomer` để hiện MST / SĐT / địa chỉ và nhãn combobox. Lỗi thì *"Không tải được khách hàng."* (`customersErrorMessage`).

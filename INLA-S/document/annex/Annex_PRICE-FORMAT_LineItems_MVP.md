@@ -62,11 +62,11 @@
 
 - **Deprecation (MVP):** Một spec carton đơn trên `quotation_sales_data` **thay bằng** line items.
 - Sales form (QUO): **bảng dòng** thay cho block kích thước đơn; field SAL-12…22 chuyển **per line** (xref LIN).
-- `sales_note`, `delivery_location`, `desired_delivery_time` có thể giữ **header** quotation hoặc cycle (OQ giữ text).
+- **Đã chốt (2026-12-06), không follow header của template:** khách hàng quyết định bỏ phần header của form vì không còn cần thiết. Không có `sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements` ở mức báo giá/chu kỳ (xóa ở migration `049`). Ghi chú và nơi giao nhập theo từng dòng (`sales_line_note`, `delivery_location` trên `quotation_line_items_sales`).
 
 ## 4. UI
 
-- Tab **Yêu cầu Sales:** grid BM02 bảng 1 + bảng 2 (CRUD dòng); header Số YCBG.
+- Tab **Yêu cầu Sales:** grid BM02 bảng 1 + bảng 2 (CRUD dòng); không có header của template (kể cả Số YCBG, bỏ theo quyết định khách hàng).
 - Tab **Tổng hợp:** grid giống PRICE-FORMAT (RO: Customer, chi phí R&D cột; nhập: Price, Remark); **EXC-05** textarea/header; không field thời gian sản xuất.
 - Export Excel (COULD): đúng header template.
 

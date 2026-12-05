@@ -24,7 +24,6 @@ function salesUpdateSets(sales) {
   const sets = [];
   const params = [];
   const map = [
-    ["salesNote", "sales_note"],
     ["boxType", "box_type"],
     ["lengthMm", "length_mm"],
     ["widthMm", "width_mm"],
@@ -34,13 +33,9 @@ function salesUpdateSets(sales) {
     ["layerCount", "layer_count"],
     ["fluteType", "flute_type"],
     ["productLoadKg", "product_load_kg"],
-    ["printingDescription", "printing_description"],
     ["printColorCount", "print_color_count"],
     ["printSideCount", "print_side_count"],
     ["quantityPieces", "quantity_pieces"],
-    ["deliveryLocation", "delivery_location"],
-    ["desiredDeliveryTime", "desired_delivery_time"],
-    ["additionalRequirements", "additional_requirements"],
   ];
   for (const [key, column, enumType] of map) {
     if (sales[key] !== undefined) {
@@ -54,7 +49,6 @@ function salesUpdateSets(sales) {
 
 /** Columns copied on clone/resubmit (`quotation_sales_data` INSERT…SELECT). */
 const SALES_DATA_COPY_COLUMNS = [
-  "sales_note",
   "box_type",
   "length_mm",
   "width_mm",
@@ -64,13 +58,9 @@ const SALES_DATA_COPY_COLUMNS = [
   "layer_count",
   "flute_type",
   "product_load_kg",
-  "printing_description",
   "print_color_count",
   "print_side_count",
   "quantity_pieces",
-  "delivery_location",
-  "desired_delivery_time",
-  "additional_requirements",
 ];
 
 const SALES_DATA_COPY_COLUMN_LIST = SALES_DATA_COPY_COLUMNS.join(", ");

@@ -317,17 +317,11 @@ function parseDraftLine(item, index, seenNumbers) {
   return { lineNumber: num, header, includesSalesDetail, sales, attachments };
 }
 
-const DRAFT_HEADER_TEXT_FIELDS = [
-  "printingDescription",
-  "deliveryLocation",
-  "desiredDeliveryTime",
-  "salesNote",
-  "additionalRequirements",
-];
-
 /**
  * Body for POST /quotations and PUT /quotations/{code} (Lưu nháp). Không rule dữ liệu nào chặn lưu
  * (xem chú thích trên `draftOpt`); bắt buộc duy nhất là customerId + contactId.
+ * Không có field header chu kỳ (ghi chú, mô tả in, nơi/thời gian giao, yêu cầu bổ sung): khách hàng đã bỏ
+ * header BM02 (migration 049); field lạ trong body bị bỏ qua.
  */
 function parseDraftSave(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
@@ -336,18 +330,13 @@ function parseDraftSave(body) {
   const contactId = cleanUuid(body.contactId);
   if (!contactId) throw invalid("contactId");
 
-  const header = {};
-  for (const k of DRAFT_HEADER_TEXT_FIELDS) {
-    header[k] = body[k] === undefined ? undefined : draftOpt(body[k], k, draftText);
-  }
-
   if (!Array.isArray(body.lineItems) || body.lineItems.length > DRAFT_MAX_LINES) throw invalid("lineItems");
   const seen = new Set();
   const lineItems = body.lineItems.map((item, i) => parseDraftLine(item, i, seen));
   // Chỉ POST dùng: gửi lại cùng UUID → trả nháp đã tạo (chống trùng khi client mất phản hồi).
   const clientRequestId = cleanUuid(body.clientRequestId);
   if (clientRequestId === null) throw invalid("clientRequestId");
-  return { customerId, contactId, header, lineItems, clientRequestId };
+  return { customerId, contactId, lineItems, clientRequestId };
 }
 
 function parseTaskInboxFilters(query) {

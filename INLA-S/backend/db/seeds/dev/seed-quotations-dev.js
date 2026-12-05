@@ -274,7 +274,6 @@ function fail(message) {
 
 function defaultSales(row) {
   return {
-    salesNote: `[${row.scenarioId}] Dev seed scenario`,
     boxType: row.boxType,
     lengthMm: row.lengthMm,
     widthMm: row.widthMm,
@@ -284,13 +283,11 @@ function defaultSales(row) {
     layerCount: 3,
     fluteType: "B",
     productLoadKg: 12.5,
-    printingDescription: "In offset 4 màu mặt ngoài",
     printColorCount: 4,
     printSideCount: 1,
     quantityPieces: row.quantityPieces,
+    // Nơi giao theo dòng (quotation_line_items_sales.delivery_location).
     deliveryLocation: "Kho khách hàng — TP.HCM",
-    desiredDeliveryTime: "15 ngày kể từ PO",
-    additionalRequirements: row.notes || null,
   };
 }
 
@@ -583,20 +580,11 @@ function quotationCustomerDisplayUpdate(txn, quotationCode, customer) {
   );
 }
 
-function salesHeaderInsert(txn, cycleId, quotationCode, sales) {
+/** Row chu kỳ của `quotation_sales_data` (không còn header text, migration 049). */
+function salesHeaderInsert(txn, cycleId, quotationCode) {
   return txn.query(
-    `INSERT INTO quotation_sales_data (
-       workflow_cycle_id, quotation_code, sales_note, delivery_location,
-       desired_delivery_time, additional_requirements
-     ) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [
-      cycleId,
-      quotationCode,
-      sales.salesNote,
-      sales.deliveryLocation,
-      sales.desiredDeliveryTime,
-      sales.additionalRequirements,
-    ]
+    `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
+    [cycleId, quotationCode]
   );
 }
 
@@ -1512,7 +1500,7 @@ async function createQuotationShell(row, customer, scenarioOrdinal) {
       quotationCode,
     ]),
     quotationCustomerDisplayUpdate(txn, quotationCode, customer),
-    salesHeaderInsert(txn, cycleId, quotationCode, sales),
+    salesHeaderInsert(txn, cycleId, quotationCode),
     ...insertQuotationLines(txn, quotationCode, row, sales, scenarioOrdinal),
     ...emptyPayloadStatements(txn, cycleId, quotationCode),
     txn.query(
@@ -1552,7 +1540,7 @@ async function seedRow(row, customer, scenarioOrdinal) {
 }
 
 async function seedResubmitRow(row, customer, scenarioOrdinal) {
-  const { quotationCode, cycleId: cycle1Id, sales } = await createQuotationShell(
+  const { quotationCode, cycleId: cycle1Id } = await createQuotationShell(
     row,
     customer,
     scenarioOrdinal
@@ -1613,10 +1601,7 @@ async function seedResubmitRow(row, customer, scenarioOrdinal) {
         customer.contact_full_name,
       ]
     ),
-    salesHeaderInsert(txn, cycle2Id, quotationCode, {
-      ...sales,
-      salesNote: `[${row.scenarioId}] Re-submit cycle 2 draft`,
-    }),
+    salesHeaderInsert(txn, cycle2Id, quotationCode),
     ...emptyPayloadStatements(txn, cycle2Id, quotationCode),
     txn.query(
       `INSERT INTO quotation_workflow_events (

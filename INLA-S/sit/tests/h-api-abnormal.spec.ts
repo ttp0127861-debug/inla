@@ -95,19 +95,18 @@ test.describe("H. API bất thường (Sales)", () => {
     expect(await draftCount(page), "request lỗi không được tạo nháp").toBe(before);
   });
 
-  test("H3b giá trị sai rule vẫn lưu nháp 201 và được giữ (salesNote > 4000, itemName > 500 ký tự)", async ({ page, created }) => {
+  test("H3b giá trị sai rule vẫn lưu nháp 201 và được giữ (salesLineNote > 4000, itemName > 500 ký tự)", async ({ page, created }) => {
     const refs = await validDraftRefs(page);
-    const salesNote = "x".repeat(4001);
+    // Ghi chú Sales chỉ có theo dòng (salesLineNote); header chu kỳ đã bỏ theo quyết định khách hàng (migration 049).
+    const salesLineNote = "x".repeat(4001);
     const itemName = "y".repeat(501);
-    const res = await apiCall(page, "POST", "/quotations", { ...draftBody(refs, [{ lineNumber: 1, itemName }]), salesNote });
-    expect(res.status, `POST /quotations ${JSON.stringify(res.json).slice(0, 200)}`).toBe(201);
-    const saved = res.json as { quotation: { code: string }; salesData: { salesNote?: string } | null };
-    const code = saved.quotation.code;
+    const code = await createDraftViaApi(page, draftBody(refs, [{ lineNumber: 1, itemName, salesLineNote }]));
     created.push(code);
-    // GET /quotations/{code} (landing) không trả salesData theo openapi; ghi chú Sales đọc ở phản hồi POST (QuotationDetailResponse).
-    expect(saved.salesData?.salesNote).toBe(salesNote);
     const detail = (await readDraft(page, code)) as unknown as { lineItems: { itemName?: string }[] };
     expect(detail.lineItems[0].itemName).toBe(itemName);
+    const sales = await apiCall(page, "GET", `/quotations/${code}/line-items/1/sales`);
+    expect(sales.status, "GET line-items/1/sales").toBe(200);
+    expect((sales.json as { salesLineNote?: string | null }).salesLineNote).toBe(salesLineNote);
   });
 
   test("H4 tham chiếu khách sai → 400, không tạo nháp: khách không tồn tại, khách không thuộc Sales, liên hệ của khách khác, liên hệ không tồn tại", async ({ browser, page }) => {

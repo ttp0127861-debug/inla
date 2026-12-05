@@ -26,13 +26,13 @@
 | **Quotation code (OQ-QUO-01)** | **`QUO-YYMMDD-XXX-NNN`** (`YYMMDD` = calendar date **Asia/Ho_Chi_Minh**; `XXX` = last 3 digits of the sales user id, or `000` when that id has no digit; `NNN` = `001`…`999` for that sales username on that VN day (codes issued before `048` keep two digits `01`…`99` and stay valid)). `next_quotation_code(sales_username, user_id)` upserts `quotation_code_daily` on `(biz_date, sales_username)`; two creates for the same user and day cannot share `NNN`; the 1000th raises. No column DEFAULT — the app passes username and user id on INSERT. This is the **only** format the application uses; **`BG-…`** codes are retired (`042` did not rewrite rows created before it). API does not accept `code`. |
 | **revisionId (SYS-11)** | `revision_number` int per quotation + `revision_code` text (e.g. `REV-03`) for UI. |
 | **Sales owner (QUO-002/003)** | `sales_owner_username text NOT NULL` — app sets from JWT; client must not set owner. |
-| **Line items (QUO-008 / PRICE-FORMAT)** | **`quotation_line_items`** — **landing SKU summary** (`code`, `item_name`, `quantity`, inner/outer mm, `layer_count`, `flute_type`, **`033`**/`034`). **`quotation_line_items_sales`** is the only BM02 sales table (read and write, **`041`**). **`quotation_line_execution`** (`unit_price`, `line_remark`). **`quotation_sales_data`** — one set per cycle of cycle-level sales header fields. |
+| **Line items (QUO-008 / PRICE-FORMAT)** | **`quotation_line_items`** — **landing SKU summary** (`code`, `item_name`, `quantity`, inner/outer mm, `layer_count`, `flute_type`, **`033`**/`034`). **`quotation_line_items_sales`** is the only BM02 sales table (read and write, **`041`**). **`quotation_line_execution`** (`unit_price`, `line_remark`). **`quotation_sales_data`** — one set per cycle of legacy cycle-level sales values; no sales header text fields (dropped in `049`). |
 | **Per-line QA, R&D, director (`017`, keys `032`, expand `037`)** | **`quotation_line_items_qa`**, **`quotation_line_items_rnd`**, **`quotation_line_director`** are 1:1 with each line — PK/FK `(quotation_code, line_number)`. Legacy `quotation_line_qa` / `quotation_line_rnd` dropped in `037`. Cycle tables `quotation_qa_data`, `quotation_rnd_data`, and `quotation_director_data` are dropped. Accounting stays one row per cycle. |
 | **Director rollup** | Application sets `quotations.workflow_status` when the director task is submitted (§6). One status per quotation. No new enum value. No trigger writes status from line decisions. |
 | **Hard delete quotation** | No quotation hard delete in MVP. |
 | **Money (VND)** | **`numeric(18,2)`** for all VND amounts (see §7 migration plan for rationale). |
 | **Số lớp / sóng** | Khi báo giá **không** còn `draft` và có giá trị, `layer_count` chỉ **2, 3, 5, 7** (`040`, chỉ áp ngoài nháp từ `043`). Trên dòng hàng, `layer_count` chỉ nằm ở **`quotation_line_items`**. `flute_type` phụ thuộc số lớp: **2 và 3** → `T` \| `E` \| `B` \| `C` \| `A`; **5** → `BT` \| `BE` \| `BC` \| `AB`; **7** → `CTE` \| `CBE` \| `ATE` \| `ABE`. `quotation_sales_data.layer_count` / `flute_type` cùng cặp khi `layer_count` có giá trị (cấp cycle). `paper_structure_1`…`_7` trên **`quotation_line_items_sales`** theo `quotation_line_items.layer_count`. Nháp (`workflow_status = draft`) bỏ qua các rule nghiệp vụ này. |
-| **OPEN field types** | `desired_delivery_time`, `production_lead_time`, `financial_adjustment` → **text**; `box_type` và `material` → **text** đến khi có master data. `flute_type` trên dòng hàng bị đóng bởi rule `040` khi báo giá không còn `draft` (`043`). |
+| **OPEN field types** | `production_lead_time`, `financial_adjustment` → **text**; `box_type` và `material` → **text** đến khi có master data. `flute_type` trên dòng hàng bị đóng bởi rule `040` khi báo giá không còn `draft` (`043`). |
 | **Similar quotations (SIM-*)** | Query-time only; no ranking tables in DB. |
 
 ---
@@ -428,20 +428,15 @@ Columns: `workflow_cycle_id`, `quotation_code`; snapshot of customer type, code,
 
 ### 4.8 `quotation_sales_data`
 
-One row per `workflow_cycle_id` (PK/FK on `workflow_cycle_id`). SKU identity is on **`quotation_line_items`** plus **`quotation_line_items_sales`** (§4.13.2). This table keeps **one set per cycle** of material, printing, load, and dimension type, plus the sales header fields below. Columns from `010` that duplicate the SKU (`box_type`, `length_mm`, `width_mm`, `height_mm`, `flute_type`, `quantity_pieces`, `layer_count`) remain stored on the cycle row. When the quotation is not `draft` and `quotation_sales_data.layer_count` is set, **`040`/`043`** requires the same closed set and flute pair as the line header (`T`/`E`/`B`/`C`/`A` for 2–3, `BT`/`BE`/`BC`/`AB` for 5, `CTE`/`CBE`/`ATE`/`ABE` for 7). Draft rows skip this rule.
+One row per `workflow_cycle_id` (PK/FK on `workflow_cycle_id`). SKU identity is on **`quotation_line_items`** plus **`quotation_line_items_sales`** (§4.13.2). This table keeps **one set per cycle** of material, print counts, load, and dimension type. There is no sales header text: `049` dropped `sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time` and `additional_requirements` because the customer removed the BM02 header from the software (notes and delivery place are per line on `quotation_line_items_sales`). Columns from `010` that duplicate the SKU (`box_type`, `length_mm`, `width_mm`, `height_mm`, `flute_type`, `quantity_pieces`, `layer_count`) remain stored on the cycle row. When the quotation is not `draft` and `quotation_sales_data.layer_count` is set, **`040`/`043`** requires the same closed set and flute pair as the line header (`T`/`E`/`B`/`C`/`A` for 2–3, `BT`/`BE`/`BC`/`AB` for 5, `CTE`/`CBE`/`ATE`/`ABE` for 7). Draft rows skip this rule.
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `quotation_code` | `text` | denormalized |
-| `sales_note` | `text` | SAL-03 |
 | `dimension_type` | `dimension_type_enum` | SAL-14; one value per cycle |
 | `material` | `text` | one value per cycle |
 | `product_load_kg` | `numeric(18,2)` | load; one value per cycle |
-| `printing_description` | `text` | printing; one value per cycle |
 | `print_color_count`, `print_side_count` | `integer` | printing; one set per cycle |
-| `delivery_location` | `text` | SAL-23 |
-| `desired_delivery_time` | `text` | SAL-24 |
-| `additional_requirements` | `text` | SAL-25 |
 | `updated_at` | `timestamptz` | |
 
 ---
@@ -926,6 +921,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 46 | `046_remove_accounting_step.sql` | Accounting leaves the workflow: consolidation gains payment terms, VAT, final value (backfilled); `accounting_review` quotations move to `director_review`; open accounting tasks removed; missing consolidation / director tasks created. Enum value and `quotation_accounting_data` kept for history. |
 | 47 | `047_quotation_client_request_id.sql` | `quotations.client_request_id` + partial unique index: a repeated create POST returns the same draft. |
 | 48 | `048_quotation_code_seq_3digits.sql` | `next_quotation_code` returns `QUO-YYMMDD-XXX-NNN`: sequence padded to 3 digits, daily limit 999 (was `01`…`99`). Existing codes are not rewritten. |
+| 49 | `049_drop_quotation_sales_header_fields.sql` | Drop `quotation_sales_data.sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements`: the customer removed the BM02 header from the software. Notes and delivery place stay per line. |
 
 Next migration after `046` (when needed).
 
