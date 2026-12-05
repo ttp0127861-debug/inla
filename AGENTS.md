@@ -35,7 +35,7 @@ Sửa màn hình: đọc thêm `INLA-S/document/ui/{MODULE}/{NN}/`. Viết SQL: 
 - Đổi field hoặc validation API: sửa `openapi.yaml`, handler và frontend trong cùng thay đổi.
 - Quyền theo role chỉ khai báo ở `INLA-S/frontend/src/auth/routeAccess.ts`; điều kiện bản ghi ở lib nghiệp vụ; backend tự kiểm tra mọi API.
 - Mã báo giá chỉ có dạng `QUO-YYMMDD-XXX-NN`.
-- Không sửa `terraform/`, migration, `.github/`, cấu hình agent. Không đọc `.env`, `*.tfstate`.
+- Lần chạy tự động trên CI không sửa `terraform/`, migration, `.github/`, cấu hình agent (script `forbiddenPaths` chặn; riêng Claude được sửa `terraform/`). Claude Code làm việc trực tiếp với user thì theo `CLAUDE.md`. Không đọc `.env`, `*.tfstate`.
 
 ## Quyết định đã chốt — không báo là lỗi, không làm ngược lại
 
@@ -54,5 +54,5 @@ Sửa màn hình: đọc thêm `INLA-S/document/ui/{MODULE}/{NN}/`. Viết SQL: 
 ## Kiểm tra
 
 - frontend: `npm test`, `npm run lint`, `npm run build`
-- backend `users`, `quotation`, `s3`: `npm test`
-- backend `customer`, `db`: chưa có script test
+- backend `users`, `customer`, `quotation`, `s3`: `npm test`
+- backend `db`: chưa có script test

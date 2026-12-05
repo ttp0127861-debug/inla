@@ -42,8 +42,8 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 | Phần | Lệnh |
 |---|---|
 | frontend | `npm test`, `npm run lint`, `npm run build` |
-| backend `users`, `quotation`, `s3` | `npm test` |
-| backend `customer`, `db` | chưa có script test — nói rõ là chưa kiểm tra tự động |
+| backend `users`, `customer`, `quotation`, `s3` | `npm test` |
+| backend `db` | chưa có script test — nói rõ là chưa kiểm tra tự động |
 | terraform | `terraform fmt -check`, `terraform validate` |
 | `.github/` (workflow, script) | `node --test ".github/scripts/*.test.mjs"` ở gốc repo; `actionlint` cho file trong `.github/workflows/` |
 
