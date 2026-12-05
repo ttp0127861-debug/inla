@@ -87,6 +87,10 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   /** Dòng đã lưu bị xóa khỏi form: file của chúng phải xóa trên S3 khi Lưu nháp. */
   const [removedSavedLines, setRemovedSavedLines] = useState<LineItemDraft[]>([]);
   const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
+  /** «Lưu & xử lý» ở create: mã nháp đã POST thành công, để bấm lại không POST thêm nháp. */
+  const submitCreatedCodeRef = useRef<string | null>(null);
+  /** `clientRequestId` của POST trong «Lưu & xử lý»: giữ đến khi POST thành công, để mất phản hồi cũng không tạo trùng. */
+  const submitCreateRequestIdRef = useRef<string | null>(null);
 
   const canMutate = canSalesEditDraft(user);
   const navigateApiError = useQuotationApiNavigation();
@@ -363,8 +367,15 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     try {
       let code = editCode;
       if (mode === "create") {
-        const created = await createQuotation(salesBodyFromForm(form));
-        code = created.quotation.code;
+        code = submitCreatedCodeRef.current;
+        if (code) {
+          await updateQuotationDraft(code, salesBodyFromForm(form));
+        } else {
+          submitCreateRequestIdRef.current ??= crypto.randomUUID();
+          const created = await createQuotation({ ...salesBodyFromForm(form), clientRequestId: submitCreateRequestIdRef.current });
+          code = created.quotation.code;
+          submitCreatedCodeRef.current = code;
+        }
       } else if (editCode) {
         await updateQuotationDraft(editCode, salesBodyFromForm(form));
       }
