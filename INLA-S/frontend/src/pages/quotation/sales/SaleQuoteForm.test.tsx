@@ -322,6 +322,25 @@ describe("SaleQuoteForm", () => {
       expect(submitQuotation.mock.calls.map((c) => c[0])).toEqual(["QUO-261205-001-001", "QUO-261205-001-001"]);
     });
 
+    it("Lưu & xử lý (SS-A5): bấm đúp trong cùng một tick chỉ gọi create/submit một lần", async () => {
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-001" } });
+      submitQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-001" } });
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      const button = submit();
+      // Hai click trong cùng một act: React chưa kịp render lại nút disabled,
+      // nên chỉ cờ ref mới chặn được lần gọi thứ hai.
+      act(() => {
+        button.click();
+        button.click();
+      });
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-001"));
+      expect(createQuotation).toHaveBeenCalledTimes(1);
+      expect(submitQuotation).toHaveBeenCalledTimes(1);
+    });
+
     it("Lưu & xử lý (SS-H7): lần 1 submit lỗi mạng, lần 2 PUT 409 mà báo giá đã không còn nháp → sang màn xem", async () => {
       const { QuotationsApiError } = await import("../../../api/quotations");
       createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-003" } });

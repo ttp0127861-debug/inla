@@ -94,6 +94,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const submitCreateRequestIdRef = useRef<string | null>(null);
   /** Đã gửi lệnh submit mà chưa nhận phản hồi thành công: lần bấm lại gặp 409 có thể do server đã nhận submit trước. */
   const submitSentRef = useRef(false);
+  /** Đang gửi «Lưu & xử lý»: chặn click thứ hai trong cùng tick, trước khi state `pending` kịp render. */
+  const submitInFlightRef = useRef(false);
 
   const canMutate = canSalesEditDraft(user);
   const navigateApiError = useQuotationApiNavigation();
@@ -365,6 +367,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       return;
     }
     if (lineErrors.length) return;
+    if (submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setPending(true);
     setError(null);
     let code = editCode;
@@ -397,6 +401,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       }
       setError(quotationsErrorMessage(submitError));
     } finally {
+      submitInFlightRef.current = false;
       setPending(false);
     }
   };
