@@ -362,10 +362,6 @@ export function isValidLayerCount(raw: string): boolean {
   return bm02LayerCount(raw) != null;
 }
 
-function tripletFull(l: string, w: string, h: string): boolean {
-  return numPositive(l) != null && numPositive(w) != null && numPositive(h) != null;
-}
-
 export function isNestedQuotationLineItem(
   item: QuotationDetailLineItem,
 ): item is QuotationLineItem {
@@ -900,17 +896,19 @@ export function lineItemsToDraftInput(rows: Bm02LineItemDraft[]): DraftLineItemI
 
 export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInput[] {
   return drafts.map((row) => {
-    const innerFull = tripletFull(row.innerLengthMm, row.innerWidthMm, row.innerHeightMm);
-    const outerFull = tripletFull(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm);
-    const innerL = innerFull ? numPositive(row.innerLengthMm)! : null;
-    const innerW = innerFull ? numPositive(row.innerWidthMm)! : null;
-    const innerH = innerFull ? numPositive(row.innerHeightMm)! : null;
-    const outerL = outerFull ? numPositive(row.outerLengthMm)! : null;
-    const outerW = outerFull ? numPositive(row.outerWidthMm)! : null;
-    const outerH = outerFull ? numPositive(row.outerHeightMm)! : null;
-  const lengthMm = innerFull ? innerL! : outerL!;
-  const widthMm = innerFull ? innerW! : outerW!;
-  const heightMm = innerFull ? innerH! : outerH!;
+    // Mỗi chiều lọt lòng/phủ bì giữ độc lập: nhập 1–2 ô vẫn hiển thị đúng ô đã nhập.
+    const innerL = numPositive(row.innerLengthMm);
+    const innerW = numPositive(row.innerWidthMm);
+    const innerH = numPositive(row.innerHeightMm);
+    const outerL = numPositive(row.outerLengthMm);
+    const outerW = numPositive(row.outerWidthMm);
+    const outerH = numPositive(row.outerHeightMm);
+    const innerFull = innerL != null && innerW != null && innerH != null;
+    // Giữ null khi chưa nhập chiều nào (hành vi cũ, test hiện có dựa vào).
+    // Nguồn D/R/C chọn theo cả bộ: lọt lòng đủ thì dùng lọt lòng, không thì dùng phủ bì.
+    const lengthMm = (innerFull ? innerL : outerL) as number;
+    const widthMm = (innerFull ? innerW : outerW) as number;
+    const heightMm = (innerFull ? innerH : outerH) as number;
 
     return {
       lineNumber: row.lineNumber,
@@ -973,32 +971,48 @@ export function totalLineItemQuantity(items: Pick<LineItemFlatView, "quantity">[
   return items.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
 }
 
+type DimSource = {
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  innerLengthMm?: number | null;
+  innerWidthMm?: number | null;
+  innerHeightMm?: number | null;
+  outerLengthMm?: number | null;
+  outerWidthMm?: number | null;
+  outerHeightMm?: number | null;
+};
+
+function dimTriple(l?: number | null, w?: number | null, h?: number | null): string | null {
+  if (l == null && w == null && h == null) return null;
+  return `${l ?? "—"}×${w ?? "—"}×${h ?? "—"}`;
+}
+
+/** Lọt lòng / phủ bì: in từng chiều đã nhập (thiếu → "—"). Fallback legacy lengthMm… chỉ khi không có chiều lọt lòng nào. */
+export function lineDimensionParts(item: DimSource): { inner: string | null; outer: string | null } {
+  const noInner =
+    item.innerLengthMm == null && item.innerWidthMm == null && item.innerHeightMm == null;
+  const inner = noInner
+    ? dimTriple(item.lengthMm, item.widthMm, item.heightMm)
+    : dimTriple(item.innerLengthMm, item.innerWidthMm, item.innerHeightMm);
+  const outer = dimTriple(item.outerLengthMm, item.outerWidthMm, item.outerHeightMm);
+  return { inner, outer };
+}
+
 function dimensionSnippets(item: LineItemFlatView): string[] {
+  const { inner, outer } = lineDimensionParts(item);
   const parts: string[] = [];
-  const il = item.innerLengthMm ?? item.lengthMm;
-  const iw = item.innerWidthMm ?? item.widthMm;
-  const ih = item.innerHeightMm ?? item.heightMm;
-  if (il != null && iw != null && ih != null) {
-    parts.push(`lọt ${il}×${iw}×${ih}`);
-  }
-  if (item.outerLengthMm != null && item.outerWidthMm != null && item.outerHeightMm != null) {
-    parts.push(
-      `phủ ${item.outerLengthMm}×${item.outerWidthMm}×${item.outerHeightMm}`,
-    );
-  }
+  if (inner) parts.push(`lọt ${inner}`);
+  if (outer) parts.push(`phủ ${outer}`);
   return parts;
 }
 
 /** Quy cách D×R×C cho lưới giá: lọt lòng (fallback legacy), kèm phủ bì nếu có; thiếu dữ liệu → "—". */
 export function formatLineDimensions(item: LineItemFlatView): string {
-  const il = item.innerLengthMm ?? item.lengthMm;
-  const iw = item.innerWidthMm ?? item.widthMm;
-  const ih = item.innerHeightMm ?? item.heightMm;
+  const { inner, outer } = lineDimensionParts(item);
   const parts: string[] = [];
-  if (il != null && iw != null && ih != null) parts.push(`${il}×${iw}×${ih}`);
-  if (item.outerLengthMm != null && item.outerWidthMm != null && item.outerHeightMm != null) {
-    parts.push(`phủ ${item.outerLengthMm}×${item.outerWidthMm}×${item.outerHeightMm}`);
-  }
+  if (inner) parts.push(inner);
+  if (outer) parts.push(`phủ ${outer}`);
   return parts.length ? parts.join(" · ") : "—";
 }
 
