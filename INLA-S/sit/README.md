@@ -143,10 +143,12 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 | SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), nháp thiếu dữ liệu, file đã lưu, xóa file, thêm/xóa dòng |
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 2 task SLA 4 giờ/5 giờ, REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409 |
 | SS-D | Chuyển giao: 7 role đọc được; QA, R&D có task pending; sales2 không thấy; UI chỉ đọc |
-| SS-E | Validation backend khi submit (khoảng 30 case, mỗi case 400 và nháp nguyên vẹn), khách/liên hệ bị khóa |
+| SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu sai định dạng chặn ở lưu nháp, khách/liên hệ bị khóa |
 | SS-F | Quan hệ Sales–khách phải còn hiệu lực (strict). Case gắn `@gap` đỏ cho tới khi backend kiểm quan hệ lúc submit |
 | SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI 6 role |
 | SS-H | UI bất thường: submit 500 rồi bấm lại không sinh nháp trùng, tạo 500, 409, 401, mất mạng, mạng chậm, mất phản hồi rồi gặp 409 (UI coi là thành công) |
 | SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 2 task/1 revision), hai tab |
 
-Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-F2, F2b, F4, F5 (`@gap`, kiểm quan hệ lúc submit), SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công). Chạy `--grep-invert @gap` để bỏ nhóm F.
+**Rule lưu nháp:** nháp không kiểm nghiệp vụ hay độ đầy đủ (QUO-017, QUO-02 «Validation nháp (định dạng)», SCHEMA `043`). Field trống luôn qua, chỉ kiểm định dạng field đã nhập. Rule nghiệp vụ (sóng–lớp, kết cấu giấy theo số lớp, phủ bì ≥ 2 chiều, cặp cờ pallet…) chỉ áp khi submit.
+
+Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-F2, F2b, F4, F5 (`@gap`, kiểm quan hệ lúc submit), SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công), SS-E paper và flute-layer (backend chưa kiểm ở tầng app, trigger DB chặn nhưng ra 500), SS-E pallet-both (lưu nháp đang chặn cặp cờ pallet, trái rule nháp). Chạy `--grep-invert @gap` để bỏ nhóm F.

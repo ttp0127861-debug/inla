@@ -10,6 +10,7 @@ import {
   addTempContact,
   setPrimaryContact,
   deactivateContact,
+  sitQuotationCodes,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
@@ -17,8 +18,11 @@ import { RUN_TAG } from "../../lib/app.ts";
 /**
  * SS-E. Validation backend khi submit (API). Mỗi case tạo một nháp thiếu/sai đúng một thứ, rồi POST /submit:
  * kỳ vọng 400 và báo giá vẫn là nháp (không task, revision, snapshot). Không submit được thì không tốn dữ liệu cần dọn ngoài nháp.
- * Chỉ case có `saveRejects` mới được dừng ở bước lưu (POST 400, thông báo phải nhắc đúng trường). Các case khác bắt buộc
- * POST 201, để dữ liệu case dựng sai (400 vì lý do khác) không thành xanh giả.
+ *
+ * Rule lưu nháp (QUO-017, QUO-02 «Validation nháp (định dạng)», SCHEMA `043`): KHÔNG kiểm nghiệp vụ hay độ đầy đủ;
+ * field trống luôn qua; chỉ kiểm định dạng của field đã nhập (kiểu số, khoảng, độ dài). Vì vậy mọi case thiếu field
+ * hoặc sai rule nghiệp vụ (sóng–lớp, kết cấu giấy, cặp cờ pallet, không có dòng…) phải lưu nháp 201 rồi mới bị chặn ở submit.
+ * Chỉ case sai ĐỊNH DẠNG mới được chặn ở bước lưu nháp: case đó nằm ở mục «định dạng» bên dưới, kỳ vọng POST 400.
  */
 const sit = useSitCustomer();
 
@@ -27,8 +31,6 @@ type Case = {
   why: string;
   line: Record<string, unknown>;
   extraLines?: Record<string, unknown>[];
-  /** Parse lưu nháp đã chặn (400): thông báo lỗi phải khớp regex này. */
-  saveRejects?: RegExp;
 };
 
 const BLANK = null;
@@ -41,7 +43,6 @@ const CASES: Case[] = [
   { id: "quantity-zero", why: "số lượng 0", line: { quantity: 0 } },
   { id: "outer-none", why: "không có phủ bì (lọt lòng đủ bộ cũng không thay được, giống form)", line: { outerLengthMm: BLANK, outerWidthMm: BLANK, outerHeightMm: BLANK } },
   { id: "outer-one", why: "phủ bì chỉ có 1 chiều", line: { outerWidthMm: BLANK, outerHeightMm: BLANK } },
-  { id: "inner-partial", why: "lọt lòng thiếu 1 chiều (chặn từ bước lưu nháp)", line: { innerHeightMm: BLANK }, saveRejects: /innerLengthMm/ },
   { id: "volume", why: "thiếu sản lượng và đơn vị sản lượng", line: { productionVolume: BLANK, productionVolumeUnit: BLANK } },
   { id: "volume-zero", why: "sản lượng 0", line: { productionVolume: 0 } },
   { id: "unitsPerBundle", why: "thiếu số thùng/bó", line: { unitsPerBundle: BLANK } },
@@ -58,7 +59,6 @@ const CASES: Case[] = [
   { id: "compression-text", why: "độ nén không phải số", line: { compressionStrengthNote: "xyz" } },
   { id: "colors-no-band", why: "có màu in nhưng thiếu band phủ mực", line: { printColorCount: 3, inkCoverageBand: BLANK } },
   { id: "band-no-color", why: "không in màu nhưng có band", line: { printColorCount: 0, inkCoverageBand: "le_30" } },
-  { id: "colors-range", why: "số màu 8 (ngoài 0–7)", line: { printColorCount: 8 }, saveRejects: /printColorCount/ },
   { id: "moisture", why: "thiếu chống thấm", line: { moistureResistance: BLANK } },
   { id: "moisture-no-tc", why: "có chống thấm nhưng thiếu TC", line: { moistureResistance: "Chống thấm mặt ngoài", moistureResistanceTc: BLANK } },
   { id: "lamination", why: "thiếu cán màng", line: { laminationKind: BLANK } },
@@ -74,11 +74,7 @@ test.describe("SS-E. Validation backend khi submit", () => {
     test(`SS-E ${c.id}: ${c.why} → 400, nháp nguyên vẹn`, async ({ page, tracked }) => {
       const lines = [uiReadyLine(1, `${RUN_TAG} E-${c.id}`, c.line), ...(c.extraLines ?? [])];
       const res = await apiCall(page, "POST", "/quotations", { customerId: sit().id, contactId: sit().primaryContactId, lineItems: lines });
-      if (c.saveRejects && res.status === 400) {
-        expect(JSON.stringify(res.json), "400 ở bước lưu phải nhắc đúng trường").toMatch(c.saveRejects);
-        return;
-      }
-      expect(res.status, `POST /quotations ${JSON.stringify(res.json)}`).toBe(201);
+      expect(res.status, `lưu nháp không kiểm nghiệp vụ: POST /quotations ${JSON.stringify(res.json)}`).toBe(201);
       const code = (res.json as { quotation: { code: string } }).quotation.code;
       tracked.push(code);
       const sub = await submitViaApi(page, code);
@@ -88,13 +84,9 @@ test.describe("SS-E. Validation backend khi submit", () => {
     });
   }
 
-  test("SS-E zero-lines: nháp không có dòng nào → 400, nháp nguyên vẹn", async ({ page, tracked }) => {
+  test("SS-E zero-lines: nháp không có dòng nào lưu được (201), submit → 400, nháp nguyên vẹn", async ({ page, tracked }) => {
     const res = await apiCall(page, "POST", "/quotations", { customerId: sit().id, contactId: sit().primaryContactId, lineItems: [] });
-    if (res.status === 400) {
-      expect(JSON.stringify(res.json), "400 ở bước lưu phải nhắc lineItems").toMatch(/lineItems/);
-      return;
-    }
-    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect(res.status, `lưu nháp không đòi có dòng: ${JSON.stringify(res.json)}`).toBe(201);
     const code = (res.json as { quotation: { code: string } }).quotation.code;
     tracked.push(code);
     const sub = await submitViaApi(page, code);
@@ -107,6 +99,31 @@ test.describe("SS-E. Validation backend khi submit", () => {
     tracked.push(code);
     const sub = await submitViaApi(page, code);
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
+  });
+
+  // Lọt lòng không bắt buộc ở cả lưu nháp lẫn submit (QUO-02: «nhập ô nào cũng được, không đòi đủ cụm»; catalog submit
+  // không kiểm lọt lòng). Thiếu 1 chiều lọt lòng không được làm hỏng lưu nháp hay chặn gửi.
+  test("SS-E inner-partial: lọt lòng thiếu 1 chiều vẫn lưu nháp 201 và gửi được 200", async ({ page, tracked }) => {
+    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-inner`, { innerHeightMm: BLANK })]);
+    tracked.push(code);
+    const sub = await submitViaApi(page, code);
+    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
+  });
+});
+
+/** Lưu nháp chỉ kiểm định dạng của field đã nhập (QUO-02 «Validation nháp (định dạng)»): sai định dạng → POST 400. */
+test.describe("SS-E. Định dạng khi lưu nháp", () => {
+  test("SS-E colors-range: số màu 8 (ngoài 0–7) → lưu nháp 400 nhắc printColorCount, không tạo nháp", async ({ page }) => {
+    const before = await sitQuotationCodes(page, ["draft"]);
+    const res = await apiCall(page, "POST", "/quotations", {
+      customerId: sit().id,
+      contactId: sit().primaryContactId,
+      lineItems: [uiReadyLine(1, `${RUN_TAG} E-colors`, { printColorCount: 8 })],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(400);
+    expect(JSON.stringify(res.json)).toMatch(/printColorCount/);
+    const after = await sitQuotationCodes(page, ["draft"]);
+    expect([...after].filter((c) => !before.has(c)), "lưu lỗi không được tạo nháp").toHaveLength(0);
   });
 });
 
