@@ -38,10 +38,11 @@ resource "aws_iam_role_policy" "s3_storage" {
 # Trước mỗi presign, hỏi Lambda quotation quyền với báo giá cha (Lambda s3 không kết nối DB).
 data "aws_iam_policy_document" "s3_invoke_quotation" {
   statement {
-    sid       = "InvokeQuotationLambdaForScopeCheck"
-    effect    = "Allow"
-    actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.quotation.arn]
+    sid     = "InvokeQuotationLambdaForScopeCheck"
+    effect  = "Allow"
+    actions = ["lambda:InvokeFunction"]
+    # ARN ghép từ tên (không tham chiếu aws_lambda_function.quotation) để deploy s3 không kéo theo Lambda quotation.
+    resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${local.name_prefix}-quotation"]
   }
 }
 

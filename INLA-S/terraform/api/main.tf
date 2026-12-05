@@ -290,13 +290,17 @@ resource "aws_iam_role_policy_attachment" "quotation_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+data "aws_caller_identity" "current" {}
+
 # Chỉ được gọi Lambda s3 (dọn file khi xóa nháp); không có quyền S3.
+# ARN ghép từ tên, không tham chiếu aws_lambda_function.s3: nếu tham chiếu thì
+# `-target=aws_lambda_function.quotation` kéo theo cả Lambda s3 vào lần apply. Phải khớp function_name trong s3.tf.
 data "aws_iam_policy_document" "quotation_invoke_s3" {
   statement {
     sid       = "InvokeS3LambdaForDraftCleanup"
     effect    = "Allow"
     actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.s3.arn]
+    resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${local.name_prefix}-s3"]
   }
 }
 
@@ -326,7 +330,8 @@ resource "aws_lambda_function" "quotation" {
       DATABASE_URL        = local.database_url
       ATTACHMENTS_ENABLED = "true"
       # Xóa nháp gọi Lambda s3 (bất đồng bộ) để dọn quotations/{code}/; quotation không dùng S3 trực tiếp.
-      S3_LAMBDA_NAME = aws_lambda_function.s3.function_name
+      # Ghép tên thay vì tham chiếu aws_lambda_function.s3 để deploy quotation không kéo theo Lambda s3. Khớp s3.tf.
+      S3_LAMBDA_NAME = "${local.name_prefix}-s3"
     }
   }
 
