@@ -322,30 +322,75 @@ describe("SaleQuoteForm", () => {
       expect(submitQuotation.mock.calls.map((c) => c[0])).toEqual(["QUO-261205-001-001", "QUO-261205-001-001"]);
     });
 
-    it("Lưu & xử lý (SS-H7): submit 409 mà báo giá đã không còn nháp → sang màn xem", async () => {
+    it("Lưu & xử lý (SS-H7): lần 1 submit lỗi mạng, lần 2 PUT 409 mà báo giá đã không còn nháp → sang màn xem", async () => {
       const { QuotationsApiError } = await import("../../../api/quotations");
       createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-003" } });
-      submitQuotation.mockRejectedValue(new QuotationsApiError(409));
+      submitQuotation.mockRejectedValueOnce(new Error("network"));
+      updateQuotationDraft.mockRejectedValue(new QuotationsApiError(409));
       getQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-003", workflowStatus: "submitted" } });
       await renderCreate();
       fireEvent.click(screen.getByText("set-qty-ok"));
       const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
       await waitFor(() => expect(submit()).toBeEnabled());
       fireEvent.click(submit());
+      expect(await screen.findByText("Error: network")).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-003"));
+      expect(updateQuotationDraft).toHaveBeenCalledTimes(1);
+      expect(getQuotation).toHaveBeenCalledWith("QUO-261205-001-003");
     });
 
-    it("Lưu & xử lý (SS-H3): submit 409 mà báo giá vẫn nháp → hiện banner lỗi", async () => {
+    it("Lưu & xử lý (SS-H3): đã gửi submit, PUT 409 mà báo giá vẫn nháp → hiện banner lỗi", async () => {
       const { QuotationsApiError } = await import("../../../api/quotations");
       createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-004" } });
-      submitQuotation.mockRejectedValue(new QuotationsApiError(409, "conflict-msg"));
+      submitQuotation.mockRejectedValueOnce(new Error("network"));
+      updateQuotationDraft.mockRejectedValue(new QuotationsApiError(409, "conflict-msg"));
       getQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-004", workflowStatus: "draft" } });
       await renderCreate();
       fireEvent.click(screen.getByText("set-qty-ok"));
       const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
       await waitFor(() => expect(submit()).toBeEnabled());
       fireEvent.click(submit());
+      expect(await screen.findByText("Error: network")).toBeInTheDocument();
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
       expect(await screen.findByText(/conflict-msg/)).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it("Lưu & xử lý (SS-I2): tab chưa từng gửi submit, PUT 409 → hiện banner, không GET lại, không chuyển trang", async () => {
+      const { QuotationsApiError } = await import("../../../api/quotations");
+      getQuotation.mockResolvedValueOnce({
+        quotation: {
+          workflowStatus: "draft",
+          customerId: "c1",
+          contactId: "p1",
+          customerCode: "",
+          clonedFromSnapshotId: null,
+          currentCycleId: "cy",
+          salesOwnerUsername: "sales.user@x.vn",
+        },
+        salesData: {},
+        lineItems: [],
+      });
+      updateQuotationDraft.mockRejectedValue(new QuotationsApiError(409, "conflict-msg"));
+      render(
+        <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01/edit"]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      expect(await screen.findByText(/conflict-msg/)).toBeInTheDocument();
+      expect(getQuotation).toHaveBeenCalledTimes(1);
+      expect(submitQuotation).not.toHaveBeenCalled();
       expect(mockNavigate).not.toHaveBeenCalled();
     });
 
