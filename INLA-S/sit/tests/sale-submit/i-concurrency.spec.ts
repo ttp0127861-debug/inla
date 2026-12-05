@@ -1,4 +1,4 @@
-import { test, expect, useSitCustomer, createDraftFor, uiReadyLine, revisionsOf, readDetail } from "../../lib/sale-submit.ts";
+import { test, expect, useSitCustomer, createDraftFor, uiReadyLine, revisionsOf, readDetail, errorBanner } from "../../lib/sale-submit.ts";
 import { API_URL, apiCall } from "../../lib/fixtures.ts";
 import { RUN_TAG, openEdit, submitButton } from "../../lib/app.ts";
 
@@ -36,7 +36,7 @@ test.describe("SS-I. Song song", () => {
       const put = tabB.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(`/quotations/${code}`), { timeout: 20_000 });
       await submitButton(tabB).click();
       expect((await put).status()).toBe(409);
-      await expect(tabB.getByText(/Conflict|draft|đã|không/i).first()).toBeVisible({ timeout: 20_000 });
+      await expect(errorBanner(tabB)).toBeVisible({ timeout: 20_000 });
       expect(await revisionsOf(page, code)).toHaveLength(1);
       expect((await apiCall(page, "GET", `/quotations/${code}`)).status).toBe(200);
     } finally {

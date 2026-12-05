@@ -136,6 +136,8 @@ test.describe("SS-G. Ma trận role: UI", () => {
       await withRole(browser, role, async (page) => {
         for (const path of ["/quotations/new", `/quotations/${own}/edit`, `/quotations/${submitted}/edit`]) {
           await page.goto(path);
+          // Bị chuyển khỏi form (trang cấm hoặc màn xem), không chỉ «không có nút bật».
+          await expect(page, path).not.toHaveURL(/\/(new|edit)$/, { timeout: 20_000 });
           await page.waitForLoadState("networkidle");
           await expect(submitButton(page).and(page.locator(":enabled")), path).toHaveCount(0);
           await expect(saveDraftButton(page).and(page.locator(":enabled")), path).toHaveCount(0);

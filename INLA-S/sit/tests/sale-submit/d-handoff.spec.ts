@@ -1,4 +1,14 @@
-import { test, expect, useSitCustomer, cleanupAfterAll, createDraftFor, uiReadyLine, submitViaApi, pageAsSales2 } from "../../lib/sale-submit.ts";
+import {
+  test,
+  expect,
+  useSitCustomer,
+  cleanupAfterAll,
+  createDraftFor,
+  uiReadyLine,
+  submitViaApi,
+  pageAsSales2,
+  anyPageContains,
+} from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG, saveDraftButton, submitButton } from "../../lib/app.ts";
 import type { Role } from "../../lib/accounts.ts";
@@ -34,9 +44,7 @@ test.describe("SS-D. Chuyển giao sang role khác", () => {
         const got = await apiCall(as.page, "GET", `/quotations/${code}`);
         expect(got.status).toBe(200);
         expect((got.json as { quotation: { workflowStatus: string } }).quotation.workflowStatus).toBe("qa_rnd_review");
-        const list = await apiCall(as.page, "GET", "/quotations?workflowStatus=qa_rnd_review&pageSize=100");
-        expect(list.status).toBe(200);
-        expect(JSON.stringify(list.json)).toContain(code);
+        expect(await anyPageContains(as.page, "/quotations?workflowStatus=qa_rnd_review", code), "danh sách qa_rnd_review có báo giá").toBe(true);
       } finally {
         await as.close();
       }
@@ -47,9 +55,8 @@ test.describe("SS-D. Chuyển giao sang role khác", () => {
     test(`SS-D1 ${role}: hộp task có báo giá với task ${taskType} pending`, async ({ browser }) => {
       const as = await pageAs(browser, role);
       try {
-        const inbox = await apiCall(as.page, "GET", "/tasks?pageSize=100");
-        expect(inbox.status).toBe(200);
-        expect(JSON.stringify(inbox.json)).toContain(code);
+        // Hộp task sắp theo deadline: task mới nằm cuối, nên đọc mọi trang.
+        expect(await anyPageContains(as.page, "/tasks", code), "hộp task có báo giá").toBe(true);
       } finally {
         await as.close();
       }
@@ -60,8 +67,7 @@ test.describe("SS-D. Chuyển giao sang role khác", () => {
     const as = await pageAsSales2(browser);
     try {
       expect((await apiCall(as.page, "GET", `/quotations/${code}`)).status).toBe(404);
-      const list = await apiCall(as.page, "GET", "/quotations?pageSize=100");
-      expect(JSON.stringify(list.json)).not.toContain(code);
+      expect(await anyPageContains(as.page, "/quotations?workflowStatus=qa_rnd_review", code), "danh sách của sales2").toBe(false);
     } finally {
       await as.close();
     }
@@ -76,6 +82,8 @@ test.describe("SS-D. Chuyển giao sang role khác", () => {
         await expect(submitButton(as.page)).toHaveCount(0);
         await expect(saveDraftButton(as.page)).toHaveCount(0);
         await as.page.goto(`/quotations/${code}/edit`);
+        // Bị chuyển khỏi form sửa (về màn xem hoặc trang cấm), không chỉ «không có nút bật».
+        await expect(as.page).not.toHaveURL(/\/edit$/, { timeout: 20_000 });
         await as.page.waitForLoadState("networkidle");
         await expect(submitButton(as.page).and(as.page.locator(":enabled"))).toHaveCount(0);
         await expect(saveDraftButton(as.page).and(as.page.locator(":enabled"))).toHaveCount(0);

@@ -131,8 +131,9 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 **Điều kiện chạy**
 - Tài khoản `sales2=test.sales2@inla.vn` (nhóm SALES) trong `env/dev/.accounts`, tạo trước khi chạy. Thiếu thì chỉ các case dùng Sales thứ hai báo lỗi rõ ràng.
 - **Khách SIT riêng** «SIT sale-submit» (2 liên hệ, quan hệ với `sales`): ADMIN tạo ở lần chạy đầu, các lần sau dùng lại và đưa về trạng thái chuẩn trước mỗi file. Khách không xóa được.
-- **Khách inline cố định** «SIT inline-submit» (SS-A7): lần đầu tạo bằng drawer trên form, các lần sau chọn lại (ADMIN mở khóa và gắn quan hệ với `sales` nếu cần). Khách này không có liên hệ nên nút «Lưu & xử lý» khóa.
-- **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Đổi tên trường ở frontend phải giữ id.
+- **Liên hệ của khách SIT:** liên hệ đã khóa không mở lại được (API không có activate), nên SS-E contact-inactive và no-primary khóa một **liên hệ tạm** «SIT tạm …» tạo trong case, không khóa hai liên hệ cố định. Mỗi lần chạy để lại 2 liên hệ tạm đã khóa.
+- **Khách inline theo ngày** «SIT inline-submit {yymmdd}», MST `9999{yymmdd}` (SS-A7, giờ VN): lần chạy đầu trong ngày tạo bằng drawer trên form; chạy lại cùng ngày thì case bỏ qua (skip), vì combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được. Khách này không có liên hệ nên «Lưu & xử lý» và «Lưu nháp» khóa. Mỗi ngày có chạy thêm tối đa 1 khách.
+- **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Banner lỗi của form là `quote-error` (role `alert`). Đổi tên trường ở frontend phải giữ id.
 - **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi test (hoặc cuối file với dữ liệu dùng chung) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
 - Mỗi case tối đa 2 phút.
 

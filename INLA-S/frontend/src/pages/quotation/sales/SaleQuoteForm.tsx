@@ -51,7 +51,15 @@ import {
 function SalesFormNotice({ tone, children }: { tone: "error" | "info" | "ok"; children: string }) {
   const toneClass =
     tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
-  return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
+  return (
+    <p
+      className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}
+      role={tone === "error" ? "alert" : undefined}
+      data-testid={tone === "error" ? "quote-error" : undefined}
+    >
+      {children}
+    </p>
+  );
 }
 
 export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | "edit"; initialCustomerCode?: string }) {

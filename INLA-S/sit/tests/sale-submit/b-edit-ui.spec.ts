@@ -18,7 +18,8 @@ import {
   addLine,
   attachToOpenLine,
   expandLine,
-  fillLine,
+  lineField,
+  lineNumberOf,
   openEdit,
   removeLine,
   saveDraftAndWait,
@@ -49,11 +50,11 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-B2 sửa tên SP và độ bục rồi gửi: PUT mang giá trị mới, REV-01 chứa giá trị mới", async ({ page, net, tracked }) => {
+  test("SS-B2 sửa tên SP rồi gửi: PUT mang giá trị mới, REV-01 chứa giá trị mới", async ({ page, net, tracked }) => {
     const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} B2 cũ`)]);
     tracked.push(code);
     await openEdit(page, code);
-    await fillLine(page, 0, { name: `${RUN_TAG} B2 mới` });
+    await lineField(page, await lineNumberOf(page, 0), "itemName").fill(`${RUN_TAG} B2 mới`);
     const mark = net.mark();
     await submitAndWait(page);
     const put = net.api("PUT", new RegExp(`/quotations/${code}$`), mark)[0]!;

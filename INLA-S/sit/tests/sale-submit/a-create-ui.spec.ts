@@ -8,8 +8,6 @@ import {
   submitAndWait,
   readDetail,
   expectSubmitted,
-  addSalesRelation,
-  salesEmail,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG, addLine, attachToOpenLine, lineField, lineNumberOf, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
@@ -20,8 +18,11 @@ import { makeFile } from "../../lib/files.ts";
  * Mỗi case xong để lại một báo giá `qa_rnd_review`: ADMIN cancel ở bước dọn (fixture `tracked`).
  */
 const sit = useSitCustomer();
-const INLINE_CUSTOMER_NAME = "SIT inline-submit";
-const INLINE_CUSTOMER_TAX_ID = "9999000002";
+/** yymmdd theo giờ Việt Nam (UTC+7). */
+const VN_DAY = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(2, 10).replace(/-/g, "");
+const INLINE_CUSTOMER_NAME = `SIT inline-submit ${VN_DAY}`;
+/** MST 10 chữ số, mỗi ngày một số: 9999 + yymmdd. */
+const INLINE_CUSTOMER_TAX_ID = `9999${VN_DAY}`;
 const TOOLTIP = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
 test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
@@ -98,7 +99,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-A3b2 chỉ nhập lọt lòng đủ bộ, không phủ bì: frontend khóa nút (backend chấp nhận qua API, xem SS-E)", async ({ page }) => {
+  test("SS-A3b2 chỉ nhập lọt lòng đủ bộ, không phủ bì: frontend khóa nút (backend cũng chặn, xem SS-E outer-none)", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3b2`, { outer: undefined, inner: ["300", "200", "150"] }));
     await expect(submitButton(page)).toBeDisabled();
@@ -189,46 +190,33 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(saveDraftButton(page)).toBeEnabled();
   });
 
-  test("SS-A7 khách tạo từ drawer (cố định, dùng lại): khách được chọn sẵn, chưa có liên hệ chính thì nút khóa", async ({ page, browser, tracked }) => {
-    // Khách này không xóa được nên cố định tên và MST: chưa có thì tạo bằng drawer trên form, có rồi thì chọn lại trên form.
+  test("SS-A7 khách tạo từ drawer (mỗi ngày 1 khách): khách được chọn sẵn, chưa có liên hệ nên nút khóa", async ({ page, browser }) => {
+    // Khách không xóa được, và combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được khách chưa có liên hệ.
+    // Vì vậy tên và MST theo ngày (giờ VN): lần chạy đầu trong ngày tạo qua drawer; chạy lại cùng ngày thì bỏ qua.
     const admin = await pageAs(browser, "admin");
-    let existing: { code: string; status: number } | undefined;
     try {
       const found = await apiCall(admin.page, "GET", `/customers?q=${encodeURIComponent(INLINE_CUSTOMER_NAME)}&pageSize=50`);
       expect(found.status).toBe(200);
-      existing = (found.json as { customers: { code: string; name: string; status: number }[] }).customers.find((c) => c.name === INLINE_CUSTOMER_NAME);
-      if (existing && existing.status !== 1) {
-        expect((await apiCall(admin.page, "POST", `/customers/${existing.code}/activate`, {})).status).toBe(200);
-      }
-      if (existing) await addSalesRelation(admin.page, existing.code, salesEmail("sales"));
+      const exists = (found.json as { customers: { name: string; taxId?: string | null }[] }).customers.some(
+        (c) => c.name === INLINE_CUSTOMER_NAME || c.taxId === INLINE_CUSTOMER_TAX_ID,
+      );
+      test.skip(exists, `Khách «${INLINE_CUSTOMER_NAME}» đã tạo qua drawer trong hôm nay; drawer đã được kiểm ở lần chạy đầu ngày.`);
     } finally {
       await admin.close();
     }
 
     await page.goto("/quotations/new");
     const customer = page.getByTestId("quote-customer");
-    if (existing) {
-      await expect(customer).toBeEnabled();
-      await customer.click();
-      await customer.fill(INLINE_CUSTOMER_NAME);
-      await page.getByRole("option").filter({ hasText: INLINE_CUSTOMER_NAME }).first().click();
-    } else {
-      await page.getByRole("button", { name: /Tạo khách hàng mới/ }).click();
-      await page.getByPlaceholder("Nhập tên khách hàng").fill(INLINE_CUSTOMER_NAME);
-      await page.getByPlaceholder("Nhập mã số thuế").fill(INLINE_CUSTOMER_TAX_ID);
-      await page.getByPlaceholder("Nhập Tỉnh/Thành phố").fill("Hà Nội");
-      await page.getByRole("button", { name: /^Lưu/ }).click();
-    }
+    await page.getByRole("button", { name: /Tạo khách hàng mới/ }).click();
+    await page.getByPlaceholder("Nhập tên khách hàng").fill(INLINE_CUSTOMER_NAME);
+    await page.getByPlaceholder("Nhập mã số thuế").fill(INLINE_CUSTOMER_TAX_ID);
+    await page.getByPlaceholder("Nhập Tỉnh/Thành phố").fill("Hà Nội");
+    await page.getByRole("button", { name: /^Lưu/ }).click();
     await expect(customer).toHaveValue(new RegExp(INLINE_CUSTOMER_NAME), { timeout: 20_000 });
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A7`));
-    if (await submitButton(page).isEnabled()) {
-      const code = await submitAndWait(page);
-      tracked.push(code);
-      await expectSubmitted(page, code);
-    } else {
-      // Khách chưa có liên hệ chính: nút khóa là hành vi đúng theo rule «Customer must have an active primary contact».
-      await expect(submitButton(page)).toBeDisabled();
-    }
+    // Khách mới chưa có liên hệ: rule «Customer must have an active primary contact» → nút khóa.
+    await expect(submitButton(page)).toBeDisabled();
+    await expect(saveDraftButton(page)).toBeDisabled();
   });
 
   test("SS-A8 sau khi gửi: F5 giữ trạng thái, mở /edit không sửa được, dashboard có dòng báo giá", async ({ page, tracked }) => {
@@ -240,7 +228,9 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(page.getByText(`${RUN_TAG} A8`).first()).toBeVisible({ timeout: 30_000 });
 
     await page.goto(`/quotations/${code}/edit`);
-    await page.waitForLoadState("networkidle");
+    // Báo giá không còn là nháp: form sửa chuyển về màn xem.
+    await expect(page).toHaveURL(new RegExp(`/quotations/${code}$`), { timeout: 20_000 });
+    await expect(page.getByText(`${RUN_TAG} A8`).first()).toBeVisible({ timeout: 30_000 });
     await expect(saveDraftButton(page).and(page.locator(":enabled"))).toHaveCount(0);
     await expect(submitButton(page).and(page.locator(":enabled"))).toHaveCount(0);
 

@@ -16,6 +16,7 @@ import {
   openNewFormForSitCustomer,
   fillLineViaUi,
   validLineSpec,
+  errorBanner,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { hasAccount } from "../../lib/accounts.ts";
@@ -145,7 +146,7 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
       await admin.close();
     }
     await submitButton(page).click();
-    await expect(page.getByText(/not assigned to you|không thuộc|Customer not found/i).first()).toBeVisible({ timeout: 20_000 });
+    await expect(errorBanner(page)).toContainText(/not assigned to you|không thuộc|Customer not found/i, { timeout: 20_000 });
     await expect(page).toHaveURL(/\/edit$/);
     await expectStillDraft(page, code);
   });

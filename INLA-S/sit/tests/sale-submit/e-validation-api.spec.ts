@@ -7,6 +7,9 @@ import {
   createDraftFor,
   submitViaApi,
   expectStillDraft,
+  addTempContact,
+  setPrimaryContact,
+  deactivateContact,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
@@ -14,11 +17,19 @@ import { RUN_TAG } from "../../lib/app.ts";
 /**
  * SS-E. Validation backend khi submit (API). Mỗi case tạo một nháp thiếu/sai đúng một thứ, rồi POST /submit:
  * kỳ vọng 400 và báo giá vẫn là nháp (không task, revision, snapshot). Không submit được thì không tốn dữ liệu cần dọn ngoài nháp.
- * Nháp không hợp lệ ở bước lưu (POST 400) cũng được coi là đã chặn, vì người dùng không thể gửi nó.
+ * Chỉ case có `saveRejects` mới được dừng ở bước lưu (POST 400, thông báo phải nhắc đúng trường). Các case khác bắt buộc
+ * POST 201, để dữ liệu case dựng sai (400 vì lý do khác) không thành xanh giả.
  */
 const sit = useSitCustomer();
 
-type Case = { id: string; why: string; line: Record<string, unknown>; extraLines?: Record<string, unknown>[] };
+type Case = {
+  id: string;
+  why: string;
+  line: Record<string, unknown>;
+  extraLines?: Record<string, unknown>[];
+  /** Parse lưu nháp đã chặn (400): thông báo lỗi phải khớp regex này. */
+  saveRejects?: RegExp;
+};
 
 const BLANK = null;
 const CASES: Case[] = [
@@ -30,7 +41,7 @@ const CASES: Case[] = [
   { id: "quantity-zero", why: "số lượng 0", line: { quantity: 0 } },
   { id: "outer-none", why: "không có phủ bì (lọt lòng đủ bộ cũng không thay được, giống form)", line: { outerLengthMm: BLANK, outerWidthMm: BLANK, outerHeightMm: BLANK } },
   { id: "outer-one", why: "phủ bì chỉ có 1 chiều", line: { outerWidthMm: BLANK, outerHeightMm: BLANK } },
-  { id: "inner-partial", why: "lọt lòng thiếu 1 chiều (chặn từ bước lưu nháp)", line: { innerHeightMm: BLANK } },
+  { id: "inner-partial", why: "lọt lòng thiếu 1 chiều (chặn từ bước lưu nháp)", line: { innerHeightMm: BLANK }, saveRejects: /innerLengthMm/ },
   { id: "volume", why: "thiếu sản lượng và đơn vị sản lượng", line: { productionVolume: BLANK, productionVolumeUnit: BLANK } },
   { id: "volume-zero", why: "sản lượng 0", line: { productionVolume: 0 } },
   { id: "unitsPerBundle", why: "thiếu số thùng/bó", line: { unitsPerBundle: BLANK } },
@@ -47,7 +58,7 @@ const CASES: Case[] = [
   { id: "compression-text", why: "độ nén không phải số", line: { compressionStrengthNote: "xyz" } },
   { id: "colors-no-band", why: "có màu in nhưng thiếu band phủ mực", line: { printColorCount: 3, inkCoverageBand: BLANK } },
   { id: "band-no-color", why: "không in màu nhưng có band", line: { printColorCount: 0, inkCoverageBand: "le_30" } },
-  { id: "colors-range", why: "số màu 8 (ngoài 0–7)", line: { printColorCount: 8 } },
+  { id: "colors-range", why: "số màu 8 (ngoài 0–7)", line: { printColorCount: 8 }, saveRejects: /printColorCount/ },
   { id: "moisture", why: "thiếu chống thấm", line: { moistureResistance: BLANK } },
   { id: "moisture-no-tc", why: "có chống thấm nhưng thiếu TC", line: { moistureResistance: "Chống thấm mặt ngoài", moistureResistanceTc: BLANK } },
   { id: "lamination", why: "thiếu cán màng", line: { laminationKind: BLANK } },
@@ -63,7 +74,10 @@ test.describe("SS-E. Validation backend khi submit", () => {
     test(`SS-E ${c.id}: ${c.why} → 400, nháp nguyên vẹn`, async ({ page, tracked }) => {
       const lines = [uiReadyLine(1, `${RUN_TAG} E-${c.id}`, c.line), ...(c.extraLines ?? [])];
       const res = await apiCall(page, "POST", "/quotations", { customerId: sit().id, contactId: sit().primaryContactId, lineItems: lines });
-      if (res.status === 400) return; // chặn ngay ở bước lưu nháp
+      if (c.saveRejects && res.status === 400) {
+        expect(JSON.stringify(res.json), "400 ở bước lưu phải nhắc đúng trường").toMatch(c.saveRejects);
+        return;
+      }
       expect(res.status, `POST /quotations ${JSON.stringify(res.json)}`).toBe(201);
       const code = (res.json as { quotation: { code: string } }).quotation.code;
       tracked.push(code);
@@ -76,8 +90,11 @@ test.describe("SS-E. Validation backend khi submit", () => {
 
   test("SS-E zero-lines: nháp không có dòng nào → 400, nháp nguyên vẹn", async ({ page, tracked }) => {
     const res = await apiCall(page, "POST", "/quotations", { customerId: sit().id, contactId: sit().primaryContactId, lineItems: [] });
-    if (res.status === 400) return;
-    expect(res.status).toBe(201);
+    if (res.status === 400) {
+      expect(JSON.stringify(res.json), "400 ở bước lưu phải nhắc lineItems").toMatch(/lineItems/);
+      return;
+    }
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
     const code = (res.json as { quotation: { code: string } }).quotation.code;
     tracked.push(code);
     const sub = await submitViaApi(page, code);
@@ -122,26 +139,32 @@ test.describe("SS-E. Khách và liên hệ khi submit", () => {
     await expectStillDraft(page, code);
   });
 
-  test("SS-E contact-inactive: liên hệ phụ đã chọn bị khóa → 400, nháp nguyên vẹn", async ({ page, browser, tracked }) => {
-    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-contact`)], sit().secondContactId);
-    tracked.push(code);
+  // Liên hệ đã khóa không mở lại được: dùng liên hệ tạm, không khóa hai liên hệ cố định của khách SIT.
+  test("SS-E contact-inactive: liên hệ (tạm) đã chọn bị khóa → 400, nháp nguyên vẹn", async ({ page, browser, tracked }) => {
     const admin = await pageAs(browser, "admin");
     try {
-      expect((await apiCall(admin.page, "POST", `/customers/${sit().code}/contacts/${sit().secondContactId}/deactivate`, {})).status).toBe(200);
+      const temp = await addTempContact(admin.page, sit().code, `SIT tạm ${RUN_TAG} contact`);
+      const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-contact`)], temp);
+      tracked.push(code);
+      await deactivateContact(admin.page, sit().code, temp);
       const sub = await submitViaApi(page, code);
       expect(sub.status, JSON.stringify(sub.json)).toBe(400);
+      await expectStillDraft(page, code);
     } finally {
       await admin.close();
     }
-    await expectStillDraft(page, code);
   });
 
-  test("SS-E no-primary: khách mất liên hệ chính (đã khóa) → 400, nháp nguyên vẹn", async ({ page, browser, tracked }) => {
+  // Liên hệ tạm làm chính (hạ liên hệ chính cố định), rồi khóa liên hệ tạm: khách không còn liên hệ chính.
+  // afterEach (ensureSitCustomer) đặt lại «SIT Liên hệ chính» làm chính.
+  test("SS-E no-primary: khách mất liên hệ chính (liên hệ chính tạm bị khóa) → 400, nháp nguyên vẹn", async ({ page, browser, tracked }) => {
     const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-primary`)], sit().secondContactId);
     tracked.push(code);
     const admin = await pageAs(browser, "admin");
     try {
-      expect((await apiCall(admin.page, "POST", `/customers/${sit().code}/contacts/${sit().primaryContactId}/deactivate`, {})).status).toBe(200);
+      const temp = await addTempContact(admin.page, sit().code, `SIT tạm ${RUN_TAG} primary`);
+      await setPrimaryContact(admin.page, sit().code, temp);
+      await deactivateContact(admin.page, sit().code, temp);
       const sub = await submitViaApi(page, code);
       expect(sub.status, JSON.stringify(sub.json)).toBe(400);
     } finally {

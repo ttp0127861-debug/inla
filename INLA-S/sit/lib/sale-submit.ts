@@ -37,7 +37,7 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-/** Dọn: GET bằng Sales chủ (và Sales2 nếu có) để biết trạng thái. Nháp → DELETE, còn lại → ADMIN cancel. */
+/** Dọn: GET bằng Sales chủ để biết trạng thái (mọi mã trong `tracked` đều do `sales` tạo). Nháp → DELETE, còn lại → ADMIN cancel. */
 export async function cleanupTracked(browser: Browser, codes: string[]): Promise<void> {
   if (!codes.length) return;
   const sales = await pageAs(browser, "sales");
@@ -93,7 +93,11 @@ async function listSitContacts(admin: Page, code: string): Promise<ContactRow[]>
 
 /**
  * Khách SIT ở trạng thái chuẩn: đang hoạt động, 2 liên hệ đang hoạt động (1 chính), quan hệ với `sales` đang hiệu lực.
- * Có rồi thì dùng lại và đưa về trạng thái chuẩn (các case nhóm F có thể làm đổi). Chưa có thì tạo.
+ * Có rồi thì dùng lại và đưa về trạng thái chuẩn (các case nhóm E, F có thể làm đổi). Chưa có thì tạo.
+ *
+ * Liên hệ đã khóa KHÔNG mở lại được (API không có activate, PUT không nhận `status`, liên hệ khóa không làm chính được),
+ * nên chỉ xét liên hệ đang hoạt động theo tên; thiếu thì tạo liên hệ mới cùng tên. Case cần khóa liên hệ dùng
+ * liên hệ tạm (`addTempContact`), không khóa hai liên hệ cố định.
  */
 export async function ensureSitCustomer(admin: Page): Promise<SitCustomer> {
   const found = await apiCall(admin, "GET", `/customers?q=${encodeURIComponent(SIT_CUSTOMER_NAME)}&pageSize=50`);
@@ -114,24 +118,81 @@ export async function ensureSitCustomer(admin: Page): Promise<SitCustomer> {
   if (customer.status !== 1) {
     expect((await apiCall(admin, "POST", `/customers/${customer.code}/activate`, {})).status).toBe(200);
   }
-  const contacts = await listSitContacts(admin, customer.code);
-  for (const wanted of SIT_CONTACTS) {
-    const row = contacts.find((c) => c.fullName === wanted.fullName);
+  const activeNamed = async (fullName: string) =>
+    (await listSitContacts(admin, customer!.code)).find((c) => c.fullName === fullName && c.status === 1);
+  // Liên hệ phụ trước (tạo không phải chính), liên hệ chính sau: PUT isPrimary=true hạ liên hệ chính cũ (kể cả liên hệ tạm).
+  for (const wanted of [SIT_CONTACTS[1]!, SIT_CONTACTS[0]!]) {
+    let row = await activeNamed(wanted.fullName);
     if (!row) {
-      const res = await apiCall(admin, "POST", `/customers/${customer.code}/contacts`, wanted);
-      expect(res.status, `POST contact ${wanted.fullName}`).toBe(201);
-    } else if (row.status !== 1 || row.isPrimary !== wanted.isPrimary) {
-      const res = await apiCall(admin, "PUT", `/customers/${customer.code}/contacts/${row.id}`, { status: 1, isPrimary: wanted.isPrimary });
+      const res = await apiCall(admin, "POST", `/customers/${customer.code}/contacts`, { ...wanted, isPrimary: false });
+      expect(res.status, `POST contact ${wanted.fullName} ${JSON.stringify(res.json)}`).toBe(201);
+      row = await activeNamed(wanted.fullName);
+    }
+    if (row && wanted.isPrimary && !row.isPrimary) {
+      const res = await apiCall(admin, "PUT", `/customers/${customer.code}/contacts/${row.id}`, { isPrimary: true });
       expect(res.status, `PUT contact ${wanted.fullName} ${JSON.stringify(res.json)}`).toBe(200);
     }
   }
   const rel = await apiCall(admin, "POST", `/customers/${customer.code}/sales`, { salesUsername: salesEmail("sales") });
   expect([201, 409], `add sales relation ${JSON.stringify(rel.json)}`).toContain(rel.status);
 
-  const finalContacts = await listSitContacts(admin, customer.code);
-  const primary = finalContacts.find((c) => c.fullName === SIT_CONTACTS[0]!.fullName)!;
-  const second = finalContacts.find((c) => c.fullName === SIT_CONTACTS[1]!.fullName)!;
-  return { id: customer.id, code: customer.code, name: customer.name, primaryContactId: primary.id, secondContactId: second.id };
+  const primary = await activeNamed(SIT_CONTACTS[0]!.fullName);
+  const second = await activeNamed(SIT_CONTACTS[1]!.fullName);
+  expect(primary?.isPrimary, "liên hệ chính của khách SIT").toBe(true);
+  expect(second, "liên hệ phụ của khách SIT").toBeTruthy();
+  return { id: customer.id, code: customer.code, name: customer.name, primaryContactId: primary!.id, secondContactId: second!.id };
+}
+
+/** Thêm liên hệ tạm (đang hoạt động, không phải chính) cho case cần khóa liên hệ; trả id. Liên hệ tạm bị khóa sau case. */
+export async function addTempContact(admin: Page, customerCode: string, fullName: string): Promise<string> {
+  const res = await apiCall(admin, "POST", `/customers/${customerCode}/contacts`, { fullName, phone: "0900000009", isPrimary: false });
+  expect(res.status, `POST contact tạm ${JSON.stringify(res.json)}`).toBe(201);
+  return (res.json as { contact: { id: string } }).contact.id;
+}
+
+export async function setPrimaryContact(admin: Page, customerCode: string, contactId: string): Promise<void> {
+  const res = await apiCall(admin, "PUT", `/customers/${customerCode}/contacts/${contactId}`, { isPrimary: true });
+  expect(res.status, `PUT isPrimary ${JSON.stringify(res.json)}`).toBe(200);
+}
+
+export async function deactivateContact(admin: Page, customerCode: string, contactId: string): Promise<void> {
+  const res = await apiCall(admin, "POST", `/customers/${customerCode}/contacts/${contactId}/deactivate`, {});
+  expect(res.status, `deactivate contact ${JSON.stringify(res.json)}`).toBe(200);
+}
+
+/** Mã báo giá của Sales cho khách SIT ở các trạng thái `statuses`, đọc hết mọi trang (lọc `q` theo tên khách). */
+export async function sitQuotationCodes(page: Page, statuses: string[] = ["draft", "qa_rnd_review"]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const status of statuses) {
+    for (let p = 1; p <= 50; p += 1) {
+      const res = await apiCall(page, "GET", `/quotations?workflowStatus=${status}&q=${encodeURIComponent(SIT_CUSTOMER_NAME)}&page=${p}&pageSize=100`);
+      expect(res.status, `GET /quotations ${status} trang ${p}`).toBe(200);
+      const rows = (res.json as { quotations: { code: string }[] }).quotations;
+      for (const r of rows) out.add(r.code);
+      if (rows.length < 100) break;
+    }
+  }
+  return out;
+}
+
+/** Duyệt mọi trang của một endpoint danh sách, trả true khi JSON một trang có chứa `needle`. */
+export async function anyPageContains(page: Page, path: string, needle: string): Promise<boolean> {
+  const sep = path.includes("?") ? "&" : "?";
+  for (let p = 1; p <= 50; p += 1) {
+    const res = await apiCall(page, "GET", `${path}${sep}page=${p}&pageSize=100`);
+    expect(res.status, `GET ${path} trang ${p}`).toBe(200);
+    const text = JSON.stringify(res.json);
+    if (text.includes(needle)) return true;
+    const json = res.json as Record<string, unknown>;
+    const rows = Object.values(json).find(Array.isArray) as unknown[] | undefined;
+    if (!rows || rows.length < 100) return false;
+  }
+  return false;
+}
+
+/** Banner lỗi của form báo giá (`SalesFormNotice` tone error: role=alert, data-testid `quote-error`). */
+export function errorBanner(page: Page): Locator {
+  return page.getByTestId("quote-error");
 }
 
 export async function removeSalesRelation(admin: Page, customerCode: string, username: string): Promise<void> {
@@ -253,8 +314,8 @@ export type LineSpec = {
 };
 
 /**
- * Dòng hợp lệ tối thiểu theo catalog submit của frontend (document/ui/QUO/02/validations.md): sản lượng, ít nhất 2 chiều phủ bì,
- * thùng/bó và các ô bắt buộc; lọt lòng không bắt buộc ở frontend (backend chấp nhận lọt lòng đủ bộ HOẶC phủ bì ≥ 2 chiều).
+ * Dòng hợp lệ tối thiểu theo rule submit của frontend (`bm02LineItems.ts`), backend dùng cùng rule: sản lượng, ít nhất 2 chiều
+ * phủ bì, thùng/bó, TC lớp phủ ngoài và các ô bắt buộc. Lọt lòng không bắt buộc ở cả hai bên.
  */
 export function validLineSpec(name: string, overrides: Partial<LineSpec> = {}): LineSpec {
   return {
