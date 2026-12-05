@@ -1,11 +1,21 @@
-name: SIT Lưu nháp
+name: SIT
 
 # SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy. Chỉ chạy tay.
+# Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit). Tick nhiều ô để chạy nhiều bộ.
 # Tài khoản (email) ở INLA-S/sit/env/dev/.accounts (đã commit). Cần secret SIT_USER_PWD: mật khẩu dùng chung của các tài khoản test.*.
-# Mỗi test tự xóa nháp nó tạo qua UI, nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
+# Mỗi test tự xóa nháp nó tạo (Lưu nháp) hoặc ADMIN cancel báo giá đã gửi (sale-submit), nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
+# sale-submit để lại khoảng 40 báo giá cancelled mỗi lần chạy trên dev và cần tài khoản test.sales2 (nhóm SALES) cho các case Sales thứ hai.
 on:
   workflow_dispatch:
     inputs:
+      suite_draft:
+        description: 'Bộ test Lưu nháp (project draft)'
+        type: boolean
+        default: true
+      suite_sale_submit:
+        description: 'Bộ test sale-submit: Sales gửi báo giá bằng nút Lưu & xử lý (project sale-submit)'
+        type: boolean
+        default: false
       base_url:
         description: 'URL frontend cần test'
         required: false
@@ -55,6 +65,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run SIT
         env:
+          SUITE_DRAFT: ${{ inputs.suite_draft }}
+          SUITE_SALE_SUBMIT: ${{ inputs.suite_sale_submit }}
           SIT_BASE_URL: ${{ inputs.base_url }}
           SIT_GREP: ${{ inputs.grep }}
           SIT_GREP_INVERT: ${{ inputs.grep_invert }}
@@ -64,6 +76,9 @@ jobs:
           SIT_USER_PWD: ${{ secrets.SIT_USER_PWD }}
         run: |
           args=()
+          if [ "$SUITE_DRAFT" = true ]; then args+=(--project draft); fi
+          if [ "$SUITE_SALE_SUBMIT" = true ]; then args+=(--project sale-submit); fi
+          if [ "${#args[@]}" -eq 0 ]; then echo "::error::Chưa chọn bộ test nào (tick ít nhất một ô suite_*)"; exit 1; fi
           if [ -n "$SIT_GREP" ]; then args+=(--grep "$SIT_GREP"); fi
           if [ -n "$SIT_GREP_INVERT" ]; then args+=(--grep-invert "$SIT_GREP_INVERT"); fi
           npx playwright test "${args[@]}"

@@ -1,6 +1,6 @@
 # INLA-S SIT (Playwright)
 
-Kiểm thử tích hợp hệ thống (SIT) cho tính năng **Lưu nháp**. Test chạy trên môi trường **dev đã deploy**: CloudFront, API Gateway, Cognito, Neon và S3 thật. Package này tách riêng, không thuộc test của `frontend/`, và chỉ chạy tay.
+Kiểm thử tích hợp hệ thống (SIT) cho hai tính năng: **Lưu nháp** (project `draft`, thư mục `tests/`) và **sale-submit** (project `sale-submit`, thư mục `tests/sale-submit/`, xem mục cuối). Test chạy trên môi trường **dev đã deploy**: CloudFront, API Gateway, Cognito, Neon và S3 thật. Package này tách riêng, không thuộc test của `frontend/`, và chỉ chạy tay.
 
 Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Không truy vấn DB, không dùng credential AWS. Phần kiểm DB của T19 (mục D) thay bằng API đọc: `GET /quotations/{code}` (dòng, cột khách hàng) và `GET …/line-items/{n}/sales` (sales còn hay không, file chưa xóa mềm); trạng thái object S3 kiểm bằng presign get của app.
 
@@ -20,7 +20,9 @@ cd INLA-S/sit
 npm ci
 npx playwright install chromium
 export SIT_USER_PWD='<mật khẩu dùng chung>'   # PowerShell: $env:SIT_USER_PWD = '...'
-npx playwright test                 # tất cả
+npx playwright test                 # tất cả các bộ (draft và sale-submit)
+npx playwright test --project draft        # chỉ Lưu nháp
+npx playwright test --project sale-submit  # chỉ sale-submit
 npx playwright test --grep "A2|F1"  # một số case
 npx playwright test --grep @role    # ma trận quyền theo role
 npx playwright test --grep-invert @gap  # bỏ case đang chờ sửa lệch rule/đặc tả
@@ -39,7 +41,7 @@ Biến môi trường (đều tùy chọn):
 
 ## Chạy trên GitHub Actions
 
-Workflow **SIT Lưu nháp** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow).
+Workflow **SIT** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow). Chọn bộ test bằng ô tick `suite_draft` (mặc định bật) và `suite_sale_submit`; tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
 
 - Secret `SIT_USER_PWD`: mật khẩu dùng chung của các tài khoản `test.*`.
 - Input: `base_url`, `grep` (regex tên test), `grep_invert` (vd. `@gap`), `customer_query`.
@@ -121,3 +123,27 @@ Ngoài T19:
 | I10 | POST đã lưu ở server nhưng mất phản hồi, bấm Thử lại → chỉ 1 nháp (T19 3). Thử lại gửi lại cùng `clientRequestId`, backend trả nháp đã tạo; test vẫn dọn mọi bản nếu sinh trùng |
 
 `@gap`: case kỳ vọng theo rule/đặc tả nhưng code hiện chưa đáp ứng. Chạy `--grep-invert @gap` để xem phần còn lại.
+
+## sale-submit: Sales gửi báo giá bằng «Lưu & xử lý»
+
+Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` rồi `POST …/submit`) và sửa nháp rồi «Lưu & xử lý» (`PUT` rồi `POST …/submit`). Form BM02 được điền hoàn toàn qua UI (`lib/sale-submit.ts`, `fillLineViaUi`). Phạm vi sau submit chỉ là chuyển giao (QA/R&D thấy task pending, role khác chỉ đọc); xử lý tiếp của QA/R&D thuộc SIT khác.
+
+**Điều kiện chạy**
+- Tài khoản `sales2=test.sales2@inla.vn` (nhóm SALES) trong `env/dev/.accounts`, tạo trước khi chạy. Thiếu thì chỉ các case dùng Sales thứ hai báo lỗi rõ ràng.
+- **Khách SIT riêng** «SIT sale-submit» (2 liên hệ, quan hệ với `sales`): ADMIN tạo ở lần chạy đầu, các lần sau dùng lại và đưa về trạng thái chuẩn trước mỗi file. Khách không xóa được.
+- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi test (hoặc cuối file với dữ liệu dùng chung) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999. Case SS-A7 tạo thêm một khách «SIT inline …» rồi khóa nó.
+- Mỗi case tối đa 2 phút.
+
+| Nhóm | Nội dung |
+|---|---|
+| SS-A | Tạo mới → «Lưu & xử lý»: 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, chỉ lọt lòng (khóa nút), pallet, liên hệ phụ, bấm đúp, bảng bật/tắt nút theo từng trường bắt buộc + tooltip, file chờ, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
+| SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), nháp thiếu dữ liệu, file đã lưu, xóa file, thêm/xóa dòng |
+| SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 2 task SLA 4 giờ/5 giờ, REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409 |
+| SS-D | Chuyển giao: 7 role đọc được; QA, R&D có task pending; sales2 không thấy; UI chỉ đọc |
+| SS-E | Validation backend khi submit (khoảng 30 case, mỗi case 400 và nháp nguyên vẹn), khách/liên hệ bị khóa |
+| SS-F | Quan hệ Sales–khách phải còn hiệu lực (strict). Case gắn `@gap` đỏ cho tới khi backend kiểm quan hệ lúc submit |
+| SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI 6 role |
+| SS-H | UI bất thường: submit 500 rồi bấm lại không sinh nháp trùng, tạo 500, 409, 401, mất mạng, mạng chậm, mất phản hồi rồi gặp 409 (UI coi là thành công) |
+| SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 2 task/1 revision), hai tab |
+
+Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-F2, F2b, F4, F5 (`@gap`, kiểm quan hệ lúc submit), SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công). Chạy `--grep-invert @gap` để bỏ nhóm F.

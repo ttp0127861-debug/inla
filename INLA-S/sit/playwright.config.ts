@@ -5,8 +5,9 @@ import { storageStatePath } from "./lib/accounts.ts";
  * SIT chạy trên môi trường dev đã deploy (CloudFront + API Gateway + Neon + S3 thật).
  * Một worker: các test dùng chung tài khoản và quota 999 mã nháp/Sales/ngày.
  */
+const browser = { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } };
+
 export default defineConfig({
-  testDir: "tests",
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -26,5 +27,10 @@ export default defineConfig({
     video: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } } }],
+  // Mỗi bộ SIT là một project: chạy riêng bằng `--project draft` hoặc `--project sale-submit`, hoặc cả hai.
+  projects: [
+    { name: "draft", testDir: "tests", testIgnore: "**/sale-submit/**", use: browser },
+    // Điền đủ form BM02 qua UI và dọn (ADMIN cancel) nên cho mỗi case 2 phút.
+    { name: "sale-submit", testDir: "tests/sale-submit", timeout: 120_000, use: browser },
+  ],
 });

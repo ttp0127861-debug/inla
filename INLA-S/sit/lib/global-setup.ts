@@ -1,6 +1,6 @@
 import { chromium, type FullConfig } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { loadAccounts, ROLES, storageStatePath } from "./accounts.ts";
+import { loadAccounts, OPTIONAL_ROLES, ROLES, storageStatePath } from "./accounts.ts";
 import { loginViaUi } from "./login.ts";
 
 /** Đăng nhập một lần cho mỗi role, lưu phiên (Amplify giữ token trong localStorage) để các test dùng lại. */
@@ -11,7 +11,8 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   mkdirSync(".auth", { recursive: true });
   const browser = await chromium.launch();
   try {
-    for (const role of ROLES) {
+    for (const role of [...ROLES, ...OPTIONAL_ROLES]) {
+      if (!accounts[role]) continue;
       const page = await browser.newPage({ baseURL });
       await loginViaUi(page, accounts[role]);
       await page.context().storageState({ path: storageStatePath(role) });
