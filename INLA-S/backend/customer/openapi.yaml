@@ -636,7 +636,8 @@ components:
         email:
           type: string
           nullable: true
-          maxLength: 256
+          maxLength: 254
+          description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
           type: string
           nullable: true
@@ -711,7 +712,8 @@ components:
         email:
           type: string
           nullable: true
-          maxLength: 256
+          maxLength: 254
+          description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
           type: string
           nullable: true
@@ -993,7 +995,8 @@ components:
           pattern: "^[0-9]{1,16}$"
         email:
           type: string
-          maxLength: 256
+          maxLength: 254
+          description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
           type: string
           maxLength: 4000
@@ -1039,7 +1042,8 @@ components:
         email:
           type: string
           nullable: true
-          maxLength: 256
+          maxLength: 254
+          description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
           type: string
           nullable: true

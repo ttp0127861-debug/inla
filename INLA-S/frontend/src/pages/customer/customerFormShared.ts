@@ -127,6 +127,8 @@ function isValidWebsiteUrl(text: string): boolean {
   }
 }
 
+const CUSTOMER_EMAIL_MAX = 254;
+
 export function validateCustomerForm(form: CustomerFormState): Partial<Record<keyof CustomerFormState, string>> {
   const errors: Partial<Record<keyof CustomerFormState, string>> = {};
   const name = form.name.trim();
@@ -139,7 +141,9 @@ export function validateCustomerForm(form: CustomerFormState): Partial<Record<ke
   if (!form.province.trim()) errors.province = "Nhập Tỉnh/Thành phố.";
   else if (form.province.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.province = "Tối đa 256 ký tự.";
   if (form.shortName.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.shortName = "Tối đa 256 ký tự.";
-  if (form.email.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.email = "Tối đa 256 ký tự.";
+  const email = form.email.trim();
+  if (email.length > CUSTOMER_EMAIL_MAX) errors.email = "Tối đa 254 ký tự.";
+  else if (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Email không hợp lệ.";
   if (form.website.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.website = "Tối đa 256 ký tự.";
   else if (form.website !== "" && !isValidWebsiteUrl(form.website.trim())) {
     errors.website = "Website phải là URL http:// hoặc https:// hợp lệ.";

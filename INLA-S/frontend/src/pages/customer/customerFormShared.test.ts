@@ -10,3 +10,17 @@ describe("validateCustomerForm website", () => {
     for (const w of ["", "https://example.com", "http://a.vn/path"]) expect(withSite(w)).toBeUndefined();
   });
 });
+
+describe("validateCustomerForm email", () => {
+  const withEmail = (email: string) => validateCustomerForm({ ...emptyCustomerForm, email }).email;
+  const long = (n: number) => `${"a".repeat(n - 6)}@b.com`;
+  it("giới hạn 254 ký tự sau trim", () => {
+    expect(withEmail(long(254))).toBeUndefined();
+    expect(withEmail(` ${long(254)} `)).toBeUndefined();
+    expect(withEmail(long(255))).toBe("Tối đa 254 ký tự.");
+  });
+  it("báo lỗi sai định dạng, chấp nhận rỗng", () => {
+    expect(withEmail("not-an-email")).toBe("Email không hợp lệ.");
+    expect(withEmail("   ")).toBeUndefined();
+  });
+});

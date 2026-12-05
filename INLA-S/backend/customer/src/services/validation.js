@@ -64,6 +64,13 @@ function cleanEmailFormat(value) {
   return email;
 }
 
+function cleanCustomerEmail(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") return null;
+  return cleanEmailFormat(value);
+}
+
 function cleanTaxId(value) {
   const text = value === undefined || value === null ? "" : String(value).trim();
   if (!TAX_ID_RE.test(text)) return null;
@@ -120,7 +127,7 @@ function parseCreateCustomer(body) {
   const shortName = cleanNullablePreserveWhitespace(body.shortName, 256);
   const taxId = cleanTaxId(body.taxId);
   const phone = cleanCustomerPhone(body.phone);
-  const email = cleanNullablePreserveWhitespace(body.email, 256);
+  const email = cleanCustomerEmail(body.email);
   const addressLine = cleanNullablePreserveWhitespace(body.addressLine, 4000);
   const province = cleanProvince(body.province);
   const website = cleanWebsiteUrl(body.website, 256);
@@ -136,7 +143,7 @@ function parseCreateCustomer(body) {
     throw invalid("shortName");
   }
   if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
-    throw invalid("email");
+    throw invalid("email", "Email không hợp lệ.");
   }
   if (
     body.addressLine !== undefined &&
@@ -185,7 +192,7 @@ function parseUpdateCustomer(body) {
   const taxId = body.taxId !== undefined ? cleanTaxId(body.taxId) : undefined;
   const phone = body.phone !== undefined ? cleanCustomerPhone(body.phone) : undefined;
   const email =
-    body.email === null ? null : body.email !== undefined ? cleanNullablePreserveWhitespace(body.email, 256) : undefined;
+    body.email !== undefined ? cleanCustomerEmail(body.email) : undefined;
   const addressLine =
     body.addressLine === null
       ? null
@@ -209,7 +216,7 @@ function parseUpdateCustomer(body) {
     throw invalid("shortName");
   }
   if (body.email !== undefined && body.email !== null && body.email !== "" && email === null) {
-    throw invalid("email");
+    throw invalid("email", "Email không hợp lệ.");
   }
   if (
     body.addressLine !== undefined &&
