@@ -330,8 +330,12 @@ describe("SaleQuoteForm", () => {
       const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
       await waitFor(() => expect(submit()).toBeEnabled());
       const button = submit();
-      fireEvent.click(button);
-      fireEvent.click(button);
+      // Hai click trong cùng một act: React chưa kịp render lại nút disabled,
+      // nên chỉ cờ ref mới chặn được lần gọi thứ hai.
+      act(() => {
+        button.click();
+        button.click();
+      });
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-001"));
       expect(createQuotation).toHaveBeenCalledTimes(1);
       expect(submitQuotation).toHaveBeenCalledTimes(1);
