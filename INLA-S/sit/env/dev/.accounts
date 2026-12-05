@@ -7,3 +7,4 @@ executor=test.executor@inla.vn
 qa=test.qa@inla.vn
 rnd=test.rnd@inla.vn
 accounting=test.accounting@inla.vn
+sales2=test.sales2@inla.vn
