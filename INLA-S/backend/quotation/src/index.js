@@ -10,6 +10,7 @@ const customerQuotations = require("./handlers/customerQuotations");
 const reports = require("./handlers/reports");
 const developmentMinutes = require("./handlers/developmentMinutes");
 const lineItems = require("./handlers/lineItems");
+const internal = require("./handlers/internal");
 
 async function route(event) {
   {
@@ -72,6 +73,12 @@ async function route(event) {
 }
 
 exports.handler = async (event) => {
+  // Lambda s3 gọi trực tiếp (Lambda Invoke đồng bộ) để hỏi quyền presign. Không phải HTTP: lỗi ném ra
+  // để s3 nhận FunctionError và trả 500, không bị hiểu nhầm là «không có quyền».
+  if (internal.isInternalEvent(event)) {
+    if (!isDatabaseConfigured()) throw new Error("DATABASE_URL is not configured.");
+    return internal.handle(event);
+  }
   try {
     return await route(event);
   } catch (error) {

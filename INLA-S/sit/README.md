@@ -88,7 +88,7 @@ Ngoài T19:
 | G-{role} UI | admin, director, executor, qa, rnd, accounting | `/quotations/new` và `/quotations/{code}/edit` → `/shared/forbidden`; danh sách không có nháp, không có nút Xóa nháp; màn xem báo không tìm thấy, không lộ tên SP/file |
 | G-{role} API | như trên | POST tạo, PUT, DELETE, submit, clone, resubmit/prepare → 403; GET nháp, GET sales dòng → 404; cancel: ADMIN 404, role khác 403; attachments confirm/delete: ADMIN 403, role khác 404 |
 | G-own | qa, rnd, director, executor | API nghiệp vụ của chính role (QA/R&D line, payload, task start, quyết định GĐ, tổng hợp của EXECUTOR) trên nháp → 4xx, không 5xx |
-| G-s3 `@gap` | cả 6 | presign get/put/delete file của nháp → 404 theo `backend/s3/.cursor/rules/s3.mdc` (parent scope check). Code s3 hiện chỉ cần đăng nhập nên case này **đang fail**. Test chỉ xin URL, không gọi URL |
+| G-s3 | cả 6 | presign get/put/delete file của nháp → 404: Lambda s3 hỏi Lambda quotation quyền với báo giá cha (parent scope check). Test chỉ xin URL, không gọi URL |
 | G-intact | sales | Sau tất cả, nháp không đổi: tên SP, file, object S3 |
 
 ### H. API bất thường (Sales gọi thẳng API, bỏ qua UI)

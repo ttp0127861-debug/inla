@@ -6,6 +6,7 @@ const saved = { ...process.env };
 test.beforeEach(() => {
   process.env.ATTACHMENTS_BUCKET = "bkt";
   process.env.ALLOWED_KEY_PREFIXES = "quotations/";
+  process.env.QUOTATION_LAMBDA_NAME = "inla-s-dev-quotation";
   delete process.env.ALLOWED_BUCKETS;
 });
 test.afterEach(() => {

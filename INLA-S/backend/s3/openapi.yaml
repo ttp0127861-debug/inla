@@ -17,6 +17,20 @@ info:
     handled by the client and S3 (overwrite semantics); this API does not manage conflicts.
     Success returns only the presigned URL metadata (`url`, `expiresInSeconds`, optional `method`) —
     not `objectKey`.
+
+    **Key format:** `objectKey` must be exactly
+    `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` — `quotationCode` `QUO-YYMMDD-XXX-NN`,
+    `lineNumber` ≥ 1, `section` one of `sales`, `qa`, `rnd`, `executor_intake`,
+    `executor_consolidation`, `accounting`; otherwise **400**.
+
+    **Parent scope check:** before signing, this Lambda asks the quotation Lambda (synchronous Lambda
+    invoke, not HTTP) whether the caller may perform `action` on that quotation's file. This Lambda does
+    not connect to the database. Not allowed → **404** `NOT_FOUND` (never 403):
+    - `get`: the caller can read the quotation (SALES: own quotations only; other roles: non-draft only)
+      and a `quotation_attachments` row exists for that code, line, section and file name.
+    - `put` / `delete`: the caller can read the quotation, is not ADMIN, and the quotation is not
+      `approved`, `rejected` or `cancelled`. Section `sales`: SALES owner while the quotation is draft.
+      Other sections: currently any non-ADMIN role that can read the quotation.
 servers:
   - url: https://{apiHost}
     variables:
@@ -49,6 +63,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 components:
@@ -73,9 +89,8 @@ components:
         objectKey:
           type: string
           description: |
-            Client-built S3 object key (must match `ALLOWED_KEY_PREFIXES`).
-            Quotation attachments example:
-            `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}`.
+            Client-built S3 object key (must match `ALLOWED_KEY_PREFIXES` and
+            `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}`).
           example: quotations/QUO-261201-963-01/3/sales/bao-gia.pdf
         contentType:
           type: string
@@ -127,8 +142,18 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorBody"
+    NotFound:
+      description: Quotation not visible to the caller, or the caller may not perform this action on its files
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+          example:
+            error:
+              code: NOT_FOUND
+              message: Quotation not found.
     InternalError:
-      description: Server or configuration error
+      description: Server or configuration error (including a failed quotation access check)
       content:
         application/json:
           schema:

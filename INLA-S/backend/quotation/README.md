@@ -12,6 +12,31 @@ Node.js ≥ 20 (CommonJS) Lambda for quotation MVP (workflow, tasks, role payloa
 
 S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lambda only stores attachment metadata (`POST …/attachments/confirm`, list, soft-delete).
 
+## Internal invoke (no route): storage access check for `backend/s3`
+
+`backend/s3` does not connect to the database. Before every presign PUT/GET/DELETE it invokes this Lambda synchronously (Lambda Invoke API, `InvocationType: "RequestResponse"`, not API Gateway). The event has **no** `routeKey`:
+
+```json
+{
+  "source": "inla.s3",
+  "action": "checkStorageAccess",
+  "operation": "get",
+  "quotationCode": "QUO-261201-963-01",
+  "lineNumber": 3,
+  "section": "sales",
+  "fileName": "bao-gia.pdf",
+  "requestContext": { "authorizer": { "jwt": { "claims": { "...": "..." } } } },
+  "headers": { "authorization": "Bearer ..." }
+}
+```
+
+- Returns `{ "allowed": true | false }` (`src/handlers/internal.js` → `src/services/storageAccess.js`). The caller is resolved from the forwarded claims/token exactly as for HTTP routes.
+- `get`: the caller can read the quotation (`canReadQuotation`) **and** a `quotation_attachments` row exists for that code, line, section and file name (soft-deleted included).
+- `put` / `delete`: the caller can read the quotation, is not ADMIN, and the status is not `approved` / `rejected` / `cancelled`. Section `sales`: SALES owner while draft. Other sections: currently read access is enough; the "own task is open" rule comes with the QA/R&D processing feature.
+- No attachment row is required for `put` (upload runs before or alongside the save) or `delete` (S3 delete runs after the DB row is gone).
+- DB error or missing `DATABASE_URL` → thrown (s3 sees `FunctionError` and answers 500, never 404).
+- Only the s3 Lambda role has `lambda:InvokeFunction` on this function (terraform `api/s3.tf`). API Gateway events always carry `routeKey`, so browsers cannot reach this branch.
+
 **Object key (client + confirm):** `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` — server rejects mismatched `storageKey`. Quota: **5** files per `(quotation, lineNumber, section)`. List filters: optional `lineNumber`, `section` (no `cycleId`). Requires DB migration adding `quotation_attachments.line_number` and dropping `cycle_id` usage.
 
 ## Setup

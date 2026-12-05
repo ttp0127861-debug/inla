@@ -11,9 +11,12 @@ Clients supply the full **`objectKey`**; this Lambda does **not** generate keys,
 | `ALLOWED_BUCKETS` | Yes* | Comma-separated bucket names clients may presign. |
 | `ATTACHMENTS_BUCKET` | Yes* | Used when `ALLOWED_BUCKETS` is unset (single-bucket mode). |
 | `ALLOWED_KEY_PREFIXES` | Yes | Comma-separated key prefixes, e.g. `quotations/`. |
+| `QUOTATION_LAMBDA_NAME` | Yes | Name of the `backend/quotation` Lambda, asked for the parent scope check before every presign. Unset → presign returns **500**. |
 | `PRESIGN_EXPIRES_SECONDS` | No | Default `900` (15 minutes). Clamped to 60–3600 when set. |
 
 \* At least one bucket source must be configured or presign returns **500**.
+
+This Lambda does **not** connect to the database (no `DATABASE_URL`, no `inla-s-db`).
 
 Do **not** set `AWS_REGION` on Lambda unless product docs require it; the runtime provides region for the SDK.
 
@@ -22,6 +25,29 @@ Do **not** set `AWS_REGION` on Lambda unless product docs require it; the runtim
 | Method | Path | routeKey |
 |--------|------|----------|
 | POST | `/storage/presign` | `POST /storage/presign` |
+
+## Parent scope check (calls the quotation Lambda)
+
+The client builds the key, so the key alone proves nothing. Before signing, `src/services/quotationAccess.js` invokes the quotation Lambda synchronously (`InvocationType: "RequestResponse"`, not via API Gateway) with the caller's JWT claims and Bearer token:
+
+```json
+{
+  "source": "inla.s3",
+  "action": "checkStorageAccess",
+  "operation": "get",
+  "quotationCode": "QUO-261201-963-01",
+  "lineNumber": 3,
+  "section": "sales",
+  "fileName": "bao-gia.pdf",
+  "requestContext": { "authorizer": { "jwt": { "claims": { "...": "..." } } } },
+  "headers": { "authorization": "Bearer ..." }
+}
+```
+
+- Quotation answers `{ "allowed": true | false }`; the rules live in `backend/quotation/src/services/storageAccess.js` (summary in `openapi.yaml`).
+- Anything other than `allowed: true` → **404** `NOT_FOUND`.
+- Invoke error or quotation `FunctionError` (e.g. DB down) → **500**, never 404.
+- IAM: this Lambda role has `lambda:InvokeFunction` on the quotation Lambda only (terraform `api/s3.tf`).
 
 ## Internal invoke (no route): delete a quotation's objects
 
@@ -75,10 +101,10 @@ Presigned URL only — the response does **not** include `objectKey`:
 
 | Status | When |
 |--------|------|
-| 400 | Invalid `action`, bucket, key, or missing put fields |
+| 400 | Invalid `action`, bucket, key (incl. not `quotations/{code}/{lineNumber}/{section}/{fileName}`), or missing put fields |
 | 401 | No JWT claims |
-| 404 | Unknown route |
-| 500 | Missing bucket/prefix env or unexpected error |
+| 404 | Unknown route, or the quotation access check did not allow the action |
+| 500 | Missing bucket/prefix/`QUOTATION_LAMBDA_NAME` env, failed quotation access check, or unexpected error |
 
 ## Local test event
 
@@ -104,7 +130,10 @@ Set env before invoking:
 ```powershell
 $env:ALLOWED_BUCKETS = "my-bucket"
 $env:ALLOWED_KEY_PREFIXES = "quotations/"
+$env:QUOTATION_LAMBDA_NAME = "inla-s-dev-quotation"
 ```
+
+A local run invokes the real quotation Lambda (needs AWS credentials). Unit tests stub the Lambda client (`test/presign-scope.test.js`).
 
 ## Build & deploy
 
@@ -119,7 +148,7 @@ npm test
 
 Output: `dist/s3.zip` (includes `src`, `node_modules`, `package.json`).
 
-Full deploy (package + targeted Terraform). Requires `DATABASE_URL` in the shell for `terraform/api` (customer/quotation Lambdas; **not** s3 runtime env). Other module zips must exist on disk (`customer`, `quotation`, `users` — run each `deploy-*-api.bat package` if needed).
+Full deploy (package + targeted Terraform: the s3 function and its invoke-quotation policy). The shell still needs `DATABASE_URL`, only because `terraform/api` requires it for the customer/quotation Lambdas; the s3 Lambda never gets it. Other module zips must exist on disk (`customer`, `quotation`, `users` — run each `deploy-*-api.bat package` if needed).
 
 ```powershell
 .\deploy-s3-api.bat

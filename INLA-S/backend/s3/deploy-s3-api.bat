@@ -81,7 +81,7 @@ echo.
 echo ========================================
 echo Terraform apply (s3 Lambda only)...
 echo ========================================
-call terraform apply -auto-approve -target=aws_lambda_function.s3
+call terraform apply -auto-approve -target=aws_lambda_function.s3 -target=aws_iam_role_policy.s3_invoke_quotation
 if errorlevel 1 (
     echo terraform apply failed!
     call :maybe_pause

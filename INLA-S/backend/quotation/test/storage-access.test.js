@@ -1,0 +1,182 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+require("./stub-external");
+const db = require("inla-s-db");
+
+const CODE = "QUO-261204-123-01";
+const OWNER = "sales1@inla.vn";
+
+let quotationRow;
+let attachmentFound;
+let queries;
+let dbConfigured;
+let dbError;
+
+Object.assign(db, {
+  isDatabaseConfigured: () => dbConfigured,
+  query: async (text, params) => {
+    if (dbError) throw dbError;
+    queries.push({ text, params });
+    if (/FROM quotation_attachments/.test(text)) return { rows: [{ ok: attachmentFound }] };
+    if (/FROM quotations WHERE quotation_code = \$1/.test(text)) {
+      return { rows: quotationRow && params[0] === quotationRow.quotation_code ? [quotationRow] : [] };
+    }
+    throw new Error(`unexpected query: ${text}`);
+  },
+});
+
+const { checkStorageAccess, parseInput } = require("../src/services/storageAccess");
+const { handler } = require("../src/index");
+
+function caller(role, email = `${role.toLowerCase()}@inla.vn`) {
+  return { authorizer: { jwt: { claims: { "cognito:groups": role, email } } } };
+}
+
+function input(operation, role, overrides = {}) {
+  return {
+    operation,
+    quotationCode: CODE,
+    lineNumber: 1,
+    section: "sales",
+    fileName: "anh.png",
+    requestContext: caller(role, role === "SALES" ? OWNER : undefined),
+    ...overrides,
+  };
+}
+
+test.beforeEach(() => {
+  quotationRow = { quotation_code: CODE, workflow_status: "draft", sales_owner_username: OWNER };
+  attachmentFound = true;
+  queries = [];
+  dbConfigured = true;
+  dbError = null;
+});
+
+test("SALES chủ: get/put/delete file sales của nháp → được", async () => {
+  for (const op of ["get", "put", "delete"]) {
+    assert.equal(await checkStorageAccess(input(op, "SALES")), true, op);
+  }
+});
+
+test("SALES không phải chủ → không được, kể cả get", async () => {
+  for (const op of ["get", "put", "delete"]) {
+    const req = input(op, "SALES", { requestContext: caller("SALES", "sales2@inla.vn") });
+    assert.equal(await checkStorageAccess(req), false, op);
+  }
+});
+
+test("role khác SALES không thấy nháp → không được get/put/delete", async () => {
+  for (const role of ["ADMIN", "DIRECTOR", "EXECUTOR", "QA", "R&D", "ACCOUNTING"]) {
+    for (const op of ["get", "put", "delete"]) {
+      assert.equal(await checkStorageAccess(input(op, role)), false, `${role} ${op}`);
+    }
+  }
+});
+
+test("báo giá không tồn tại → không được", async () => {
+  quotationRow = null;
+  assert.equal(await checkStorageAccess(input("get", "SALES")), false);
+});
+
+test("get: không có dòng attachment khớp code, line, section, tên file → không được", async () => {
+  attachmentFound = false;
+  assert.equal(await checkStorageAccess(input("get", "SALES")), false);
+  const q = queries.find((x) => /quotation_attachments/.test(x.text));
+  assert.deepEqual(q.params, [CODE, 1, "sales", "anh.png"]);
+});
+
+test("put/delete không đòi dòng attachment (PUT chạy trước khi lưu, DELETE sau khi DB đã xóa)", async () => {
+  attachmentFound = false;
+  assert.equal(await checkStorageAccess(input("put", "SALES")), true);
+  assert.equal(await checkStorageAccess(input("delete", "SALES")), true);
+  assert.ok(!queries.some((x) => /quotation_attachments/.test(x.text)));
+});
+
+test("đã gửi: SALES chủ vẫn get được, không put/delete section sales", async () => {
+  quotationRow.workflow_status = "qa_rnd_review";
+  assert.equal(await checkStorageAccess(input("get", "SALES")), true);
+  assert.equal(await checkStorageAccess(input("put", "SALES")), false);
+  assert.equal(await checkStorageAccess(input("delete", "SALES")), false);
+});
+
+test("đã gửi: role đọc được thì get được; ADMIN chỉ get", async () => {
+  quotationRow.workflow_status = "qa_rnd_review";
+  for (const role of ["ADMIN", "DIRECTOR", "EXECUTOR", "QA", "R&D", "ACCOUNTING"]) {
+    assert.equal(await checkStorageAccess(input("get", role)), true, role);
+  }
+  assert.equal(await checkStorageAccess(input("put", "ADMIN", { section: "qa" })), false);
+  assert.equal(await checkStorageAccess(input("delete", "ADMIN", { section: "qa" })), false);
+});
+
+test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không put file sales", async () => {
+  quotationRow.workflow_status = "qa_rnd_review";
+  assert.equal(await checkStorageAccess(input("put", "QA")), false);
+});
+
+test("section khác sales: tạm theo quyền đọc (trừ ADMIN)", async () => {
+  quotationRow.workflow_status = "qa_rnd_review";
+  assert.equal(await checkStorageAccess(input("put", "QA", { section: "qa" })), true);
+  assert.equal(await checkStorageAccess(input("delete", "R&D", { section: "rnd" })), true);
+});
+
+test("đã chốt hoặc hủy: không ai put/delete; vẫn get được", async () => {
+  for (const status of ["approved", "rejected", "cancelled"]) {
+    quotationRow.workflow_status = status;
+    assert.equal(await checkStorageAccess(input("put", "QA", { section: "qa" })), false, status);
+    assert.equal(await checkStorageAccess(input("delete", "QA", { section: "qa" })), false, status);
+    assert.equal(await checkStorageAccess(input("get", "QA", { section: "qa" })), true, status);
+  }
+});
+
+test("không có claims hoặc role không thuộc quotation → không được, không chạm DB", async () => {
+  assert.equal(await checkStorageAccess(input("get", "SALES", { requestContext: undefined })), false);
+  assert.equal(await checkStorageAccess(input("get", "GUEST")), false);
+  assert.equal(queries.length, 0);
+});
+
+test("parseInput: dữ liệu sai → null", () => {
+  const ok = input("get", "SALES");
+  assert.ok(parseInput(ok));
+  for (const bad of [
+    { operation: "copy" },
+    { quotationCode: "BG-261204-123-01" },
+    { lineNumber: 0 },
+    { lineNumber: "1" },
+    { section: "other" },
+    { fileName: "" },
+    { fileName: "a/b.png" },
+  ]) {
+    assert.equal(parseInput({ ...ok, ...bad }), null, JSON.stringify(bad));
+  }
+});
+
+test.describe("handler: event nội bộ từ Lambda s3", () => {
+  const event = (extra = {}) => ({ source: "inla.s3", action: "checkStorageAccess", ...input("get", "SALES"), ...extra });
+
+  test("trả { allowed } thay vì response HTTP", async () => {
+    assert.deepEqual(await handler(event()), { allowed: true });
+    quotationRow = null;
+    assert.deepEqual(await handler(event()), { allowed: false });
+  });
+
+  test("action lạ → allowed false", async () => {
+    const res = await handler(event({ action: "deleteEverything" }));
+    assert.equal(res.allowed, false);
+  });
+
+  test("thiếu DATABASE_URL → ném lỗi để s3 trả 500", async () => {
+    dbConfigured = false;
+    await assert.rejects(() => handler(event()), /DATABASE_URL/);
+  });
+
+  test("lỗi DB → ném lỗi, không thành allowed false", async () => {
+    dbError = new Error("connection refused");
+    await assert.rejects(() => handler(event()), /connection refused/);
+  });
+
+  test("có routeKey thì không vào nhánh nội bộ (trình duyệt không giả được)", async () => {
+    const res = await handler({ ...event(), routeKey: "POST /storage/presign" });
+    assert.equal(res.statusCode, 404);
+  });
+});

@@ -11,6 +11,7 @@
     "package": "deploy-s3-api.bat package"
   },
   "dependencies": {
+    "@aws-sdk/client-lambda": "^3.1185.0",
     "@aws-sdk/client-s3": "^3.750.0",
     "@aws-sdk/s3-request-presigner": "^3.750.0"
   }

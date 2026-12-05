@@ -156,7 +156,7 @@ test.describe("G. Quyền theo role trên nháp", () => {
   });
 
   test(
-    "G-s3 @role @gap presign get/put/delete file của nháp bởi role khác → 404 (rule s3.mdc: parent scope check; code s3 hiện chưa kiểm)",
+    "G-s3 @role presign get/put/delete file của nháp bởi role khác → 404 (s3 hỏi quotation quyền với báo giá cha)",
     async ({ browser }) => {
       const key = `quotations/${code}/1/sales/${FILE}`;
       for (const role of NON_SALES_ROLES) {

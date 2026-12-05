@@ -35,6 +35,22 @@ resource "aws_iam_role_policy" "s3_storage" {
   policy = data.aws_iam_policy_document.s3_storage.json
 }
 
+# Trước mỗi presign, hỏi Lambda quotation quyền với báo giá cha (Lambda s3 không kết nối DB).
+data "aws_iam_policy_document" "s3_invoke_quotation" {
+  statement {
+    sid       = "InvokeQuotationLambdaForScopeCheck"
+    effect    = "Allow"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.quotation.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "s3_invoke_quotation" {
+  name   = "${local.name_prefix}-s3-invoke-quotation"
+  role   = aws_iam_role.s3.id
+  policy = data.aws_iam_policy_document.s3_invoke_quotation.json
+}
+
 resource "aws_iam_role_policy_attachment" "s3_logs" {
   role       = aws_iam_role.s3.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
@@ -59,6 +75,9 @@ resource "aws_lambda_function" "s3" {
     variables = {
       ATTACHMENTS_BUCKET   = aws_s3_bucket.quotation_attachments.id
       ALLOWED_KEY_PREFIXES = var.s3_allowed_key_prefixes
+      # Ghép tên thay vì tham chiếu aws_lambda_function.quotation: quotation đã tham chiếu s3 (S3_LAMBDA_NAME),
+      # tham chiếu ngược lại sẽ thành vòng phụ thuộc. Phải khớp function_name trong main.tf.
+      QUOTATION_LAMBDA_NAME = "${local.name_prefix}-quotation"
     }
   }
 

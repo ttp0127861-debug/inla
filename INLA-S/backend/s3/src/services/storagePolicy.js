@@ -33,6 +33,9 @@ function storageEnvFailure() {
   if (!prefixes.length) {
     return fail(500, "INTERNAL_ERROR", "Storage is not configured: set ALLOWED_KEY_PREFIXES.");
   }
+  if (!(process.env.QUOTATION_LAMBDA_NAME || "").trim()) {
+    return fail(500, "INTERNAL_ERROR", "Storage is not configured: set QUOTATION_LAMBDA_NAME.");
+  }
   return null;
 }
 

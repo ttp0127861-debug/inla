@@ -1,0 +1,153 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Module = require("module");
+
+// Thay Lambda client: ghi lại event gửi sang quotation và trả kết quả giả.
+let invokes;
+let reply;
+const original = Module.prototype.require;
+Module.prototype.require = function patchedRequire(id) {
+  if (id === "@aws-sdk/client-lambda") {
+    return {
+      LambdaClient: class {
+        async send(cmd) {
+          invokes.push(cmd.input);
+          return reply();
+        }
+      },
+      InvokeCommand: class {
+        constructor(input) {
+          this.input = input;
+        }
+      },
+    };
+  }
+  return original.apply(this, arguments);
+};
+const { handler } = require("../src/index");
+const { parseQuotationKey } = require("../src/services/storageKey");
+Module.prototype.require = original;
+
+const KEY = "quotations/QUO-261204-123-01/2/sales/bản-vẽ.pdf";
+const CLAIMS = { sub: "u1", "cognito:groups": "SALES", email: "sales1@inla.vn" };
+const saved = { ...process.env };
+
+const payload = (obj) => ({ StatusCode: 200, Payload: Buffer.from(JSON.stringify(obj)) });
+
+test.beforeEach(() => {
+  process.env.ATTACHMENTS_BUCKET = "bkt";
+  process.env.ALLOWED_KEY_PREFIXES = "quotations/";
+  process.env.QUOTATION_LAMBDA_NAME = "inla-s-dev-quotation";
+  process.env.AWS_REGION = "ap-southeast-1";
+  process.env.AWS_ACCESS_KEY_ID = "AKIDTEST";
+  process.env.AWS_SECRET_ACCESS_KEY = "secret";
+  delete process.env.ALLOWED_BUCKETS;
+  invokes = [];
+  reply = () => payload({ allowed: true });
+});
+test.afterEach(() => {
+  process.env = { ...saved };
+});
+
+const presignEvent = (body, claims = CLAIMS) => ({
+  routeKey: "POST /storage/presign",
+  headers: { authorization: "Bearer tok123" },
+  requestContext: { authorizer: { jwt: { claims } } },
+  body: JSON.stringify({ bucket: "bkt", objectKey: KEY, ...body }),
+});
+
+test("quotation cho phép → 200 presign; gửi đúng event nội bộ (đồng bộ, kèm claims + Bearer)", async () => {
+  const res = await handler(presignEvent({ action: "get" }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).method, "GET");
+  assert.equal(invokes.length, 1);
+  const inv = invokes[0];
+  assert.equal(inv.FunctionName, "inla-s-dev-quotation");
+  assert.equal(inv.InvocationType, "RequestResponse");
+  assert.deepEqual(JSON.parse(Buffer.from(inv.Payload).toString()), {
+    source: "inla.s3",
+    action: "checkStorageAccess",
+    operation: "get",
+    quotationCode: "QUO-261204-123-01",
+    lineNumber: 2,
+    section: "sales",
+    fileName: "bản-vẽ.pdf",
+    requestContext: { authorizer: { jwt: { claims: CLAIMS } } },
+    headers: { authorization: "Bearer tok123" },
+  });
+});
+
+for (const action of ["get", "put", "delete"]) {
+  test(`quotation từ chối → ${action} trả 404 NOT_FOUND, không ký URL`, async () => {
+    reply = () => payload({ allowed: false });
+    const body = action === "put" ? { action, contentType: "application/pdf", contentLength: 10 } : { action };
+    const res = await handler(presignEvent(body));
+    assert.equal(res.statusCode, 404);
+    assert.equal(JSON.parse(res.body).error.code, "NOT_FOUND");
+    assert.equal(JSON.parse(invokes[0].Payload.toString()).operation, action);
+  });
+}
+
+test("put được phép → 200, method PUT", async () => {
+  const res = await handler(presignEvent({ action: "put", contentType: "application/pdf", contentLength: 10 }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).method, "PUT");
+});
+
+test("quotation trả gì khác allowed: true (vd. response HTTP 404 của bản cũ) → 404", async () => {
+  reply = () => payload({ statusCode: 404, body: "{}" });
+  const res = await handler(presignEvent({ action: "get" }));
+  assert.equal(res.statusCode, 404);
+});
+
+test("quotation lỗi (FunctionError) → 500, không phải 404", async () => {
+  reply = () => ({ StatusCode: 200, FunctionError: "Unhandled", Payload: Buffer.from('{"errorMessage":"db down"}') });
+  const res = await handler(presignEvent({ action: "get" }));
+  assert.equal(res.statusCode, 500);
+});
+
+test("invoke lỗi (mạng/IAM) → 500", async () => {
+  reply = () => {
+    throw new Error("AccessDeniedException");
+  };
+  const res = await handler(presignEvent({ action: "get" }));
+  assert.equal(res.statusCode, 500);
+});
+
+test("thiếu QUOTATION_LAMBDA_NAME → 500, không gọi quotation", async () => {
+  delete process.env.QUOTATION_LAMBDA_NAME;
+  const res = await handler(presignEvent({ action: "get" }));
+  assert.equal(res.statusCode, 500);
+  assert.equal(invokes.length, 0);
+});
+
+for (const [label, objectKey] of [
+  ["thiếu section/file", "quotations/QUO-261204-123-01/2/a.pdf"],
+  ["mã BG cũ", "quotations/BG-261204-123-01/2/sales/a.pdf"],
+  ["line 0", "quotations/QUO-261204-123-01/0/sales/a.pdf"],
+  ["section lạ", "quotations/QUO-261204-123-01/2/other/a.pdf"],
+  ["thừa thư mục", "quotations/QUO-261204-123-01/2/sales/x/a.pdf"],
+]) {
+  test(`key sai định dạng (${label}) → 400, không gọi quotation`, async () => {
+    const res = await handler(presignEvent({ action: "get", objectKey }));
+    assert.equal(res.statusCode, 400);
+    assert.equal(JSON.parse(res.body).error.code, "VALIDATION_ERROR");
+    assert.equal(invokes.length, 0);
+  });
+}
+
+test("parseQuotationKey tách code, line, section, tên file", () => {
+  assert.deepEqual(parseQuotationKey("quotations/QUO-261204-123-01/12/executor_intake/a.png"), {
+    quotationCode: "QUO-261204-123-01",
+    lineNumber: 12,
+    section: "executor_intake",
+    fileName: "a.png",
+  });
+});
+
+test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và không gọi quotation", async () => {
+  delete process.env.QUOTATION_LAMBDA_NAME;
+  const res = await handler({ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode: "bad" });
+  assert.equal(res.ok, false);
+  assert.equal(invokes.length, 0);
+});
