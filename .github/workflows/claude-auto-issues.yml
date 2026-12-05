@@ -31,9 +31,6 @@ concurrency:
   group: ${{ (github.event_name == 'issues' && github.event.label.name != 'claude') && format('skip-{0}', github.run_id) || 'claude' }}
   cancel-in-progress: false
 
-env:
-  AI_AGENT: claude
-
 jobs:
   select:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude'
@@ -55,8 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_STATUS: Todo
-          CODEX_LABELS: ${{ inputs.labels }}
-        run: node .github/scripts/ai-issues-cli.mjs select-codex
+          ISSUE_LABELS: ${{ inputs.labels }}
+        run: node .github/scripts/ai-issues-cli.mjs select-issues
 
   # Không có quyền ghi repo, không có token GitHub; chỉ có token Claude và URL DB dev chỉ đọc.
   implement:
@@ -91,8 +88,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp -r .github/scripts "$RUNNER_TEMP/scripts"
-          node .github/scripts/ai-issues-cli.mjs codex-prompt "$ISSUE" .github/prompts/codex-implement.md "$RUNNER_TEMP/prompt.md" \
-            .github/prompts/claude-implement.md
+          node .github/scripts/ai-issues-cli.mjs implement-prompt "$ISSUE" .github/prompts/claude-implement.md "$RUNNER_TEMP/prompt.md"
       - name: Install dependencies
         run: |
           for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
@@ -135,7 +131,7 @@ jobs:
       - name: Collect change and run checks
         env:
           DATABASE_URL_DEV_READONLY: ${{ secrets.NEON_DEV_READONLY_URL }}
-        run: node "$RUNNER_TEMP/scripts/ai-issues-cli.mjs" codex-collect "$ISSUE" "$RUNNER_TEMP/out"
+        run: node "$RUNNER_TEMP/scripts/ai-issues-cli.mjs" implement-collect "$ISSUE" "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v7
         with:
           name: claude-${{ matrix.issue }}
@@ -168,4 +164,4 @@ jobs:
           git config user.name 'claude-bot[bot]'
           git config user.email 'claude-bot[bot]@users.noreply.github.com'
           cp -r .github/scripts "$RUNNER_TEMP/scripts"
-          node "$RUNNER_TEMP/scripts/ai-issues-cli.mjs" codex-publish "$RUNNER_TEMP/results" "$ISSUES"
+          node "$RUNNER_TEMP/scripts/ai-issues-cli.mjs" implement-publish "$RUNNER_TEMP/results" "$ISSUES"

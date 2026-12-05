@@ -47,13 +47,13 @@ test('select: only In review issues with usable PRs', () => {
   assert.equal(skipped.length, 9);
 });
 
-test('select: bot issue from REST login, codex branch gets strict rules, shared PR listed once', () => {
-  const shared = pr(10, { headRefName: 'codex/issue-1', author: { login: 'github-actions[bot]' } });
+test('select: bot issue from REST login, non-Claude branch gets strict rules, shared PR listed once', () => {
+  const shared = pr(10, { headRefName: 'feature/issue-1', author: { login: 'github-actions[bot]' } });
   const { prs, issues } = review.selectReviews([
     issue(1, [shared], { author: { login: 'github-actions' }, authorAssociation: 'NONE' }),
     issue(2, [shared]),
   ]);
-  assert.deepEqual(prs, [{ number: 10, sha: 'sha10', branch: 'codex/issue-1', agent: 'codex', issues: [1, 2] }]);
+  assert.deepEqual(prs, [{ number: 10, sha: 'sha10', branch: 'feature/issue-1', agent: 'other', issues: [1, 2] }]);
   assert.equal(issues.length, 2);
 });
 
@@ -71,11 +71,11 @@ test('status name match ignores case and spaces', () => {
 });
 
 test('path problems: forbidden paths per agent, symlinks', () => {
-  assert.deepEqual(review.pathProblems(['INLA-S/frontend/src/a.ts'], [':100644 100644 a b M'], 'codex'), []);
+  assert.deepEqual(review.pathProblems(['INLA-S/frontend/src/a.ts'], [':100644 100644 a b M'], 'other'), []);
   assert.match(review.pathProblems(['.github/workflows/x.yml'], [], 'claude')[0], /vùng cấm/);
   assert.match(review.pathProblems(['AGENTS.md'], [], 'claude')[0], /vùng cấm/);
-  assert.deepEqual(review.pathProblems(['INLA-S/terraform/main.tf', 'INLA-S/backend/db/migrations/048.sql', '.github/scripts/a.mjs'], [], 'codex'), []);
-  assert.match(review.pathProblems(['a'], [':000000 120000 0 b A'], 'codex')[0], /symlink/);
+  assert.deepEqual(review.pathProblems(['INLA-S/terraform/main.tf', 'INLA-S/backend/db/migrations/048.sql', '.github/scripts/a.mjs'], [], 'other'), []);
+  assert.match(review.pathProblems(['a'], [':000000 120000 0 b A'], 'other')[0], /symlink/);
 });
 
 const envelope = (v) => JSON.stringify({ structured_output: v });

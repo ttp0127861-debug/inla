@@ -19,9 +19,9 @@ const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const edit = (number, args, extra = {}) => gh(['issue', 'edit', String(number), ...args], extra);
 // Label Claude duyệt: `triage` (issue AI quét tạo) hoặc label nhập khi chạy tay workflow.
 const triageLabel = (process.env.TRIAGE_LABEL ?? '').trim() || 'triage';
-// Agent làm issue (lệnh codex-*): `codex` (mặc định) hoặc `claude`. Quyết định label, nhánh và tên trong comment/PR.
-const agent = lib.agentOf(process.env.AI_AGENT);
-const agentName = lib.AGENTS[agent];
+// Agent làm issue (lệnh implement-*): Claude Code. Quyết định label, nhánh và tên trong comment/PR.
+const agent = lib.AGENT;
+const agentName = lib.AGENT_NAME;
 
 const errors = [];
 /** Run one item; a failure is reported and fails the job at the end, but the other items still run. */
@@ -166,23 +166,22 @@ const commands = {
       attempt(`Status Todo #${v.number}`, () => setTodo(v.number));
     };
     for (const v of plan.ready) attempt(`Enrich #${v.number}`, () => enrich(v));
-    for (const v of plan.codex) {
+    for (const v of plan.claude) {
       attempt(`Giao Claude Code #${v.number}`, () => {
         // `ready` first: if the PAT call fails, the issue still waits for a manual label.
         enrich(v);
         // A label added with GITHUB_TOKEN does not start workflows, so this one call uses the PAT.
-        // Giao Claude Code (Codex CLI không dùng được với license hiện tại).
         edit(v.number, ['--add-label', 'claude'], { env: { ...process.env, GH_TOKEN: process.env.GH_PAT } });
         edit(v.number, ['--remove-label', 'ready']);
       });
     }
-    console.log(`Từ chối ${plan.rejected.length}, claude ${plan.codex.length}, ready ${plan.ready.length}.`);
+    console.log(`Từ chối ${plan.rejected.length}, claude ${plan.claude.length}, ready ${plan.ready.length}.`);
   },
 
-  // ---------------------------------------------------------------- Codex / Claude Code (AI_AGENT)
-  'select-codex'() {
+  // ---------------------------------------------------------------- Claude Code implement
+  'select-issues'() {
     // Gắn label của agent: chỉ issue có label đó. Chạy tay: issue có ít nhất một label nhập vào (API `labels=a,b` là AND nên hỏi từng label).
-    const labels = lib.codexLabels(process.env.CODEX_LABELS, agent);
+    const labels = lib.issueLabels(process.env.ISSUE_LABELS);
     const byNumber = new Map();
     for (const label of labels) {
       for (const i of issuesOf(`state=open&labels=${encodeURIComponent(label)}`)) byNumber.set(i.number, i);
@@ -191,7 +190,7 @@ const commands = {
     console.log(`Label: ${labels.join(', ')} — ${issues.length} issue mở.`);
     // Claude Code: chỉ issue có status (issue status của GitHub, như Claude Review) = ISSUE_STATUS hoặc chưa có status.
     const wanted = (process.env.ISSUE_STATUS ?? '').trim();
-    if (lib.usesManualFlow(agent) && wanted && issues.length) {
+    if (wanted && issues.length) {
       const [owner, name] = repo.split('/');
       const query = lib.issueStatusQuery(issues.map((i) => i.number));
       const answer = gh(['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`]);
@@ -212,9 +211,9 @@ const commands = {
     for (const i of issues.filter((x) => !lib.trustedAuthor(x))) {
       console.log(`::warning::Bỏ qua #${i.number}: tác giả không có quyền ghi repo.`);
     }
-    const numbers = lib.selectForCodex(issues, branches, lib.MAX_ISSUES_PER_RUN, agent);
+    const numbers = lib.selectIssues(issues, branches, lib.MAX_ISSUES_PER_RUN);
     // Claude Code: bắt đầu làm thì gỡ label đã dùng để tìm ra issue và gắn `claude-working`.
-    if (lib.usesManualFlow(agent) && numbers.length) {
+    if (numbers.length) {
       ensureLabels();
       for (const n of numbers) {
         const have = (byNumber.get(n).labels ?? []).map((l) => (typeof l === 'string' ? l : l.name));
@@ -233,18 +232,16 @@ const commands = {
   },
 
   // Prompt files after the first are appended to it (e.g. agent-specific rules).
-  'codex-prompt'(number, promptFile, outFile, ...extraFiles) {
+  'implement-prompt'(number, promptFile, outFile, ...extraFiles) {
     const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
     if (!lib.trustedAuthor(issue)) throw new Error('Untrusted issue author');
     const prompt = [promptFile, ...extraFiles].map((f) => readFileSync(f, 'utf8')).join('\n');
     const rules = ctx.contextText(ctx.areasForIssue(issue), { skills: true });
     // Claude Code: danh sách issue mở để chỉ ra issue mà issue này phụ thuộc vào.
-    const open = lib.usesManualFlow(agent)
-      ? `## Issue đang mở (P0 cao nhất, mặc định P3)\n${issuesOf('state=open')
-          .filter((i) => i.number !== issue.number)
-          .map((i) => `- #${i.number} P${lib.priorityOf(i)}: ${lib.neutralizeMentions(i.title)}`)
-          .join('\n') || '(không có)'}\n`
-      : '';
+    const open = `## Issue đang mở (P0 cao nhất, mặc định P3)\n${issuesOf('state=open')
+      .filter((i) => i.number !== issue.number)
+      .map((i) => `- #${i.number} P${lib.priorityOf(i)}: ${lib.neutralizeMentions(i.title)}`)
+      .join('\n') || '(không có)'}\n`;
     // Comment của người có quyền ghi (bổ sung, chốt quyết định); không lấy comment bot để không nạp lại kết quả cũ.
     const comments = issue.comments ? ctx.commentsText(list(`issues/${issue.number}/comments?per_page=100`)) : '';
     writeFileSync(
@@ -254,27 +251,26 @@ const commands = {
   },
 
   // Runs after the agent in the job without write access. Writes change.patch and result.json.
-  'codex-collect'(number, dir) {
+  'implement-collect'(number, dir) {
     mkdirSync(dir, { recursive: true });
     const finish = (status, reason, extra = {}) =>
       writeFileSync(join(dir, 'result.json'), JSON.stringify({ number: Number(number), status, reason, ...extra }));
-    const manualFlow = lib.usesManualFlow(agent);
     // Secret the agent could read (env of this step); nothing containing it leaves the job.
     const secrets = [process.env.DATABASE_URL_DEV_READONLY];
     // Comment kết quả (.ai-comment.md): bỏ khỏi thay đổi, workflow publish đăng lên issue.
     let comment = '';
-    if (manualFlow && existsSync(lib.COMMENT_FILE)) {
+    if (existsSync(lib.COMMENT_FILE)) {
       comment = readFileSync(lib.COMMENT_FILE, 'utf8').trim().slice(0, lib.MAX_COMMENT);
       rmSync(lib.COMMENT_FILE);
       if (lib.leakedSecrets(comment, secrets).length) return finish('failed', 'Comment của agent chứa secret, đã bỏ.');
       if (comment) writeFileSync(join(dir, 'comment.md'), comment);
     }
-    if (manualFlow && existsSync(lib.BLOCKED_FILE)) {
+    if (existsSync(lib.BLOCKED_FILE)) {
       const blocked = lib.parseBlocked(readFileSync(lib.BLOCKED_FILE, 'utf8'), number);
       if (blocked) return finish('blocked', blocked.reason, { dependsOn: blocked.dependsOn });
       return finish('manual', `${lib.BLOCKED_FILE} không hợp lệ hoặc không có issue phụ thuộc.`);
     }
-    if (manualFlow && existsSync(lib.MANUAL_FILE)) {
+    if (existsSync(lib.MANUAL_FILE)) {
       return finish('manual', readFileSync(lib.MANUAL_FILE, 'utf8').trim() || 'Agent báo issue cần làm thủ công.');
     }
     git('add', '-A');
@@ -284,7 +280,7 @@ const commands = {
       return finish('failed', `${agentName} không tạo thay đổi nào.`);
     }
     const bad = lib.forbiddenPaths(paths, agent);
-    if (bad.length) return finish(manualFlow ? 'manual' : 'failed', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
+    if (bad.length) return finish('manual', `Thay đổi chạm vùng cấm: ${bad.join(', ')}`);
     const patch = execFileSync('git', ['diff', '--cached', '--binary', '--no-renames', '--no-ext-diff'], { maxBuffer: opts.maxBuffer });
     if (lib.leakedSecrets(patch.toString('utf8'), secrets).length) return finish('failed', 'Thay đổi chứa secret, đã bỏ.');
     writeFileSync(join(dir, 'change.patch'), patch);
@@ -300,11 +296,10 @@ const commands = {
   },
 
   // Has write access; everything under `root` is untrusted data produced by the agent job.
-  'codex-publish'(root, numbers) {
+  'implement-publish'(root, numbers) {
     ensureLabels();
     const base = git('rev-parse', 'HEAD').trim();
-    // Claude Code: mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-answered, claude-failed, manual, blocked).
-    const manualFlow = lib.usesManualFlow(agent);
+    // Mỗi issue đã xử lý giữ đúng một label trạng thái (claude-pr, claude-answered, claude-failed, manual, blocked).
     const comment = (number, text) =>
       gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
     const list = JSON.parse(numbers).map(Number);
@@ -328,10 +323,8 @@ const commands = {
     for (const number of list) {
       const dir = ctx.artifactDir(root, `${agent}-${number}`, list.length);
       const fail = (reason) => {
-        edit(number, manualFlow ? lib.claudeStateArgs(`${agent}-failed`) : ['--add-label', `${agent}-failed`, '--remove-label', agent]);
-        const retry = manualFlow
-          ? `Gắn lại label \`${agent}\` để thử lại.`
-          : `Gắn lại label \`${agent}\` hoặc chạy tay workflow với label của issue để thử lại.`;
+        edit(number, lib.claudeStateArgs(`${agent}-failed`));
+        const retry = `Gắn lại label \`${agent}\` để thử lại.`;
         comment(number, `**${agentName} chưa làm được.** ${String(reason).slice(0, 1500)}\n\n${retry}`);
       };
       const manual = (reason) => {
@@ -355,9 +348,7 @@ const commands = {
         if (!raised.length) return manual(`Phụ thuộc issue không còn mở: ${result.reason}`);
         edit(number, lib.claudeStateArgs('blocked'));
         const text = `**Chờ issue khác.** ${String(result.reason).slice(0, 1500)}\n\nĐã nâng priority: ${raised.join(', ')}. ` +
-          (manualFlow
-            ? `Các issue này đóng hết thì workflow Claude Unblock tự gỡ \`blocked\` và giao lại.\n\n${dependsMarker(deps)}`
-            : `Làm xong thì gỡ label \`blocked\` và gắn lại \`${agent}\`.`);
+          `Các issue này đóng hết thì workflow Claude Unblock tự gỡ \`blocked\` và giao lại.\n\n${dependsMarker(deps)}`;
         gh(['issue', 'comment', String(number), '--body-file', '-'], { input: lib.neutralizeMentions(text) });
       };
       const handle = () => {
@@ -365,19 +356,19 @@ const commands = {
         const result = existsSync(file) ? json(file) : { status: 'failed', reason: `Job ${agentName} lỗi hoặc hết thời gian, xem log.` };
         // Kết quả kiểm tra/xác nhận agent ghi (.ai-comment.md), đăng trước label trạng thái.
         const notes = join(dir, 'comment.md');
-        if (manualFlow && existsSync(notes)) {
+        if (existsSync(notes)) {
           const text = readFileSync(notes, 'utf8').trim().slice(0, lib.MAX_COMMENT);
           if (text) comment(number, `**Kết quả của ${agentName}:**\n\n${text}`);
         }
-        if (result.status === 'answered' && manualFlow) {
+        if (result.status === 'answered') {
           edit(number, lib.claudeStateArgs('claude-answered'));
           return comment(number, `${result.reason} Xem lại rồi tự đóng issue, hoặc gắn lại label \`${agent}\` để làm tiếp.`);
         }
-        if (result.status === 'manual' && manualFlow) return manual(result.reason);
-        if (result.status === 'blocked' && manualFlow) return blocked(result);
+        if (result.status === 'manual') return manual(result.reason);
+        if (result.status === 'blocked') return blocked(result);
         if (result.status !== 'ok') return fail(result.reason);
         const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${number}`]));
-        const branch = lib.branchFor(number, agent);
+        const branch = lib.branchFor(number);
         git('checkout', '--quiet', '--force', '-B', branch, base);
         try {
           git('apply', '--index', join(dir, 'change.patch'));
@@ -395,9 +386,7 @@ const commands = {
         const title = `${agentName} #${number}: ${issue.title}`.slice(0, 240);
         const body = `${agentName} tự động làm theo issue.\n\n## Kiểm tra tự động\n${String(result.reason).slice(0, 3000)}\n\nCloses #${number}\n`;
         gh(['pr', 'create', '--base', 'main', '--head', branch, '--title', title, '--body-file', '-'], { input: lib.neutralizeMentions(body) });
-        // Done: closing the PR must not restart the agent. Adding its label again does.
-        if (!manualFlow) return edit(number, ['--remove-label', agent, '--remove-label', `${agent}-failed`, '--remove-label', 'ready']);
-        // Claude Code: gỡ mọi label của issue và gắn `claude-pr`; issue đóng khi PR (Closes #N) được merge.
+        // Gỡ mọi label của issue và gắn `claude-pr`; issue đóng khi PR (Closes #N) được merge.
         const old = issue.labels.map((l) => (typeof l === 'string' ? l : l.name)).filter((l) => l !== 'claude-pr');
         edit(number, [...old.flatMap((l) => ['--remove-label', l]), '--add-label', 'claude-pr']);
         attempt(`Status ${STATUS.inReview} #${number}`, () => {
@@ -406,7 +395,6 @@ const commands = {
         });
       };
       attempt(`Xử lý issue #${number}`, () => {
-        if (!manualFlow) return handle();
         try {
           handle();
         } catch (error) {
@@ -421,7 +409,7 @@ const commands = {
       });
     }
     // Status đổi bằng GITHUB_TOKEN không kích hoạt workflow khác; workflow_dispatch thì có.
-    if (manualFlow && toReview.length) {
+    if (toReview.length) {
       attempt('Chạy Claude Review PRs', () => gh(['workflow', 'run', 'claude-review.yml', '--ref', 'main']));
       console.log(`Đã yêu cầu Claude Review PRs cho ${toReview.map((n) => `#${n}`).join(', ')}.`);
     }

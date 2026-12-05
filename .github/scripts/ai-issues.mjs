@@ -3,16 +3,14 @@ import { createHash } from 'node:crypto';
 import { locationProblem } from './ai-context.mjs';
 
 export const MAX_NEW_ISSUES = 10;
-export const MAX_AUTO_CODEX = 5;
+export const MAX_AUTO_CLAUDE = 5;
 /** Below this an issue is real but not worth doing automatically. */
 export const MIN_AUTO_SCORE = 40;
 export const BOT = 'github-actions[bot]';
 export const LABELS = {
   triage: ['fbca04', 'AI quét báo, chờ Claude duyệt'],
   ready: ['0e8a16', 'Claude đã duyệt và enrich; gắn claude thủ công khi muốn'],
-  codex: ['5319e7', 'Giao Codex làm'],
   rejected: ['b60205', 'Claude từ chối'],
-  'codex-failed': ['d93f0b', 'Codex không làm được'],
   claude: ['d4a373', 'Giao Claude Code làm'],
   'claude-failed': ['d93f0b', 'Claude Code không làm được'],
   manual: ['8b5cf6', 'Cần người làm thủ công'],
@@ -31,7 +29,7 @@ export const LABELS = {
 /** Terraform code: every agent may edit it (state, tfvars and .terraform/ stay forbidden). */
 const TERRAFORM = /(^|\/)terraform\//i;
 
-/** `.env*`: forbidden for Codex, allowed for Claude Code (files ignored by git never reach the change). */
+/** `.env*`: allowed on Claude Code branches, forbidden on other branches (files ignored by git never reach the change). */
 const ENV_FILE = /(^|\/)\.env(\.|$)/i;
 export const canEditEnv = (agent) => agent === 'claude';
 
@@ -45,13 +43,14 @@ const FORBIDDEN = [
   /\.tfvars(\.json)?$/i,
   /(^|\/)\.terraform\//i,
   /^\.github\/workflows\//i,
-  /(^|\/)\.(claude|cursor|codex|gemini)\//i,
-  /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/i,
+  /(^|\/)\.(claude|cursor)\//i,
+  /(^|\/)(AGENTS|CLAUDE)\.md$/i,
   /(^|\/)\.gitmodules$/i,
   ENV_FILE,
 ];
 const allowed = (re, agent) => re === ENV_FILE && canEditEnv(agent);
-export const forbiddenPaths = (paths, agent = 'codex') =>
+/** `agent`: `claude` for Claude Code branches, `other` for any other branch (stricter). */
+export const forbiddenPaths = (paths, agent = 'other') =>
   paths.filter((p) => FORBIDDEN.some((re) => re.test(p) && !allowed(re, agent)));
 
 /** Terraform root dirs to check for changed paths: nearest ancestor for which `isRoot(dir)` holds, else the file's dir. */
@@ -213,19 +212,19 @@ export function scoreOf(v) {
   return v.handoffReady ? raw : Math.min(raw, MIN_AUTO_SCORE - 1);
 }
 
-/** Claude verdicts -> actions. Accepted issues are ranked; the best `max` allowed ones get `codex`. */
-export function planTriage(verdicts, max = MAX_AUTO_CODEX) {
+/** Claude verdicts -> actions. Accepted issues are ranked; the best `max` allowed ones get `claude`. */
+export function planTriage(verdicts, max = MAX_AUTO_CLAUDE) {
   const accepted = verdicts
     .filter((v) => v.verdict === 'accept')
     .map((v) => ({ ...v, score: scoreOf(v) }))
     .sort((a, b) => b.score - a.score || a.number - b.number);
-  const codex = accepted
+  const claude = accepted
     .filter((v) => v.score >= MIN_AUTO_SCORE && !v.needsForbiddenPaths && forbiddenPaths(v.files ?? []).length === 0)
     .slice(0, max);
-  const picked = new Set(codex.map((v) => v.number));
+  const picked = new Set(claude.map((v) => v.number));
   return {
     rejected: verdicts.filter((v) => v.verdict === 'reject'),
-    codex,
+    claude,
     ready: accepted.filter((v) => !picked.has(v.number)),
   };
 }
@@ -247,10 +246,9 @@ export function parseVerdict(raw, number) {
   return { ...v, number };
 }
 
-/** Agents that implement issues; each has its own label, `<agent>-failed` label and branch prefix. */
-export const AGENTS = { codex: 'Codex', claude: 'Claude Code' };
-/** Claude Code: issue cần làm tay thì gắn `manual`; làm xong thì gỡ mọi label của issue. Codex giữ cách cũ. */
-export const usesManualFlow = (agent) => agent === 'claude';
+/** The agent that implements issues: label `claude`, label `claude-failed`, branches `claude/issue-N`. */
+export const AGENT = 'claude';
+export const AGENT_NAME = 'Claude Code';
 /** File agent ghi ở gốc repo khi issue cần làm thủ công; nội dung là lý do. */
 export const MANUAL_FILE = '.ai-manual.md';
 /** File agent ghi ở gốc repo khi issue phụ thuộc issue khác chưa làm: {"dependsOn": [số issue], "reason": "..."}. */
@@ -337,20 +335,15 @@ export function parseBlocked(text, self) {
     .slice(0, 5);
   return dependsOn.length ? { dependsOn, reason: String(data.reason ?? '').slice(0, 1500) } : null;
 }
-export function agentOf(name) {
-  const agent = String(name ?? '').trim() || 'codex';
-  if (!Object.hasOwn(AGENTS, agent)) throw new Error(`Agent không hợp lệ: ${agent}`);
-  return agent;
-}
 
 /** Only issues written by the pipeline bot or by people with write access may reach an agent. */
 export const trustedAuthor = (issue) =>
   issue.user?.login === BOT || ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(issue.author_association);
 
-export const branchFor = (number, agent = 'codex') => `${agent}/issue-${number}`;
+export const branchFor = (number) => `${AGENT}/issue-${number}`;
 
-/** Labels an agent works on: comma-separated input of a manual run, the agent's own label when empty. */
-export function codexLabels(text, fallback = 'codex') {
+/** Labels to work on: comma-separated input of a manual run, `claude` when empty. */
+export function issueLabels(text, fallback = AGENT) {
   const labels = [...new Set(String(text ?? '').split(',').map((l) => l.trim()).filter(Boolean))];
   return labels.length ? labels : [fallback];
 }
@@ -358,14 +351,13 @@ export function codexLabels(text, fallback = 'codex') {
 /** Issue tối đa một lần chạy implement (mỗi issue là một lần chạy agent, tốn quota). */
 export const MAX_ISSUES_PER_RUN = 3;
 
-/** Issues with one of the agent's labels, trusted, without an open PR from that agent. Claude: highest priority first, `blocked` skipped. */
-export function selectForCodex(issues, openBranches, max = MAX_ISSUES_PER_RUN, agent = 'codex') {
+/** Issues trusted and without an open Claude Code PR; highest priority first, `blocked` skipped. */
+export function selectIssues(issues, openBranches, max = MAX_ISSUES_PER_RUN) {
   const busy = new Set(openBranches);
-  const byPriority = usesManualFlow(agent);
   return issues
-    .filter((i) => !i.pull_request && trustedAuthor(i) && !busy.has(branchFor(i.number, agent)))
-    .filter((i) => !byPriority || !labelNames(i).includes('blocked'))
-    .sort((a, b) => (byPriority ? priorityOf(a) - priorityOf(b) : 0) || a.number - b.number)
+    .filter((i) => !i.pull_request && trustedAuthor(i) && !busy.has(branchFor(i.number)))
+    .filter((i) => !labelNames(i).includes('blocked'))
+    .sort((a, b) => priorityOf(a) - priorityOf(b) || a.number - b.number)
     .slice(0, max)
     .map((i) => i.number);
 }

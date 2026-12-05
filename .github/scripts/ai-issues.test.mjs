@@ -61,23 +61,23 @@ test('issue body has four sections and a marker; mentions are inert outside code
   assert.match(body, /`@media`/);
 });
 
-test('triage: the best 5 go to codex, the rest are ready, rejects are separate', () => {
+test('triage: the best 5 go to claude, the rest are ready, rejects are separate', () => {
   const weak = [1, 2, 3].map((n) => accept(n, { severity: 'high', likelihood: 'likely' }));
   const strong = [4, 5, 6, 7, 8].map((n) => accept(n));
   const plan = lib.planTriage([...weak, ...strong, { number: 99, verdict: 'reject' }]);
-  assert.deepEqual(plan.codex.map((v) => v.number), [4, 5, 6, 7, 8]);
+  assert.deepEqual(plan.claude.map((v) => v.number), [4, 5, 6, 7, 8]);
   assert.deepEqual(plan.ready.map((v) => v.number), [1, 2, 3]);
   assert.deepEqual(plan.rejected.map((v) => v.number), [99]);
 });
 
-test('triage: an issue that needs a forbidden path is never sent to codex', () => {
+test('triage: an issue that needs a forbidden path is never sent to claude', () => {
   const plan = lib.planTriage([
     accept(1, { needsForbiddenPaths: true }),
     accept(2, { files: ['.github/workflows/sit.yml'] }),
     accept(3, { effort: 'L' }),
     accept(4, { files: ['INLA-S/backend/db/migrations/048.sql'] }),
   ]);
-  assert.deepEqual(plan.codex.map((v) => v.number), [4, 3]);
+  assert.deepEqual(plan.claude.map((v) => v.number), [4, 3]);
   assert.deepEqual(plan.ready.map((v) => v.number), [1, 2]);
 });
 
@@ -88,7 +88,7 @@ test('fixed score: ordering, cap for unclear work, minor issues are never automa
   assert.ok(s({ effort: 'S' }) > s({ effort: 'L' }));
   assert.ok(s({ handoffReady: false }) < lib.MIN_AUTO_SCORE);
   const plan = lib.planTriage([accept(1, { severity: 'low' }), accept(2, { handoffReady: false }), accept(3, { severity: 'high', likelihood: 'rare' })]);
-  assert.deepEqual(plan.codex, []);
+  assert.deepEqual(plan.claude, []);
   assert.equal(plan.ready.length, 3);
 });
 
@@ -123,7 +123,7 @@ test('forbidden paths', () => {
     'INLA-S/terraform/api/main.tf',
     'INLA-S/backend/db/migrations/048.sql',
     '.github/scripts/ai-issues.mjs',
-    '.github/prompts/codex-implement.md',
+    '.github/prompts/claude-implement.md',
   ];
   assert.deepEqual(lib.forbiddenPaths([...bad, ...ok]), bad);
 });
@@ -131,11 +131,10 @@ test('forbidden paths', () => {
 test('implement takes at most 3 issues per run', () => {
   const issues = [1, 2, 3, 4, 5].map((number) => ({ number, author_association: 'OWNER', labels: [] }));
   assert.equal(lib.MAX_ISSUES_PER_RUN, 3);
-  assert.equal(lib.selectForCodex(issues, [], undefined, 'claude').length, 3);
-  assert.equal(lib.selectForCodex(issues, []).length, 3);
+  assert.equal(lib.selectIssues(issues, []).length, 3);
 });
 
-test('codex selection: trusted authors only, no PR yet, in order', () => {
+test('selection: trusted authors only, no Claude Code PR yet, in order', () => {
   const issues = [
     { number: 5, user: { login: lib.BOT }, author_association: 'NONE' },
     { number: 2, user: { login: 'me' }, author_association: 'OWNER' },
@@ -143,23 +142,20 @@ test('codex selection: trusted authors only, no PR yet, in order', () => {
     { number: 4, user: { login: lib.BOT }, author_association: 'NONE' },
     { number: 6, user: { login: lib.BOT }, pull_request: {} },
   ];
-  assert.deepEqual(lib.selectForCodex(issues, ['codex/issue-4']), [2, 5]);
+  assert.deepEqual(lib.selectIssues(issues, ['claude/issue-4']), [2, 5]);
 });
 
-test('codex labels: manual input, codex by default', () => {
-  assert.deepEqual(lib.codexLabels(undefined), ['codex']);
-  assert.deepEqual(lib.codexLabels(' , '), ['codex']);
-  assert.deepEqual(lib.codexLabels('bug, enhancement,bug'), ['bug', 'enhancement']);
-  assert.deepEqual(lib.codexLabels('', 'claude'), ['claude']);
+test('issue labels: manual input, claude by default', () => {
+  assert.deepEqual(lib.issueLabels(undefined), ['claude']);
+  assert.deepEqual(lib.issueLabels(' , '), ['claude']);
+  assert.deepEqual(lib.issueLabels('bug, enhancement,bug'), ['bug', 'enhancement']);
 });
 
-test('agents: codex by default, claude has its own branches', () => {
-  assert.equal(lib.agentOf(undefined), 'codex');
-  assert.equal(lib.agentOf('claude'), 'claude');
-  assert.throws(() => lib.agentOf('gemini'));
-  assert.equal(lib.usesManualFlow('claude'), true);
-  assert.equal(lib.usesManualFlow('codex'), false);
-  assert.ok(lib.LABELS.manual);
+test('agent: Claude Code only, own branches and labels', () => {
+  assert.equal(lib.AGENT, 'claude');
+  assert.equal(lib.branchFor(7), 'claude/issue-7');
+  assert.ok(lib.LABELS.manual && lib.LABELS.claude && lib.LABELS['claude-failed']);
+  assert.ok(!Object.keys(lib.LABELS).some((l) => l.includes('codex')));
 });
 
 test('priority: label first, then a filled Priority row, else P3', () => {
@@ -172,29 +168,29 @@ test('priority: label first, then a filled Priority row, else P3', () => {
   assert.deepEqual(lib.raisePriority({ labels: ['P0'] }).args, ['--add-label', 'P0']);
 });
 
-test('claude selection: highest priority first, blocked skipped; codex keeps number order', () => {
+test('selection: highest priority first, blocked skipped', () => {
   const issues = [
     { number: 2, user: { login: lib.BOT }, labels: [] },
     { number: 3, user: { login: lib.BOT }, labels: [{ name: 'P1' }] },
     { number: 4, user: { login: lib.BOT }, labels: [{ name: 'P0' }, { name: 'blocked' }] },
     { number: 5, user: { login: lib.BOT }, labels: [{ name: 'P2' }] },
   ];
-  assert.deepEqual(lib.selectForCodex(issues, [], 10, 'claude'), [3, 5, 2]);
-  assert.deepEqual(lib.selectForCodex(issues, [], 10, 'codex'), [2, 3, 4, 5]);
+  assert.deepEqual(lib.selectIssues(issues, [], 10), [3, 5, 2]);
 });
 
 test('terraform: every agent may edit it, secrets stay forbidden', () => {
   const paths = ['INLA-S/terraform/api/main.tf', 'terraform/github.tf', 'INLA-S/terraform/terraform.tfstate', 'terraform/x.tfvars', 'INLA-S/terraform/.terraform/p'];
-  for (const agent of ['codex', 'claude']) assert.deepEqual(lib.forbiddenPaths(paths, agent), paths.slice(2));
+  for (const agent of ['other', 'claude']) assert.deepEqual(lib.forbiddenPaths(paths, agent), paths.slice(2));
   assert.deepEqual(lib.forbiddenPaths(['INLA-S/terraform/.cursor/rules/terraform.mdc', '.github/workflows/x.yml', '.github/x.yml'], 'claude'), [
     'INLA-S/terraform/.cursor/rules/terraform.mdc',
     '.github/workflows/x.yml',
   ]);
 });
 
-test('env files: Claude may edit them, Codex may not', () => {
+test('env files: Claude Code branches may edit them, other branches may not', () => {
   const paths = ['INLA-S/frontend/.env.development', 'INLA-S/backend/.env', '.env'];
-  assert.deepEqual(lib.forbiddenPaths(paths, 'codex'), paths);
+  assert.deepEqual(lib.forbiddenPaths(paths, 'other'), paths);
+  assert.deepEqual(lib.forbiddenPaths(paths), paths);
   assert.deepEqual(lib.forbiddenPaths(paths, 'claude'), []);
   assert.deepEqual(lib.forbiddenPaths(['INLA-S/frontend/.env.development', 'INLA-S/backend/db/migrations/1.sql'], 'claude'), []);
 });
@@ -254,8 +250,8 @@ test('blocked file: only other positive issue numbers', () => {
     { number: 2, user: { login: lib.BOT } },
     { number: 3, user: { login: lib.BOT } },
   ];
-  // A Codex PR does not block Claude, only Claude's own PR does.
-  assert.deepEqual(lib.selectForCodex(issues, ['codex/issue-2', 'claude/issue-3'], 10, 'claude'), [2]);
+  // Only Claude Code's own PR blocks an issue.
+  assert.deepEqual(lib.selectIssues(issues, ['someone/issue-2', 'claude/issue-3'], 10), [2]);
 });
 
 test('checks follow the touched parts', () => {

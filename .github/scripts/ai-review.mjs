@@ -84,8 +84,8 @@ const login = (actor) => String(actor?.login ?? '').replace(/\[bot\]$/, '');
 export const trustedActor = (node) =>
   login(node.author) === BOT.replace(/\[bot\]$/, '') || trustedAuthor({ author_association: node.authorAssociation });
 
-/** Agent rules for a PR branch: `claude/…` may touch terraform, everything else gets the strict Codex rules. */
-export const agentOfBranch = (branch) => (String(branch).startsWith('claude/') ? 'claude' : 'codex');
+/** Path rules for a PR branch: `claude/…` may touch `.env*`, every other branch gets the stricter rules. */
+export const agentOfBranch = (branch) => (String(branch).startsWith('claude/') ? 'claude' : 'other');
 
 /**
  * GraphQL issue nodes -> what to review.

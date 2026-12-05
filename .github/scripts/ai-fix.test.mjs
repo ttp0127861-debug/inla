@@ -54,9 +54,9 @@ test('selectFixes: Todo + label + usable PR, priority first', () => {
   assert.equal(s.skipped.length, 5);
 });
 
-test('selectFixes: codex branch keeps codex rules, max PRs', () => {
-  const s = fix.selectFixes([issue(1, ['x-review-failed'], [pr(10, { headRefName: 'codex/issue-1' })])], ['*review-failed']);
-  assert.equal(s.prs[0].agent, 'codex');
+test('selectFixes: a non-Claude branch gets the stricter rules, max PRs', () => {
+  const s = fix.selectFixes([issue(1, ['x-review-failed'], [pr(10, { headRefName: 'feature/issue-1' })])], ['*review-failed']);
+  assert.equal(s.prs[0].agent, 'other');
   const many = fix.selectFixes([issue(1, ['r'], [pr(10)]), issue(2, ['r'], [pr(20)])], ['r'], 1);
   assert.deepEqual(many.issues.map((i) => i.number), [1]);
 });
