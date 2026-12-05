@@ -2,6 +2,8 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { getPrincipal } = require("../middleware/auth");
 const { mapSalesRelation } = require("./mappers");
 
+const SALES_ALREADY_LINKED = "This sales user is already linked to the customer.";
+
 async function listSalesRelations(customerId, pagination) {
   const countResult = await query(
     `SELECT count(*)::int AS total FROM customer_sales_relations
@@ -35,8 +37,8 @@ async function addSalesRelation(event, customerId, salesUsername) {
   );
 
   if (existing.rows[0]?.status === "active") {
-    const error = new Error("This sales user is already linked to the customer.");
-    error.code = "23505";
+    const error = new Error(SALES_ALREADY_LINKED);
+    error.name = "ConflictError";
     throw error;
   }
 
