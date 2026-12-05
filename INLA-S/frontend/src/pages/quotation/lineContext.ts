@@ -1,4 +1,5 @@
 import type { LineItem } from "../../api/quotations";
+import { lineDimensionParts } from "../../lib/bm02LineItems";
 import { formatProductionVolumeWithUnit, formatQuantityWithUnit } from "../../lib/bm02QuantityUnits";
 
 export function lineSkuCode(line: LineItem): string {
@@ -9,23 +10,10 @@ export function lineSkuCode(line: LineItem): string {
 }
 
 export function formatLineDimensions(line: LineItem): string {
-  const il = line.innerLengthMm ?? line.lengthMm;
-  const iw = line.innerWidthMm ?? line.widthMm;
-  const ih = line.innerHeightMm ?? line.heightMm;
+  const { inner, outer } = lineDimensionParts(line);
   const segments: string[] = [];
-  if (il != null && iw != null && ih != null) {
-    segments.push(`${il}×${iw}×${ih}`);
-  }
-  if (
-    line.outerLengthMm != null &&
-    line.outerWidthMm != null &&
-    line.outerHeightMm != null
-  ) {
-    segments.push(`phủ ${line.outerLengthMm}×${line.outerWidthMm}×${line.outerHeightMm}`);
-  }
-  if (!segments.length && line.lengthMm != null && line.widthMm != null && line.heightMm != null) {
-    return `${line.lengthMm}×${line.widthMm}×${line.heightMm} mm`;
-  }
+  if (inner) segments.push(inner);
+  if (outer) segments.push(`phủ ${outer}`);
   return segments.length ? `${segments.join(" · ")} mm` : "— mm";
 }
 

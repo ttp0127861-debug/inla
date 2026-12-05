@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { LineItemFlatView, QuotationDetailLineItem, QuotationDetailResponse } from "../api/quotations";
+import { formatLineDimensions as lineContextFormat } from "../pages/quotation/lineContext";
 import { mapQuotationLineItemSalesFromApi } from "./quotationMappers";
 import {
   formatLineDimensions,
+  formatLineItemsSummary,
   bm02LineItemFromApi,
   bm02ViewLayerCount,
   emptyBm02LineItemDraft,
@@ -237,6 +239,46 @@ describe("lineItemsToInput lọt lòng/phủ bì một phần", () => {
     expect(two?.innerLengthMm).toBe(100);
     expect(two?.innerWidthMm).toBe(50);
     expect(two?.innerHeightMm).toBeUndefined();
+  });
+});
+describe("hiển thị lọt lòng/phủ bì một phần", () => {
+  const base = { lineNumber: 1 } as LineItemFlatView;
+  it("formatLineDimensions in 1 và 2 chiều", () => {
+    expect(formatLineDimensions({ ...base, innerLengthMm: 100 })).toBe("100×—×—");
+    expect(formatLineDimensions({ ...base, innerLengthMm: 100, innerHeightMm: 30 })).toBe("100×—×30");
+    expect(formatLineDimensions({ ...base, outerWidthMm: 5 })).toBe("phủ —×5×—");
+  });
+  it("lọt lòng một phần + phủ bì đủ không trộn chiều", () => {
+    const item = {
+      ...base,
+      lengthMm: 10,
+      widthMm: 20,
+      heightMm: 30,
+      innerLengthMm: 100,
+      outerLengthMm: 10,
+      outerWidthMm: 20,
+      outerHeightMm: 30,
+    };
+    expect(formatLineDimensions(item)).toBe("100×—×— · phủ 10×20×30");
+    expect(formatLineItemsSummary([item])).toContain("lọt 100×—×— · phủ 10×20×30");
+  });
+  it("lineContext.formatLineDimensions in 1–2 chiều", () => {
+    expect(lineContextFormat({ innerLengthMm: 100 } as never)).toBe("100×—×— mm");
+    expect(lineContextFormat({ innerLengthMm: 100, innerWidthMm: 50 } as never)).toBe("100×50×— mm");
+  });
+  it("lineItemsToInput chọn D/R/C theo cả bộ", () => {
+    const row = {
+      ...validBm02Row(1),
+      innerLengthMm: "100",
+      innerWidthMm: "",
+      innerHeightMm: "",
+      outerLengthMm: "10",
+      outerWidthMm: "20",
+      outerHeightMm: "30",
+    };
+    const [out] = lineItemsToInput([row]);
+    expect(out?.widthMm).toBe(20);
+    expect(out?.innerWidthMm).toBeUndefined();
   });
 });
 describe("lineItemsToDraftInput", () => {

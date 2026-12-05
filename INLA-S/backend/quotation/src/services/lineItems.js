@@ -9,6 +9,7 @@ const {
 const {
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
+  FLUTE_TYPES_BY_LAYER_COUNT,
 } = require("./bm02LineLiterals");
 const {
   outerAtLeastTwo,
@@ -50,6 +51,18 @@ function validateSalesLineRow(row) {
   }
   if (row.layer_count == null || Number(row.layer_count) <= 0) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires layerCount > 0 (LIN-10).");
+  }
+  // Same closed set and flute/layer pairing as DB trigger 043 (so submit returns 400, not a DB error).
+  const allowedFlutes = FLUTE_TYPES_BY_LAYER_COUNT[Number(row.layer_count)];
+  if (!allowedFlutes) {
+    return fail(400, "VALIDATION_ERROR", "layerCount must be one of 2, 3, 5, 7 (LIN-10).");
+  }
+  if (!allowedFlutes.includes(String(row.flute_type).trim())) {
+    return fail(
+      400,
+      "VALIDATION_ERROR",
+      `fluteType must be one of ${allowedFlutes.join(", ")} for layerCount ${row.layer_count} (LIN-03).`
+    );
   }
   if (row.quantity == null || Number(row.quantity) < 1) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires quantity >= 1 (LIN-08).");

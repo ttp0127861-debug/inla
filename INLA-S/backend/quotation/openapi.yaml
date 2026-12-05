@@ -348,6 +348,10 @@ paths:
       operationId: submitQuotation
       tags: [Workflow]
       summary: Submit current draft cycle (SALES owner)
+      description: |
+        Submit-only line rule (saving a draft does not check it): each line's `layerCount` must be 2, 3, 5 or 7,
+        and `fluteType` must match it — 2/3 → T, E, B, C, A; 5 → BT, BE, BC, AB; 7 → CTE, CBE, ATE, ABE.
+        A mismatch returns 400 `VALIDATION_ERROR`.
       requestBody:
         content:
           application/json:
