@@ -1155,8 +1155,6 @@ const VALIDATION_MESSAGE_VI: Record<string, string> = {
     "Mỗi dòng cần đủ bộ kích thước lọt lòng (D/R/C > 0).",
   "Each line item requires a full outer dimension set (LIN-04o…06o).":
     "Mỗi dòng cần đủ bộ kích thước phủ bì (D/R/C > 0).",
-  "Each line item requires inner or outer dimensions (all three sides > 0).":
-    "Mỗi dòng cần quy cách lọt lòng hoặc phủ bì (đủ 3 cạnh > 0).",
   "At least one line item is required to submit.":
     "Cần ít nhất một dòng sản phẩm BM02 để gửi báo giá.",
   "Customer not found.": "Không tìm thấy khách hàng.",

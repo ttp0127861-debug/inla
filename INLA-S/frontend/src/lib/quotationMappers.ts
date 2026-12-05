@@ -289,7 +289,7 @@ export function mapLineItemSummaryFromApi(raw: unknown): QuotationLineItemSummar
     fgCode: fgFromColumn,
     itemName: pickString(r, "itemName", "item_name") ?? "",
     fluteType: pickString(r, "fluteType", "flute_type") ?? "",
-    // Nháp để trống SL → null (không đổi thành 0: Lưu nháp chặn SL = 0).
+    // Nháp để trống SL → null; SL = 0 đã lưu trên nháp giữ 0 (không đổi qua lại giữa trống và 0).
     quantity: pickNullableNumber(r, "quantity"),
     quantityUnit: pickNullableString(r, "quantityUnit", "quantity_unit"),
     productionVolume: pickNullableNumber(r, "productionVolume", "production_volume"),

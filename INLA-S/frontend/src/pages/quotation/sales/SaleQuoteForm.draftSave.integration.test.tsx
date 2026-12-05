@@ -332,13 +332,17 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     expect((m.createQuotation.mock.calls[0]![0] as { lineItems: { itemName: unknown }[] }).lineItems[0]!.itemName).toBeNull();
   });
 
-  it("10b. SL sai định dạng: không gọi API, không chuyển trang, có banner lỗi", async () => {
+  it("10b. SL = 0 và Tên SP 600 ký tự: vẫn gọi API, gửi nguyên giá trị, không banner lỗi", async () => {
     await renderCreate();
     setQty(0, "0");
+    fireEvent.change(screen.getByTestId("bm02-1-itemName"), { target: { value: "a".repeat(600) } });
     await clickSaveDraft();
-    expect(await screen.findByText("SKU dòng 1: sai định dạng SL.")).toBeInTheDocument();
-    expect(screen.queryByText(/DASHBOARD/)).not.toBeInTheDocument();
-    expect(m.createQuotation).not.toHaveBeenCalled();
+    expect(await screen.findByText(/DASHBOARD/)).toBeInTheDocument();
+    await waitFor(() => expect(m.createQuotation).toHaveBeenCalledTimes(1));
+    const line = (m.createQuotation.mock.calls[0]![0] as { lineItems: Record<string, unknown>[] }).lineItems[0]!;
+    expect(line.quantity).toBe(0);
+    expect(line.itemName).toBe("a".repeat(600));
+    expect(screen.queryByTestId("quote-error")).not.toBeInTheDocument();
   });
 
   it("11. toast thành công; lỗi DB có «Thử lại», bấm gọi lại API đúng 1 lần", async () => {

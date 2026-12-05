@@ -27,7 +27,6 @@ import { Field } from "../../../components/ui/Field";
 import { ViewOnlyField, ViewOnlyFieldValueLoading } from "../../../components/ui/ViewOnlyField";
 import { fieldIcons } from "../../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../../components/ui/HoverTooltip";
-import { bm02DraftFormatBlockedMessage, validateBm02DraftFormat } from "../../../lib/bm02LineItems";
 import { lineItemsFromDetail, validateLineItemDrafts, type LineItemDraft } from "../../../lib/lineItems";
 import { draftAttachmentOps, hasPendingAttachments } from "../../../lib/quotationAttachmentUpload";
 import {
@@ -82,7 +81,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [waitingDraftSave, setWaitingDraftSave] = useState(() => mode === "edit" && Boolean(editCode) && pendingDraftSaveFor(editCode ?? "") !== null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showDraftFormatErrors, setShowDraftFormatErrors] = useState(false);
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
   const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
   /** Dòng đã lưu bị xóa khỏi form: file của chúng phải xóa trên S3 khi Lưu nháp. */
@@ -294,7 +292,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const contactRuleOk = Boolean(form.contactId.trim());
   const pendingAttachments = hasPendingAttachments(form.lineItems, removedSavedLines);
   const canSaveDraft = Boolean(
-    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && formDirty,
+    canMutate && form.customerId && contactRuleOk && formDirty,
   );
   const canSubmitSales = Boolean(
     canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0 && !pendingAttachments,
@@ -302,11 +300,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const salesSubmitBlockedTooltip = pendingAttachments
     ? "Lưu nháp trước khi gửi xử lý."
     : "Bạn không thể submit báo giá khi chưa đủ thông tin!";
-
-  const draftFormatInvalid = useMemo(
-    () => (showDraftFormatErrors ? validateBm02DraftFormat(form.lineItems) : undefined),
-    [showDraftFormatErrors, form.lineItems],
-  );
 
   /** Đã enqueue Lưu nháp trong lần mở form này (form rời trang ngay sau đó). */
   const draftEnqueuedRef = useRef(false);
@@ -332,17 +325,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       setError("Chọn khách hàng và người liên hệ.");
       return;
     }
-    if (form.lineItems.length < 1) {
-      setError("Thêm ít nhất một dòng sản phẩm BM02.");
-      return;
-    }
-    const formatErrors = validateBm02DraftFormat(form.lineItems);
-    if (formatErrors.length) {
-      setError(bm02DraftFormatBlockedMessage(formatErrors, form.lineItems));
-      setShowDraftFormatErrors(true);
-      return;
-    }
-    setShowDraftFormatErrors(false);
+    // Lưu nháp không kiểm giá trị dòng nào (kể cả 0 dòng): chỉ khách + liên hệ là bắt buộc.
     setError(null);
     const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
     draftEnqueuedRef.current = true;
@@ -564,7 +547,6 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
                       rows={form.lineItems}
                       maxSavedLineNumber={maxSavedLineNumber}
                       disabled={!canMutate}
-                      extraInvalidFields={draftFormatInvalid}
                       onChange={changeLineItems}
                       quotationCode={mode === "edit" ? editCode : null}
                       canUploadImages={Boolean(canMutate)}

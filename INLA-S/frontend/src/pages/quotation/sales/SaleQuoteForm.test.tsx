@@ -77,7 +77,22 @@ vi.mock("../LineItemsEditor", () => ({
       <button onClick={() => props.onChange(props.rows.map((r) => ({ ...r, itemName: "" })).map((r) => ({ ...r, quantity: "5" })))}>
         set-qty-ok
       </button>
-      <button onClick={() => props.onChange(props.rows.map((r) => ({ ...r, quantity: "abc" })))}>set-qty-abc</button>
+      <button
+        onClick={() =>
+          props.onChange(
+            props.rows.map((r) => ({
+              ...r,
+              quantity: "0",
+              itemName: "a".repeat(600),
+              printColorCount: "8",
+              salesDetailLoaded: true,
+            })),
+          )
+        }
+      >
+        set-out-of-range
+      </button>
+      <button onClick={() => props.onChange([])}>remove-all-lines</button>
       <button
         onClick={() =>
           props.onChange(
@@ -276,14 +291,48 @@ describe("SaleQuoteForm", () => {
       expect(mockNavigate).toHaveBeenCalledTimes(1);
     });
 
-    it("SL sai định dạng: không enqueue, hiện banner", async () => {
+    it("SL = 0, số màu 8, Tên SP 600 ký tự: vẫn enqueue và gửi nguyên giá trị", async () => {
       await renderCreate();
-      fireEvent.click(screen.getByText("set-qty-abc"));
+      fireEvent.click(screen.getByText("set-out-of-range"));
       await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+      const line = enqueueDraftSave.mock.calls[0]![0].body.lineItems[0];
+      expect(line.quantity).toBe(0);
+      expect(line.printColorCount).toBe(8);
+      expect(line.itemName).toBe("a".repeat(600));
+      expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
+      expect(screen.queryByTestId("quote-error")).not.toBeInTheDocument();
+    });
+
+    it("0 dòng: Lưu nháp vẫn enqueue với lineItems rỗng; Lưu & xử lý vẫn khóa", async () => {
+      await renderCreate();
+      fireEvent.click(screen.getByText("remove-all-lines"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeDisabled();
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+      expect(enqueueDraftSave.mock.calls[0]![0].body.lineItems).toEqual([]);
+      expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
+    });
+
+    it("chưa chọn người liên hệ: Lưu nháp khóa dù form đã đổi, không enqueue", async () => {
+      getCustomer.mockResolvedValue({ customer });
+      listContacts.mockResolvedValue({
+        contacts: [contact, { id: "p2", status: 1, isPrimary: false }],
+      });
+      render(
+        <MemoryRouter>
+          <SaleQuoteForm mode="create" initialCustomerCode="KH-1" />
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      await waitFor(() => expect(listContacts).toHaveBeenCalled());
+      fireEvent.click(screen.getByText("set-out-of-range"));
+      expect(draftButton()).toBeDisabled();
       fireEvent.click(draftButton());
       expect(enqueueDraftSave).not.toHaveBeenCalled();
       expect(mockNavigate).not.toHaveBeenCalled();
-      expect(screen.getByText("SKU dòng 1: sai định dạng SL.")).toBeInTheDocument();
     });
 
     it("chọn file ở màn tạo mới: không gọi createQuotation, form dirty, Lưu nháp gửi attachments + uploads", async () => {

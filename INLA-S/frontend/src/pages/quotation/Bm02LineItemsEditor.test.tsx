@@ -433,18 +433,6 @@ describe("Bm02LineItemsEditor surfaces", () => {
     expect(screen.getByRole("columnheader", { name: /^Kết cấu giấy/ })).toHaveAttribute("colspan", "3");
   });
 
-  it("draft: extraInvalidFields tô đỏ SL sai định dạng dù catalog coi là hợp lệ", () => {
-    render(
-      <Bm02LineItemsEditor
-        rows={[{ ...validBm02Row(1), quantity: "12abc" }]}
-        onChange={() => {}}
-        quotationCode={null}
-        extraInvalidFields={[{ lineNumber: 1, fields: ["quantity"] }]}
-      />,
-    );
-    expect(screen.getByRole("textbox", { name: "Số lượng" })).toHaveAttribute("aria-invalid", "true");
-  });
-
   it("draft: ô thiếu Sản lượng và TC lớp phủ ngoài có viền nền lỗi, ô đủ thì không", async () => {
     const user = userEvent.setup();
     render(

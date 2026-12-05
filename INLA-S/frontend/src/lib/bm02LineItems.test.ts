@@ -14,7 +14,6 @@ import {
   invalidFieldsForBm02Row,
   lineItemsFromDetail,
   lineItemsToDraftInput,
-  validateBm02DraftFormat,
   lineItemsToInput,
   mergeLineSalesDetailIntoRow,
   paperStructureLayersComplete,
@@ -344,9 +343,55 @@ describe("lineItemsToDraftInput", () => {
     expect(mergeLineSalesDetailIntoRow(row, mockLineItemSales(1)).salesDetailLoaded).toBe(true);
   });
 
-  it("dòng landing null itemName/fluteType/quantity: không lỗi định dạng, body gửi null", () => {
+  it("Lưu nháp gửi nguyên giá trị ngoài khoảng/độ dài, không đổi thành null", () => {
+    const [out] = lineItemsToDraftInput([
+      {
+        ...emptyBm02LineItemDraft(1),
+        quantity: "0",
+        productionVolume: "0",
+        productionVolumeUnit: "/tháng",
+        layerCount: "4",
+        innerLengthMm: "0",
+        outerHeightMm: "0,0",
+        itemName: "a".repeat(600),
+        fgCode: "b".repeat(150),
+        printColorCount: "8",
+        unitsPerBundle: "0",
+        bundlesPerPallet: "0",
+        productWeightG: "0",
+        moistureResistance: "Có",
+        moistureResistanceTc: "0",
+        salesLineNote: "c".repeat(5000),
+        palletStackStrapped: true,
+        palletStackUnstrapped: true,
+        shrinkWrap: true,
+        noShrinkWrap: true,
+      },
+    ]);
+    expect(out).toMatchObject({
+      quantity: 0,
+      productionVolume: 0,
+      productionVolumeUnit: "/tháng",
+      layerCount: 4,
+      innerLengthMm: 0,
+      outerHeightMm: 0,
+      itemName: "a".repeat(600),
+      fgCode: "b".repeat(150),
+      printColorCount: 8,
+      unitsPerBundle: 0,
+      bundlesPerPallet: 0,
+      productWeightG: 0,
+      moistureResistanceTc: 0,
+      salesLineNote: "c".repeat(5000),
+      palletStackStrapped: true,
+      palletStackUnstrapped: true,
+      shrinkWrap: true,
+      noShrinkWrap: true,
+    });
+  });
+
+  it("dòng landing null itemName/fluteType/quantity: body gửi null", () => {
     const row = bm02LineItemFromApi({ lineNumber: 1, itemName: null, fluteType: null, quantity: null } as never);
-    expect(validateBm02DraftFormat([row])).toEqual([]);
     const [out] = lineItemsToDraftInput([row]);
     expect(out!.quantity).toBeNull();
     expect(out!.itemName).toBeNull();

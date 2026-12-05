@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapQuotationDetailResponse, mapQuotationLineItemSalesFromApi } from "./quotationMappers";
-import { lineItemsFromDetail, validateBm02DraftFormat } from "./bm02LineItems";
+import { lineItemsFromDetail, lineItemsToDraftInput } from "./bm02LineItems";
 
 describe("mapQuotationLineItemSalesFromApi attachments", () => {
   it("maps attachments array", () => {
@@ -28,10 +28,16 @@ describe("mapQuotationDetailResponse: nháp để trống SL", () => {
     expect(mapQuotationDetailResponse(landing(null)).lineItems?.[0]).toMatchObject({ quantity: null });
   });
 
-  it("màn sửa: ô SL trống và Lưu nháp không bị chặn vì sai định dạng SL", () => {
+  it("màn sửa: ô SL trống, Lưu nháp lại gửi SL null", () => {
     const rows = lineItemsFromDetail(mapQuotationDetailResponse(landing(null)));
     expect(rows[0]!.quantity).toBe("");
-    expect(validateBm02DraftFormat(rows)).toEqual([]);
+    expect(lineItemsToDraftInput(rows)[0]!.quantity).toBeNull();
+  });
+
+  it("nháp đã lưu SL = 0: đọc lại thành \"0\" và Lưu nháp gửi lại 0", () => {
+    const rows = lineItemsFromDetail(mapQuotationDetailResponse(landing(0)));
+    expect(rows[0]!.quantity).toBe("0");
+    expect(lineItemsToDraftInput(rows)[0]!.quantity).toBe(0);
   });
 
   it("quantity có giá trị vẫn đọc đúng", () => {
