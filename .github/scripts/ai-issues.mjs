@@ -28,28 +28,29 @@ export const LABELS = {
   P3: ['c2e0c6', 'Ưu tiên 3 - thấp (mặc định)'],
 };
 
-/** Terraform code: forbidden for Codex, allowed for Claude Code (state, tfvars and .terraform/ stay forbidden). */
+/** Terraform code: every agent may edit it (state, tfvars and .terraform/ stay forbidden). */
 const TERRAFORM = /(^|\/)terraform\//i;
-export const canEditTerraform = (agent) => agent === 'claude';
 
 /** `.env*`: forbidden for Codex, allowed for Claude Code (files ignored by git never reach the change). */
 const ENV_FILE = /(^|\/)\.env(\.|$)/i;
 export const canEditEnv = (agent) => agent === 'claude';
 
-/** Paths an automated change must not touch: terraform, migrations, .github, plus agent config, env and terraform secrets. */
+/**
+ * Paths an automated change must not touch: agent config, env, terraform secrets and workflow files.
+ * Terraform, migrations and the rest of .github are allowed. `.github/workflows/` stays forbidden:
+ * the bots push with GITHUB_TOKEN, which GitHub refuses for workflow files.
+ */
 const FORBIDDEN = [
-  TERRAFORM,
   /\.tfstate(\.|$)/i,
   /\.tfvars(\.json)?$/i,
   /(^|\/)\.terraform\//i,
-  /(^|\/)migrations\//i,
-  /^\.github\//i,
+  /^\.github\/workflows\//i,
   /(^|\/)\.(claude|cursor|codex|gemini)\//i,
   /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/i,
   /(^|\/)\.gitmodules$/i,
   ENV_FILE,
 ];
-const allowed = (re, agent) => (re === TERRAFORM && canEditTerraform(agent)) || (re === ENV_FILE && canEditEnv(agent));
+const allowed = (re, agent) => re === ENV_FILE && canEditEnv(agent);
 export const forbiddenPaths = (paths, agent = 'codex') =>
   paths.filter((p) => FORBIDDEN.some((re) => re.test(p) && !allowed(re, agent)));
 

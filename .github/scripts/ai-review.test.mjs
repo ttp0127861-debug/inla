@@ -73,8 +73,8 @@ test('status name match ignores case and spaces', () => {
 test('path problems: forbidden paths per agent, symlinks', () => {
   assert.deepEqual(review.pathProblems(['INLA-S/frontend/src/a.ts'], [':100644 100644 a b M'], 'codex'), []);
   assert.match(review.pathProblems(['.github/workflows/x.yml'], [], 'claude')[0], /vùng cấm/);
-  assert.match(review.pathProblems(['INLA-S/terraform/main.tf'], [], 'codex')[0], /vùng cấm/);
-  assert.deepEqual(review.pathProblems(['INLA-S/terraform/main.tf'], [], 'claude'), []);
+  assert.match(review.pathProblems(['AGENTS.md'], [], 'claude')[0], /vùng cấm/);
+  assert.deepEqual(review.pathProblems(['INLA-S/terraform/main.tf', 'INLA-S/backend/db/migrations/048.sql', '.github/scripts/a.mjs'], [], 'codex'), []);
   assert.match(review.pathProblems(['a'], [':000000 120000 0 b A'], 'codex')[0], /symlink/);
 });
 

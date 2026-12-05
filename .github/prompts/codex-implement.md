@@ -3,7 +3,8 @@
 Đọc `AGENTS.md` và các rule/skill chèn bên dưới, rồi sửa đúng issue ở cuối prompt. Đây là lần chạy tự động: không có ai duyệt plan hay trả lời câu hỏi.
 
 - Thay đổi nhỏ nhất đủ giải quyết issue; không sửa file không liên quan.
-- **Cấm sửa:** mọi thư mục `terraform/`, mọi `migrations/`, `.github/`, cấu hình agent (`.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`), file `.env`. Issue cần sửa các chỗ này thì dừng, không sửa gì, và giải thích.
+- **Cấm sửa:** `.github/workflows/`, cấu hình agent (`.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`), file `.env`, `*.tfstate*`, `*.tfvars`, `.terraform/`. Issue cần sửa các chỗ này thì dừng, không sửa gì, và giải thích.
+- **Được sửa:** code terraform (`INLA-S/terraform/`, `terraform/`), migration và phần còn lại của `.github/`. Migration: thêm file mới số kế tiếp, không sửa migration đã có, cập nhật `SCHEMA.md`, không chạy migrate. Terraform: không chạy `plan/apply/destroy/import/state`; được chạy `terraform fmt`, `terraform init -backend=false`, `terraform validate`.
 - Sửa lỗi thì thêm test chặn lỗi đó. Không xóa hay nới lỏng test để qua.
 - Chạy test, lint, build của phần đã sửa. Không có mạng: không cài thêm package.
 - Không commit, không tạo nhánh. Không đọc hay in secret.

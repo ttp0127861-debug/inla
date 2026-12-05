@@ -123,9 +123,8 @@ const commands = {
     add(`review PR #${pr.number}`, list(`pulls/${pr.number}/reviews?per_page=100`));
     add(`dòng code PR #${pr.number}`, list(`pulls/${pr.number}/comments?per_page=100`), (c) => ({ path: c.path, line: c.line ?? c.original_line }));
 
-    const terraform = lib.canEditTerraform(pr.agent)
-      ? '- Nhánh của Claude Code: **được sửa** `INLA-S/terraform/` và `terraform/` (vẫn cấm `*.tfstate*`, `*.tfvars`, `.terraform/`). Không chạy `terraform plan/apply/destroy/import/state`; được chạy `terraform fmt`, `terraform init -backend=false`, `terraform validate`.\n'
-      : '- Nhánh của Codex: **cấm sửa** mọi thư mục `terraform/`.\n';
+    const terraform =
+      '- **Được sửa** `INLA-S/terraform/` và `terraform/` (vẫn cấm `*.tfstate*`, `*.tfvars`, `.terraform/`). Không chạy `terraform plan/apply/destroy/import/state`; được chạy `terraform fmt`, `terraform init -backend=false`, `terraform validate`.\n';
     // Rule/skill theo file PR đổi, file của comment theo dòng và đường dẫn nêu trong issue, PR và comment đã lọc (chỉ người tin cậy).
     const texts = [...issues.flatMap((i) => [i.title, i.body]), meta.title, meta.body, ...comments.map((c) => c.body)];
     const contextPaths = fix.fixContextPaths({ diff: paths, comments, texts });
@@ -174,9 +173,7 @@ const commands = {
     const all = [...new Set([...prPaths, ...paths])];
     const checks = [
       ...lib.checksFor(all).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
-      ...(lib.canEditTerraform(pr.agent)
-        ? tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(all, (d) => existsSync(join(d, '.terraform.lock.hcl')))))
-        : []),
+      ...tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(all, (d) => existsSync(join(d, '.terraform.lock.hcl'))))),
     ];
     const failed = checks.filter(
       (c) => spawnSync(c.cmd, c.args, { cwd: c.dir, stdio: 'inherit', timeout: 15 * 60 * 1000 }).status !== 0,

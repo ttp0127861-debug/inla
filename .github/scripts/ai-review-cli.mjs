@@ -150,9 +150,7 @@ const commands = {
     const root = resolve(prDir);
     const checks = [
       ...lib.checksFor(paths).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
-      ...(lib.canEditTerraform(pr.agent)
-        ? tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(root, d, '.terraform.lock.hcl')))))
-        : []),
+      ...tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(root, d, '.terraform.lock.hcl'))))),
     ];
     const failed = checks.filter(
       (c) => spawnSync(c.cmd, c.args, { cwd: join(root, c.dir), stdio: 'inherit', timeout: 15 * 60 * 1000 }).status !== 0,

@@ -146,10 +146,11 @@ test('triage: the best 5 go to codex, the rest are ready, rejects are separate',
 test('triage: an issue that needs a forbidden path is never sent to codex', () => {
   const plan = lib.planTriage([
     accept(1, { needsForbiddenPaths: true }),
-    accept(2, { files: ['INLA-S/backend/db/migrations/047.sql'] }),
+    accept(2, { files: ['.github/workflows/sit.yml'] }),
     accept(3, { effort: 'L' }),
+    accept(4, { files: ['INLA-S/backend/db/migrations/048.sql'] }),
   ]);
-  assert.deepEqual(plan.codex.map((v) => v.number), [3]);
+  assert.deepEqual(plan.codex.map((v) => v.number), [4, 3]);
   assert.deepEqual(plan.ready.map((v) => v.number), [1, 2]);
 });
 
@@ -182,16 +183,22 @@ test('verdict parsing', () => {
 
 test('forbidden paths', () => {
   const bad = [
-    'terraform/main.tf',
-    'INLA-S/terraform/api/main.tf',
-    'INLA-S/backend/db/migrations/047.sql',
     '.github/workflows/a.yml',
     '.claude/settings.json',
     'INLA-S/frontend/.cursor/rules/a.mdc',
     'AGENTS.md',
     'INLA-S/backend/.env',
   ];
-  assert.deepEqual(lib.forbiddenPaths([...bad, 'INLA-S/frontend/src/App.tsx', 'INLA-S/backend/db/SCHEMA.md']), bad);
+  const ok = [
+    'INLA-S/frontend/src/App.tsx',
+    'INLA-S/backend/db/SCHEMA.md',
+    'terraform/main.tf',
+    'INLA-S/terraform/api/main.tf',
+    'INLA-S/backend/db/migrations/048.sql',
+    '.github/scripts/ai-issues.mjs',
+    '.github/prompts/codex-implement.md',
+  ];
+  assert.deepEqual(lib.forbiddenPaths([...bad, ...ok]), bad);
 });
 
 test('implement takes at most 3 issues per run', () => {
@@ -249,18 +256,20 @@ test('claude selection: highest priority first, blocked skipped; codex keeps num
   assert.deepEqual(lib.selectForCodex(issues, [], 10, 'codex'), [2, 3, 4, 5]);
 });
 
-test('terraform: Claude may edit it, Codex may not, secrets stay forbidden', () => {
+test('terraform: every agent may edit it, secrets stay forbidden', () => {
   const paths = ['INLA-S/terraform/api/main.tf', 'terraform/github.tf', 'INLA-S/terraform/terraform.tfstate', 'terraform/x.tfvars', 'INLA-S/terraform/.terraform/p'];
-  assert.deepEqual(lib.forbiddenPaths(paths, 'codex'), paths);
-  assert.deepEqual(lib.forbiddenPaths(paths, 'claude'), paths.slice(2));
-  assert.deepEqual(lib.forbiddenPaths(['INLA-S/terraform/.cursor/rules/terraform.mdc', '.github/x.yml'], 'claude').length, 2);
+  for (const agent of ['codex', 'claude']) assert.deepEqual(lib.forbiddenPaths(paths, agent), paths.slice(2));
+  assert.deepEqual(lib.forbiddenPaths(['INLA-S/terraform/.cursor/rules/terraform.mdc', '.github/workflows/x.yml', '.github/x.yml'], 'claude'), [
+    'INLA-S/terraform/.cursor/rules/terraform.mdc',
+    '.github/workflows/x.yml',
+  ]);
 });
 
 test('env files: Claude may edit them, Codex may not', () => {
   const paths = ['INLA-S/frontend/.env.development', 'INLA-S/backend/.env', '.env'];
   assert.deepEqual(lib.forbiddenPaths(paths, 'codex'), paths);
   assert.deepEqual(lib.forbiddenPaths(paths, 'claude'), []);
-  assert.deepEqual(lib.forbiddenPaths(['INLA-S/frontend/.env.development', 'INLA-S/backend/db/migrations/1.sql'], 'claude'), ['INLA-S/backend/db/migrations/1.sql']);
+  assert.deepEqual(lib.forbiddenPaths(['INLA-S/frontend/.env.development', 'INLA-S/backend/db/migrations/1.sql'], 'claude'), []);
 });
 
 test('terraform roots: nearest dir with a lock file, else the file dir', () => {

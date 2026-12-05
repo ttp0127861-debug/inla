@@ -18,7 +18,7 @@ permissions: {}
 # Claude Code đọc comment của issue và PR, sửa code ngay trên nhánh của PR; workflow chạy test rồi push một commit merge (không force).
 # Sửa xong: issue chuyển status In review, xóa mọi label, gắn `claude-pr`, rồi chạy Claude Review PRs (workflow_dispatch) để review lại.
 # Cần làm thủ công: xóa mọi label, gắn `manual`. Lỗi khác: thêm `claude-failed`, giữ label cũ để lần sau thử lại.
-# Nhánh `claude/…` được sửa terraform như Claude Implement Issues; nhánh khác theo luật chặt của Codex.
+# Mọi nhánh được sửa terraform, migration và .github (trừ workflows/); riêng nhánh `claude/…` được sửa `.env*`.
 concurrency:
   group: ${{ (github.event_name == 'issues' && !endsWith(github.event.label.name, 'review-failed')) && format('skip-{0}', github.run_id) || 'claude-fix' }}
   cancel-in-progress: false

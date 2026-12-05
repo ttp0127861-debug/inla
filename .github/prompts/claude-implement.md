@@ -1,6 +1,6 @@
-## Quyền riêng của Claude Code: terraform
+## Terraform
 
-Mục «Cấm sửa» ở trên có ngoại lệ: **được sửa** code terraform trong `INLA-S/terraform/` và `terraform/` (gốc repo).
+Được sửa code terraform trong `INLA-S/terraform/` và `terraform/` (gốc repo).
 
 - Vẫn cấm: `*.tfstate*`, `*.tfvars`, thư mục `.terraform/`, và mọi vùng cấm khác ở trên.
 - Sửa `INLA-S/terraform/` thì theo rule terraform chèn bên dưới (nếu có). `terraform/` ở gốc quản lý chính repo GitHub: chỉ sửa khi issue yêu cầu rõ.

@@ -338,9 +338,7 @@ const commands = {
     writeFileSync(join(dir, 'change.patch'), patch);
     const checks = [
       ...lib.checksFor(paths).map((c) => ({ dir: c.dir, cmd: 'npm', args: ['run', c.script], label: `npm run ${c.script}` })),
-      ...(lib.canEditTerraform(agent)
-        ? tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(d, '.terraform.lock.hcl')))))
-        : []),
+      ...tf.withZipStubs(lib.terraformChecks(lib.terraformRoots(paths, (d) => existsSync(join(d, '.terraform.lock.hcl'))))),
     ];
     const failed = checks.filter(
       (c) => spawnSync(c.cmd, c.args, { cwd: c.dir, stdio: 'inherit', timeout: 15 * 60 * 1000 }).status !== 0,

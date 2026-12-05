@@ -72,6 +72,10 @@ jobs:
           for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
             npm ci --prefix "INLA-S/$dir" --no-audit --no-fund
           done
+      # Cho Codex và bước kiểm tra chạy terraform fmt/validate. Không có credential cloud.
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
       - uses: openai/codex-action@v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
