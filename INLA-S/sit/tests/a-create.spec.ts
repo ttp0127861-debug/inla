@@ -127,17 +127,15 @@ test.describe("A. Tạo nháp", () => {
     await expect(qty).toHaveValue("123");
   });
 
-  test("A8 (T19 4) sai định dạng (SL = 0, Tên SP > 500 ký tự): banner lỗi, ô tô đỏ, không chuyển trang, không POST", async ({ page, net }) => {
+  test("A8 (T19 4) giá trị sai rule (SL = 0, Tên SP > 500 ký tự): nháp vẫn lưu, POST đi, giá trị được giữ nguyên", async ({ page, net, created }) => {
     await openNewDraft(page);
-    await fillLine(page, 0, { name: "x".repeat(501), quantity: "0" });
+    const longName = "x".repeat(501);
+    await fillLine(page, 0, { name: longName, quantity: "0" });
     const mark = net.mark();
-    await saveDraftButton(page).click();
-    await expect(page.getByText(/SKU dòng 1: sai định dạng .*(SL|Số lượng).*/).first()).toBeVisible();
-    await expect(page).toHaveURL(/\/quotations\/new/);
-    await expect(page.getByLabel("Số lượng", { exact: true }).first()).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByLabel("Tên SP", { exact: true }).first()).toHaveAttribute("aria-invalid", "true");
-    await page.waitForTimeout(1000);
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(0);
+    created.push(await saveDraftAndWait(page));
+    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
+    const detail = await readDraft(page, created[created.length - 1]);
+    expect(detail.lineItems[0]).toMatchObject({ itemName: longName, quantity: 0 });
   });
 
   test("A9 (T19 13) có file chờ upload: Lưu & xử lý bị khóa, tooltip «Lưu nháp trước khi gửi xử lý.»", async ({ page }) => {

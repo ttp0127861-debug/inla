@@ -57,7 +57,7 @@ Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F
 | 1. Chọn file không gửi request | A1 |
 | 2. Lưu nháp: 1 POST 2 dòng, presign + S3 PUT sau POST, về dashboard ngay, toast, mã mới không cần F5 | A2 |
 | 3. Không trùng | A2, A3 (bấm 2 lần: 1 POST, 1 dòng trên dashboard) |
-| 4. Thiếu khách / liên hệ, sai định dạng | A5, A6, A7 (ô SL chỉ nhận số), A8 (banner, ô tô đỏ, không chuyển trang) |
+| 4. Thiếu khách / liên hệ; giá trị sai rule vẫn lưu | A5, A6, A7 (ô SL chỉ nhận số), A8 (SL 0, tên > 500 ký tự: vẫn lưu, giá trị được giữ) |
 | 5. Mở dòng: 1 GET sales, 0 GET attachments | B1 |
 | 6. Dòng không mở: `includesSalesDetail:false`, sales còn | B3 |
 | 7. Thay ảnh: song song, DELETE sau PUT 200, ảnh cũ xóa mềm | B4 |
@@ -99,7 +99,8 @@ Ngoài T19:
 |---|---|
 | H1 | Không token: tạo, sửa, xóa, đọc, presign → 401 |
 | H2 | Token giả → 401 |
-| H3 | 34 body sai → 400, không tạo nháp: body không phải object; thiếu/sai uuid `customerId`, `contactId`; `lineItems` thiếu, không phải mảng, quá 200 dòng; `lineNumber` 0, âm, chữ, trùng; `includesSalesDetail` sai kiểu; text quá dài; file: quá 5, trùng tên, size 0/thập phân/quá 50 MB, `.gif`, `.exe`, mime lệch đuôi, thiếu mime, tên có `/`, `..`, rỗng, dấu cách, `--`, bắt đầu `.`, quá 120 ký tự |
+| H3 | 32 body sai → 400, không tạo nháp: body không phải object; thiếu/sai uuid `customerId`, `contactId`; `lineItems` thiếu, không phải mảng, quá 200 dòng; `lineNumber` 0, âm, chữ, trùng; `includesSalesDetail` sai kiểu; file: quá 5, trùng tên, size 0/thập phân/quá 50 MB, `.gif`, `.exe`, mime lệch đuôi, thiếu mime, tên có `/`, `..`, rỗng, dấu cách, `--`, bắt đầu `.`, quá 120 ký tự |
+| H3b | `salesNote` > 4000 và `itemName` > 500 ký tự vẫn lưu 201, giá trị được giữ |
 | H4 | Khách không tồn tại, liên hệ không tồn tại, liên hệ của khách khác, khách không thuộc Sales → 400, không tạo nháp |
 | H5 | Mã sai định dạng → 400; mã không tồn tại → 404 (GET, PUT, DELETE, GET sales) |
 | H6 | PUT body sai trên nháp thật → 400, nháp không đổi; xóa rồi xóa lại / sửa / đọc → 404 |
@@ -143,12 +144,12 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 | SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), nháp thiếu dữ liệu, file đã lưu, xóa file, thêm/xóa dòng |
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 2 task SLA 4 giờ/5 giờ, REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409 |
 | SS-D | Chuyển giao: 7 role đọc được; QA, R&D có task pending; sales2 không thấy; UI chỉ đọc |
-| SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu sai định dạng chặn ở lưu nháp, khách/liên hệ bị khóa |
+| SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu 8 và nháp sai nhiều rule cùng lúc vẫn lưu 201 (submit mới 400), khách/liên hệ bị khóa |
 | SS-F | Quan hệ Sales–khách phải còn hiệu lực (strict). Case gắn `@gap` đỏ cho tới khi backend kiểm quan hệ lúc submit |
 | SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI 6 role |
 | SS-H | UI bất thường: submit 500 rồi bấm lại không sinh nháp trùng, tạo 500, 409, 401, mất mạng, mạng chậm, mất phản hồi rồi gặp 409 (UI coi là thành công) |
 | SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 2 task/1 revision), hai tab |
 
-**Rule lưu nháp:** nháp không kiểm nghiệp vụ hay độ đầy đủ (QUO-017, QUO-02 «Validation nháp (định dạng)», SCHEMA `043`). Field trống luôn qua, chỉ kiểm định dạng field đã nhập. Rule nghiệp vụ (sóng–lớp, kết cấu giấy theo số lớp, phủ bì ≥ 2 chiều, cặp cờ pallet…) chỉ áp khi submit.
+**Rule lưu nháp (quyết định 2026-12-05):** không rule nào chặn lưu nháp (độ đầy đủ, nghiệp vụ, khoảng giá trị, độ dài, cặp cờ, bắt có dòng). Ngoại lệ duy nhất: khách + liên hệ. Giữ vì là giới hạn bảo mật/hợp đồng: quyền Sales và quan hệ Sales–khách, hình dạng body, UUID, `lineNumber` duy nhất, file đính kèm, tối đa 200 dòng, sai kiểu JSON → 400. Mọi rule giá trị chỉ áp khi submit.
 
-Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-F2, F2b, F4, F5 (`@gap`, kiểm quan hệ lúc submit), SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công), SS-E paper và flute-layer (backend chưa kiểm ở tầng app, trigger DB chặn nhưng ra 500), SS-E pallet-both (lưu nháp đang chặn cặp cờ pallet, trái rule nháp). Chạy `--grep-invert @gap` để bỏ nhóm F.
+Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-F2, F2b, F4, F5 (`@gap`, kiểm quan hệ lúc submit), SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công), SS-E paper và flute-layer (backend chưa kiểm ở tầng app, trigger DB chặn nhưng ra 500), SS-E colors-range, multi-invalid, pallet-both và case SIT A8, H3b (backend/FE còn chặn Lưu nháp vì giá trị: đỏ cho tới khi xong D4, D6). Chạy `--grep-invert @gap` để bỏ nhóm F.

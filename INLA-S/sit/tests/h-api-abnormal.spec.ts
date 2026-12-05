@@ -11,6 +11,7 @@ import {
   draftCount,
   nonDraftOf,
   pageAs,
+  readDraft,
   validDraftRefs,
   ATTACHMENTS_BUCKET,
 } from "../lib/fixtures.ts";
@@ -68,8 +69,6 @@ test.describe("H. API bất thường (Sales)", () => {
       ["lineNumber chữ", draftBody(refs, [{ lineNumber: "abc" }])],
       ["lineNumber trùng", draftBody(refs, [{ lineNumber: 1 }, { lineNumber: 1 }])],
       ["includesSalesDetail không phải boolean", line({ includesSalesDetail: "yes" })],
-      ["salesNote quá 4000 ký tự", { ...ok, salesNote: "x".repeat(4001) }],
-      ["itemName quá 500 ký tự", line({ itemName: "x".repeat(501) })],
       ["attachments không phải mảng", line({ attachments: {} })],
       ["6 file một dòng", line({ attachments: [1, 2, 3, 4, 5, 6].map((n) => att(`h${n}.png`, "image/png", 10)) })],
       ["trùng tên file", line({ attachments: [att("a.png", "image/png", 10), att("a.png", "image/png", 10)] })],
@@ -94,6 +93,17 @@ test.describe("H. API bất thường (Sales)", () => {
       expect.soft(res.status, `${label}: ${JSON.stringify(res.json).slice(0, 200)}`).toBe(400);
     }
     expect(await draftCount(page), "request lỗi không được tạo nháp").toBe(before);
+  });
+
+  test("H3b giá trị sai rule vẫn lưu nháp 201 và được giữ (salesNote > 4000, itemName > 500 ký tự)", async ({ page, created }) => {
+    const refs = await validDraftRefs(page);
+    const salesNote = "x".repeat(4001);
+    const itemName = "y".repeat(501);
+    const code = await createDraftViaApi(page, { ...draftBody(refs, [{ lineNumber: 1, itemName }]), salesNote });
+    created.push(code);
+    const detail = (await readDraft(page, code)) as unknown as { quotation: { salesNote?: string }; lineItems: { itemName?: string }[] };
+    expect(detail.lineItems[0].itemName).toBe(itemName);
+    expect(detail.quotation.salesNote).toBe(salesNote);
   });
 
   test("H4 tham chiếu khách sai → 400, không tạo nháp: khách không tồn tại, khách không thuộc Sales, liên hệ của khách khác, liên hệ không tồn tại", async ({ browser, page }) => {
