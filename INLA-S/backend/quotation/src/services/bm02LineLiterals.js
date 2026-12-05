@@ -23,6 +23,14 @@ const QUANTITY_UNIT_VALUES = ["/đơn hàng", "/tuần", "/tháng", "/quý"];
 const PRODUCTION_VOLUME_UNIT_VALUES = ["/đơn hàng", "/tháng", "/quý", "/năm"];
 const DEFAULT_QUANTITY_UNIT = "/đơn hàng";
 
+/** Allowed `flute_type` per `layer_count` — must match DB trigger 043 / SCHEMA.md. */
+const FLUTE_TYPES_BY_LAYER_COUNT = {
+  2: ["T", "E", "B", "C", "A"],
+  3: ["T", "E", "B", "C", "A"],
+  5: ["BT", "BE", "BC", "AB"],
+  7: ["CTE", "CBE", "ATE", "ABE"],
+};
+
 function cleanQuantityUnit(value) {
   if (value === undefined || value === null || value === "") return undefined;
   const text = String(value).trim();
@@ -49,6 +57,7 @@ function cleanLaminationKind(value) {
 
 module.exports = {
   INK_COVERAGE_BANDS,
+  FLUTE_TYPES_BY_LAYER_COUNT,
   QUANTITY_UNIT_VALUES,
   PRODUCTION_VOLUME_UNIT_VALUES,
   DEFAULT_QUANTITY_UNIT,
