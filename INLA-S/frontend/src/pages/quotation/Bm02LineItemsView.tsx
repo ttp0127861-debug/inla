@@ -30,6 +30,7 @@ import {
   type QuantityUnit,
 } from "../../lib/bm02QuantityUnits";
 import { BM02_FIELD_META } from "../../lib/bm02FieldMeta";
+import { bm02TestId } from "../../lib/bm02TestIds";
 import {
   bm02StickyStackAnchor,
   bm02SummaryStickyTopPx,
@@ -1220,6 +1221,7 @@ function Bm02SummaryCells({
           className="inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded p-0 text-[var(--color-text-muted)] hover:bg-[#f3f4f6]"
           aria-expanded={isOpen}
           aria-label={isOpen ? "Thu gọn dòng" : "Mở rộng dòng"}
+          data-testid={bm02TestId(lineNumber, "toggle")}
           onClick={onToggle}
         >
           <CollapseChevron open={isOpen} />

@@ -101,9 +101,10 @@ test.describe("H. API bất thường (Sales)", () => {
     const itemName = "y".repeat(501);
     const code = await createDraftViaApi(page, { ...draftBody(refs, [{ lineNumber: 1, itemName }]), salesNote });
     created.push(code);
-    const detail = (await readDraft(page, code)) as unknown as { quotation: { salesNote?: string }; lineItems: { itemName?: string }[] };
+    // GET /quotations/{code}: ghi chú Sales nằm ở salesData (mapSalesData), không ở quotation.
+    const detail = (await readDraft(page, code)) as unknown as { salesData: { salesNote?: string } | null; lineItems: { itemName?: string }[] };
     expect(detail.lineItems[0].itemName).toBe(itemName);
-    expect(detail.quotation.salesNote).toBe(salesNote);
+    expect(detail.salesData?.salesNote).toBe(salesNote);
   });
 
   test("H4 tham chiếu khách sai → 400, không tạo nháp: khách không tồn tại, khách không thuộc Sales, liên hệ của khách khác, liên hệ không tồn tại", async ({ browser, page }) => {
