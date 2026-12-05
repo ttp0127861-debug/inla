@@ -168,6 +168,7 @@ Trong lúc đang hydrate: cả hai nút và **Hủy** khóa. Hydrate chỉ xảy
 2. Không có dòng, hoặc chưa có liên hệ → banner tương ứng.
 3. Còn lỗi dòng (catalog submit) hoặc còn file chờ → dừng im lặng (nút đã disabled).
 4. **Chỉ create:** `createQuotation` rồi `submitQuotation`. Edit: `updateQuotationDraft` rồi `submitQuotation`.
+   - Create: POST gửi `clientRequestId` (UUID sinh một lần, giữ đến khi POST thành công) nên mất phản hồi rồi bấm lại không tạo nháp trùng. POST xong thì giữ mã; submit lỗi rồi bấm lại thì `updateQuotationDraft(mã đó)` rồi `submitQuotation`, không POST lại (SS-H1).
 5. Xong thì sang `/quotations/{code}` (màn xem, không còn `/edit`).
 6. Lỗi API chỉ hiện banner.
 

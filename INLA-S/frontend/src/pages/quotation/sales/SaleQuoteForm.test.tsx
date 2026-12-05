@@ -9,6 +9,8 @@ const listCustomers = vi.fn();
 const pendingDraftSaveFor = vi.hoisted(() => vi.fn());
 const enqueueDraftSave = vi.hoisted(() => vi.fn());
 const createQuotation = vi.hoisted(() => vi.fn());
+const submitQuotation = vi.hoisted(() => vi.fn());
+const updateQuotationDraft = vi.hoisted(() => vi.fn());
 const getCustomer = vi.hoisted(() => vi.fn());
 const listContacts = vi.hoisted(() => vi.fn());
 
@@ -41,8 +43,8 @@ vi.mock("../../../api/customers", () => ({
 vi.mock("../../../api/quotations", () => ({
   createQuotation: (...args: unknown[]) => createQuotation(...args),
   getQuotation: (...args: unknown[]) => getQuotation(...args),
-  submitQuotation: vi.fn(),
-  updateQuotationDraft: vi.fn(),
+  submitQuotation: (...args: unknown[]) => submitQuotation(...args),
+  updateQuotationDraft: (...args: unknown[]) => updateQuotationDraft(...args),
   quotationsErrorMessage: (e: unknown) => String(e),
   QuotationsApiError: class QuotationsApiError extends Error {},
 }));
@@ -112,6 +114,8 @@ describe("SaleQuoteForm", () => {
     listCustomers.mockResolvedValue({ customers: [] });
     enqueueDraftSave.mockReset();
     createQuotation.mockReset();
+    submitQuotation.mockReset();
+    updateQuotationDraft.mockReset();
     getCustomer.mockReset();
     listContacts.mockReset();
     listContacts.mockResolvedValue({ contacts: [] });
@@ -288,6 +292,47 @@ describe("SaleQuoteForm", () => {
       expect(job.body.lineItems[0].attachments).toEqual([{ fileName: "anh.png", mimeType: "image/png", size: 1 }]);
       expect(job.uploads).toMatchObject([{ lineNumber: 1, fileName: "anh.png", contentType: "image/png" }]);
       expect(job.deletes).toEqual([]);
+    });
+
+    it("Lưu & xử lý (SS-H1): tạo xong mà submit lỗi, bấm lại không POST nháp trùng mà cập nhật rồi submit cùng mã", async () => {
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-001" } });
+      submitQuotation.mockRejectedValueOnce(new Error("submit-fail")).mockResolvedValueOnce({ quotation: { code: "QUO-261205-001-001" } });
+      updateQuotationDraft.mockResolvedValue({ quotation: { code: "QUO-261205-001-001" } });
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      expect(await screen.findByText("Error: submit-fail")).toBeInTheDocument();
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-001"));
+      expect(createQuotation).toHaveBeenCalledTimes(1);
+      expect(typeof createQuotation.mock.calls[0]![0].clientRequestId).toBe("string");
+      expect(updateQuotationDraft).toHaveBeenCalledTimes(1);
+      expect(updateQuotationDraft.mock.calls[0]![0]).toBe("QUO-261205-001-001");
+      expect(updateQuotationDraft.mock.calls[0]![1]).not.toHaveProperty("clientRequestId");
+      expect(submitQuotation).toHaveBeenCalledTimes(2);
+      expect(submitQuotation.mock.calls.map((c) => c[0])).toEqual(["QUO-261205-001-001", "QUO-261205-001-001"]);
+    });
+
+    it("Lưu & xử lý: POST tạo lỗi (mất phản hồi), bấm lại gửi cùng clientRequestId", async () => {
+      createQuotation.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ quotation: { code: "QUO-261205-001-002" } });
+      submitQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-002" } });
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      expect(await screen.findByText("Error: network")).toBeInTheDocument();
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-002"));
+      expect(createQuotation).toHaveBeenCalledTimes(2);
+      const ids = createQuotation.mock.calls.map((c) => c[0].clientRequestId);
+      expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(ids[1]).toBe(ids[0]);
+      expect(updateQuotationDraft).not.toHaveBeenCalled();
     });
 
     it("có file chờ: Lưu & xử lý disabled với tooltip yêu cầu lưu nháp trước", async () => {
