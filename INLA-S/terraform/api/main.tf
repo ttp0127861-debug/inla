@@ -209,6 +209,32 @@ resource "aws_iam_role" "customer" {
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }
 
+# Gán Sales cho khách (POST /customers/{code}/sales) kiểm tài khoản có tồn tại, đang bật và thuộc nhóm SALES
+# (backend/customer src/lib/cognito.js). Chỉ đọc, đúng user pool này.
+data "aws_iam_policy_document" "customer_cognito" {
+  statement {
+    sid    = "ReadSalesUserInThisPool"
+    effect = "Allow"
+    actions = [
+      "cognito-idp:AdminGetUser",
+      "cognito-idp:AdminListGroupsForUser",
+    ]
+    resources = [data.aws_cognito_user_pool.main.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.aws_region]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "customer_cognito" {
+  name   = "${local.name_prefix}-customer-cognito"
+  role   = aws_iam_role.customer.id
+  policy = data.aws_iam_policy_document.customer_cognito.json
+}
+
 resource "aws_iam_role_policy_attachment" "customer_logs" {
   role       = aws_iam_role.customer.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
@@ -232,10 +258,12 @@ resource "aws_lambda_function" "customer" {
   environment {
     variables = {
       DATABASE_URL = local.database_url
+      USER_POOL_ID = var.user_pool_id
     }
   }
 
   depends_on = [
+    aws_iam_role_policy.customer_cognito,
     aws_iam_role_policy_attachment.customer_logs,
     aws_cloudwatch_log_group.customer,
   ]
