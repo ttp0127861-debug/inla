@@ -590,10 +590,9 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         formKey={customerDrawerFormKey}
         onClose={() => setCustomerDrawerOpen(false)}
         onCreated={(customer, primaryContactId) => {
-          if (!primaryContactId) return;
           setCustomers((prev) => (prev.some((c) => c.id === customer.id) ? prev : [customer, ...prev]));
           pickCustomer(customer);
-          setForm((f) => ({ ...f, contactId: primaryContactId }));
+          if (primaryContactId) setForm((f) => ({ ...f, contactId: primaryContactId }));
         }}
       />
       {selectedCustomer?.code ? (
