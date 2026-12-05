@@ -47,8 +47,8 @@ Node **≥ 20**, **CommonJS** in Lambdas. No TypeScript in current modules.
 
 ### `s3/`
 
-- Lambda + S3 (`@aws-sdk/client-s3`, presigner): the **only** module touching files/images — presigned upload/download (GET reusable within a page session until expiry), delete object; parent scope check (existence query on the parent record via `inla-s-db`) before every presign/delete. Owns the `storageKey` format (`s3-storage-access`); other modules only store `storageKey`.
-- Env: bucket name from env (e.g. `ATTACHMENTS_BUCKET`, see `s3/README.md`) — no hard-coded bucket; `ALLOWED_KEY_PREFIXES`; **`DATABASE_URL`** (required for parent scope checks).
+- Lambda + S3 (`@aws-sdk/client-s3`, presigner): the **only** module touching files/images — presigned upload/download (GET reusable within a page session until expiry), delete object; parent scope check before every presign/delete by invoking the quotation Lambda synchronously (`checkStorageAccess`). **No database access** (no `inla-s-db`, no `DATABASE_URL`). Owns the `storageKey` format (`s3-storage-access`); other modules only store `storageKey`.
+- Env: bucket name from env (e.g. `ATTACHMENTS_BUCKET`, see `s3/README.md`) — no hard-coded bucket; `ALLOWED_KEY_PREFIXES`; **`QUOTATION_LAMBDA_NAME`** (required for parent scope checks).
 - OpenAPI: `s3/openapi.yaml`.
 
 ## Cross-cutting rules

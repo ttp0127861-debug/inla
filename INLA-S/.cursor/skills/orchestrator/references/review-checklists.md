@@ -27,8 +27,8 @@
 
 - [ ] OpenAPI matches handlers
 - [ ] Permissions align with `Role_Permission_Matrix_*.md` where applicable
-- [ ] DB lambdas fail fast if `DATABASE_URL` missing (customer, quotation, s3)
-- [ ] s3: every presign PUT/GET and object delete runs the parent scope EXISTS check (404 when not visible)
+- [ ] DB lambdas fail fast if `DATABASE_URL` missing (customer, quotation); s3 has no database access at all
+- [ ] s3: every presign PUT/GET and object delete asks the quotation Lambda first (`checkStorageAccess`; not allowed → 404, invoke error → 500)
 
 ## frontend/
 

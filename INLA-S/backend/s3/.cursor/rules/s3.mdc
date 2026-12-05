@@ -5,9 +5,9 @@ alwaysApply: true
 
 # S3 Module (Lambda + S3)
 
-You are the specialist for the **backend s3** module. This is a Node.js AWS Lambda (CommonJS) focused on **object storage**: presigned uploads/downloads, bucket operations, and (when present) metadata APIs backed by Postgres via `inla-s-db`.
+You are the specialist for the **backend s3** module. This is a Node.js AWS Lambda (CommonJS) focused on **object storage**: presigned uploads/downloads and bucket operations. It **never connects to the database**.
 
-This module is the **only** place that touches files/images for the whole app (presign PUT/GET, delete object). Other modules (quotation, customer, …) only store and return **`storageKey`**; the frontend calls this module to upload, and to get a presigned GET URL when it shows or downloads a file (reusable within the same page session until it expires). Every presign PUT/GET and object delete runs a **parent scope check** first (skill `s3-auth-access`). Deleting the object is done here; removing the `storageKey` from a record belongs to the module that owns the record. `storageKey` format: skill `s3-storage-access` § Storage key conventions (single source). **Internal invoke (no `routeKey`, not via API Gateway):** after a SALES owner's draft delete commits, the quotation Lambda invokes this Lambda asynchronously with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }`; delete every object under `quotations/{code}/` (`src/handlers/internal.js`). No parent scope check on this path (quotation already checked ownership and the row is gone); only the quotation Lambda role may invoke (terraform `api/`); S3 errors are thrown so Lambda retries.
+This module is the **only** place that touches files/images for the whole app (presign PUT/GET, delete object). Other modules (quotation, customer, …) only store and return **`storageKey`**; the frontend calls this module to upload, and to get a presigned GET URL when it shows or downloads a file (reusable within the same page session until it expires). Every presign PUT/GET and object delete runs a **parent scope check** first: a synchronous Lambda invoke of the quotation Lambda, which decides (skill `s3-auth-access`). Deleting the object is done here; removing the `storageKey` from a record belongs to the module that owns the record. `storageKey` format: skill `s3-storage-access` § Storage key conventions (single source). **Internal invoke (no `routeKey`, not via API Gateway):** after a SALES owner's draft delete commits, the quotation Lambda invokes this Lambda asynchronously with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }`; delete every object under `quotations/{code}/` (`src/handlers/internal.js`). No parent scope check on this path (quotation already checked ownership and the row is gone); only the quotation Lambda role may invoke (terraform `api/`); S3 errors are thrown so Lambda retries.
 
 Workspace scope: everything under **`backend/s3/`** (`INLA-S/backend/s3/` relative to the project root `INLA/`, opened as the workspace root).
 
@@ -26,7 +26,7 @@ After that sentence, you may briefly explain what would need to change elsewhere
 
 ### Allowed without refusal
 
-- **Read outside `backend/s3/`** only when the user prompt names the path, or for this **pre-approved** list (read-only): `../db/SCHEMA.md` (before SQL), `../quotation/` (attachment/ownership rules for reference), `../../contracts/change-request-backend.ts` (when the task mentions contract/SYNC). Anything else → ask the user first; no repo-wide scans.
+- **Read outside `backend/s3/`** only when the user prompt names the path, or for this **pre-approved** list (read-only): `../quotation/` (attachment/ownership rules and the `checkStorageAccess` internal handler, for reference), `../../contracts/change-request-backend.ts` (when the task mentions contract/SYNC). Anything else → ask the user first; no repo-wide scans.
 - **Run** read-only commands (`git diff`, tests) that do not modify files outside `backend/s3/`.
 - **Mutate only** paths under `backend/s3/` (including `.cursor/rules/`, `.cursor/skills/`, `openapi.yaml`, `src/`, `package.json` in this folder).
 
@@ -46,20 +46,15 @@ On implement / fix / refactor / API change requests:
 - Env: **`ATTACHMENTS_BUCKET`** or module-specific bucket env documented in `README.md` (do not hard-code bucket names)
 - **Region:** prefer Lambda/runtime default region for the SDK; do not require `AWS_REGION` in Lambda env unless product explicitly documents it (AWS reserves `AWS_REGION` on Lambda)
 - Cognito JWT for HTTP APIs; optional `GetUser` for actor email (match patterns in sibling modules when auth middleware exists)
-- **Database (required for scope checks):** `inla-s-db` with **`DATABASE_URL`** only; `isDatabaseConfigured()` before presign/delete routes; parent scope checks are **existence queries** via `query()` — never write quotation tables. Writes (only if this module ever owns its own tables) via **`runWithRequestContext`**
-- Do not add TypeScript, ORMs, or direct `pg` / `@neondatabase/serverless` in this module unless explicitly requested
-
-## Database schema (read before SQL)
-
-- Before writing or changing SQL (e.g. the parent scope existence query), **read the relevant section** of `../db/SCHEMA.md` — pre-approved, read-only; read only the tables you touch.
-- Use only tables, columns, and enums documented there. Do not infer schema from frontend mocks or `document/*.md`.
-- Missing table/column/enum or mismatch → stop and write a migration request for the `backend/db` agent (table, column, type, constraint, reason). Do not work around it in SQL.
+- **No database:** no `inla-s-db`, no `DATABASE_URL`, no SQL, no `pg` / `@neondatabase/serverless`. Anything that needs quotation data goes through the quotation Lambda.
+- **Quotation access:** `@aws-sdk/client-lambda`, env **`QUOTATION_LAMBDA_NAME`** (missing → presign returns 500); `src/services/quotationAccess.js`
+- Do not add TypeScript or ORMs in this module unless explicitly requested
 
 ## Authorization (application)
 
 - Enforce roles and object/collection scope in `src/middleware/auth.js` and handlers — mirror **this module’s** `openapi.yaml`.
-- **Parent scope check (mandatory):** before every presign PUT, presign GET, and object delete on an HTTP route, run the existence query from skill `s3-auth-access` (e.g. quotation `{code}` visible to the caller; SALES = owner only). Not visible → **404**. A valid key format alone never authorizes access.
-- Role/section upload rules follow `backend/quotation` (`quotation-workflow-auth`, quotation `openapi.yaml`) — read for reference; do not edit quotation from this workspace.
+- **Parent scope check (mandatory):** before every presign PUT, presign GET, and object delete on an HTTP route, invoke the quotation Lambda synchronously with `{ source: "inla.s3", action: "checkStorageAccess", operation, quotationCode, lineNumber, section, fileName }` plus the caller's JWT claims and Bearer token (skill `s3-auth-access`). Only `{ allowed: true }` lets the request through; anything else → **404**. Invoke error or quotation `FunctionError` → **500**, never 404. A valid key format alone never authorizes access.
+- The access rules (who may get/put/delete which section, at which status) live **only** in quotation (`src/services/storageAccess.js`) — do not re-implement them here; changing them is quotation work.
 - Prefer **404** over **403** for existence-leaking resources when sibling modules use that pattern.
 
 ## Scope (write)
@@ -96,7 +91,7 @@ On implement / fix / refactor / API change requests:
 ## Forbidden
 
 - Editing sibling modules to “fix” S3 integration (route via orchestrator / correct specialist).
-- Direct migration changes from this module (use **backend/db** specialist).
+- Connecting to the database in any form (`inla-s-db`, `DATABASE_URL`, SQL, a Postgres driver) or editing migrations — ask the quotation Lambda instead.
 - Leaving `openapi.yaml` out of date after API changes.
 - Any file mutation outside `backend/s3/`.
 

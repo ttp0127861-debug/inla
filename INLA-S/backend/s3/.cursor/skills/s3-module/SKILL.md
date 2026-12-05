@@ -13,7 +13,7 @@ description: s3 Lambda hub (presign, storageKey validation, parent scope checks)
 |------|------|
 | `src/index.js` | `routeKey` router, env gates, auth gate, global error mapping |
 | `src/handlers/*.js` | Per-route HTTP: parse, auth check, call service, return `json`/`fail` |
-| `src/services/*.js` | S3 operations, key policy, parent scope **EXISTS** queries via `inla-s-db` (read-only) |
+| `src/services/*.js` | S3 operations, key policy, key parsing (`storageKey.js`), parent scope check by invoking the quotation Lambda (`quotationAccess.js`) — no database access |
 | `src/middleware/auth.js` | Cognito JWT, principal enrichment, role helpers |
 | `src/lib/http.js` | `json`, `fail`, `mapError` |
 | `src/lib/request.js` | `readBody`, `pathParam`, `parsePagination` |
@@ -26,14 +26,14 @@ description: s3 Lambda hub (presign, storageKey validation, parent scope checks)
 1. Confirm route exists or add branch in `src/index.js` (`event.routeKey`).
 2. Handler in `src/handlers/` — keep thin.
 3. Validate `storageKey` (format + `fileName` rule + `ALLOWED_KEY_PREFIXES`) — [s3-storage-access](../s3-storage-access/SKILL.md) § Storage key conventions.
-4. **Parent scope check** before every presign PUT, presign GET, and object delete — [s3-auth-access](../s3-auth-access/SKILL.md) § Parent resource scope check (EXISTS query via `query(...)`, not visible → 404). This module never writes quotation tables.
+4. **Parent scope check** before every presign PUT, presign GET, and object delete — [s3-auth-access](../s3-auth-access/SKILL.md) § Parent resource scope check (synchronous invoke of the quotation Lambda; not allowed → 404, invoke error → 500). This module never connects to the database.
 5. S3 calls in `src/services/` — bucket from env; no hard-coded ARNs.
 6. Update **`openapi.yaml`** for any API surface change.
-7. Local smoke: `README.md` example with JWT claims + bucket env + `DATABASE_URL`.
+7. Local smoke: `README.md` example with JWT claims + bucket env + `QUOTATION_LAMBDA_NAME`. Unit tests stub `@aws-sdk/client-lambda`.
 
 ## Cross-module reference (read-only)
 
-Only this module does presign/upload/download/delete-object. Other modules only store `storageKey` (e.g. quotation attachment rows: list/confirm/remove reference in `backend/quotation/src/services/attachments.js`). You may **read** quotation to see how keys are stored; do not edit it from this workspace.
+Only this module does presign/upload/download/delete-object. Other modules only store `storageKey` (e.g. quotation attachment rows: list/confirm/remove reference in `backend/quotation/src/services/attachments.js`). The access rules for presign live in quotation (`src/services/storageAccess.js`, internal action `checkStorageAccess`). You may **read** quotation to see how keys are stored and checked; do not edit it from this workspace.
 
 ## Related skills
 

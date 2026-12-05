@@ -10,7 +10,7 @@ description: S3 presign PUT/GET and delete, storageKey format and fileName rule,
 | Variable | Required | Notes |
 |----------|----------|--------|
 | `ATTACHMENTS_BUCKET` (or name in README) | For object APIs | Empty bucket → **500** with clear message; never silent fallback bucket |
-| `DATABASE_URL` | **Yes** — parent scope checks (`s3-auth-access`) | Fail fast before presign/delete routes |
+| `QUOTATION_LAMBDA_NAME` | **Yes** — parent scope checks (`s3-auth-access`) | Quotation Lambda name (set by Terraform); missing → **500** before presign. This module has **no** `DATABASE_URL` |
 | `ALLOWED_KEY_PREFIXES` | Yes (set by Terraform, default `quotations/`) | Reject keys whose prefix is not listed; must agree with § Storage key conventions |
 
 Prefer SDK default credential chain and **runtime region** on Lambda. Avoid setting reserved Lambda env vars unless documented.
@@ -35,7 +35,7 @@ Adjust factory if the module documents a non-default region for local developmen
 ## Presigned upload (PUT)
 
 1. Accept the client-derived `storageKey` and **validate** it against § Storage key conventions and `ALLOWED_KEY_PREFIXES` (allowed domain prefix, segments, safe `fileName`). Reject anything else with 400.
-2. **Parent scope check** (`s3-auth-access` § Parent resource scope check) — existence query; not visible → 404.
+2. **Parent scope check** (`s3-auth-access` § Parent resource scope check) — ask the quotation Lambda; not allowed → 404.
 3. Client sends `storageKey`, `contentType`, and file **size in bytes**. Reject size > max upload size (§ Limits) with 400.
 4. `PutObjectCommand` with `Bucket`, `Key`, `ContentType`, **`ContentLength`** (the declared size) → `getSignedUrl(client, command, { expiresIn: ... })`. Signing `ContentLength` is what enforces the size — a presigned PUT without it cannot limit size. Return `uploadUrl`, expiry, and the exact headers the client must send (`Content-Type`, `Content-Length`). Upload method is **PUT** (not presigned POST).
 5. The client then sends `storageKey` to the module that owns the record (e.g. quotation `…/attachments/confirm`); that module stores the reference. Verifying the object exists (`HeadObject`) is done here if an s3 endpoint for it is defined in OpenAPI.
@@ -68,7 +68,7 @@ Field name everywhere: **`storageKey`**. The **client derives** the key; this mo
 - Segments (quotation):
   - `{code}`: `QUO-YYMMDD-XXX-NN` only (`BG-…` is retired).
   - `{lineNumber}`: positive integer.
-  - `{section}`: allowed values **need checking in the code** (quotation attachments / ATT rules) — list them here once confirmed; until then ask the user, do not invent.
+  - `{section}`: `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation`, `accounting` (DB `attachment_section_enum`; checked in `src/services/storageKey.js`).
 - **`fileName` rule (client sanitizes, server validates the same rule):**
   1. Unicode **NFC**; Vietnamese letters are **kept**.
   2. Whitespace → `-`; collapse repeated `-`.
@@ -86,18 +86,11 @@ Field name everywhere: **`storageKey`**. The **client derives** the key; this mo
 - Map AWS SDK errors in `lib/http.js` `mapError` — do not leak raw AWS message bodies to clients.
 - Throttle: rely on API Gateway + sensible presign expiry (e.g. 5–15 minutes).
 
-## Metadata in Postgres (optional)
+## No database
 
-If this module stores rows (e.g. attachment metadata):
-
-| Operation | API |
-|-----------|-----|
-| SELECT | `query(sql, params)` |
-| INSERT/UPDATE/soft-delete | `runWithRequestContext(event, fn)` |
-
-Schema changes belong in **`backend/db`** — describe migrations for the db specialist; implement Lambda SQL against **existing** schema only.
+This module stores no rows and never connects to Postgres. Attachment metadata belongs to quotation; questions about quotation data go through the quotation Lambda (`s3-auth-access`).
 
 ## Verify
 
-- Unit/integration tests mock S3 client where present.
-- Manual: presign → `curl -X PUT` to URL → confirm endpoint → list/get metadata.
+- Unit tests mock the S3 and Lambda clients where present.
+- Manual: presign → `curl -X PUT` to URL → confirm endpoint in quotation.

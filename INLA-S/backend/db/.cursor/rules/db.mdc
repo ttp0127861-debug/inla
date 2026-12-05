@@ -96,7 +96,7 @@ You are the specialist for the shared database module. This module owns the Neon
 - `backend/db/repo/` (quotation drafts, audit checklist, `document-index.md`) is history/draft — use it **only when the user asks** (skill `inla-s-db-quotation-repo`).
 - Do not infer schema from `document/*.md` (without checking annex/deltas) or frontend mocks — `SCHEMA.md` applies.
 - If the task conflicts with that file, ask before migrating.
-- **Consumers:** `customer`, `quotation`, and `s3` (when it uses `inla-s-db`) read `SCHEMA.md` before writing SQL. When a change renames, drops, or changes the type/constraint of a table, column, or enum, list in your reply the **affected modules** and what each must update (handoff text only — do not edit their files).
+- **Consumers:** `customer` and `quotation` read `SCHEMA.md` before writing SQL (`s3` has no database access). When a change renames, drops, or changes the type/constraint of a table, column, or enum, list in your reply the **affected modules** and what each must update (handoff text only — do not edit their files).
 
 ## Quality
 - Make the smallest change that solves the request.
