@@ -2,7 +2,7 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { getPrincipal, isAdmin } = require("../middleware/auth");
 const { createdByFromEvent } = require("../lib/actor");
 const { mapCustomer } = require("./mappers");
-const { phoneSearchPatterns } = require("./validation");
+const { phoneSearchPatterns, escapeLike } = require("./validation");
 
 const CUSTOMER_INSERT_COLUMNS = `
   customer_type, name, short_name, tax_id, phone, email,
@@ -142,16 +142,16 @@ async function listCustomers(event, filters, pagination) {
   }
   if (filters.q) {
     const textIdx = params.length + 1;
-    params.push(`%${filters.q}%`);
+    params.push(`%${escapeLike(filters.q)}%`);
     const parts = [
-      `c.name ILIKE $${textIdx}`,
-      `c.code ILIKE $${textIdx}`,
-      `c.tax_id ILIKE $${textIdx}`,
-      `c.email ILIKE $${textIdx}`,
+      `c.name ILIKE $${textIdx} ESCAPE '\\'`,
+      `c.code ILIKE $${textIdx} ESCAPE '\\'`,
+      `c.tax_id ILIKE $${textIdx} ESCAPE '\\'`,
+      `c.email ILIKE $${textIdx} ESCAPE '\\'`,
     ];
     for (const pattern of phoneSearchPatterns(filters.q)) {
       params.push(pattern);
-      parts.push(`c.phone ILIKE $${params.length}`);
+      parts.push(`c.phone ILIKE $${params.length} ESCAPE '\\'`);
     }
     where.push(`(${parts.join(" OR ")})`);
   }
