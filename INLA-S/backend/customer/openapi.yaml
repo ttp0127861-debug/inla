@@ -438,7 +438,15 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          description: Sales user is already actively linked to the customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: CONFLICT
+                  message: This sales user is already linked to the customer.
         "500":
           $ref: "#/components/responses/InternalError"
         "503":
