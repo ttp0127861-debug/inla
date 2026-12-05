@@ -5,11 +5,12 @@ let draftUsed = true;
 let writes = 0;
 let emptyResult = false;
 let sqls = [];
+let targetHasPrimary = false;
 const dbPath = require.resolve("inla-s-db", { paths: [__dirname + "/.."] });
 require.cache[dbPath] = {
   id: dbPath, filename: dbPath, loaded: true,
   exports: {
-    query: async (sql) => ({ rows: /FROM quotations/.test(sql) && draftUsed ? [{}] : [] }),
+    query: async (sql) => ({ rows: (/FROM quotations/.test(sql) && draftUsed) || (/is_primary = true/.test(sql) && targetHasPrimary) ? [{}] : [] }),
     runWithRequestContext: async (e, fn) => {
       writes++;
       if (emptyResult) {
@@ -47,4 +48,22 @@ test("update matching 0 rows (race) -> null so handler returns 404", async () =>
   } finally {
     emptyResult = false;
   }
+});
+
+test("move primary contact: 409 khi không gửi isPrimary và đích đã có primary", async () => {
+  draftUsed = false; targetHasPrimary = true; writes = 0;
+  try {
+    await assert.rejects(
+      updateContact({}, "k1", "c", { customerId: "k2" }, { isPrimary: true, status: 1 }),
+      { name: "ConflictError" }
+    );
+    assert.strictEqual(writes, 0);
+  } finally { targetHasPrimary = false; }
+});
+test("move primary contact với isPrimary:true -> không 409, hạ cờ primary của đích", async () => {
+  draftUsed = false; targetHasPrimary = true; writes = 0;
+  try {
+    await updateContact({}, "k1", "c", { customerId: "k2", isPrimary: true }, { isPrimary: true, status: 1 });
+    assert.strictEqual(writes, 1);
+  } finally { targetHasPrimary = false; }
 });

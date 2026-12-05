@@ -993,7 +993,8 @@ components:
           pattern: "^[0-9]{1,16}$"
         email:
           type: string
-          maxLength: 256
+          maxLength: 254
+          description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
           type: string
           maxLength: 4000
@@ -1039,7 +1040,8 @@ components:
         email:
           type: string
           nullable: true
-          maxLength: 256
+          maxLength: 254
+          description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
           type: string
           nullable: true
@@ -1092,7 +1094,10 @@ components:
         customerId:
           type: string
           format: uuid
-          description: Move contact to another customer; caller must have scope on source and target.
+          description: >-
+            Move contact to another customer; caller must have scope on source and target.
+            If the contact is primary and `isPrimary` is omitted, responds 409 when the target
+            already has a primary contact; with `isPrimary: true` the target's current primary is demoted.
         fullName:
           type: string
           maxLength: 256
