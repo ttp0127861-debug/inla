@@ -122,8 +122,23 @@ test("ORDER BY CASE lists each status at its rank, then created_at DESC, quotati
       assert.ok(at > cursor, `${role} missing ${fragment}`);
       cursor = at;
     });
-    assert.match(sql, new RegExp(`ELSE ${expected.length} END ASC, q\\.created_at DESC, q\\.quotation_code ASC$`));
+    assert.ok(
+      sql.endsWith(
+        `ELSE ${expected.length} END ASC, q.created_at DESC, regexp_replace(q.quotation_code, '-(\\d{2})$', '-0\\1') ASC`
+      ),
+      role
+    );
   }
+});
+
+test("equal createdAt: code ties compare left-padded, so …-99 sorts before …-100 and …-099 ties with …-99", () => {
+  const at = "2026-12-05T03:00:00.000Z";
+  const a99 = row("draft", at, "QUO-261205-123-99");
+  const a100 = row("draft", at, "QUO-261205-123-100");
+  const a099 = row("draft", at, "QUO-261205-123-099");
+  assert.ok(compareQuotationListRows("SALES", a99, a100) < 0);
+  assert.ok(compareQuotationListRows("SALES", a100, a99) > 0);
+  assert.equal(compareQuotationListRows("SALES", a099, a99), 0);
 });
 
 test("GET /quotations list SQL uses that ORDER BY for every role", () => {
