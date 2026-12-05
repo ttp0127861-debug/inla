@@ -54,7 +54,7 @@ Text/RO
 Có
 System
 System
-`QUO-YYMMDD-XXX-NNN`, tối đa 999 báo giá mỗi Sales trong ngày (mã cấp trước migration 048 có 2 chữ số, vẫn hợp lệ). Chi tiết: spec delta 2026-11-16-quotation-header.
+`QUO-YYMMDD-XXX-NNN`, tối đa 999 báo giá mỗi Sales trong ngày (mã cấp trước migration 048 có 2 chữ số, vẫn hợp lệ). Chi tiết: spec delta 2026-11-16-quotation-header. Đây cũng là **Số YCBG** của BM02 (SAL-07).
 SYS-02
 Sales phụ trách
 salesOwner
@@ -162,7 +162,7 @@ Tính động từ deadline.
 
 3. Dữ liệu Sales nhập
 
-> **Không follow phần header của template BM02 (quyết định khách hàng, 2026-12-06).** Form BM02 (`document/reference/BM02-QT01-BH/`) là mẫu khách hàng dùng trước đây; khi thiết kế phần mềm, khách hàng yêu cầu bỏ phần header vì không còn cần thiết. Báo giá **không có** ghi chú yêu cầu chung (SAL-03 `salesNote`), nội dung in chung (SAL-19 `printingDescription`), địa điểm giao (SAL-23), thời gian mong muốn (SAL-24) hay yêu cầu khác (SAL-25) ở mức báo giá/chu kỳ: không có trên UI, API, hay DB (migration `049`). Ghi chú và nơi giao nhập **theo từng dòng** (LIN-09s `salesLineNote`, LIN-14 `deliveryLocation`).
+> **Không follow phần header của template BM02 (quyết định khách hàng, 2026-12-06).** Form BM02 (`document/reference/BM02-QT01-BH/`) là mẫu khách hàng dùng trước đây; khi thiết kế phần mềm, khách hàng yêu cầu bỏ phần header vì không còn cần thiết. Báo giá **không có** ghi chú yêu cầu chung (SAL-03 `salesNote`), nội dung in chung (SAL-19 `printingDescription`), địa điểm giao (SAL-23), thời gian mong muốn (SAL-24) hay yêu cầu khác (SAL-25) ở mức báo giá/chu kỳ: không có trên UI, API, hay DB (migration `049`). Ghi chú và nơi giao nhập **theo từng dòng** (LIN-09s `salesLineNote`, LIN-14 `deliveryLocation`). Ô «Số …/YCBG» của header BM02 **được giữ**: Số YCBG chính là mã báo giá (SAL-07 = SYS-01 `quotationCode`).
 
 3.1 Thông tin chung của báo giá
 ID
@@ -214,13 +214,13 @@ System
 System
 Sales không tự chọn NEW/RE_SUBMIT.
 SAL-07
-Số phiếu YCBG (khách)
-customerRequestNo
-Text
-Không
-Trống
-Sales Owner
-Map BM02 “Số …/YCBG”; lưu `quotation_sales_data.customer_request_no`.
+Số phiếu YCBG
+quotationCode (= SYS-01)
+Text/RO
+Có
+System
+System
+**Số YCBG chính là mã báo giá** (SYS-01 `quotationCode`, cột `quotations.quotation_code`, `QUO-YYMMDD-XXX-NNN`). Ô «Số: …/YCBG» của BM02 map vào mã này. **Không có** field nhập hay cột riêng cho số YCBG (cột cũ `quotation_sales_data.customer_request_no` đã xóa ở migration `042`); Sales không nhập, hệ thống cấp khi tạo nháp. Mọi chỗ ghi «Số YCBG» trên UI, API, tài liệu đều là mã báo giá này.
 
 3.2 Thông tin sản phẩm thùng carton (per line — BM02)
 **Source of truth chi tiết cột:** `document/annex/BM02-field-map.md` và `document/reference/BM02-QT01-BH/`.

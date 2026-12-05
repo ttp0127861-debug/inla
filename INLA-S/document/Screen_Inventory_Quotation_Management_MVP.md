@@ -192,7 +192,7 @@ QUO-02
 Tạo báo giá mới
 Page
 Sales
-Tạo DRAFT và nhập yêu cầu carton theo **BM02-QT01-BH** (grid bảng 1 + bảng 2, Số YCBG) — `document/reference/BM02-QT01-BH/`.
+Tạo DRAFT và nhập yêu cầu carton theo **BM02-QT01-BH** (grid bảng 1 + bảng 2; Số YCBG = mã báo giá do hệ thống cấp, không nhập) — `document/reference/BM02-QT01-BH/`.
 Lưu nháp; Gửi xử lý; Hủy.
 MUST
 QUO-03

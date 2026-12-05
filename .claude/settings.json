@@ -52,7 +52,6 @@
       "Read(**/*.zip)",
       "Read(**/package-lock.json)",
       "Read(**/*.log)",
-      "Read(/INLA-S/backend/api-spec.yaml)",
       "Read(**/*.jpg)",
       "Read(**/*.JPG)",
       "Read(**/*.jpeg)",

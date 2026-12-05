@@ -66,7 +66,7 @@
 
 ## 4. UI
 
-- Tab **Yêu cầu Sales:** grid BM02 bảng 1 + bảng 2 (CRUD dòng); không có header của template (kể cả Số YCBG, bỏ theo quyết định khách hàng).
+- Tab **Yêu cầu Sales:** grid BM02 bảng 1 + bảng 2 (CRUD dòng); không có các ô header khác của template (bỏ theo quyết định khách hàng); **Số YCBG = mã báo giá** (`quotation.code`), hiển thị, không nhập.
 - Tab **Tổng hợp:** grid giống PRICE-FORMAT (RO: Customer, chi phí R&D cột; nhập: Price, Remark); **EXC-05** textarea/header; không field thời gian sản xuất.
 - Export Excel (COULD): đúng header template.
 

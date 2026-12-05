@@ -8,7 +8,10 @@
 
 Áp dụng vào: Data Field §3, Annex PRICE-FORMAT, Screen Inventory QUO-02, Business Rules Submit Sales.
 
-> **Thay thế một phần (2026-12-06):** phần header của delta này (SAL-07 Số YCBG ở §1/§3, SAL-19 `printing_description` mức cycle ở §1) **không còn hiệu lực**. Khách hàng quyết định bỏ phần header của form BM02 khi thiết kế phần mềm; phần mềm không follow header của template (xem `Data_Field_Specification_Quotation_Management_MVP.md` mục 3, migration `049`). Phần dòng (bảng 1 + 2) vẫn giữ.
+> **Thay thế một phần (2026-12-06):**
+> - **SAL-07 Số YCBG** (§1, §3): **không** phải field text `customerRequestNo` nhập tay. **Số YCBG chính là mã báo giá** `quotations.quotation_code` (`QUO-YYMMDD-XXX-NNN`, hệ thống cấp); cột `customer_request_no` đã xóa ở `042`.
+> - **SAL-19** `printing_description` mức cycle (§1): **không còn hiệu lực**. Khách hàng quyết định bỏ các ô header khác của form BM02 khi thiết kế phần mềm (xem `Data_Field_Specification_Quotation_Management_MVP.md` mục 3, migration `049`).
+> - Phần dòng (bảng 1 + 2) vẫn giữ.
 
 ---
 

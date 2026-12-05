@@ -3397,8 +3397,12 @@ components:
     INLA-S_Quotation_SalesData:
       type: object
       description: >
-        Cycle-level Sales header (delivery location, notes, legacy optional
-        carton fields).
+        Cycle-level legacy optional carton fields. No Sales header text (note,
+        printing description, delivery place/time, additional requirements): the
+        customer removed the BM02 header from the software (migration 049).
+        Notes and delivery place are per line (`salesLineNote`,
+        `deliveryLocation`). BM02 "Số …/YCBG" (SAL-07) is the quotation code
+        (`quotation.code`), not a separate field.
 
         Carton spec for submit is validated on **lineItems** (PRICE-FORMAT /
         LIN-02…08), not single-row SAL dimensions.
@@ -3433,9 +3437,6 @@ components:
         productLoadKg:
           type: number
           deprecated: true
-        printingDescription:
-          type: string
-          deprecated: true
         printColorCount:
           type: integer
           deprecated: true
@@ -3445,18 +3446,6 @@ components:
         quantityPieces:
           type: integer
           deprecated: true
-        deliveryLocation:
-          type: string
-        desiredDeliveryTime:
-          type: string
-        salesNote:
-          type: string
-        customerRequestNo:
-          type: string
-          nullable: true
-          description: SAL-07 — Số …/YCBG (optional header)
-        additionalRequirements:
-          type: string
     INLA-S_Quotation_InkCoverageBand:
       type: string
       enum:
