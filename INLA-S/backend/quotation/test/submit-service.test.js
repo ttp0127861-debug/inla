@@ -193,6 +193,22 @@ for (const missing of ["customer_id", "contact_id"]) {
   });
 }
 
+test("requireResubmit trên nháp NEW → 400, không mở transaction", async () => {
+  setup();
+  const res = await submitQuotation(event, draftRow(), { resubmitReason: "x" }, { requireResubmit: true });
+  assert.equal(res.statusCode, 400);
+  assert.equal(errorOf(res).code, "VALIDATION_ERROR");
+  assert.equal(txnCalls.length, 0);
+});
+
+test("requireResubmit trên cycle re_submit → submit bình thường", async () => {
+  setup();
+  cycleRow.cycle_type = "re_submit";
+  const res = await submitQuotation(event, draftRow(), { resubmitReason: "x" }, { requireResubmit: true });
+  assert.equal(res.statusCode, undefined);
+  assert.equal(txnCalls.length, 1);
+});
+
 test("khách/liên hệ không hợp lệ → trả nguyên lỗi từ validateSubmitCustomerContact", async () => {
   setup();
   custErr = { statusCode: 400, headers: {}, body: JSON.stringify({ error: { code: "VALIDATION_ERROR", message: "x" } }) };

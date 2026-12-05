@@ -113,7 +113,7 @@ async function resubmitSubmit(event) {
   const loaded = await loadQuotationForSalesOwner(event, code);
   if (loaded.response) return loaded.response;
   const parsed = parseResubmitSubmit(readBody(event));
-  const result = await submitQuotation(event, loaded.row, parsed);
+  const result = await submitQuotation(event, loaded.row, parsed, { requireResubmit: true });
   if (result.statusCode) return result;
   return json(200, result);
 }

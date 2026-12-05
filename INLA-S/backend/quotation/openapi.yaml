@@ -390,6 +390,7 @@ paths:
       operationId: submitResubmit
       tags: [Workflow]
       summary: Submit re-submit cycle (SALES owner)
+      description: Only valid when the current cycle is a re-submit cycle; a never-submitted (NEW) draft returns 400 (use POST /quotations/{code}/submit).
       requestBody:
         required: true
         content:
