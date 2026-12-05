@@ -1,8 +1,8 @@
 const { S3Client, ListObjectsV2Command, DeleteObjectsCommand } = require("@aws-sdk/client-s3");
 const { allowedBuckets, isObjectKeyAllowed } = require("./storagePolicy");
 
-/** Mã báo giá `QUO-YYMMDD-XXX-NN`; chỉ mã đúng mẫu mới được dọn. */
-const QUOTATION_CODE = /^QUO-\d{6}-\d{3}-\d{2}$/;
+/** Mã báo giá `QUO-YYMMDD-XXX-NNN`; chỉ mã đúng mẫu mới được dọn. */
+const QUOTATION_CODE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 
 function quotationPrefix(quotationCode) {
   if (typeof quotationCode !== "string" || !QUOTATION_CODE.test(quotationCode)) return null;

@@ -38,9 +38,9 @@ test.describe("A. Tạo nháp", () => {
     await saveDraftButton(page).click();
     // Chuyển trang ngay, trước khi POST xong.
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 5_000 });
-    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first();
+    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./).first();
     await expect(ok).toBeVisible({ timeout: 30_000 });
-    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2}/)![0];
+    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2,3}/)![0];
     created.push(code);
 
     const posts = net.api("POST", /\/quotations$/, mark);
@@ -75,9 +75,9 @@ test.describe("A. Tạo nháp", () => {
     const mark = net.mark();
     await saveDraftButton(page).click({ clickCount: 2 });
     await expect(page).toHaveURL(/\/dashboard/);
-    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first();
+    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./).first();
     await expect(ok).toBeVisible({ timeout: 30_000 });
-    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2}/)![0];
+    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2,3}/)![0];
     created.push(code);
     await page.waitForTimeout(3000);
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);

@@ -29,7 +29,7 @@ function fakeClient(pages, deleteErrors = []) {
   };
 }
 
-test("quotationPrefix chỉ nhận mã QUO-YYMMDD-XXX-NN", () => {
+test("quotationPrefix chỉ nhận mã QUO-YYMMDD-XXX-NNN", () => {
   assert.equal(quotationPrefix(CODE), `quotations/${CODE}/`);
   for (const bad of ["", "QUO-261204-123", "QUO-261204-123-01/..", "../x", "quo-261204-123-01", null, 5]) {
     assert.equal(quotationPrefix(bad), null, String(bad));

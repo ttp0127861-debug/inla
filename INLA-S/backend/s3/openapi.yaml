@@ -19,7 +19,7 @@ info:
     not `objectKey`.
 
     **Key format:** `objectKey` must be exactly
-    `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` — `quotationCode` `QUO-YYMMDD-XXX-NN`,
+    `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` — `quotationCode` `QUO-YYMMDD-XXX-NNN`,
     `lineNumber` ≥ 1, `section` one of `sales`, `qa`, `rnd`, `executor_intake`,
     `executor_consolidation`, `accounting`; otherwise **400**.
 

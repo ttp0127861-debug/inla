@@ -34,7 +34,7 @@ Sửa màn hình: đọc thêm `INLA-S/document/ui/{MODULE}/{NN}/`. Viết SQL: 
 
 - Đổi field hoặc validation API: sửa `openapi.yaml`, handler và frontend trong cùng thay đổi.
 - Quyền theo role chỉ khai báo ở `INLA-S/frontend/src/auth/routeAccess.ts`; điều kiện bản ghi ở lib nghiệp vụ; backend tự kiểm tra mọi API.
-- Mã báo giá chỉ có dạng `QUO-YYMMDD-XXX-NN`.
+- Mã báo giá chỉ có dạng `QUO-YYMMDD-XXX-NNN`.
 - Được sửa `terraform/`, migration và `.github/`. Lần chạy tự động trên CI vẫn không sửa `.github/workflows/` (GITHUB_TOKEN không push được file workflow), cấu hình agent (`.claude/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`), `*.tfstate*`, `*.tfvars`, `.terraform/` (script `forbiddenPaths` chặn). Migration: thêm file mới, không sửa file đã có, không tự chạy migrate. Không đọc `.env`, `*.tfstate`.
 
 ## Quyết định đã chốt — không báo là lỗi, không làm ngược lại

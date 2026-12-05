@@ -2,7 +2,7 @@ name: SIT Lưu nháp
 
 # SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy. Chỉ chạy tay.
 # Tài khoản (email) ở INLA-S/sit/env/dev/.accounts (đã commit). Cần secret SIT_USER_PWD: mật khẩu dùng chung của các tài khoản test.*.
-# Mỗi test tự xóa nháp nó tạo qua UI, nhưng vẫn tốn số NN trong quota 99 mã/Sales/ngày (mã không dùng lại).
+# Mỗi test tự xóa nháp nó tạo qua UI, nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
 on:
   workflow_dispatch:
     inputs:

@@ -3,7 +3,7 @@
  * Chỉ có miền quotation; key khác định dạng thì không kiểm được báo giá cha → 400.
  */
 const QUOTATION_KEY_RE =
-  /^quotations\/(QUO-\d{6}-\d{3}-\d{2})\/([1-9]\d*)\/(sales|qa|rnd|executor_intake|executor_consolidation|accounting)\/([^/]+)$/;
+  /^quotations\/(QUO-\d{6}-\d{3}-\d{2,3})\/([1-9]\d*)\/(sales|qa|rnd|executor_intake|executor_consolidation|accounting)\/([^/]+)$/;
 
 function validationError(message) {
   const error = new Error(message);

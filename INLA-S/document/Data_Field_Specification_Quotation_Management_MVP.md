@@ -54,7 +54,7 @@ Text/RO
 Có
 System
 System
-`QUO-YYMMDD-XXX-NN`, tối đa 99 báo giá mỗi Sales trong ngày. Chi tiết: spec delta 2026-11-16-quotation-header.
+`QUO-YYMMDD-XXX-NNN`, tối đa 999 báo giá mỗi Sales trong ngày (mã cấp trước migration 048 có 2 chữ số, vẫn hợp lệ). Chi tiết: spec delta 2026-11-16-quotation-header.
 SYS-02
 Sales phụ trách
 salesOwner

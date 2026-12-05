@@ -3,7 +3,7 @@ import { storageStatePath } from "./lib/accounts.ts";
 
 /**
  * SIT chạy trên môi trường dev đã deploy (CloudFront + API Gateway + Neon + S3 thật).
- * Một worker: các test dùng chung tài khoản và quota 99 mã nháp/Sales/ngày.
+ * Một worker: các test dùng chung tài khoản và quota 999 mã nháp/Sales/ngày.
  */
 export default defineConfig({
   testDir: "tests",

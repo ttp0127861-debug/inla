@@ -261,7 +261,7 @@ SELECT
   lower(btrim(sales_owner_username)) AS sales_username,
   max((substring(quotation_code FROM 16 FOR 2))::integer) AS last_seq
 FROM quotations
-WHERE quotation_code ~ '^QUO-[0-9]{6}-[0-9]{3}-[0-9]{2}$'
+WHERE quotation_code ~ '^QUO-[0-9]{6}-[0-9]{3}-[0-9]{2,3}$'
 GROUP BY 1, 2
 ON CONFLICT (biz_date, sales_username) DO UPDATE
 SET last_seq = GREATEST(quotation_code_daily.last_seq, EXCLUDED.last_seq)

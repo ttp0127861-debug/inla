@@ -48,7 +48,7 @@ Adjust factory if the module documents a non-default region for local developmen
 ## Delete object
 
 - Same key validation + parent scope check (write rules), then `DeleteObjectCommand`. Removing the `storageKey` from the record is the owning module's job.
-- **Draft delete cleanup (internal invoke, no route):** the quotation Lambda invokes this Lambda with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }` after the draft row is deleted; `ListObjectsV2` + `DeleteObjects` every object under `quotations/{code}/` (code must match `QUO-YYMMDD-XXX-NN`, prefix must be allowed). Invalid input → log and drop; S3 error → throw (async retry). See `s3/README.md`.
+- **Draft delete cleanup (internal invoke, no route):** the quotation Lambda invokes this Lambda with `{ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode }` after the draft row is deleted; `ListObjectsV2` + `DeleteObjects` every object under `quotations/{code}/` (code must match `QUO-YYMMDD-XXX-NNN`, prefix must be allowed). Invalid input → log and drop; S3 error → throw (async retry). See `s3/README.md`.
 
 ## Routes
 
@@ -66,7 +66,7 @@ Field name everywhere: **`storageKey`**. The **client derives** the key; this mo
 - A new domain (e.g. customer images) must get its format added to this table **first** (ask the user) — do not invent one in code.
 - **No UUID / unique segment.** Uploading the same `fileName` to the same `{code}/{lineNumber}/{section}` **overwrites** the existing object — this is intended. Do not add random ids to keys.
 - Segments (quotation):
-  - `{code}`: `QUO-YYMMDD-XXX-NN` only (`BG-…` is retired).
+  - `{code}`: `QUO-YYMMDD-XXX-NNN` only (`BG-…` is retired).
   - `{lineNumber}`: positive integer.
   - `{section}`: `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation`, `accounting` (DB `attachment_section_enum`; checked in `src/services/storageKey.js`).
 - **`fileName` rule (client sanitizes, server validates the same rule):**

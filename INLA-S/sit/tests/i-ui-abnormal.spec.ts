@@ -24,7 +24,7 @@ import { makeFile } from "../lib/files.ts";
 import { isApiHost, isS3Host, s3Key } from "../lib/net.ts";
 
 /** I. Tình huống bất thường trên UI của Sales khi Lưu nháp: phiên, lỗi server, lỗi S3, dữ liệu đổi ở nơi khác. */
-const CODE = /QUO-\d{6}-\d{3}-\d{2}/;
+const CODE = /QUO-\d{6}-\d{3}-\d{2,3}/;
 const isPresign = (url: URL) => isApiHost(url.hostname) && url.pathname.endsWith("/storage/presign");
 const isCreate = (url: URL) => isApiHost(url.hostname) && url.pathname.endsWith("/quotations");
 
@@ -100,7 +100,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     fail = false;
     const mark = net.mark();
     await retry.click();
-    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first();
+    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./).first();
     await expect(ok).toBeVisible({ timeout: 30_000 });
     const code = (await ok.textContent())!.match(CODE)![0];
     created.push(code);
@@ -132,7 +132,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     );
     const mark = net.mark();
     await saveDraftButton(page).click();
-    const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2} nhưng 2 tệp chưa tải lên/).first();
+    const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3} nhưng 2 tệp chưa tải lên/).first();
     await expect(partial).toBeVisible({ timeout: 30_000 });
     const code = (await partial.textContent())!.match(CODE)![0];
     created.push(code);
@@ -241,7 +241,7 @@ test.describe("I. UI bất thường (Sales)", () => {
     const retry = page.getByRole("button", { name: "Thử lại" }).first();
     await expect(retry).toBeVisible({ timeout: 30_000 });
     await retry.click();
-    await expect(page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./).first()).toBeVisible({ timeout: 30_000 });
     const added = [...(await draftCodes(page))].filter((c) => !before.has(c));
     // Dọn mọi nháp sinh ra, kể cả bản trùng.
     try {

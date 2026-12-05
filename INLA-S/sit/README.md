@@ -11,7 +11,7 @@ Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Kh�
    - `sales` (`test.sales@inla.vn`) là chủ các nháp SIT tạo ra. Cần ít nhất một khách hàng đang hoạt động, có người liên hệ chính và quan hệ Sales với tài khoản này, **và** ít nhất một khách có từ 2 người liên hệ đang hoạt động (A6). Trên dev hiện có 2 khách đạt điều kiện này.
    - Các role còn lại kiểm không tạo, sửa, xóa, xem được nháp (nhóm F, G).
    - Chưa có Sales thứ hai nên **chưa kiểm được «Sales khác không thấy nháp» (404 theo chủ sở hữu)**. Tạo thêm `test.sales2@inla.vn` (nhóm SALES) nếu cần phủ case này.
-3. **Quota:** mỗi nháp tốn một số NN trong giới hạn 99 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy đủ tạo khoảng 30 nháp. B9 và C3 tạo file 50 MB (B9 upload thật lên S3).
+3. **Quota:** mỗi nháp tốn một số NNN trong giới hạn 999 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy đủ tạo khoảng 30 nháp. B9 và C3 tạo file 50 MB (B9 upload thật lên S3).
 
 ## Chạy trên máy
 

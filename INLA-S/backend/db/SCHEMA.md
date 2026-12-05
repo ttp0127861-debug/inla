@@ -23,7 +23,7 @@
 | Audit | **Dedicated `audit_events` table**; row changes captured by **DB triggers**; actor from session vars set by DB client (see §5). |
 | Audit in Lambda | Sub-modules **must not** insert into `audit_events` from application code except optional `audit.emit_event()` SQL for non-row events. All quotation DML that should audit uses **`runWithRequestContext`**. |
 | **VER-002 Envers** | Spec mentions Hibernate Envers. INLA-S uses **Neon Postgres + Lambda**. **No Envers.** Replace with: (1) `audit_events` + `audit.capture_row_change()` on all quotation mutable tables; (2) INSERT-only **`quotation_revisions`** at Submit/Re-submit milestones (VER-006); (3) draft saves → one audit row per row UPDATE (VER-005). |
-| **Quotation code (OQ-QUO-01)** | **`QUO-YYMMDD-XXX-NN`** (`YYMMDD` = calendar date **Asia/Ho_Chi_Minh**; `XXX` = last 3 digits of the sales user id, or `000` when that id has no digit; `NN` = `01`…`99` for that sales username on that VN day). `next_quotation_code(sales_username, user_id)` upserts `quotation_code_daily` on `(biz_date, sales_username)`; two creates for the same user and day cannot share `NN`; the 100th raises. No column DEFAULT — the app passes username and user id on INSERT. This is the **only** format the application uses; **`BG-…`** codes are retired (`042` did not rewrite rows created before it). API does not accept `code`. |
+| **Quotation code (OQ-QUO-01)** | **`QUO-YYMMDD-XXX-NNN`** (`YYMMDD` = calendar date **Asia/Ho_Chi_Minh**; `XXX` = last 3 digits of the sales user id, or `000` when that id has no digit; `NNN` = `001`…`999` for that sales username on that VN day (codes issued before `048` keep two digits `01`…`99` and stay valid)). `next_quotation_code(sales_username, user_id)` upserts `quotation_code_daily` on `(biz_date, sales_username)`; two creates for the same user and day cannot share `NNN`; the 1000th raises. No column DEFAULT — the app passes username and user id on INSERT. This is the **only** format the application uses; **`BG-…`** codes are retired (`042` did not rewrite rows created before it). API does not accept `code`. |
 | **revisionId (SYS-11)** | `revision_number` int per quotation + `revision_code` text (e.g. `REV-03`) for UI. |
 | **Sales owner (QUO-002/003)** | `sales_owner_username text NOT NULL` — app sets from JWT; client must not set owner. |
 | **Line items (QUO-008 / PRICE-FORMAT)** | **`quotation_line_items`** — **landing SKU summary** (`code`, `item_name`, `quantity`, inner/outer mm, `layer_count`, `flute_type`, **`033`**/`034`). **`quotation_line_items_sales`** is the only BM02 sales table (read and write, **`041`**). **`quotation_line_execution`** (`unit_price`, `line_remark`). **`quotation_sales_data`** — one set per cycle of cycle-level sales header fields. |
@@ -73,7 +73,7 @@ erDiagram
 
   quotations {
     uuid id PK
-    text code UK "QUO-YYMMDD-XXX-NN"
+    text code UK "QUO-YYMMDD-XXX-NNN"
     varchar sales_owner_username
     uuid customer_id FK "draft only"
     uuid contact_id FK "draft only"
@@ -318,7 +318,7 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 
 | Column | Type | Constraints | Notes |
 |--------|------|-------------|-------|
-| `quotation_code` | `text` | PK | App sets `next_quotation_code(sales_username, user_id)` → `QUO-YYMMDD-XXX-NN` (`042`). No DEFAULT. `BG-…` codes are retired; `042` did not rewrite older rows. Renamed from `code` in **`032`**. |
+| `quotation_code` | `text` | PK | App sets `next_quotation_code(sales_username, user_id)` → `QUO-YYMMDD-XXX-NNN` (`042`). No DEFAULT. `BG-…` codes are retired; `042` did not rewrite older rows. Renamed from `code` in **`032`**. |
 | `sales_owner_username` | `varchar(256)` | NOT NULL | Lowercase CHECK; app from JWT. |
 | `customer_id` | `uuid` | NULL, FK → `customers(id)` ON DELETE RESTRICT | **Draft only** (see pair CHECK). |
 | `contact_id` | `uuid` | NULL, FK → `customer_contacts(id)` ON DELETE RESTRICT | **Draft only**; required when `workflow_status = draft`. |
@@ -343,7 +343,7 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 
 **Indexes:** PK `quotation_code`; `(sales_owner_username, created_at DESC)`; `(customer_id, created_at DESC)` (draft list scope); `(workflow_status)`; `quotations_client_request_id_key` UNIQUE `(client_request_id)` WHERE NOT NULL (`047`).
 
-**Code generation:** `quotation_code_daily (biz_date, sales_username)` + `next_quotation_code(sales_username, user_id)` (`042`). `quotation_code_seq` from `008` is unused for new codes but retained.
+**Code generation:** `quotation_code_daily (biz_date, sales_username)` + `next_quotation_code(sales_username, user_id)` (`042`, widened to 3 digits by `048`). `quotation_code_seq` from `008` is unused for new codes but retained.
 
 **Audit:** `quotations_audit_row_change` (`013`) — row JSON only; no `updated_at`.
 
@@ -925,6 +925,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 45 | `045_quotation_attachments_snapshot.sql` | Append-only `quotation_attachments_snapshot`; compare-and-append on living attachment changes. Customer snapshot rules unchanged. |
 | 46 | `046_remove_accounting_step.sql` | Accounting leaves the workflow: consolidation gains payment terms, VAT, final value (backfilled); `accounting_review` quotations move to `director_review`; open accounting tasks removed; missing consolidation / director tasks created. Enum value and `quotation_accounting_data` kept for history. |
 | 47 | `047_quotation_client_request_id.sql` | `quotations.client_request_id` + partial unique index: a repeated create POST returns the same draft. |
+| 48 | `048_quotation_code_seq_3digits.sql` | `next_quotation_code` returns `QUO-YYMMDD-XXX-NNN`: sequence padded to 3 digits, daily limit 999 (was `01`…`99`). Existing codes are not rewritten. |
 
 Next migration after `046` (when needed).
 

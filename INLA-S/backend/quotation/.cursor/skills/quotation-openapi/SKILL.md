@@ -9,7 +9,7 @@ Single module spec: `openapi.yaml` at workspace root (OpenAPI 3.0.3).
 
 ## Conventions (from existing spec)
 
-- Path param `{code}`: `QUO-YYMMDD-XXX-NN` (migration 042)
+- Path param `{code}`: `QUO-YYMMDD-XXX-NNN` (migration 042)
 - Request/response JSON: **camelCase**
 - Document read scope (SALES own vs department-wide vs ADMIN) and write gates per operation
 - Security: `cognitoAccessToken` (JWT)

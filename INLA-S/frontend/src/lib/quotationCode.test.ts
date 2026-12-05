@@ -7,11 +7,18 @@ describe("isQuotationCode", () => {
     expect(isQuotationCode("  QUO-261201-000-99  ")).toBe(true);
   });
 
-  it("rejects a QUO code that is not YYMMDD-XXX-NN", () => {
+  it("accepts a three-digit sequence 001–999", () => {
+    expect(isQuotationCode("QUO-261205-123-001")).toBe(true);
+    expect(isQuotationCode("QUO-261205-123-100")).toBe(true);
+    expect(isQuotationCode("QUO-261205-123-999")).toBe(true);
+    expect(isQuotationCode("QUO-261205-123-000")).toBe(false);
+  });
+
+  it("rejects a QUO code that is not YYMMDD-XXX-NN or NNN", () => {
     expect(isQuotationCode("QUO-261201-963-1")).toBe(false);
     expect(isQuotationCode("QUO-261201-63-01")).toBe(false);
     expect(isQuotationCode("QUO-261201-963-00")).toBe(false);
-    expect(isQuotationCode("QUO-261201-963-100")).toBe(false);
+    expect(isQuotationCode("QUO-261201-963-1000")).toBe(false);
     expect(isQuotationCode("quo-261201-963-01")).toBe(false);
   });
 

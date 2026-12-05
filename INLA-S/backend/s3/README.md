@@ -58,7 +58,7 @@ When a SALES owner deletes a draft, the quotation Lambda (after its DB transacti
 ```
 
 - Deletes every object under `quotations/{quotationCode}/` in the attachments bucket (`ListObjectsV2` + `DeleteObjects`), including soft-deleted and never-confirmed uploads.
-- `quotationCode` must match `QUO-YYMMDD-XXX-NN`, and `quotations/` must be in `ALLOWED_KEY_PREFIXES`; otherwise the event is logged and dropped (`{ ok: false }`, no retry).
+- `quotationCode` must match `QUO-YYMMDD-XXX-NNN`, and `quotations/` must be in `ALLOWED_KEY_PREFIXES`; otherwise the event is logged and dropped (`{ ok: false }`, no retry).
 - An S3 error is thrown so Lambda retries the async event (default 2 retries).
 - Only the quotation Lambda role has `lambda:InvokeFunction` on this function (terraform `api/`). API Gateway events always carry `routeKey`, so browsers cannot reach this branch.
 - IAM: `s3:ListBucket` (prefix `quotations/*`) and `s3:DeleteObject` on `quotations/*`.

@@ -8,7 +8,7 @@ const { findQuotationHeaderByCode, canReadQuotation } = require("./access");
  */
 const OPERATIONS = new Set(["put", "get", "delete"]);
 const SECTIONS = new Set(["sales", "qa", "rnd", "executor_intake", "executor_consolidation", "accounting"]);
-const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2}$/;
+const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 /** Báo giá đã chốt hoặc đã hủy: không ai upload/xóa file. */
 const CLOSED_STATUSES = new Set(["approved", "rejected", "cancelled"]);
 

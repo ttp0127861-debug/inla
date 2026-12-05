@@ -20,7 +20,7 @@ Với **mỗi** file trong diff, mở bản đầy đủ (không chỉ đọc hu
 
 - **Đúng issue:** đủ mọi tiêu chí nghiệm thu, sửa đúng nguyên nhân gốc thay vì che triệu chứng, không làm điều issue cấm.
 - **Luồng dữ liệu:** null/undefined, mảng rỗng, số 0, chuỗi rỗng, giá trị từ API có thể thiếu; parse số và ngày; múi giờ.
-- **Nghiệp vụ báo giá:** báo giá theo **đơn giá**, không tính tổng từ đơn giá × số lượng; mã chỉ có dạng `QUO-YYMMDD-XXX-NN`; luồng trạng thái `draft → qa_rnd_review → executor_consolidation → director_review → approved/rejected`; ACCOUNTING chỉ đọc; nháp chỉ SALES tạo ra được xem.
+- **Nghiệp vụ báo giá:** báo giá theo **đơn giá**, không tính tổng từ đơn giá × số lượng; mã chỉ có dạng `QUO-YYMMDD-XXX-NNN`; luồng trạng thái `draft → qa_rnd_review → executor_consolidation → director_review → approved/rejected`; ACCOUNTING chỉ đọc; nháp chỉ SALES tạo ra được xem.
 - **Backend Lambda:** mọi nhánh lỗi trả đúng mã HTTP và body theo `openapi.yaml`; giao dịch DB bọc đủ các lệnh ghi liên quan; không nuốt lỗi; không truy vấn N+1 trong vòng lặp.
 - **Frontend React:** không setState đồng bộ trong effect, deps đầy đủ, `key` cho list, không đổi hành vi UI ngoài phạm vi; màn BM02 thì theo `bm02-editor-regression-gate`.
 - **Test:** sửa lỗi thì có test chặn đúng lỗi đó (test fail trên code cũ). Không xóa, `skip` hay nới lỏng assertion để qua. Test mock đúng hợp đồng thật.

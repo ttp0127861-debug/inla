@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-export const CODE_RE = /QUO-\d{6}-\d{3}-\d{2}/;
+export const CODE_RE = /QUO-\d{6}-\d{3}-\d{2,3}/;
 
 /** Tiền tố tên SP của mỗi lần chạy, để lọc dữ liệu SIT trên dev. */
 export const RUN_TAG = `SIT-${process.env.GITHUB_RUN_ID || new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
@@ -95,7 +95,7 @@ export function submitButton(page: Page): Locator {
 export async function saveDraftAndWait(page: Page, timeout = 30_000): Promise<string> {
   await saveDraftButton(page).click();
   await expect(page).toHaveURL(/\/dashboard/);
-  const ok = toast(page, /Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./);
+  const ok = toast(page, /Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./);
   await expect(ok).toBeVisible({ timeout });
   const code = (await ok.textContent())?.match(CODE_RE)?.[0];
   if (!code) throw new Error("Không đọc được mã báo giá từ toast.");

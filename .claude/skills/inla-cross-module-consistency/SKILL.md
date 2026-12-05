@@ -29,7 +29,7 @@ Một thay đổi đúng trong một module vẫn có thể làm module khác sa
    - **SQL ↔ `SCHEMA.md` ↔ migration:** cột và kiểu tồn tại, ràng buộc NOT NULL/UNIQUE, đổi schema thì có migration mới; module khác truy vấn cùng bảng không bị gãy.
    - **Trạng thái và enum:** giá trị `workflow_status`, section attachment, role giống nhau ở backend, frontend (`src/lib`, nhãn hiển thị), SQL và đặc tả.
    - **Quyền:** role ở `routeAccess.ts` khớp với kiểm tra quyền ở backend của cùng thao tác.
-   - **Định dạng dùng chung:** mã `QUO-YYMMDD-XXX-NN`, định dạng ngày, tiền, số; `storageKey` giữa `s3`, `quotation` và frontend.
+   - **Định dạng dùng chung:** mã `QUO-YYMMDD-XXX-NNN`, định dạng ngày, tiền, số; `storageKey` giữa `s3`, `quotation` và frontend.
    - **Hạ tầng:** endpoint mới có route trong terraform; biến môi trường mới có trong terraform và `.env.example`.
    - **Test và mock:** mock trong test frontend và backend khớp hợp đồng mới.
    - **Đặc tả:** thay đổi hành vi nghiệp vụ trái với `INLA-S/document/` (bản mới nhất) thì báo, trừ khi issue yêu cầu rõ.

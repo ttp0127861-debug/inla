@@ -44,7 +44,7 @@ const SLA_ALERT_STATES = ["normal", "warning", "overdue"];
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2}$/;
+const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 const CUSTOMER_CODE_RE = /^KH-\d{6,}$/;
 
 /** Dung lượng tối đa mỗi tệp đính kèm, mọi loại (frontend `QUOTATION_ATTACHMENT_MAX_MB`). */

@@ -50,4 +50,4 @@ Role khai báo tại một nơi (`frontend/src/auth/routeAccess.ts`). Page chỉ
 ## 5. Khác
 
 - Route `/quotations/:code/send` bỏ. Gửi xử lý thực hiện trên form Sales.
-- Mã báo giá chỉ có dạng `QUO-YYMMDD-XXX-NN`.
+- Mã báo giá chỉ có dạng `QUO-YYMMDD-XXX-NNN`.

@@ -13,7 +13,7 @@ import {
 import { MB, makeFile } from "../lib/files.ts";
 import { isS3Host, s3Key, type NetLog } from "../lib/net.ts";
 
-const CODE = /QUO-\d{6}-\d{3}-\d{2}/;
+const CODE = /QUO-\d{6}-\d{3}-\d{2,3}/;
 
 async function downloadFrom(page: Page, net: NetLog, fileName: string): Promise<void> {
   const mark = net.mark();
@@ -88,9 +88,9 @@ test.describe("C. File và lỗi", () => {
     await context.setOffline(false);
     const mark = net.mark();
     await retry.click();
-    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2}\./).first();
+    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./).first();
     await expect(ok).toBeVisible({ timeout: 30_000 });
-    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2}/)![0];
+    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2,3}/)![0];
     created.push(code);
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
     expect(net.s3("PUT", mark)).toHaveLength(1);
@@ -162,7 +162,7 @@ test.describe("C. File và lỗi", () => {
     );
     const mark = net.mark();
     await saveDraftButton(page).click();
-    const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2} nhưng 1 tệp chưa tải lên: c8-fail\.png\./).first();
+    const partial = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3} nhưng 1 tệp chưa tải lên: c8-fail\.png\./).first();
     await expect(partial).toBeVisible({ timeout: 30_000 });
     const code = (await partial.textContent())!.match(CODE)![0];
     created.push(code);
