@@ -994,6 +994,9 @@ components:
         website:
           type: string
           maxLength: 256
+          format: uri
+          pattern: '^https?://[^\s/$.?#][^\s]*$'
+          description: Phải là URL http/https; null hoặc rỗng nếu không nhập.
         notes:
           type: string
           maxLength: 4000
@@ -1039,6 +1042,9 @@ components:
           type: string
           nullable: true
           maxLength: 256
+          format: uri
+          pattern: '^https?://[^\s/$.?#][^\s]*$'
+          description: Phải là URL http/https; null hoặc rỗng nếu không nhập.
         notes:
           type: string
           nullable: true
