@@ -112,27 +112,28 @@ async function runJob(id: string): Promise<void> {
     uploadResults = await uploadAll(job.code);
   } else if (job.mode === "edit" && job.code) {
     const code = job.code;
-    uploadFiles = pendingUploads();
-    const dbPromise = updateQuotationDraft(code, job.body, options).then(
-      () => {
-        state.dbDone = true;
-        const uploadKeys = new Set(job.uploads.map((u) => quotationAttachmentStorageKey(code, u.lineNumber, "sales", u.fileName)));
-        deletePromise = Promise.allSettled(
-          job.deletes
-            .filter((d) => !uploadKeys.has(d.storageKey))
-            .map((d) =>
-              deleteObjectFromS3(d.storageKey).catch((err) => {
-                console.warn("Không xóa được tệp trên S3:", d.storageKey, err);
-              }),
-            ),
-        );
-      },
-      (err) => {
-        dbError = err;
-      },
-    );
-    [uploadResults] = await Promise.all([uploadAll(code), dbPromise]);
-    await deletePromise;
+    // DB trước, upload sau: DB lỗi thì không để lại object mồ côi trên S3.
+    try {
+      await updateQuotationDraft(code, job.body, options);
+      state.dbDone = true;
+    } catch (err) {
+      dbError = err;
+    }
+    if (state.dbDone) {
+      const uploadKeys = new Set(job.uploads.map((u) => quotationAttachmentStorageKey(code, u.lineNumber, "sales", u.fileName)));
+      deletePromise = Promise.allSettled(
+        job.deletes
+          .filter((d) => !uploadKeys.has(d.storageKey))
+          .map((d) =>
+            deleteObjectFromS3(d.storageKey).catch((err) => {
+              console.warn("Không xóa được tệp trên S3:", d.storageKey, err);
+            }),
+          ),
+      );
+      uploadFiles = pendingUploads();
+      uploadResults = await uploadAll(code);
+      await deletePromise;
+    }
   } else {
     try {
       // job.id là UUID cố định của job: Thử lại sau khi mất phản hồi POST không sinh nháp thứ hai.

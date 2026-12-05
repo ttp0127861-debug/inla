@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 describe("draftSaveQueue", () => {
-  it("edit: DB và upload chạy cùng lúc, delete chỉ sau khi DB xong, truyền redirectOnForbidden:false", async () => {
+  it("edit: upload và delete chỉ sau khi DB xong, truyền redirectOnForbidden:false", async () => {
     const db = deferred();
     m.update.mockReturnValue(db.promise);
     const put = deferred();
@@ -53,10 +53,11 @@ describe("draftSaveQueue", () => {
     enqueueDraftSave({ mode: "edit", code: "QUO-1", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
     await flush();
     expect(m.update).toHaveBeenCalledWith("QUO-1", body, { redirectOnForbidden: false });
-    expect(m.put).toHaveBeenCalledWith("quotations/QUO-1/1/sales/a.png", expect.any(File), "image/png");
+    expect(m.put).not.toHaveBeenCalled();
     expect(m.del).not.toHaveBeenCalled();
     db.resolve(detail("QUO-1"));
     await flush();
+    expect(m.put).toHaveBeenCalledWith("quotations/QUO-1/1/sales/a.png", expect.any(File), "image/png");
     expect(m.del).toHaveBeenCalledWith("old");
     put.resolve(undefined);
     await flush();
@@ -72,6 +73,19 @@ describe("draftSaveQueue", () => {
     await flush();
     expect(m.del).not.toHaveBeenCalled();
     expect(m.toast).toHaveBeenCalledWith("boom", "error", expect.any(Array));
+  });
+
+  it("edit: DB lỗi thì không upload lên S3, Thử lại thành công upload mỗi file đúng 1 lần", async () => {
+    m.update.mockRejectedValueOnce(new Error("hết hạn")).mockResolvedValue(detail("QUO-5"));
+    const id = enqueueDraftSave({ mode: "edit", code: "QUO-5", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
+    await flush();
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.del).not.toHaveBeenCalled();
+    expect(m.toast).toHaveBeenCalledWith("hết hạn", "error", expect.any(Array));
+    retryDraftSave(id);
+    await flush();
+    expect(m.put).toHaveBeenCalledTimes(1);
+    expect(m.toast).toHaveBeenLastCalledWith("Đã lưu nháp QUO-5.");
   });
 
   it("create: upload chỉ sau khi POST trả mã, key dùng mã mới", async () => {

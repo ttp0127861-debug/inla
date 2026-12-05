@@ -227,15 +227,18 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     expect(keys).toEqual([`quotations/${CODE}/1/sales/ban-ve.pdf`, `quotations/${CODE}/1/sales/bao-gia.pdf`]);
   });
 
-  it("4. sửa nháp: upload chạy song song, không chờ DB", async () => {
-    m.updateQuotationDraft.mockReturnValue(new Promise(() => {}));
+  it("4. sửa nháp: upload chỉ chạy sau khi DB xong; DB lỗi thì không upload", async () => {
+    const update = deferred();
+    m.updateQuotationDraft.mockReturnValue(update.promise);
     await renderEdit([1]);
     await expandLine(0);
     await attach("anh.pdf");
     await clickSaveDraft();
+    await waitFor(() => expect(m.updateQuotationDraft).toHaveBeenCalledTimes(1));
+    expect(m.putObjectToS3).not.toHaveBeenCalled();
+    update.resolve({ quotation: { code: CODE } });
     await waitFor(() => expect(m.putObjectToS3).toHaveBeenCalledTimes(1));
     expect(m.putObjectToS3.mock.calls[0]![0]).toBe(`quotations/${CODE}/1/sales/anh.pdf`);
-    expect(m.updateQuotationDraft).toHaveBeenCalledTimes(1);
   });
 
   async function removeSavedFile(name: string) {
