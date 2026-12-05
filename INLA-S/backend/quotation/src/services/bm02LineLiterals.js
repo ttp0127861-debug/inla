@@ -31,30 +31,6 @@ const FLUTE_TYPES_BY_LAYER_COUNT = {
   7: ["CTE", "CBE", "ATE", "ABE"],
 };
 
-function cleanQuantityUnit(value) {
-  if (value === undefined || value === null || value === "") return undefined;
-  const text = String(value).trim();
-  return QUANTITY_UNIT_VALUES.includes(text) ? text : null;
-}
-
-function cleanProductionVolumeUnit(value) {
-  if (value === undefined || value === null || value === "") return undefined;
-  const text = String(value).trim();
-  return PRODUCTION_VOLUME_UNIT_VALUES.includes(text) ? text : null;
-}
-
-function cleanMoistureResistance(value) {
-  if (value === undefined || value === null || value === "") return undefined;
-  const text = String(value).trim();
-  return MOISTURE_RESISTANCE_VALUES.includes(text) ? text : null;
-}
-
-function cleanLaminationKind(value) {
-  if (value === undefined || value === null || value === "") return undefined;
-  const text = String(value).trim();
-  return LAMINATION_KIND_VALUES.includes(text) ? text : null;
-}
-
 module.exports = {
   INK_COVERAGE_BANDS,
   FLUTE_TYPES_BY_LAYER_COUNT,
@@ -65,8 +41,4 @@ module.exports = {
   LAMINATION_KIND_VALUES,
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
-  cleanMoistureResistance,
-  cleanLaminationKind,
-  cleanQuantityUnit,
-  cleanProductionVolumeUnit,
 };

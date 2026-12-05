@@ -9,6 +9,8 @@ const {
 const {
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
+  MOISTURE_RESISTANCE_VALUES,
+  LAMINATION_KIND_VALUES,
   FLUTE_TYPES_BY_LAYER_COUNT,
 } = require("./bm02LineLiterals");
 const {
@@ -154,6 +156,82 @@ function validateSalesLineRow(row) {
     return fail(400, "VALIDATION_ERROR", "Pallet stack strapped and unstrapped cannot both be true.");
   }
 
+  return validateSalesLineRowValues(row);
+}
+
+/**
+ * Rule giá trị trước đây chặn ở Lưu nháp (nay Lưu nháp không chặn rule nào, chỉ cần khách + liên hệ).
+ * Submit kiểm thay để báo giá rời nháp không mang dữ liệu sai: khoảng giá trị, tập giá trị, độ dài, cặp cờ.
+ */
+const LINE_TEXT_MAX = [
+  ["item_name", "itemName", 500],
+  ["fg_code", "fgCode", 100],
+  ["flute_type", "fluteType", 100],
+  ["box_category", "boxCategory", 200],
+  ["box_style", "boxStyle", 200],
+  ...[1, 2, 3, 4, 5, 6, 7].map((i) => [`paper_structure_${i}`, `paperStructure${i}`, 500]),
+  ["lamination_spec", "laminationSpec", 500],
+  ["outer_coating", "outerCoating", 500],
+  ["outer_coating_spec", "outerCoatingSpec", 500],
+  ["delivery_location", "deliveryLocation", 500],
+  ["burst_with_driver_note", "burstWithDriverNote", 2000],
+  ["compression_strength_note", "compressionStrengthNote", 2000],
+  ["sales_line_note", "salesLineNote", 4000],
+];
+
+function textTooLong(value, max) {
+  return typeof value === "string" && value.trim().length > max;
+}
+
+function setAndNotPositive(value) {
+  return value != null && !(Number(value) > 0);
+}
+
+function validateSalesLineRowValues(row) {
+  for (const [col, field, max] of LINE_TEXT_MAX) {
+    if (textTooLong(row[col], max)) {
+      return fail(400, "VALIDATION_ERROR", `${field} must be at most ${max} characters.`);
+    }
+  }
+  for (const side of ["length", "width", "height"]) {
+    if (setAndNotPositive(row[`inner_${side}_mm`])) {
+      return fail(400, "VALIDATION_ERROR", "Inner dimensions must be > 0 when set (LIN-04…06).");
+    }
+    if (setAndNotPositive(row[`outer_${side}_mm`])) {
+      return fail(400, "VALIDATION_ERROR", "Outer dimensions must be > 0 when set (LIN-04o…06o).");
+    }
+  }
+  if (row.bundles_per_pallet != null && Number(row.bundles_per_pallet) < 1) {
+    return fail(400, "VALIDATION_ERROR", "bundlesPerPallet must be >= 1 when set.");
+  }
+  if (!MOISTURE_RESISTANCE_VALUES.includes(String(row.moisture_resistance).trim())) {
+    return fail(400, "VALIDATION_ERROR", "Invalid moistureResistance.");
+  }
+  if (!LAMINATION_KIND_VALUES.includes(String(row.lamination_kind).trim())) {
+    return fail(400, "VALIDATION_ERROR", "Invalid laminationKind.");
+  }
+  if (row.shrink_wrap === true && row.no_shrink_wrap === true) {
+    return fail(400, "VALIDATION_ERROR", "Shrink wrap and no shrink wrap cannot both be true.");
+  }
+  return null;
+}
+
+/** Header của chu kỳ (`quotation_sales_data`): độ dài trước đây chặn ở Lưu nháp, nay kiểm khi submit. */
+const SALES_HEADER_TEXT_MAX = [
+  ["printing_description", "printingDescription", 4000],
+  ["delivery_location", "deliveryLocation", 500],
+  ["desired_delivery_time", "desiredDeliveryTime", 200],
+  ["sales_note", "salesNote", 4000],
+  ["additional_requirements", "additionalRequirements", 4000],
+];
+
+function validateSalesHeaderForSubmit(headerRow) {
+  if (!headerRow) return null;
+  for (const [col, field, max] of SALES_HEADER_TEXT_MAX) {
+    if (textTooLong(headerRow[col], max)) {
+      return fail(400, "VALIDATION_ERROR", `${field} must be at most ${max} characters.`);
+    }
+  }
   return null;
 }
 
@@ -217,6 +295,7 @@ module.exports = {
   fetchLineItemRows,
   validateSalesLineRow,
   validateLineItemsForSubmit,
+  validateSalesHeaderForSubmit,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
   applyConsolidationLinePatches,

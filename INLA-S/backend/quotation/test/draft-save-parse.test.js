@@ -28,12 +28,14 @@ test("missing ids / lineItems", () => {
   assert.deepEqual(parseDraftSave(base([])).lineItems, []);
 });
 
-test("header fields", () => {
-  const r = parseDraftSave(base([], { salesNote: "", deliveryLocation: " HN " }));
+test("header fields: không giới hạn độ dài, chỉ sai kiểu mới 400", () => {
+  const r = parseDraftSave(base([], { salesNote: "", deliveryLocation: " HN ", desiredDeliveryTime: "x".repeat(201) }));
   assert.equal(r.header.salesNote, null);
   assert.equal(r.header.deliveryLocation, "HN");
   assert.equal(r.header.printingDescription, undefined);
-  bad(base([], { desiredDeliveryTime: "x".repeat(201) }), "desiredDeliveryTime");
+  assert.equal(r.header.desiredDeliveryTime.length, 201);
+  assert.equal(parseDraftSave(base([], { salesNote: "dòng 1\ndòng 2" })).header.salesNote, "dòng 1\ndòng 2");
+  bad(base([], { salesNote: { x: 1 } }), "salesNote");
 });
 
 test("lineNumber errors", () => {
@@ -43,18 +45,87 @@ test("lineNumber errors", () => {
   bad(base([{}]), "lineItems[0].lineNumber");
 });
 
-test("format errors", () => {
+// Rule product owner 2026-12-05: không rule dữ liệu nào chặn Lưu nháp (trừ khách + liên hệ).
+test("Lưu nháp lưu nguyên giá trị sai rule nghiệp vụ (SL 0, số màu 8, tên 600 ký tự, cặp cờ, …)", () => {
+  const l = parseDraftSave(
+    line({
+      quantity: 0,
+      layerCount: 4,
+      fluteType: "ZZ",
+      printColorCount: 8,
+      itemName: "x".repeat(600),
+      outerLengthMm: -1,
+      innerHeightMm: 0,
+      productWeightG: -3,
+      unitsPerBundle: 0,
+      bundlesPerPallet: 0,
+      productionVolume: 10,
+      quantityUnit: "/ngày",
+      moistureResistance: "tùy",
+      moistureResistanceTc: -1,
+      laminationKind: "tùy",
+      laminationSpec: "y".repeat(600),
+      burstWithDriverNote: "không rõ",
+      salesLineNote: "a".repeat(5000),
+      palletStackStrapped: true,
+      palletStackUnstrapped: true,
+      shrinkWrap: true,
+      noShrinkWrap: true,
+    })
+  ).lineItems[0];
+  assert.equal(l.header.quantity, 0);
+  assert.equal(l.header.layerCount, 4);
+  assert.equal(l.header.fluteType, "ZZ");
+  assert.equal(l.header.itemName.length, 600);
+  assert.equal(l.header.outerLengthMm, -1);
+  assert.equal(l.header.innerHeightMm, 0);
+  assert.equal(l.header.productionVolume, 10);
+  assert.equal(l.header.productionVolumeUnit, null);
+  assert.equal(l.header.quantityUnit, "/ngày");
+  assert.equal(l.sales.printColorCount, 8);
+  assert.equal(l.sales.productWeightG, -3);
+  assert.equal(l.sales.unitsPerBundle, 0);
+  assert.equal(l.sales.bundlesPerPallet, 0);
+  assert.equal(l.sales.moistureResistance, "tùy");
+  assert.equal(l.sales.moistureResistanceTc, -1);
+  assert.equal(l.sales.laminationKind, "tùy");
+  assert.equal(l.sales.laminationSpec.length, 600);
+  assert.equal(l.sales.salesLineNote.length, 5000);
+  assert.equal(l.sales.palletStackStrapped, true);
+  assert.equal(l.sales.palletStackUnstrapped, true);
+  assert.equal(l.sales.shrinkWrap, true);
+  assert.equal(l.sales.noShrinkWrap, true);
+});
+
+test("Lưu nháp: chuỗi số được nhận cho cột số; khoảng trắng = trống", () => {
+  const l = parseDraftSave(line({ quantity: " 12 ", outerLengthMm: "10.5", itemName: "   " })).lineItems[0];
+  assert.equal(l.header.quantity, 12);
+  assert.equal(l.header.outerLengthMm, 10.5);
+  assert.equal(l.header.itemName, null);
+});
+
+test("Lưu nháp: sai KIỂU cột vẫn 400 (giới hạn hợp đồng, không phải rule dữ liệu)", () => {
   for (const [f, v] of [
     ["quantity", "abc"],
-    ["quantity", 0],
-    ["printColorCount", 8],
+    ["quantity", 1.5],
+    ["printColorCount", "2 màu"],
+    ["outerLengthMm", "dài"],
+    ["moistureResistanceTc", {}],
+    ["itemName", { a: 1 }],
+    ["itemName", "a\u0000b"],
+    ["boxStyle", true],
+    ["palletStackStrapped", "có"],
     ["inkCoverageBand", "x"],
-    ["moistureResistance", "x"],
-    ["outerLengthMm", -1],
-    ["quantityUnit", "/ngày"],
   ]) {
     bad(line({ [f]: v }), `lineItems[0].${f}`);
   }
+});
+
+test("Lưu nháp: giữ giới hạn hợp đồng (UUID, ≤ 200 dòng, body object)", () => {
+  bad({ customerId: "x", contactId: K, lineItems: [] }, "customerId");
+  bad(base(Array.from({ length: 201 }, (_, i) => ({ lineNumber: i + 1 }))), "lineItems");
+  assert.equal(parseDraftSave(base(Array.from({ length: 200 }, (_, i) => ({ lineNumber: i + 1 })))).lineItems.length, 200);
+  bad([], "body");
 });
 
 test("lenient values", () => {

@@ -3,52 +3,9 @@ const {
   QUANTITY_UNIT_VALUES,
   PRODUCTION_VOLUME_UNIT_VALUES,
   DEFAULT_QUANTITY_UNIT,
-  cleanQuantityUnit,
-  cleanProductionVolumeUnit,
 } = require("../services/bm02LineLiterals");
 
-function parseLineItemQuantityFields(item, index, { cleanInt }) {
-  const quantityUnitRaw = item.quantityUnit;
-  let quantityUnit;
-  if (quantityUnitRaw === undefined || quantityUnitRaw === null || quantityUnitRaw === "") {
-    quantityUnit = DEFAULT_QUANTITY_UNIT;
-  } else {
-    quantityUnit = cleanQuantityUnit(quantityUnitRaw);
-    if (quantityUnit === null) throw new Error(`INVALID:lineItems[${index}].quantityUnit`);
-  }
-
-  const productionVolume =
-    item.productionVolume === undefined || item.productionVolume === null || item.productionVolume === ""
-      ? null
-      : cleanInt(item.productionVolume, 1);
-  if (
-    item.productionVolume !== undefined &&
-    item.productionVolume !== null &&
-    item.productionVolume !== "" &&
-    productionVolume === null
-  ) {
-    throw new Error(`INVALID:lineItems[${index}].productionVolume`);
-  }
-
-  let productionVolumeUnit = null;
-  if (item.productionVolumeUnit !== undefined && item.productionVolumeUnit !== null && item.productionVolumeUnit !== "") {
-    productionVolumeUnit = cleanProductionVolumeUnit(item.productionVolumeUnit);
-    if (productionVolumeUnit === null) {
-      throw new Error(`INVALID:lineItems[${index}].productionVolumeUnit`);
-    }
-  }
-
-  if (productionVolume != null && !productionVolumeUnit) {
-    throw new Error(`INVALID:lineItems[${index}].productionVolumeUnit`);
-  }
-  if (productionVolume == null && productionVolumeUnit) {
-    throw new Error(`INVALID:lineItems[${index}].productionVolume`);
-  }
-
-  return { quantityUnit, productionVolume, productionVolumeUnit };
-}
-
-/** Submit / DB row shape (snake_case). Format only — production volume not required on submit. */
+/** Submit (DB row, snake_case): tập đơn vị và cặp sản lượng/đơn vị. Lưu nháp không gọi hàm này. */
 function validateLineItemQuantityPairFromDb(row) {
   const vol = row.production_volume;
   const volUnit = row.production_volume_unit;
@@ -70,7 +27,6 @@ function validateLineItemQuantityPairFromDb(row) {
 }
 
 module.exports = {
-  parseLineItemQuantityFields,
   validateLineItemQuantityPairFromDb,
   DEFAULT_QUANTITY_UNIT,
 };

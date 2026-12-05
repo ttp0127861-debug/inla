@@ -512,10 +512,10 @@ One row per line. PK/FK **`(quotation_code, line_number)`** → `quotation_line_
 | `quotation_code`, `line_number` | `text`, `int` | PK/FK |
 | `box_category`, `box_style` | `text` | BM02 product |
 | `paper_structure_1` … `paper_structure_7` | `text` | nullable. When the quotation is not `draft` and `quotation_line_items.layer_count = N` (**2, 3, 5, or 7**), `_1`…`_N` are non-blank and `_N+1`…`_7` are null. Columns 4 and 6 are ply slots inside a 5- or 7-layer wall, not a 4- or 6-layer product. `layer_count` NULL ⇒ all seven null. Blank counts as null. Draft skips this rule (`043`). |
-| `burst_with_driver_note`, `compression_strength_note` | `text` | technical (CHECK fmt from `025`) |
-| `product_weight_g` | `int` | CHECK > 0 when set |
-| `print_color_count`, `ink_coverage_band` | `int`, enum | manufactural |
-| `moisture_resistance`, `moisture_resistance_tc` | `text`, `numeric(18,2)` | literals + TC CHECK (`023`) |
+| `burst_with_driver_note`, `compression_strength_note` | `text` | technical. Numeric format checked only when the quotation is not `draft` (`043`; CHECK from `025` dropped) |
+| `product_weight_g` | `int` | > 0 when set — only when the quotation is not `draft` (`043`) |
+| `print_color_count`, `ink_coverage_band` | `int`, enum | manufactural. Count 0–7 only when not `draft` (`043`); the enum type always applies |
+| `moisture_resistance`, `moisture_resistance_tc` | `text`, `numeric(18,2)` | literals + TC rule only when not `draft` (`043`; CHECKs from `023` dropped) |
 | `lamination_kind`, `lamination_spec`, `outer_coating` | `text` | manufactural |
 | `outer_coating_spec` | `text` | NULL — UI `outerCoatingTc` |
 | `units_per_bundle`, `bundles_per_pallet` | `int` | package |

@@ -1,7 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseSalesLineItemInput } = require("../src/services/validation");
-const { validateSalesLineRow } = require("../src/services/lineItems");
+const { validateSalesLineRow, validateSalesHeaderForSubmit } = require("../src/services/lineItems");
 const {
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
@@ -49,88 +48,6 @@ function baseSubmitRow(overrides = {}) {
     ...overrides,
   };
 }
-
-test("parseSalesLineItemInput: lamination/laminationTc aliases", () => {
-  const line = parseSalesLineItemInput(
-    {
-      lineNumber: 1,
-      itemName: "A",
-      fluteType: "BC",
-      layerCount: 3,
-      quantity: 10,
-      innerLengthMm: 10,
-      innerWidthMm: 10,
-      innerHeightMm: 10,
-      lamination: "Cán màng mặt ngoài",
-      laminationTc: "BOPP 18µm",
-    },
-    0,
-    { required: true }
-  );
-  assert.equal(line.laminationKind, "Cán màng mặt ngoài");
-  assert.equal(line.laminationSpec, "BOPP 18µm");
-});
-
-test("parseSalesLineItemInput: printColorCount 0 clears inkCoverageBand", () => {
-  const line = parseSalesLineItemInput(
-    {
-      lineNumber: 1,
-      itemName: "A",
-      fluteType: "BC",
-      layerCount: 3,
-      quantity: 10,
-      innerLengthMm: 10,
-      innerWidthMm: 10,
-      innerHeightMm: 10,
-      printColorCount: 0,
-      inkCoverageBand: "le_50",
-    },
-    0,
-    { required: true }
-  );
-  assert.equal(line.printColorCount, 0);
-  assert.equal(line.inkCoverageBand, null);
-});
-
-test("parseSalesLineItemInput: printColorCount 3 keeps ink when provided", () => {
-  const line = parseSalesLineItemInput(
-    {
-      lineNumber: 1,
-      itemName: "A",
-      fluteType: "BC",
-      layerCount: 3,
-      quantity: 10,
-      innerLengthMm: 10,
-      innerWidthMm: 10,
-      innerHeightMm: 10,
-      printColorCount: 3,
-      inkCoverageBand: "le_70",
-    },
-    0,
-    { required: true }
-  );
-  assert.equal(line.printColorCount, 3);
-  assert.equal(line.inkCoverageBand, "le_70");
-});
-
-test("parseSalesLineItemInput: outer two sides without inner", () => {
-  const line = parseSalesLineItemInput(
-    {
-      lineNumber: 1,
-      itemName: "A",
-      fluteType: "BC",
-      layerCount: 3,
-      quantity: 10,
-      outerLengthMm: 500,
-      outerWidthMm: 400,
-    },
-    0,
-    { required: true }
-  );
-  assert.equal(line.innerLengthMm, null);
-  assert.equal(line.outerLengthMm, 500);
-  assert.equal(line.lengthMm, 500);
-});
 
 test("validateSalesLineRow: minimal row passes submit rules", () => {
   const err = validateSalesLineRow(baseSubmitRow());
@@ -262,6 +179,84 @@ test("validateSalesLineRow: fluteType must match layerCount", () => {
   ];
   for (const patch of bad) {
     assert.match(messageOf(validateSalesLineRow(baseSubmitRow(patch))), /fluteType must be one of/, JSON.stringify(patch));
+  }
+});
+
+// Rule giá trị trước đây chặn ở Lưu nháp, nay submit kiểm (Lưu nháp không chặn rule nào trừ khách + liên hệ).
+test("validateSalesLineRow: text quá độ dài tối đa → 400", () => {
+  const cases = [
+    ["item_name", 500, /itemName/],
+    ["fg_code", 100, /fgCode/],
+    ["box_category", 200, /boxCategory/],
+    ["box_style", 200, /boxStyle/],
+    ["paper_structure_1", 500, /paperStructure1/],
+    ["outer_coating", 500, /outerCoating /],
+    ["outer_coating_spec", 500, /outerCoatingSpec/],
+    ["delivery_location", 500, /deliveryLocation/],
+    ["sales_line_note", 4000, /salesLineNote/],
+  ];
+  for (const [col, max, re] of cases) {
+    assert.equal(validateSalesLineRow(baseSubmitRow({ [col]: "x".repeat(max) })), null, `${col} = ${max} ký tự hợp lệ`);
+    assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ [col]: "x".repeat(max + 1) }))), re, col);
+  }
+  assert.match(
+    messageOf(validateSalesLineRow(baseSubmitRow({ burst_with_driver_note: "1".repeat(2001) }))),
+    /burstWithDriverNote/
+  );
+  assert.match(
+    messageOf(
+      validateSalesLineRow(
+        baseSubmitRow({ lamination_kind: "Cán màng mặt ngoài", lamination_spec: "x".repeat(501) })
+      )
+    ),
+    /laminationSpec/
+  );
+});
+
+test("validateSalesLineRow: kích thước trong/ngoài đã nhập phải > 0", () => {
+  assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ inner_height_mm: 0 }))), /Inner dimensions must be > 0/);
+  assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ inner_length_mm: -5 }))), /Inner dimensions must be > 0/);
+  assert.match(messageOf(validateSalesLineRow(baseSubmitRow({ outer_height_mm: -1 }))), /Outer dimensions must be > 0/);
+  assert.equal(validateSalesLineRow(baseSubmitRow({ inner_height_mm: null })), null, "lọt lòng 1–2 chiều vẫn được");
+});
+
+test("validateSalesLineRow: bundlesPerPallet đã nhập phải >= 1 kể cả khi không xếp pallet đai", () => {
+  assert.match(
+    messageOf(validateSalesLineRow(baseSubmitRow({ pallet_stack_strapped: false, bundles_per_pallet: 0 }))),
+    /bundlesPerPallet/
+  );
+});
+
+test("validateSalesLineRow: chống thấm / cán màng ngoài tập giá trị → 400", () => {
+  assert.match(
+    messageOf(validateSalesLineRow(baseSubmitRow({ moisture_resistance: "Tùy", moisture_resistance_tc: 5 }))),
+    /Invalid moistureResistance/
+  );
+  assert.match(
+    messageOf(validateSalesLineRow(baseSubmitRow({ lamination_kind: "Tùy", lamination_spec: "BOPP" }))),
+    /Invalid laminationKind/
+  );
+});
+
+test("validateSalesLineRow: màng co và không màng co cùng bật → 400", () => {
+  assert.match(
+    messageOf(validateSalesLineRow(baseSubmitRow({ shrink_wrap: true, no_shrink_wrap: true }))),
+    /Shrink wrap/
+  );
+  assert.equal(validateSalesLineRow(baseSubmitRow({ shrink_wrap: true, no_shrink_wrap: false })), null);
+});
+
+test("validateSalesHeaderForSubmit: header chu kỳ quá độ dài → 400", () => {
+  assert.equal(validateSalesHeaderForSubmit(undefined), null);
+  assert.equal(validateSalesHeaderForSubmit({ desired_delivery_time: "x".repeat(200) }), null);
+  for (const [col, max, re] of [
+    ["printing_description", 4000, /printingDescription/],
+    ["delivery_location", 500, /deliveryLocation/],
+    ["desired_delivery_time", 200, /desiredDeliveryTime/],
+    ["sales_note", 4000, /salesNote/],
+    ["additional_requirements", 4000, /additionalRequirements/],
+  ]) {
+    assert.match(messageOf(validateSalesHeaderForSubmit({ [col]: "x".repeat(max + 1) })), re);
   }
 });
 

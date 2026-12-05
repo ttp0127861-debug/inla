@@ -1,60 +1,37 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseLineItemsForDraft } = require("../src/services/validation");
+const { parseDraftSave } = require("../src/services/validation");
 const { validateLineItemQuantityPairFromDb } = require("../src/lib/lineItemQuantity");
 
-const baseLine = {
-  itemName: "Thùng",
-  fluteType: "BC",
-  layerCount: 3,
-  quantity: 100,
-  boxCategory: "A",
-  boxStyle: "B",
-  paperStructureNote: "x",
-  productWeightG: 10,
-  burstWithDriverNote: "1",
-  compressionStrengthNote: "1",
-  moistureResistance: "Không chống thấm",
-  laminationKind: "Không cán màng",
-  outerCoating: "Không",
-  deliveryLocation: "HN",
-  innerLengthMm: 1,
-  innerWidthMm: 1,
-  innerHeightMm: 1,
-};
+const C = "11111111-1111-4111-8111-111111111111";
+const K = "22222222-2222-4222-8222-222222222222";
+const draftLine = (o) => parseDraftSave({ customerId: C, contactId: K, lineItems: [{ lineNumber: 1, ...o }] }).lineItems[0];
 
-test("parseLineItemsForDraft: default quantityUnit when omitted", () => {
-  const [line] = parseLineItemsForDraft([{ ...baseLine }]);
-  assert.equal(line.quantityUnit, "/đơn hàng");
-  assert.equal(line.productionVolume, null);
-  assert.equal(line.productionVolumeUnit, null);
+// Lưu nháp không chặn đơn vị / cặp sản lượng: lưu nguyên, submit mới kiểm.
+test("Lưu nháp: đơn vị ngoài tập và sản lượng thiếu đơn vị vẫn lưu nguyên", () => {
+  const line = draftLine({ quantityUnit: "/năm", productionVolume: 10, productionVolumeUnit: "/ngày" });
+  assert.equal(line.header.quantityUnit, "/năm");
+  assert.equal(line.header.productionVolume, 10);
+  assert.equal(line.header.productionVolumeUnit, "/ngày");
+  assert.equal(draftLine({ productionVolume: 10 }).header.productionVolumeUnit, null);
 });
 
-test("parseLineItemsForDraft: valid production volume pair", () => {
-  const [line] = parseLineItemsForDraft([
-    {
-      ...baseLine,
-      quantityUnit: "/tháng",
-      productionVolume: 5000,
-      productionVolumeUnit: "/năm",
-    },
-  ]);
-  assert.equal(line.quantityUnit, "/tháng");
-  assert.equal(line.productionVolume, 5000);
-  assert.equal(line.productionVolumeUnit, "/năm");
+test("submit: quantityUnit ngoài tập → 400", () => {
+  const err = validateLineItemQuantityPairFromDb({ quantity_unit: "/năm", production_volume: null, production_volume_unit: null });
+  assert.equal(err?.statusCode, 400);
+  assert.match(JSON.parse(err.body).error.message, /quantityUnit/);
 });
 
-test("parseLineItemsForDraft: invalid quantityUnit", () => {
-  assert.throws(
-    () => parseLineItemsForDraft([{ ...baseLine, quantityUnit: "/năm" }]),
-    /quantityUnit/
-  );
+test("submit: productionVolumeUnit ngoài tập → 400", () => {
+  const err = validateLineItemQuantityPairFromDb({ quantity_unit: "/tháng", production_volume: 5, production_volume_unit: "/ngày" });
+  assert.equal(err?.statusCode, 400);
+  assert.match(JSON.parse(err.body).error.message, /productionVolumeUnit/);
 });
 
-test("parseLineItemsForDraft: productionVolume without unit", () => {
-  assert.throws(
-    () => parseLineItemsForDraft([{ ...baseLine, productionVolume: 10 }]),
-    /productionVolumeUnit/
+test("submit: quantity_unit NULL dùng mặc định /đơn hàng", () => {
+  assert.equal(
+    validateLineItemQuantityPairFromDb({ quantity_unit: null, production_volume: 5, production_volume_unit: "/năm" }),
+    null
   );
 });
 

@@ -2,7 +2,11 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { validateSubmitCustomerContact } = require("./references");
-const { fetchLineItemRows, validateLineItemsForSubmit } = require("./lineItems");
+const {
+  fetchLineItemRows,
+  validateLineItemsForSubmit,
+  validateSalesHeaderForSubmit,
+} = require("./lineItems");
 const { slaHoursForTask, SUBMIT_TASK_TYPES } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
@@ -43,6 +47,14 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
   const lineRows = await fetchLineItemRows(quotationCode(row));
   const lineErr = validateLineItemsForSubmit(lineRows);
   if (lineErr) return lineErr;
+
+  const headerResult = await query(
+    `SELECT printing_description, delivery_location, desired_delivery_time, sales_note, additional_requirements
+     FROM quotation_sales_data WHERE workflow_cycle_id = $1`,
+    [row.current_cycle_id]
+  );
+  const headerErr = validateSalesHeaderForSubmit(headerResult.rows[0]);
+  if (headerErr) return headerErr;
 
   const { username, role } = getPrincipal(event);
   const capturedBy = captureUsername(username);
