@@ -40,14 +40,14 @@ async function similarProduct(event) {
   const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
-  return json(200, await similarService.similarByProduct(loaded.row));
+  return json(200, await similarService.similarByProduct(event, loaded.row));
 }
 
 async function similarCustomer(event) {
   const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
-  return json(200, await similarService.similarByCustomer(loaded.row));
+  return json(200, await similarService.similarByCustomer(event, loaded.row));
 }
 
 module.exports = { history, revisions, revisionDetail, similarProduct, similarCustomer };

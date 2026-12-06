@@ -709,6 +709,10 @@ paths:
     post:
       operationId: confirmAttachment
       tags: [Attachments]
+      description: >
+        Same file name on the same line and section overwrites the existing row
+        (a soft-deleted row is restored); returns 201. 409 only when a new file
+        name would exceed 5 files per line and section.
       requestBody:
         required: true
         content:

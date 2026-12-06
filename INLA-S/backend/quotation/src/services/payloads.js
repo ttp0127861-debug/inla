@@ -2,7 +2,7 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { buildQuotationDetail } = require("./aggregate");
-const { applyConsolidationLinePatches } = require("./lineItems");
+const { consolidationLinePatchQueries } = require("./lineItems");
 const { fetchQuotationRow } = require("./access");
 const {
   fetchLineNumbersOrdered,
@@ -66,7 +66,14 @@ async function updateExecutorConsolidation(event, row, data) {
   const gate = await assertRolePayloadEditable(row, "executor_consolidation");
   if (gate) return gate;
   const qc = quotationCode(row);
-  await runWithRequestContext(event, (txn) => [
+  const patches = data.lineItems?.length ? data.lineItems : [];
+  if (patches.length) {
+    const known = new Set(await fetchLineNumbersOrdered(qc));
+    if (patches.some((p) => !known.has(p.lineNumber))) {
+      return fail(400, "VALIDATION_ERROR", "One or more consolidation lineItems do not match this quotation.");
+    }
+  }
+  const results = await runWithRequestContext(event, (txn) => [
     txn.query(
       `UPDATE quotation_executor_consolidation SET
          delivery_terms = COALESCE($3, delivery_terms),
@@ -85,10 +92,11 @@ async function updateExecutorConsolidation(event, row, data) {
         data.finalQuotationValue,
       ]
     ),
+    ...consolidationLinePatchQueries(txn, qc, patches),
   ]);
-  if (data.lineItems !== undefined) {
-    const patchErr = await applyConsolidationLinePatches(event, qc, data.lineItems);
-    if (patchErr) return patchErr;
+  // Race with line deletion: a patch matched no row after the pre-check.
+  if (results && results.slice(1).some((r) => r.rowCount === 0)) {
+    return fail(400, "VALIDATION_ERROR", "One or more consolidation lineItems do not match this quotation.");
   }
   return buildQuotationDetail(await fetchQuotationRow(qc));
 }
