@@ -1,30 +1,46 @@
 const { query } = require("inla-s-db");
 const { mapQuotation } = require("./mappers");
-const { SELECT_QUOTATION } = require("./access");
+const { SELECT_QUOTATION, appendReadScopeWhere } = require("./access");
 
-async function similarByProduct(row) {
+const NOT_DRAFT = "q.workflow_status <> 'draft'::workflow_status_enum";
+
+/** Base conditions + read scope of the caller + never drafts. Unknown roles match nothing. */
+function scopedWhere(event, base, params) {
+  const where = [...base, NOT_DRAFT];
+  appendReadScopeWhere(event, where, params, "q");
+  return where.join(" AND ");
+}
+
+async function similarByProduct(event, row) {
   const sales = await query(`SELECT * FROM quotation_sales_data WHERE workflow_cycle_id = $1`, [
     row.current_cycle_id,
   ]);
   const s = sales.rows[0];
   if (!s?.box_type) return { quotations: [] };
 
+  const params = [row.quotation_code ?? row.code, s.box_type, s.material || ""];
+  const where = scopedWhere(
+    event,
+    ["q.quotation_code <> $1", "sd.box_type = $2", "($3::text = '' OR sd.material = $3)"],
+    params
+  );
   const result = await query(
     `${SELECT_QUOTATION}
      JOIN quotation_sales_data sd ON sd.workflow_cycle_id = q.current_cycle_id
-     WHERE q.quotation_code <> $1 AND q.workflow_status <> 'draft'::workflow_status_enum AND sd.box_type = $2 AND ($3::text = '' OR sd.material = $3)
+     WHERE ${where}
      ORDER BY q.created_at DESC LIMIT 5`,
-    [row.quotation_code ?? row.code, s.box_type, s.material || ""]
+    params
   );
   return { quotations: result.rows.map(mapQuotation) };
 }
 
-async function similarByCustomer(row) {
+async function similarByCustomer(event, row) {
+  const params = [row.customer_id, row.quotation_code ?? row.code];
+  const where = scopedWhere(event, ["q.customer_id = $1", "q.quotation_code <> $2"], params);
   const result = await query(
-    `${SELECT_QUOTATION} WHERE q.customer_id = $1 AND q.quotation_code <> $2
-       AND q.workflow_status <> 'draft'::workflow_status_enum
+    `${SELECT_QUOTATION} WHERE ${where}
      ORDER BY q.created_at DESC LIMIT 5`,
-    [row.customer_id, row.quotation_code ?? row.code]
+    params
   );
   return { quotations: result.rows.map(mapQuotation) };
 }
