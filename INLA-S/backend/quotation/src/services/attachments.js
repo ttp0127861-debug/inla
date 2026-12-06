@@ -79,8 +79,8 @@ async function confirmUpload(event, row, body) {
   const count = await query(
     `SELECT count(*)::int AS n FROM quotation_attachments
      WHERE quotation_code = $1 AND line_number = $2 AND section = $3::attachment_section_enum
-       AND deleted_at IS NULL`,
-    [code, body.lineNumber, body.section]
+       AND deleted_at IS NULL AND attachment <> $4`,
+    [code, body.lineNumber, body.section, body.fileName]
   );
   if (count.rows[0].n >= MAX_FILES_PER_SCOPE) {
     return fail(409, "CONFLICT", "Maximum 5 attachments per line and section.");
@@ -91,6 +91,9 @@ async function confirmUpload(event, row, body) {
       `INSERT INTO quotation_attachments (
          quotation_code, line_number, section, attachment, object_key, mime_type, file_size_bytes, uploaded_by
        ) VALUES ($1,$2,$3::attachment_section_enum,$4,$5,$6,$7,$8)
+       ON CONFLICT (quotation_code, line_number, section, attachment) DO UPDATE
+       SET deleted_at = NULL, object_key = EXCLUDED.object_key, mime_type = EXCLUDED.mime_type,
+           file_size_bytes = EXCLUDED.file_size_bytes, uploaded_by = EXCLUDED.uploaded_by, uploaded_at = now()
        RETURNING *`,
       [
         code,
