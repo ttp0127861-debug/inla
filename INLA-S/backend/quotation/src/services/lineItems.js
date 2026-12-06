@@ -227,26 +227,18 @@ function validateLineItemsForSubmit(rows) {
   return null;
 }
 
-async function applyConsolidationLinePatches(event, quotationCode, patches) {
-  if (!patches?.length) return null;
-  const results = await runWithRequestContext(event, (txn) =>
-    patches.map((patch) =>
-      txn.query(
-        `UPDATE quotation_line_execution SET
-           unit_price = COALESCE($3, unit_price),
-           line_remark = COALESCE($4, line_remark),
-           updated_at = now()
-         WHERE quotation_code = $1 AND line_number = $2
-         RETURNING line_number`,
-        [quotationCode, patch.lineNumber, patch.unitPrice, patch.lineRemark]
-      )
+function consolidationLinePatchQueries(txn, quotationCode, patches) {
+  return (patches || []).map((patch) =>
+    txn.query(
+      `UPDATE quotation_line_execution SET
+         unit_price = COALESCE($3, unit_price),
+         line_remark = COALESCE($4, line_remark),
+         updated_at = now()
+       WHERE quotation_code = $1 AND line_number = $2
+       RETURNING line_number`,
+      [quotationCode, patch.lineNumber, patch.unitPrice, patch.lineRemark]
     )
   );
-  const missing = patches.length - results.filter((r) => r.rowCount > 0).length;
-  if (missing > 0) {
-    return fail(400, "VALIDATION_ERROR", "One or more consolidation lineItems do not match this quotation.");
-  }
-  return null;
 }
 
 async function validateConsolidationLinePrices(quotationCode) {
@@ -278,6 +270,6 @@ module.exports = {
   validateLineItemsForSubmit,
   copyLineItemsInsertSql,
   resubmitCopyLineItemsSql,
-  applyConsolidationLinePatches,
+  consolidationLinePatchQueries,
   validateConsolidationLinePrices,
 };
