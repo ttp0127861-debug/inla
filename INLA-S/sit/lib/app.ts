@@ -27,6 +27,34 @@ export async function openNewDraft(page: Page, opts: { customerQuery?: string; p
   await expect(page.getByRole("button", { name: "Thêm dòng SKU" })).toBeVisible();
 }
 
+/**
+ * Dòng báo giá `code` trong «Danh sách báo giá» của dashboard Sales. Danh sách xếp theo trạng thái (nháp trước,
+ * `qa_rnd_review` gần cuối) rồi mới theo ngày tạo, mỗi trang 20 dòng, cuộn tới cuối thì tải trang sau. Vì vậy dòng có thể
+ * không nằm ở trang 1 tùy lượng dữ liệu: cuộn tải thêm cho tới khi thấy dòng hoặc hết danh sách (không còn vùng «tải thêm»).
+ * Kết quả chỉ phụ thuộc dòng có trong danh sách hay không, không phụ thuộc nó ở trang mấy.
+ */
+export async function dashboardQuotationRow(page: Page, code: string): Promise<Locator> {
+  const rows = page.getByRole("row").filter({ hasText: CODE_RE });
+  const row = page.getByRole("row").filter({ hasText: code });
+  const more = page.getByTestId("sales-quote-list-more");
+  await expect(rows.first(), "dashboard đã tải trang 1").toBeVisible({ timeout: 30_000 });
+  for (;;) {
+    if ((await row.count()) > 0) break;
+    if ((await more.count()) === 0) break; // hết danh sách
+    const before = await rows.count();
+    await more.scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () => (await rows.count()) > before || (await more.count()) === 0 || (await more.getByRole("alert").count()) > 0, {
+        message: "cuộn tới cuối phải tải thêm trang hoặc báo hết danh sách",
+        timeout: 30_000,
+      })
+      .toBe(true);
+    await expect(more.getByRole("alert"), "tải thêm trang dashboard không được lỗi").toHaveCount(0);
+  }
+  await expect(row, `dashboard (mọi trang) phải có dòng ${code}`).toBeVisible();
+  return row;
+}
+
 /** Ô chọn người liên hệ (chỉ có khi khách có từ 2 người liên hệ). */
 export function contactSelect(page: Page): Locator {
   return page.locator("select").filter({ has: page.locator("option", { hasText: "Chọn người liên hệ" }) });

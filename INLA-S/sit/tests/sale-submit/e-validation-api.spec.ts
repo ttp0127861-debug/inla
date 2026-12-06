@@ -56,7 +56,6 @@ const CASES: Case[] = [
   { id: "compression-blank", why: "thiếu độ nén", line: { compressionStrengthNote: BLANK } },
   { id: "compression-text", why: "độ nén không phải số", line: { compressionStrengthNote: "xyz" } },
   { id: "colors-no-band", why: "có màu in nhưng thiếu band phủ mực", line: { printColorCount: 3, inkCoverageBand: BLANK } },
-  { id: "band-no-color", why: "không in màu nhưng có band", line: { printColorCount: 0, inkCoverageBand: "le_30" } },
   { id: "moisture-no-tc", why: "có chống thấm nhưng thiếu TC", line: { moistureResistance: "Chống thấm mặt ngoài", moistureResistanceTc: BLANK } },
   { id: "lamination-no-spec", why: "có cán màng nhưng thiếu spec", line: { laminationKind: "Cán màng mặt ngoài", laminationSpec: BLANK } },
   { id: "outerCoating", why: "thiếu lớp phủ ngoài", line: { outerCoating: BLANK } },
@@ -103,6 +102,14 @@ test.describe("SS-E. Validation backend khi submit", () => {
     const code = await createDraftFor(page, sit(), [
       uiReadyLine(1, `${RUN_TAG} E-none`, { moistureResistance: BLANK, moistureResistanceTc: BLANK, laminationKind: BLANK, laminationSpec: BLANK }),
     ]);
+    tracked.push(code);
+    const sub = await submitViaApi(page, code);
+    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
+  });
+
+  // 0 màu in thì band phủ mực không có nghĩa: submit bỏ qua band, không chặn.
+  test("SS-E band-no-color: 0 màu in nhưng có band phủ mực → band bị bỏ qua, gửi được 200", async ({ page, tracked }) => {
+    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-band`, { printColorCount: 0, inkCoverageBand: "le_30" })]);
     tracked.push(code);
     const sub = await submitViaApi(page, code);
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);

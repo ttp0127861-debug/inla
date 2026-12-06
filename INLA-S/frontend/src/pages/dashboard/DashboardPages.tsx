@@ -273,6 +273,7 @@ function SalesQuotationTable() {
       {hasMore || moreError ? (
         <div
           ref={sentinelRef}
+          data-testid="sales-quote-list-more"
           className="flex min-h-8 items-center justify-center text-sm text-[var(--color-text-muted)] [overflow-anchor:none]"
         >
           {loadingMore ? (
