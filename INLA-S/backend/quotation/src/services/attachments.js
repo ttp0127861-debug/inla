@@ -3,6 +3,7 @@ const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { mapAttachment } = require("./mappers");
 const { quotationCode } = require("../lib/quotationKey");
+const { CLOSED_STATUSES } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
 
@@ -60,6 +61,9 @@ async function lineBelongsToQuotation(code, lineNumber) {
 }
 
 async function confirmUpload(event, row, body) {
+  if (CLOSED_STATUSES.has(row.workflow_status)) {
+    return fail(409, "CONFLICT", "Quotation is closed; attachments cannot be changed.");
+  }
   const code = quotationCode(row);
   if (!storageKeyMatchesQuotation(body.storageKey, code, body.lineNumber, body.section, body.fileName)) {
     return fail(400, "VALIDATION_ERROR", "storageKey does not match the expected object key for this quotation.");
@@ -108,6 +112,9 @@ async function confirmUpload(event, row, body) {
 }
 
 async function softDeleteAttachment(event, row, attachmentId) {
+  if (CLOSED_STATUSES.has(row.workflow_status)) {
+    return fail(409, "CONFLICT", "Quotation is closed; attachments cannot be changed.");
+  }
   const code = quotationCode(row);
   const parsed = parseAttachmentId(attachmentId);
   if (!parsed) {
