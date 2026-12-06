@@ -35,8 +35,21 @@ async function similarByProduct(event, row) {
 }
 
 async function similarByCustomer(event, row) {
-  const params = [row.customer_id, row.quotation_code ?? row.code];
-  const where = scopedWhere(event, ["q.customer_id = $1", "q.quotation_code <> $2"], params);
+  let customerId = row.customer_id;
+  if (!customerId && row.customer_snapshot_id) {
+    const snap = await query(`SELECT source_customer_id FROM quotation_customer_images WHERE id = $1`, [
+      row.customer_snapshot_id,
+    ]);
+    customerId = snap.rows[0]?.source_customer_id;
+  }
+  if (!customerId) return { quotations: [] };
+
+  const params = [customerId, row.quotation_code ?? row.code];
+  const where = scopedWhere(
+    event,
+    ["COALESCE(q.customer_id, qci.source_customer_id) = $1", "q.quotation_code <> $2"],
+    params
+  );
   const result = await query(
     `${SELECT_QUOTATION} WHERE ${where}
      ORDER BY q.created_at DESC LIMIT 5`,
