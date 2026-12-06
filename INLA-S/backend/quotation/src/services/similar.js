@@ -20,11 +20,20 @@ async function similarByProduct(row) {
 }
 
 async function similarByCustomer(row) {
+  let customerId = row.customer_id;
+  if (!customerId && row.customer_snapshot_id) {
+    const snap = await query(`SELECT source_customer_id FROM quotation_customer_images WHERE id = $1`, [
+      row.customer_snapshot_id,
+    ]);
+    customerId = snap.rows[0]?.source_customer_id;
+  }
+  if (!customerId) return { quotations: [] };
+
   const result = await query(
-    `${SELECT_QUOTATION} WHERE q.customer_id = $1 AND q.quotation_code <> $2
+    `${SELECT_QUOTATION} WHERE COALESCE(q.customer_id, qci.source_customer_id) = $1 AND q.quotation_code <> $2
        AND q.workflow_status <> 'draft'::workflow_status_enum
      ORDER BY q.created_at DESC LIMIT 5`,
-    [row.customer_id, row.quotation_code ?? row.code]
+    [customerId, row.quotation_code ?? row.code]
   );
   return { quotations: result.rows.map(mapQuotation) };
 }
