@@ -13,6 +13,7 @@ const submitQuotation = vi.hoisted(() => vi.fn());
 const updateQuotationDraft = vi.hoisted(() => vi.fn());
 const getCustomer = vi.hoisted(() => vi.fn());
 const listContacts = vi.hoisted(() => vi.fn());
+const getQuotationLineItemSales = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../lib/draftSaveQueue", () => ({
   pendingDraftSaveFor: (code: string) => pendingDraftSaveFor(code),
@@ -45,6 +46,7 @@ vi.mock("../../../api/quotations", () => ({
   getQuotation: (...args: unknown[]) => getQuotation(...args),
   submitQuotation: (...args: unknown[]) => submitQuotation(...args),
   updateQuotationDraft: (...args: unknown[]) => updateQuotationDraft(...args),
+  getQuotationLineItemSales: (...args: unknown[]) => getQuotationLineItemSales(...args),
   quotationsErrorMessage: (e: unknown) => String(e),
   QuotationsApiError: class QuotationsApiError extends Error {
     status: number;
@@ -140,6 +142,7 @@ describe("SaleQuoteForm", () => {
     getCustomer.mockReset();
     listContacts.mockReset();
     listContacts.mockResolvedValue({ contacts: [] });
+    getQuotationLineItemSales.mockReset();
   });
 
   afterEach(() => {
@@ -488,6 +491,73 @@ describe("SaleQuoteForm", () => {
       fireEvent.click(screen.getByText("stage-file"));
       await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeDisabled());
       expect(screen.getByText("Lưu nháp trước khi gửi xử lý.")).toBeInTheDocument();
+    });
+
+    it("Lưu & xử lý ở màn sửa, dòng chưa mở: tải GET sales của dòng đó trước, PUT mang chi tiết đã tải, rồi submit", async () => {
+      const code = "QUO-261206-001-010";
+      getQuotation.mockResolvedValue({
+        quotation: {
+          workflowStatus: "draft",
+          customerId: "c1",
+          contactId: "p1",
+          customerCode: "",
+          clonedFromSnapshotId: null,
+          currentCycleId: "cy",
+          salesOwnerUsername: "sales.user@x.vn",
+        },
+        lineItems: [{ lineNumber: 1, itemName: "Thùng A", quantity: 1000, layerCount: 3, fluteType: "B" }],
+      });
+      getQuotationLineItemSales.mockResolvedValue({ lineNumber: 1, deliveryLocation: "Kho khách", outerCoating: "Không", attachments: [] });
+      updateQuotationDraft.mockResolvedValue({});
+      submitQuotation.mockResolvedValue({ quotation: { code } });
+      render(
+        <MemoryRouter initialEntries={[`/quotations/${code}/edit`]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(`/quotations/${code}`));
+      expect(getQuotationLineItemSales).toHaveBeenCalledWith(code, 1);
+      expect(getQuotationLineItemSales.mock.invocationCallOrder[0]!).toBeLessThan(updateQuotationDraft.mock.invocationCallOrder[0]!);
+      const line = updateQuotationDraft.mock.calls[0]![1].lineItems[0];
+      expect(line).toMatchObject({ lineNumber: 1, includesSalesDetail: true, deliveryLocation: "Kho khách", outerCoating: "Không" });
+      expect(submitQuotation).toHaveBeenCalledWith(code);
+    });
+
+    it("Lưu & xử lý ở màn sửa: tải GET sales lỗi → banner lỗi, không PUT, không submit", async () => {
+      const code = "QUO-261206-001-011";
+      getQuotation.mockResolvedValue({
+        quotation: {
+          workflowStatus: "draft",
+          customerId: "c1",
+          contactId: "p1",
+          customerCode: "",
+          clonedFromSnapshotId: null,
+          currentCycleId: "cy",
+          salesOwnerUsername: "sales.user@x.vn",
+        },
+        lineItems: [{ lineNumber: 1, itemName: "Thùng A", quantity: 1000, layerCount: 3, fluteType: "B" }],
+      });
+      getQuotationLineItemSales.mockRejectedValue(new Error("sales-load-failed"));
+      render(
+        <MemoryRouter initialEntries={[`/quotations/${code}/edit`]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      expect(await screen.findByText(/sales-load-failed/)).toBeInTheDocument();
+      expect(updateQuotationDraft).not.toHaveBeenCalled();
+      expect(submitQuotation).not.toHaveBeenCalled();
     });
 
     it("sửa nháp: enqueue edit với mã URL", async () => {

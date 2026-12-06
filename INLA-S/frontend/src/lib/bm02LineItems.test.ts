@@ -185,6 +185,14 @@ describe("bm02 validation", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.lineNumber).toBe(2);
   });
+
+  it("dòng chưa tải chi tiết: chỉ kiểm phần tóm tắt; tải rồi thì kiểm đủ", () => {
+    const unloaded = { ...validBm02Row(1), salesDetailLoaded: false, deliveryLocation: "", outerCoating: "", boxStyle: "" };
+    expect(validateBm02LineItemDrafts([unloaded])).toEqual([]);
+    expect(validateBm02LineItemDrafts([{ ...unloaded, itemName: "" }])).toEqual([{ lineNumber: 1, fields: ["itemName"] }]);
+    const loaded = { ...unloaded, salesDetailLoaded: true };
+    expect(validateBm02LineItemDrafts([loaded])[0]?.fields).toEqual(["boxStyle", "outerCoating", "deliveryLocation"]);
+  });
 });
 
 describe("bm02LineItemFromApi", () => {

@@ -27,7 +27,14 @@ import { Field } from "../../../components/ui/Field";
 import { ViewOnlyField, ViewOnlyFieldValueLoading } from "../../../components/ui/ViewOnlyField";
 import { fieldIcons } from "../../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../../components/ui/HoverTooltip";
-import { lineItemsFromDetail, validateLineItemDrafts, type LineItemDraft } from "../../../lib/lineItems";
+import {
+  lineItemFieldLabel,
+  lineItemsFromDetail,
+  mergeLineSalesDetailIntoRow,
+  validateLineItemDrafts,
+  type LineItemDraft,
+} from "../../../lib/lineItems";
+import { fetchQuotationLineSalesCached } from "../../../lib/quotationLineSalesCache";
 import { draftAttachmentOps, hasPendingAttachments } from "../../../lib/quotationAttachmentUpload";
 import {
   canSalesEditDraft,
@@ -351,18 +358,36 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     setError(null);
     let code = editCode;
     try {
+      // Dòng chưa mở chưa có chi tiết trên form: tải GET sales của từng dòng đó, ghép vào form, rồi kiểm đủ trước khi gửi.
+      let submitForm = form;
+      if (mode === "edit" && editCode && form.lineItems.some((r) => !r.salesDetailLoaded)) {
+        const lineItems = await Promise.all(
+          form.lineItems.map(async (row) =>
+            row.salesDetailLoaded ? row : mergeLineSalesDetailIntoRow(row, await fetchQuotationLineSalesCached(editCode, row.lineNumber)),
+          ),
+        );
+        submitForm = { ...form, lineItems };
+        setForm(submitForm);
+        const fullErrors = validateLineItemDrafts(lineItems);
+        const firstError = fullErrors[0];
+        if (firstError) {
+          const pos = lineItems.findIndex((r) => r.lineNumber === firstError.lineNumber) + 1;
+          setError(`SKU dòng ${pos}: chưa đủ thông tin để gửi (${firstError.fields.map(lineItemFieldLabel).join(", ")}).`);
+          return;
+        }
+      }
       if (mode === "create") {
         code = submitCreatedCodeRef.current;
         if (code) {
-          await updateQuotationDraft(code, salesBodyFromForm(form));
+          await updateQuotationDraft(code, salesBodyFromForm(submitForm));
         } else {
           submitCreateRequestIdRef.current ??= crypto.randomUUID();
-          const created = await createQuotation({ ...salesBodyFromForm(form), clientRequestId: submitCreateRequestIdRef.current });
+          const created = await createQuotation({ ...salesBodyFromForm(submitForm), clientRequestId: submitCreateRequestIdRef.current });
           code = created.quotation.code;
           submitCreatedCodeRef.current = code;
         }
       } else if (editCode) {
-        await updateQuotationDraft(editCode, salesBodyFromForm(form));
+        await updateQuotationDraft(editCode, salesBodyFromForm(submitForm));
       }
       if (!code) return;
       submitSentRef.current = true;
