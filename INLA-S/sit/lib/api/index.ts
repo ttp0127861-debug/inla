@@ -1,0 +1,24 @@
+/**
+ * Type của response API, sinh từ `backend/<module>/openapi.yaml` (hợp đồng API duy nhất) bằng `npm run gen:api`.
+ * `npm run typecheck` sinh lại trước khi kiểm, nên assertion dùng field không có trong hợp đồng sẽ lỗi typecheck.
+ * Không sửa tay `quotation.ts` / `customer.ts`.
+ */
+import type { components as Q } from "./quotation.ts";
+import type { components as C } from "./customer.ts";
+
+type QS = Q["schemas"];
+type CS = C["schemas"];
+
+export type Quotation = QS["Quotation"];
+/** `GET /quotations/{code}`: header + dòng tóm tắt (không có currentCycle, tasks, customerSnapshot). */
+export type QuotationLanding = QS["QuotationLandingResponse"];
+export type QuotationLineItemSales = QS["QuotationLineItemSales"];
+export type QuotationTask = QS["QuotationTask"];
+export type TaskInboxResponse = QS["TaskInboxResponse"];
+
+export type Customer = CS["Customer"];
+export type Contact = CS["Contact"];
+export type CustomerListResponse = CS["CustomerListResponse"];
+export type ContactListResponse = CS["ContactListResponse"];
+export type CustomerResponse = CS["CustomerResponse"];
+export type ContactResponse = CS["ContactResponse"];

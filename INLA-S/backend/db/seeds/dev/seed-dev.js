@@ -260,39 +260,46 @@ function tuples(rowCount, columnCount, suffix) {
   return rows.join(", ");
 }
 
-const SEED_CUSTOMER_QUOTATION_IDS = `
-  SELECT q.id FROM quotations q
-  INNER JOIN customers c ON c.id = q.customer_id
+// Báo giá của khách seed: còn customer_id (nháp) hoặc đã thay bằng bản chụp khi submit/hủy
+// (customer_id NULL, quotation_customer_snapshot.source_customer_id trỏ về khách gốc).
+const SEED_CUSTOMER_QUOTATION_CODES = `
+  SELECT q.quotation_code FROM quotations q
+  LEFT JOIN quotation_customer_snapshot s ON s.id = q.customer_snapshot_id
+  INNER JOIN customers c ON c.id = COALESCE(q.customer_id, s.source_customer_id)
   WHERE c.created_by = 'seed:dev'
 `;
 
 function purgeQuotationsForSeedCustomers(txn) {
+  const byCode = (table) =>
+    txn.query(`DELETE FROM ${table} WHERE quotation_code IN (${SEED_CUSTOMER_QUOTATION_CODES})`);
   return [
     txn.query(
       `ALTER TABLE public.quotation_workflow_events DISABLE TRIGGER quotation_workflow_events_reject_mutation`
     ),
     txn.query(`ALTER TABLE public.quotation_revisions DISABLE TRIGGER quotation_revisions_reject_mutation`),
+    byCode("quotation_workflow_events"),
+    byCode("quotation_revisions"),
+    byCode("quotation_attachments_snapshot"),
+    byCode("quotation_attachments"),
+    byCode("quotation_tasks"),
+    byCode("quotation_line_items_qa"),
+    byCode("quotation_line_items_rnd_print_plates"),
+    byCode("quotation_line_items_rnd"),
+    byCode("quotation_line_director"),
+    byCode("quotation_line_execution"),
+    byCode("quotation_line_items_sales"),
+    byCode("quotation_line_items"),
+    byCode("quotation_sales_data"),
+    byCode("quotation_development_minutes"),
+    byCode("quotation_executor_intake"),
+    byCode("quotation_executor_consolidation"),
+    byCode("quotation_accounting_data"),
     txn.query(
-      `DELETE FROM quotation_workflow_events WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`
+      `UPDATE quotations SET current_cycle_id = NULL WHERE quotation_code IN (${SEED_CUSTOMER_QUOTATION_CODES})`
     ),
-    txn.query(`DELETE FROM quotation_revisions WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_attachments WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_tasks WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_customer_snapshots WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_line_qa WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_line_rnd_print_plates WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_line_rnd WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_line_director WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_line_execution WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_line_items WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_sales_data WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_development_minutes WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_executor_intake WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_executor_consolidation WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_accounting_data WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`UPDATE quotations SET current_cycle_id = NULL WHERE id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM workflow_cycles WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotations WHERE id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
+    byCode("workflow_cycles"),
+    byCode("quotations_snapshot"),
+    byCode("quotations"),
     txn.query(
       `ALTER TABLE public.quotation_workflow_events ENABLE TRIGGER quotation_workflow_events_reject_mutation`
     ),

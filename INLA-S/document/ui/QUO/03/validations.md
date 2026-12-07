@@ -62,6 +62,11 @@ Cùng các check và hàng đợi với create ([QUO-02](../02/validations.md), 
 
 `updateQuotationDraft` rồi `submitQuotation(editCode)`. Xong thì sang `/quotations/{code}` (màn xem). Không tạo báo giá mới.
 
+Sales **không cần mở từng dòng** mới gửi được. Dòng chưa mở chỉ có phần tóm tắt trên form, nên nút «Lưu & xử lý» chỉ kiểm phần tóm tắt của dòng đó. Khi bấm, frontend tự tìm các dòng chưa tải chi tiết, gọi `GET /quotations/{code}/line-items/{n}/sales` cho từng dòng, ghép vào form, rồi kiểm đủ catalog submit:
+- Còn thiếu → banner *"SKU dòng N: chưa đủ thông tin để gửi (…)."*, không PUT, không submit.
+- Tải chi tiết lỗi → banner lỗi API, không PUT, không submit.
+- Đủ → `PUT` (mọi dòng `includesSalesDetail: true`) rồi `submitQuotation`.
+
 ## Upload
 
 Theo mục «Đính kèm file trên form nháp» của [QUO-02](../02/validations.md): chọn file chỉ vào danh sách chờ; upload chạy trong hàng đợi, **sau khi** `PUT /quotations/{code}` thành công (tuần tự; PUT lỗi thì không upload, không xóa object S3).

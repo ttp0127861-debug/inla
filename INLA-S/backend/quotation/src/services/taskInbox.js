@@ -3,7 +3,7 @@ const { getPrincipal } = require("../middleware/auth");
 const { NON_DRAFT_READER_ROLES } = require("./access");
 const { mapQuotation, mapTask } = require("./mappers");
 const { computeSlaAlertState } = require("./sla");
-const { QUOTATION_HEADER_JOINS } = require("./headerImages");
+const { QUOTATION_HEADER_JOINS } = require("./headerSnapshots");
 
 /** Mirrors `frontend/src/lib/taskInbox.ts` ACTIVE_WORKFLOW */
 const ACTIVE_WORKFLOW = [

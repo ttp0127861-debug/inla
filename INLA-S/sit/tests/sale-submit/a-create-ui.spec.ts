@@ -6,11 +6,10 @@ import {
   fillLineViaUi,
   validLineSpec,
   submitAndWait,
-  readDetail,
   expectSubmitted,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
-import { RUN_TAG, addLine, attachToOpenLine, lineField, lineNumberOf, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
+import { RUN_TAG, addLine, attachToOpenLine, dashboardQuotationRow, lineField, lineNumberOf, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
 import { makeFile } from "../../lib/files.ts";
 
 /**
@@ -123,9 +122,9 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A4`));
     const code = await submitAndWait(page);
     tracked.push(code);
-    const detail = await readDetail(page, code);
-    expect(detail.quotation.workflowStatus).toBe("qa_rnd_review");
-    expect(JSON.stringify(detail.quotation) + JSON.stringify(detail.customerSnapshot)).toContain("SIT Liên hệ phụ");
+    const detail = await expectSubmitted(page, code);
+    // Liên hệ sống đã NULL sau submit: tên hiển thị lấy từ bản chụp liên hệ.
+    expect(detail.quotation.contactFullName).toBe("SIT Liên hệ phụ");
   });
 
   test("SS-A5 bấm đúp «Lưu & xử lý»: đúng 1 POST tạo và 1 POST submit", async ({ page, net, tracked }) => {
@@ -171,6 +170,14 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
       await input.fill("");
       await expect(submitButton(page), `xóa «${f.label}» phải khóa nút`).toBeDisabled();
       await input.fill(f.value);
+      if (f.id === "outerCoating") {
+        // Xóa lớp phủ ngoài thì UI xóa luôn TC lớp phủ ngoài (TC chỉ có nghĩa khi có lớp phủ): điền lại lớp phủ thì TC trống,
+        // nút vẫn khóa cho tới khi điền lại TC.
+        const tc = lineField(page, n, "outerCoatingTc");
+        await expect(tc, "TC lớp phủ ngoài bị xóa cùng lớp phủ").toHaveValue("");
+        await expect(submitButton(page), "thiếu TC lớp phủ ngoài thì vẫn khóa").toBeDisabled();
+        await tc.fill(spec.outerCoatingTc!);
+      }
       await expect(submitButton(page), `điền lại «${f.label}» phải mở nút`).toBeEnabled();
     }
     // Phủ bì: xóa 2 trong 3 chiều thì còn 1 chiều → khóa; điền lại thì mở.
@@ -235,6 +242,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(submitButton(page).and(page.locator(":enabled"))).toHaveCount(0);
 
     await page.goto("/dashboard");
-    await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible({ timeout: 30_000 });
+    const row = await dashboardQuotationRow(page, code);
+    await expect(row.getByText("QA / R&D đánh giá"), "dòng mang trạng thái của báo giá vừa gửi").toBeVisible();
   });
 });

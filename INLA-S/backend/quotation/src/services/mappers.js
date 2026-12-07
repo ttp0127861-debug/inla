@@ -17,7 +17,7 @@ function mapCycle(row) {
   };
 }
 
-/** GET /quotations — `quotations` row + `customerName` from living customer or header image. */
+/** GET /quotations — `quotations` row + `customerName` from living customer or header snapshot. */
 function mapQuotationTableRow(row) {
   if (!row) return null;
   const mapped = {

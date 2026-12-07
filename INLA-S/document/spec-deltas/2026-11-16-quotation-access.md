@@ -44,7 +44,7 @@ Chỉ SALES, chỉ nháp mình sở hữu, `DELETE /quotations/{code}`.
 
 Xóa hẳn dòng, không đổi sang `cancelled`. Trạng thái khác `draft` trả 409. Role khác, kể cả ADMIN, trả 403. Sales không phải owner trả 404.
 
-Một transaction: xóa dòng con đang `ON DELETE RESTRICT`, đặt `current_cycle_id` thành `NULL`, xóa `workflow_cycles`, rồi xóa `quotations`. `quotations_snapshot` xóa theo `CASCADE`. Không xóa khách, contact, hoặc `quotation_source_images` mà báo giá khác còn trỏ tới. Thành công 204.
+Một transaction: xóa dòng con đang `ON DELETE RESTRICT`, đặt `current_cycle_id` thành `NULL`, xóa `workflow_cycles`, rồi xóa `quotations`. `quotations_snapshot` xóa theo `CASCADE`. Không xóa khách, contact, hoặc `quotation_source_snapshot` mà báo giá khác còn trỏ tới. Thành công 204.
 
 ## 4. Hủy
 

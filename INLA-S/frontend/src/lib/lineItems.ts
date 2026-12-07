@@ -19,6 +19,7 @@ export {
   lineItemsFromDetail,
   lineItemsToInput,
   mergeSalesDetailIntoLineItem,
+  mergeLineSalesDetailIntoRow,
   resolvedLineItems,
   totalLineItemQuantity,
   bm02HasDetailOnlyErrors,

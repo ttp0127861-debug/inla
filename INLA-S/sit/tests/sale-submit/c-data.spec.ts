@@ -10,6 +10,8 @@ import {
   readDetail,
   revisionsOf,
   eventsOf,
+  openTasksOf,
+  type OpenTask,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
@@ -47,33 +49,40 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     const d = await readDetail(page, code);
     expect(d.quotation.customerId ?? null).toBeNull();
     expect(d.quotation.contactId ?? null).toBeNull();
-    const before = JSON.stringify(d.customerSnapshot);
-    expect(before).toContain(sit().name);
-    expect(before).toContain("SIT Liên hệ chính");
+    expect(d.quotation.customerSnapshotId).toBeTruthy();
+    expect(d.quotation.contactSnapshotId).toBeTruthy();
+    // Khách sống đã NULL nên tên hiển thị trên landing lấy từ bản chụp.
+    expect(d.quotation.customerName).toBe(sit().name);
+    expect(d.quotation.contactFullName).toBe("SIT Liên hệ chính");
 
+    // Đổi tên khách gốc (field landing hiển thị được) rồi kiểm tên trên báo giá đã gửi vẫn là tên lúc gửi.
+    // Tên tạm giữ tiền tố `SIT sale-submit ` để ensureSitCustomer tìm lại và khôi phục nếu lần chạy bị ngắt.
     const admin = await pageAs(browser, "admin");
-    const marker = `SIT-note-${Date.now()}`;
+    const tempName = `${sit().name} ${RUN_TAG}-C2`;
     try {
-      const put = await apiCall(admin.page, "PUT", `/customers/${sit().code}`, { notes: marker });
+      const put = await apiCall(admin.page, "PUT", `/customers/${sit().code}`, { name: tempName });
       expect(put.status, `PUT customer ${JSON.stringify(put.json)}`).toBe(200);
-      const after = JSON.stringify((await readDetail(page, code)).customerSnapshot);
-      expect(after).toBe(before);
-      expect(after).not.toContain(marker);
+      const after = (await readDetail(page, code)).quotation;
+      expect(after.customerName).toBe(sit().name);
+      expect(after.contactFullName).toBe("SIT Liên hệ chính");
     } finally {
-      await apiCall(admin.page, "PUT", `/customers/${sit().code}`, { notes: null });
+      const restore = await apiCall(admin.page, "PUT", `/customers/${sit().code}`, { name: sit().name });
       await admin.close();
+      expect(restore.status, `khôi phục tên khách SIT ${JSON.stringify(restore.json)}`).toBe(200);
     }
   });
 
   test("SS-C3 task qa_review (4 giờ) và rnd_review (5 giờ) đều pending, deadline = bắt đầu + số giờ, không có executor_intake", async ({ page }) => {
-    const tasks = (await readDetail(page, code)).tasks ?? [];
+    const tasks = await openTasksOf(page, code);
     expect(tasks).toHaveLength(2);
     const byType = Object.fromEntries(tasks.map((t) => [t.taskType, t]));
     expect(byType.qa_review?.slaDurationHours).toBe(4);
     expect(byType.rnd_review?.slaDurationHours).toBe(5);
     for (const t of tasks) {
       expect(t.taskStatus).toBe("pending");
-      const hours = (Date.parse(t.slaDeadlineAt) - Date.parse(t.slaStartedAt)) / 3_600_000;
+      expect(t.slaStartedAt, "có mốc bắt đầu SLA").toBeTruthy();
+      expect(t.slaDeadlineAt, "có hạn SLA").toBeTruthy();
+      const hours = (Date.parse(t.slaDeadlineAt!) - Date.parse(t.slaStartedAt!)) / 3_600_000;
       expect(hours).toBeCloseTo(t.slaDurationHours!, 2);
     }
     expect(tasks.map((t) => t.taskType)).not.toContain("executor_intake");
@@ -101,14 +110,17 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     const own = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} C6`)]);
     tracked.push(own);
     expect((await submitViaApi(page, own)).status).toBe(200);
-    const before = await readDetail(page, own);
+    const byType = (tasks: OpenTask[]) => JSON.stringify([...tasks].sort((a, b) => (a.taskType ?? "").localeCompare(b.taskType ?? "")));
+    const tasksBefore = await openTasksOf(page, own);
+    expect(tasksBefore).toHaveLength(2);
     expect((await submitViaApi(page, own)).status).toBe(409);
     expect((await apiCall(page, "PUT", `/quotations/${own}`, { customerId: sit().id, contactId: sit().primaryContactId, lineItems: [{ lineNumber: 1 }] })).status).toBe(409);
     expect((await apiCall(page, "DELETE", `/quotations/${own}`)).status).toBe(409);
     const after = await readDetail(page, own);
-    expect(after.tasks).toHaveLength(2);
-    expect(JSON.stringify(after.tasks)).toBe(JSON.stringify(before.tasks));
+    expect(after.quotation.workflowStatus).toBe("qa_rnd_review");
+    expect(byType(await openTasksOf(page, own))).toBe(byType(tasksBefore));
     expect(await revisionsOf(page, own)).toHaveLength(1);
+    expect((await eventsOf(page, own)).filter((e) => e.actionType === "submit")).toHaveLength(1);
     expect(after.lineItems).toHaveLength(1);
   });
 });

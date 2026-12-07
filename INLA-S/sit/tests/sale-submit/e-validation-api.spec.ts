@@ -7,6 +7,7 @@ import {
   createDraftFor,
   submitViaApi,
   expectStillDraft,
+  lineSalesOf,
   addTempContact,
   setPrimaryContact,
   deactivateContact,
@@ -56,10 +57,7 @@ const CASES: Case[] = [
   { id: "compression-blank", why: "thiếu độ nén", line: { compressionStrengthNote: BLANK } },
   { id: "compression-text", why: "độ nén không phải số", line: { compressionStrengthNote: "xyz" } },
   { id: "colors-no-band", why: "có màu in nhưng thiếu band phủ mực", line: { printColorCount: 3, inkCoverageBand: BLANK } },
-  { id: "band-no-color", why: "không in màu nhưng có band", line: { printColorCount: 0, inkCoverageBand: "le_30" } },
-  { id: "moisture", why: "thiếu chống thấm", line: { moistureResistance: BLANK } },
   { id: "moisture-no-tc", why: "có chống thấm nhưng thiếu TC", line: { moistureResistance: "Chống thấm mặt ngoài", moistureResistanceTc: BLANK } },
-  { id: "lamination", why: "thiếu cán màng", line: { laminationKind: BLANK } },
   { id: "lamination-no-spec", why: "có cán màng nhưng thiếu spec", line: { laminationKind: "Cán màng mặt ngoài", laminationSpec: BLANK } },
   { id: "outerCoating", why: "thiếu lớp phủ ngoài", line: { outerCoating: BLANK } },
   { id: "delivery", why: "thiếu địa điểm giao (LIN-14)", line: { deliveryLocation: BLANK } },
@@ -99,6 +97,25 @@ test.describe("SS-E. Validation backend khi submit", () => {
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
   });
 
+  // Chống thấm / cán màng để trống nghĩa là «Không chống thấm» / «Không cán màng» (frontend hiển thị và gửi đúng nghĩa đó),
+  // nên không phải thiếu dữ liệu: submit phải nhận, không đòi TC/spec.
+  test("SS-E moisture-lamination-blank: chống thấm và cán màng để trống (= «Không») gửi được 200", async ({ page, tracked }) => {
+    const code = await createDraftFor(page, sit(), [
+      uiReadyLine(1, `${RUN_TAG} E-none`, { moistureResistance: BLANK, moistureResistanceTc: BLANK, laminationKind: BLANK, laminationSpec: BLANK }),
+    ]);
+    tracked.push(code);
+    const sub = await submitViaApi(page, code);
+    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
+  });
+
+  // 0 màu in thì band phủ mực không có nghĩa: submit bỏ qua band, không chặn.
+  test("SS-E band-no-color: 0 màu in nhưng có band phủ mực → band bị bỏ qua, gửi được 200", async ({ page, tracked }) => {
+    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-band`, { printColorCount: 0, inkCoverageBand: "le_30" })]);
+    tracked.push(code);
+    const sub = await submitViaApi(page, code);
+    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
+  });
+
   // Lọt lòng không bắt buộc ở cả lưu nháp lẫn submit (QUO-02: «nhập ô nào cũng được, không đòi đủ cụm»; catalog submit
   // không kiểm lọt lòng). Thiếu 1 chiều lọt lòng không được làm hỏng lưu nháp hay chặn gửi.
   test("SS-E inner-partial: lọt lòng thiếu 1 chiều vẫn lưu nháp 201 và gửi được 200", async ({ page, tracked }) => {
@@ -133,13 +150,15 @@ test.describe("SS-E. Giá trị sai khi lưu nháp", () => {
       }),
     ]);
     tracked.push(code);
-    const d = await readDetail(page, code);
-    expect(d.lineItems[0]).toMatchObject({ itemName: name, quantity: 0, printColorCount: 8, palletStackStrapped: true, palletStackUnstrapped: true });
+    // Tên + SL nằm ở dòng tóm tắt (landing); số màu + cờ pallet là field mở rộng, đọc ở …/line-items/1/sales.
+    const saved = { summary: { itemName: name, quantity: 0 }, sales: { printColorCount: 8, palletStackStrapped: true, palletStackUnstrapped: true } };
+    expect((await readDetail(page, code)).lineItems[0]).toMatchObject(saved.summary);
+    expect(await lineSalesOf(page, code, 1)).toMatchObject(saved.sales);
     const sub = await submitViaApi(page, code);
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(400);
     await expectStillDraft(page, code);
-    const after = await readDetail(page, code);
-    expect(after.lineItems[0]).toMatchObject({ itemName: name, quantity: 0, printColorCount: 8 });
+    expect((await readDetail(page, code)).lineItems[0]).toMatchObject(saved.summary);
+    expect(await lineSalesOf(page, code, 1)).toMatchObject(saved.sales);
   });
 });
 

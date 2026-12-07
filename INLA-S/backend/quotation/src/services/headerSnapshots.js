@@ -3,7 +3,7 @@ const { fail } = require("../lib/http");
 
 const QUOTATION_LIST_CUSTOMER_NAME_JOINS = `
   LEFT JOIN customers c ON c.id = q.customer_id
-  LEFT JOIN quotation_customer_images qci ON qci.id = q.customer_snapshot_id
+  LEFT JOIN quotation_customer_snapshot qci ON qci.id = q.customer_snapshot_id
 `;
 
 const QUOTATION_LIST_CUSTOMER_NAME_SQL = `COALESCE(c.name, qci.name) AS customer_name`;
@@ -11,7 +11,7 @@ const QUOTATION_LIST_CUSTOMER_NAME_SQL = `COALESCE(c.name, qci.name) AS customer
 const QUOTATION_HEADER_JOINS = `
   ${QUOTATION_LIST_CUSTOMER_NAME_JOINS}
   LEFT JOIN customer_contacts cc ON cc.id = q.contact_id
-  LEFT JOIN quotation_contact_images qco ON qco.id = q.contact_snapshot_id
+  LEFT JOIN quotation_contact_snapshot qco ON qco.id = q.contact_snapshot_id
 `;
 
 const QUOTATION_HEADER_DISPLAY_COLUMNS = `
@@ -31,15 +31,15 @@ function captureUsername(username) {
 }
 
 /**
- * Chụp ảnh khách/liên hệ và chuyển báo giá khỏi `draft` trong CÙNG một câu UPDATE.
+ * Chụp snapshot khách/liên hệ và chuyển báo giá khỏi `draft` trong CÙNG một câu UPDATE.
  * CHECK `quotations_draft_live_pair_chk` (không deferrable) chỉ cho: draft + id sống + snapshot NULL,
  * hoặc khác draft + id NULL + snapshot có. Đổi trạng thái ở câu riêng sẽ để dòng ở trạng thái lai
  * (draft + snapshot) giữa hai câu → lỗi 23514. Trả 0 dòng khi báo giá không còn là nháp.
  */
 function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capturedBy, toStatus) {
   return txn.query(
-    `WITH cust_img AS (
-       INSERT INTO quotation_customer_images (
+    `WITH cust_snap AS (
+       INSERT INTO quotation_customer_snapshot (
          source_customer_id, code, customer_type, name, short_name, tax_id, phone, email,
          address_line, province, website, notes, status, created_at, created_by, captured_by
        )
@@ -48,8 +48,8 @@ function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capt
        FROM customers WHERE id = $2
        RETURNING id
      ),
-     cont_img AS (
-       INSERT INTO quotation_contact_images (
+     cont_snap AS (
+       INSERT INTO quotation_contact_snapshot (
          source_contact_id, source_customer_id, full_name, job_title, department, email, phone,
          notes, is_primary, status, created_at, created_by, captured_by
        )
@@ -61,11 +61,11 @@ function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capt
      snap AS (
        UPDATE quotations q SET
          workflow_status = $5::workflow_status_enum,
-         customer_snapshot_id = cust_img.id,
-         contact_snapshot_id = cont_img.id,
+         customer_snapshot_id = cust_snap.id,
+         contact_snapshot_id = cont_snap.id,
          customer_id = NULL,
          contact_id = NULL
-       FROM cust_img, cont_img
+       FROM cust_snap, cont_snap
        WHERE q.quotation_code = $1 AND q.workflow_status = 'draft'::workflow_status_enum
        RETURNING q.quotation_code
      )
@@ -78,18 +78,18 @@ async function loadSnapshotSourceIds(row) {
   let customerId = row.customer_id;
   let contactId = row.contact_id;
   if (!customerId && row.customer_snapshot_id) {
-    const custImg = await query(
-      `SELECT source_customer_id FROM quotation_customer_images WHERE id = $1`,
+    const custSnap = await query(
+      `SELECT source_customer_id FROM quotation_customer_snapshot WHERE id = $1`,
       [row.customer_snapshot_id]
     );
-    customerId = custImg.rows[0]?.source_customer_id ?? null;
+    customerId = custSnap.rows[0]?.source_customer_id ?? null;
   }
   if (!contactId && row.contact_snapshot_id) {
-    const contImg = await query(
-      `SELECT source_contact_id FROM quotation_contact_images WHERE id = $1`,
+    const contSnap = await query(
+      `SELECT source_contact_id FROM quotation_contact_snapshot WHERE id = $1`,
       [row.contact_snapshot_id]
     );
-    contactId = contImg.rows[0]?.source_contact_id ?? null;
+    contactId = contSnap.rows[0]?.source_contact_id ?? null;
   }
   return { customerId, contactId };
 }

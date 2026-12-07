@@ -35,7 +35,6 @@ erDiagram
   customer_contacts ||--o{ quotations : references
   quotations ||--o{ workflow_cycles : has
   quotations ||--o| quotations : cloned_from
-  workflow_cycles ||--|| quotation_customer_snapshots : snapshot
   workflow_cycles ||--|| quotation_sales_data : sales
   workflow_cycles ||--o{ quotation_line_items : lines
   quotation_line_items ||--|| quotation_line_sales_product_spec : sales_product
@@ -128,7 +127,9 @@ QUO-019: first submit creates cycle type `new`. RES-007/008: re-submit creates n
 
 ---
 
-### 4.3 `quotation_customer_snapshots`
+### 4.3 `quotation_customer_snapshots` (dropped in `050`)
+
+> Never written by the app; dropped by migration `050`. The submit-time customer/contact copy is `quotation_customer_snapshot` + `quotation_contact_snapshot` (see `../SCHEMA.md` §4.5). Kept below for traceability only.
 
 One row per `workflow_cycle_id` (PK or UNIQUE on `workflow_cycle_id`). Filled at Submit. Columns (all NOT NULL where master is NOT NULL):
 

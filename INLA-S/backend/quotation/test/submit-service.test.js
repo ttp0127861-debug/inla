@@ -30,7 +30,7 @@ const stub = {
     txnCalls.push(calls);
     if (txError) throw txError;
     return calls.map(({ text }) => {
-      if (/quotation_customer_images/.test(text)) return { command: "SELECT", rows: statusRows };
+      if (/quotation_customer_snapshot/.test(text)) return { command: "SELECT", rows: statusRows };
       return { command: /^\s*UPDATE/.test(text) ? "UPDATE" : "INSERT", rows: [] };
     });
   },
@@ -122,7 +122,7 @@ test("submit draft hợp lệ → trả detail, ghi đủ câu lệnh trong mộ
   assert.equal(txnCalls.length, 1);
   const texts = txnCalls[0].map((c) => c.text);
   assert.ok(texts.some((t) => /UPDATE workflow_cycles/.test(t)));
-  assert.ok(texts.some((t) => /quotation_customer_images/.test(t)));
+  assert.ok(texts.some((t) => /quotation_customer_snapshot/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_tasks/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_revisions/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_workflow_events/.test(t)));
@@ -134,7 +134,7 @@ test("đổi trạng thái nằm cùng câu UPDATE chụp snapshot (không vi ph
   setup();
   await submitQuotation(event, draftRow(), {});
   const calls = txnCalls[0];
-  const snapIdx = calls.findIndex((c) => /quotation_customer_images/.test(c.text));
+  const snapIdx = calls.findIndex((c) => /quotation_customer_snapshot/.test(c.text));
   assert.ok(snapIdx >= 0);
   const snap = calls[snapIdx];
   assert.match(snap.text, /UPDATE quotations q SET\s+workflow_status = \$5::workflow_status_enum/);

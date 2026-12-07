@@ -13,7 +13,6 @@ const LINE_CHILD_TABLES = [
 ];
 
 const CYCLE_PAYLOAD_TABLES = [
-  "quotation_customer_snapshots",
   "quotation_sales_data",
   "quotation_development_minutes",
   "quotation_executor_intake",

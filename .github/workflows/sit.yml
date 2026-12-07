@@ -1,11 +1,16 @@
 name: SIT
 
-# SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy. Chỉ chạy tay.
+# SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy.
+# Chạy tay (workflow_dispatch) cho các case bị ảnh hưởng khi sửa; full suite chạy theo lịch mỗi tuần (schedule bên dưới).
 # Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit). Tick nhiều ô để chạy nhiều bộ.
 # Tài khoản (email) ở INLA-S/sit/env/dev/.accounts (đã commit). Cần secret SIT_USER_PWD: mật khẩu dùng chung của các tài khoản test.*.
 # Mỗi test tự xóa nháp nó tạo (Lưu nháp) hoặc ADMIN cancel báo giá đã gửi (sale-submit), nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
 # sale-submit để lại khoảng 40 báo giá cancelled mỗi lần chạy trên dev và cần tài khoản test.sales2 (nhóm SALES) cho các case Sales thứ hai.
 on:
+  # Full suite hằng tuần: 19:17 UTC thứ 5 = 02:17 sáng thứ 6 giờ Việt Nam (UTC+7). Phút lẻ để tránh giờ chẵn GitHub hay dồn lịch.
+  # Lần chạy theo lịch không có inputs: bật cả hai bộ, base_url mặc định, grep và grep_invert trống (không bỏ @gap).
+  schedule:
+    - cron: '17 19 * * 4'
   workflow_dispatch:
     inputs:
       suite_draft:
@@ -61,13 +66,16 @@ jobs:
         run: '[ "$HAS_PWD" = true ] || { echo "::error::Thiếu secret SIT_USER_PWD"; exit 1; }'
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      # Type response API sinh lại từ openapi.yaml rồi tsc: assertion dùng field ngoài hợp đồng dừng ở đây, không tốn lần chạy SIT.
+      - name: Typecheck
+        run: npm run typecheck
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run SIT
         env:
-          SUITE_DRAFT: ${{ inputs.suite_draft }}
-          SUITE_SALE_SUBMIT: ${{ inputs.suite_sale_submit }}
-          SIT_BASE_URL: ${{ inputs.base_url }}
+          SUITE_DRAFT: ${{ github.event_name == 'schedule' || inputs.suite_draft }}
+          SUITE_SALE_SUBMIT: ${{ github.event_name == 'schedule' || inputs.suite_sale_submit }}
+          SIT_BASE_URL: ${{ inputs.base_url || 'https://d2i3ye055vm13o.cloudfront.net' }}
           SIT_GREP: ${{ inputs.grep }}
           SIT_GREP_INVERT: ${{ inputs.grep_invert }}
           SIT_CUSTOMER_QUERY: ${{ inputs.customer_query }}

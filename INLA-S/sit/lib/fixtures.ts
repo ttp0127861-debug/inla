@@ -2,6 +2,7 @@ import { test as base, expect, type Browser, type Page } from "@playwright/test"
 import { loadAccounts, storageStatePath, type Role } from "./accounts.ts";
 import { loginViaUi } from "./login.ts";
 import { NetLog } from "./net.ts";
+import type { QuotationLanding } from "./api/index.ts";
 
 export const API_URL = (process.env.SIT_API_URL || "https://0awsflv60a.execute-api.ap-southeast-1.amazonaws.com").replace(/\/$/, "");
 export const ATTACHMENTS_BUCKET = process.env.SIT_ATTACHMENTS_BUCKET || "inla-s-dev-quotation-attachments";
@@ -107,10 +108,8 @@ export async function urlStatus(page: Page, url: string): Promise<number> {
   return page.evaluate(async (u) => (await fetch(u)).status, url);
 }
 
-type QuotationDetail = {
-  quotation: { code: string; customerCode?: string; customerName?: string; contactFullName?: string; workflowStatus?: string };
-  lineItems: { lineNumber: number }[];
-};
+/** `GET /quotations/{code}` = `QuotationLandingResponse` (type sinh từ openapi). */
+type QuotationDetail = QuotationLanding;
 
 /**
  * Thay cho mục D của T19 (truy vấn DB): đọc trạng thái đã lưu qua API.

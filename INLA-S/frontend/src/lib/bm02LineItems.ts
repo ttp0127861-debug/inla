@@ -636,10 +636,36 @@ export function pruneBm02LineValidation(
   );
 }
 
+/** Field chỉ có sau khi tải GET `.../line-items/{n}/sales` (dòng chưa mở chưa có giá trị thật). */
+const BM02_DETAIL_ONLY_FIELDS = new Set([
+  "boxCategory",
+  "boxStyle",
+  "paperStructureNote",
+  "productWeightG",
+  "burstWithDriverNote",
+  "compressionStrengthNote",
+  "printColorCount",
+  "inkCoverageBand",
+  "moistureResistance",
+  "moistureResistanceTc",
+  "lamination",
+  "laminationTc",
+  "outerCoating",
+  "outerCoatingTc",
+  "unitsPerBundle",
+  "bundlesPerPallet",
+  "deliveryLocation",
+]);
+
+/**
+ * Dòng đã tải chi tiết (`salesDetailLoaded`): kiểm đủ. Dòng chưa mở: chỉ kiểm phần tóm tắt, vì phần chi tiết chưa tải
+ * chứ không phải đang trống. Trước khi submit, form tải chi tiết các dòng chưa mở rồi kiểm lại đủ.
+ */
 export function validateBm02LineItemDrafts(drafts: Bm02LineItemDraft[]): LineItemValidation[] {
   const errors: LineItemValidation[] = [];
   for (const row of drafts) {
-    const fields = invalidFieldsForBm02Row(row);
+    const all = invalidFieldsForBm02Row(row);
+    const fields = row.salesDetailLoaded ? all : all.filter((f) => !BM02_DETAIL_ONLY_FIELDS.has(f));
     if (fields.length) errors.push({ lineNumber: row.lineNumber, fields });
   }
   return errors;

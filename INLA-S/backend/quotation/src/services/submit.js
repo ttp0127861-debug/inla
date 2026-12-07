@@ -6,7 +6,7 @@ const { fetchLineItemRows, validateLineItemsForSubmit } = require("./lineItems")
 const { slaHoursForTask, SUBMIT_TASK_TYPES } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
-const { captureHeaderSnapshotsTxn, captureUsername } = require("./headerImages");
+const { captureHeaderSnapshotsTxn, captureUsername } = require("./headerSnapshots");
 const { quotationCode } = require("../lib/quotationKey");
 
 async function nextRevisionNumber(quotationId) {
@@ -67,7 +67,7 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
          submitted_at = now(), submitted_by = $2 WHERE id = $3`,
         [resubmitReason || null, username, row.current_cycle_id]
       ),
-      // Gộp chụp snapshot khách/liên hệ + đổi trạng thái draft → qa_rnd_review (xem headerImages.js).
+      // Gộp chụp snapshot khách/liên hệ + đổi trạng thái draft → qa_rnd_review (xem headerSnapshots.js).
       captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy, "qa_rnd_review"),
     ];
     for (const taskType of SUBMIT_TASK_TYPES) {

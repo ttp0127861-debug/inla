@@ -1,7 +1,7 @@
 const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
-const { QUOTATION_HEADER_JOINS, QUOTATION_HEADER_DISPLAY_COLUMNS } = require("./headerImages");
+const { QUOTATION_HEADER_JOINS, QUOTATION_HEADER_DISPLAY_COLUMNS } = require("./headerSnapshots");
 
 /** Read every quotation except drafts. A draft is visible to its SALES owner only. */
 const NON_DRAFT_READER_ROLES = new Set(["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR", "ADMIN"]);
@@ -72,7 +72,7 @@ async function loadQuotationForRead(event, code) {
   return { row };
 }
 
-/** GET landing read — `quotations` only (no header image / cycle joins). */
+/** GET landing read — `quotations` only (no header snapshot / cycle joins). */
 async function loadQuotationLandingForRead(event, code) {
   const row = await findQuotationHeaderByCode(code);
   if (!row) return { response: fail(404, "NOT_FOUND", "Quotation not found.") };
