@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Field } from "../../components/ui/Field";
+import { ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { qaRndFakeLinkLabelClass } from "./quoteQaShared";
 import {
   PALLET_CARTONS,
@@ -18,6 +19,8 @@ type PalletDiagramBlockProps = {
   palletLayers: number | null;
   palletWrapRounds: number;
   disabled?: boolean;
+  /** Dòng đang tải: shimmer thay 3 ô chọn (như form QA), chưa vẽ sơ đồ. */
+  loading?: boolean;
   onPatch: (patch: {
     palletCartonsPerLayer?: number | null;
     palletLayers?: number | null;
@@ -35,6 +38,7 @@ export function PalletDiagramBlock({
   palletLayers,
   palletWrapRounds,
   disabled,
+  loading = false,
   onPatch,
 }: PalletDiagramBlockProps) {
   // Lỗi ảnh gắn với cặp (số thùng/lớp, số lớp); đổi cặp thì thử tải lại ảnh.
@@ -48,7 +52,21 @@ export function PalletDiagramBlock({
   return (
     <div className="form-stack border-t border-[var(--color-border)] pt-4 mt-2">
       <p className={qaRndFakeLinkLabelClass}>Xếp pallet</p>
-      {disabled ? (
+      {loading ? (
+        <div className="form-grid form-grid--tight md:grid-cols-3" aria-busy>
+          {(
+            [
+              ["palletCartonsPerLayer", "Số thùng/lớp"],
+              ["palletLayers", "Số lớp"],
+              ["palletWrapRounds", "Số vòng màng phim"],
+            ] as const
+          ).map(([key, label]) => (
+            <div key={key} className="min-w-0 w-full" data-testid={tid(key)}>
+              <ViewOnlyFieldValueLoading label={label} />
+            </div>
+          ))}
+        </div>
+      ) : disabled ? (
         <div className="form-grid form-grid--tight md:grid-cols-3">
           <p className="text-sm text-[var(--color-text-body)]">
             <span className="text-[var(--color-text-muted)]">Số thùng/lớp: </span>
@@ -102,9 +120,9 @@ export function PalletDiagramBlock({
         </div>
       )}
 
-      <p className="text-sm text-[var(--color-text-body)]">{wrapCaption}</p>
+      {loading ? null : <p className="text-sm text-[var(--color-text-body)]">{wrapCaption}</p>}
 
-      {showDiagram && cartonsPerLayer != null && palletLayers != null ? (
+      {!loading && showDiagram && cartonsPerLayer != null && palletLayers != null ? (
         <div className="form-stack items-start">
           <p className="text-sm font-medium text-[var(--color-text-strong)]">
             {palletStackTotalCaption(cartonsPerLayer, palletLayers)}

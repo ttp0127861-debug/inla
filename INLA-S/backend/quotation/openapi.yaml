@@ -2104,7 +2104,17 @@ components:
     QuotationLineItemRnd:
       allOf:
         - $ref: "#/components/schemas/RndLineItemData"
-      description: R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`).
+        - type: object
+          required: [attachments]
+          properties:
+            attachments:
+              type: array
+              description: |
+                Files of section `rnd` for this line, not soft-deleted, sorted by `uploadedAt` descending.
+                Read from the database only (no S3 call). Not paginated (max 10).
+              items:
+                $ref: "#/components/schemas/Attachment"
+      description: R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`) and its living `rnd` files.
     QuotationDetailResponse:
       type: object
       properties:
@@ -2482,6 +2492,15 @@ components:
           maximum: 10
           nullable: true
           description: Số vòng quấn màng pallet; `0` = Không quấn (hợp lệ khi complete task).
+        printPlates:
+          type: array
+          maxItems: 7
+          nullable: true
+          description: |
+            In ấn P1–P7 (`quotation_line_items_rnd_print_plates`). Request: at most 7 entries, `plateNo` 1..7 unique,
+            plates not sent are stored empty. Response: always 7 entries ordered by `plateNo`.
+          items:
+            $ref: "#/components/schemas/RndPrintPlate"
     QaData:
       type: object
       required: [qaLineData]

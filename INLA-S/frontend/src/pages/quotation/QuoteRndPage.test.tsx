@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   completeTask: vi.fn(),
   getQuotation: vi.fn(),
   applyDetail: vi.fn(),
+  listAttachments: vi.fn(async () => ({ attachments: [] })),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
@@ -24,7 +25,7 @@ vi.mock("../../api/quotations", async (original) => ({
   getQuotationLineItemQa: vi.fn(async (_code: string, n: number) => ({ lineNumber: n })),
   getQuotationLineItemRnd: state.getRnd,
   getQuotationLineItemSales: vi.fn(async (_code: string, n: number) => ({ lineNumber: n, attachments: [] })),
-  listAttachments: vi.fn(async () => ({ attachments: [] })),
+  listAttachments: state.listAttachments,
   saveQuotationRnd: state.saveRnd,
   completeTask: state.completeTask,
   getQuotation: state.getQuotation,
@@ -205,5 +206,90 @@ describe("form R&D (QUO-06/07)", () => {
     expect(screen.getByTestId("rnd-field-dieCost-1").tagName).not.toBe("INPUT");
     expect(screen.queryByTestId("rnd-complete")).toBeNull();
     expect(screen.queryByTestId("rnd-save")).toBeNull();
+  });
+
+  it("dòng R&D đang tải: shimmer, không ô nhập; tải xong mới có ô; lỗi tải → banner dòng + Thử lại", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    state.getRnd.mockImplementationOnce(async () => {
+      await gate;
+      return savedRnd();
+    });
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
+    const body = screen.getByTestId("rnd-line-body-1");
+    expect(body).toHaveAttribute("aria-busy", "true");
+    expect(body.querySelectorAll("input, textarea, select")).toHaveLength(0);
+    // Như form QA: từng field giữ chỗ (nhãn + icon) với shimmer, ⓘ hiện nhưng chưa bấm được.
+    expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("rnd-field-dieCost-1")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("rnd-field-palletLayers-1")).toBeInTheDocument();
+    expect(screen.getByTestId("rnd-attachments-1")).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(screen.getByTestId("rnd-flute-toggle-1"));
+    expect(screen.getByTestId("rnd-field-fluteKind-1")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("rnd-field-fluteKind-1-info")).toBeDisabled();
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    expect(screen.getByTestId("rnd-line-body-1")).not.toHaveAttribute("aria-busy");
+  });
+
+  it("lỗi GET R&D dòng: hiện lỗi dòng, Thử lại tải lại được", async () => {
+    state.getRnd.mockRejectedValueOnce(new QuotationsApiError(500, "INTERNAL", "x"));
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    await waitFor(() => expect(screen.getByTestId("rnd-line-error-1")).toHaveTextContent("Không tải được dữ liệu R&D dòng 1"));
+    fireEvent.click(screen.getByTestId("rnd-line-retry-1"));
+    fireEvent.click(await screen.findByTestId("rnd-analysis-toggle-1"));
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+  });
+
+  it("đóng rồi mở lại dòng: giữ chữ đang gõ, không GET lại", async () => {
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.change(screen.getByTestId("rnd-field-productionPlan-1"), { target: { value: "đang gõ" } });
+    const gets = state.getRnd.mock.calls.length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Thu gọn dòng 1" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
+    expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("đang gõ");
+    expect(state.getRnd.mock.calls.length).toBe(gets);
+    expect(screen.getByTestId("rnd-save")).toBeEnabled();
+  });
+
+  it("tệp R&D lấy từ attachments của GET …/line-items/{n}/rnd (như Sales), không gọi API danh sách riêng", async () => {
+    state.rndByLine = {
+      1: savedRnd(1, {
+        attachments: [
+          {
+            id: "1:rnd:ban-ve.pdf",
+            quotationId: CODE,
+            cycleId: "c1",
+            section: "rnd",
+            fileName: "ban-ve.pdf",
+            fileExtension: "pdf",
+            mimeType: "application/pdf",
+            fileSizeBytes: 10,
+            storageKey: "k/ban-ve.pdf",
+            uploadedBy: "r@b.vn",
+            uploadedByRole: "R&D",
+            uploadedAt: "2026-12-01T00:00:00Z",
+          },
+        ],
+      }),
+    };
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("ban-ve.pdf"));
+    expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("(1/10)");
+    expect(state.getRnd).toHaveBeenCalledTimes(1);
+    expect(state.listAttachments).not.toHaveBeenCalled();
   });
 });

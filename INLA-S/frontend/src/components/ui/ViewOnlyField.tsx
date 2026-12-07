@@ -76,10 +76,19 @@ export function ViewOnlyField({
 
 type EditableOrViewFieldProps = Omit<ComponentProps<typeof Field>, "readOnly" | "disabled"> & {
   viewOnly?: boolean;
+  /** Dữ liệu chưa tải: shimmer thay giá trị (nhãn + icon giữ nguyên), không có ô nhập; `testId` gắn vào khung bọc. */
+  loading?: boolean;
 };
 
 /** Editable `Field` (label on hover) or `ViewOnlyField` when `viewOnly` — avoids grey disabled inputs on read-only tabs. */
-export function EditableOrViewField({ viewOnly, value, ...rest }: EditableOrViewFieldProps) {
+export function EditableOrViewField({ viewOnly, loading = false, value, ...rest }: EditableOrViewFieldProps) {
+  if (loading) {
+    return (
+      <div className="min-w-0 w-full" data-testid={rest.testId} aria-busy>
+        <ViewOnlyFieldValueLoading label={rest.label} icon={rest.icon} iconKind={rest.iconKind} />
+      </div>
+    );
+  }
   if (viewOnly) {
     return (
       <ViewOnlyField

@@ -218,6 +218,8 @@ export type RndLineDataRow = {
   palletLayers?: number | null;
   palletWrapRounds?: number | null;
   printPlates?: RndPrintPlate[] | null;
+  /** Chỉ GET `…/line-items/{n}/rnd`: file `rnd` đang sống của dòng, mới nhất trước (như `attachments` của Sales). */
+  attachments?: QuotationAttachment[];
 };
 
 /** Một phần tử body `PUT /quotations/{code}/rnd` (openapi `RndLineItemInput`). `false` → server giữ dữ liệu dòng. */

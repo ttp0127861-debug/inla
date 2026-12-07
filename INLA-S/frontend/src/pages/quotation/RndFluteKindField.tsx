@@ -3,6 +3,7 @@ import type { LineItem, QuotationLineItemSales } from "../../api/quotations";
 import { FieldSalesInfoButton } from "../../components/ui/FieldSalesInfoButton";
 import { PrintOnlyFieldLabel } from "../../components/ui/formControlChrome";
 import { resolveFieldIcon } from "../../components/ui/fieldIcons";
+import { ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { salesReferenceForFluteKind } from "../../lib/qaSalesFieldReference";
 
 const editShell =
@@ -17,16 +18,28 @@ type RndFluteKindFieldProps = {
   sales?: QuotationLineItemSales | null;
   line?: LineItem | null;
   onChange?: (value: string) => void;
-  /** `data-testid` của ô nhập; khi chỉ xem gắn vào phần chữ hiển thị (SIT). */
+  /** `data-testid` của ô nhập; khi chỉ xem gắn vào phần chữ hiển thị; khi đang tải gắn vào khung bọc (SIT). */
   testId?: string;
+  /** Dòng đang tải: shimmer thay ô nhập, ⓘ hiện nhưng chưa bấm được (như `QaSalesField`). */
+  loading?: boolean;
 };
 
 const LABEL = "Loại sóng";
 
 /** Loại sóng (BM03) + ⓘ Sales — cùng pattern với `QaMetricSalesField`. */
-export function RndFluteKindField({ value, icon, viewOnly, sales, line, onChange, testId }: RndFluteKindFieldProps) {
+export function RndFluteKindField({ value, icon, viewOnly, sales, line, onChange, testId, loading = false }: RndFluteKindFieldProps) {
   const salesText = salesReferenceForFluteKind(sales, line);
   const resolvedIcon = resolveFieldIcon({ icon, label: LABEL });
+  if (loading) {
+    return (
+      <div className="flex min-w-0 w-full items-center gap-1" data-testid={testId} aria-busy>
+        <div className="min-w-0 flex-1">
+          <ViewOnlyFieldValueLoading label={LABEL} icon={icon} />
+        </div>
+        <FieldSalesInfoButton fieldLabel={LABEL} salesValue={salesText} testId={testId ? `${testId}-info` : undefined} disabled />
+      </div>
+    );
+  }
   const display = value.trim() || "—";
 
   const inner = viewOnly ? (
@@ -37,7 +50,7 @@ export function RndFluteKindField({ value, icon, viewOnly, sales, line, onChange
       <span className="text-base font-medium leading-5 text-[#111827]" data-testid={testId}>
         {display}
       </span>
-      <FieldSalesInfoButton fieldLabel={LABEL} salesValue={salesText} />
+      <FieldSalesInfoButton fieldLabel={LABEL} salesValue={salesText} testId={testId ? `${testId}-info` : undefined} />
     </span>
   ) : (
     <span className={`relative ${editShell}`}>
@@ -51,7 +64,7 @@ export function RndFluteKindField({ value, icon, viewOnly, sales, line, onChange
         data-testid={testId}
         onChange={(event) => onChange?.(event.target.value)}
       />
-      <FieldSalesInfoButton fieldLabel={LABEL} salesValue={salesText} />
+      <FieldSalesInfoButton fieldLabel={LABEL} salesValue={salesText} testId={testId ? `${testId}-info` : undefined} />
     </span>
   );
 

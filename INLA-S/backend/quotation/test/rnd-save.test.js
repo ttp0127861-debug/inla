@@ -11,6 +11,8 @@ let quotationRow;
 let lineNumbers;
 let rndRows; // Map<lineNumber, row DB snake_case>
 let plateRows; // Map<lineNumber, row[] DB>
+let attachmentQueries = [];
+let attachmentRows = [];
 let txns; // mỗi phần tử: mảng câu lệnh của một transaction
 
 db.isDatabaseConfigured = () => true;
@@ -19,6 +21,10 @@ db.query = async (text, params) => {
     return { rows: lineNumbers.map((line_number) => ({ line_number })) };
   }
   const oneLine = /line_number = \$2/.test(text) ? params[1] : null;
+  if (/FROM quotation_attachments/.test(text)) {
+    attachmentQueries.push({ text, params });
+    return { rows: attachmentRows.filter((r) => r.line_number === oneLine) };
+  }
   if (/FROM quotation_line_items_rnd_print_plates/.test(text)) {
     const rows = [...plateRows].flatMap(([line_number, list]) => list.map((r) => ({ line_number, ...r })));
     return { rows: oneLine == null ? rows : rows.filter((r) => r.line_number === oneLine) };
@@ -206,6 +212,8 @@ const ruleCases = [
   ["vòng màng 11", { palletWrapRounds: 11 }, /0–10/],
   ["vòng màng null", { palletWrapRounds: null }, /0–10/],
   ["text không phải chuỗi", { rndNote: { a: 1 } }, /lineItems\[0\]\.rndNote/],
+  ["text có ký tự NUL", { finishGlue: "keo\u0000" }, /lineItems\[0\]\.finishGlue/],
+  ["bảng in có ký tự NUL", { printPlates: [{ plateNo: 1, colorSystem: "Đỏ\u0000" }] }, /printPlates\[0\]\.colorSystem/],
   ["printPlates không phải mảng", { printPlates: "x" }, /lineItems\[0\]\.printPlates/],
   ["8 bảng in", { printPlates: Array.from({ length: 8 }, (_, i) => ({ plateNo: (i % 7) + 1 })) }, /printPlates/],
   ["plateNo 8", { printPlates: [{ plateNo: 8 }] }, /printPlates\[0\]\.plateNo/],
@@ -320,4 +328,33 @@ test("GET …/line-items/{n}/rnd trả printPlates đủ 7 bảng in", async () 
   assert.equal(body.printPlates.length, 7);
   assert.equal(body.printPlates[1].colorSystem, "X");
   assert.equal(body.printPlates[0].colorSystem, null);
+});
+
+test("GET …/line-items/{n}/rnd trả attachments: file rnd đang sống của đúng dòng, mới nhất trước (như Sales)", async () => {
+  attachmentQueries = [];
+  attachmentRows = [
+    { quotation_code: CODE, line_number: 1, section: "rnd", attachment: "b.pdf", object_key: "k/b.pdf", mime_type: "application/pdf", file_size_bytes: "10", uploaded_by: "rnd@example.com", uploaded_at: "2026-01-02" },
+    { quotation_code: CODE, line_number: 1, section: "rnd", attachment: "a.pdf", object_key: "k/a.pdf", mime_type: "application/pdf", file_size_bytes: "5", uploaded_by: "rnd@example.com", uploaded_at: "2026-01-01" },
+    { quotation_code: CODE, line_number: 2, section: "rnd", attachment: "other.pdf", object_key: "k/o.pdf", mime_type: "application/pdf", file_size_bytes: "5", uploaded_by: "rnd@example.com", uploaded_at: "2026-01-03" },
+  ];
+  try {
+    const res = await handler({
+      ...eventFor("R&D", null),
+      pathParameters: { code: CODE, lineNumber: "1" },
+      routeKey: "GET /quotations/{code}/line-items/{lineNumber}/rnd",
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const body = JSON.parse(res.body);
+    assert.deepEqual(body.attachments.map((a) => a.fileName), ["b.pdf", "a.pdf"]);
+    assert.equal(body.attachments[0].storageKey, "k/b.pdf");
+    assert.equal(body.printPlates.length, 7);
+    assert.equal(attachmentQueries.length, 1);
+    const { text, params } = attachmentQueries[0];
+    assert.match(text, /section = 'rnd'::attachment_section_enum/);
+    assert.match(text, /deleted_at IS NULL/);
+    assert.match(text, /ORDER BY uploaded_at DESC, attachment ASC/);
+    assert.deepEqual(params, [CODE, 1]);
+  } finally {
+    attachmentRows = [];
+  }
 });

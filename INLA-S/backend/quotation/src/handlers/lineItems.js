@@ -3,7 +3,7 @@ const { pathParam } = require("../lib/request");
 const { loadQuotationForRead } = require("../services/access");
 const { loadLineItemSales, loadLineItemSalesAttachments, lineItemExists } = require("../services/lineItemSales");
 const { loadLineItemQa } = require("../services/lineItemQa");
-const { loadLineItemRnd } = require("../services/lineItemRnd");
+const { loadLineItemRnd, loadLineItemRndAttachments } = require("../services/lineItemRnd");
 const {
   parseQuotationCodeParam,
   parseLineNumberPathParam,
@@ -72,7 +72,11 @@ async function getRnd(event) {
     return fail(404, "NOT_FOUND", "Line item not found.");
   }
 
-  return json(200, await loadLineItemRnd(code, lineNumber));
+  const [rnd, attachments] = await Promise.all([
+    loadLineItemRnd(code, lineNumber),
+    loadLineItemRndAttachments(code, lineNumber),
+  ]);
+  return json(200, { ...rnd, attachments });
 }
 
 module.exports = { getSales, getQa, getRnd };

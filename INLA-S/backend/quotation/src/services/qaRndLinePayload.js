@@ -249,6 +249,8 @@ function parseRndInteger(item, key, index) {
 function parseRndText(value, index, key) {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string" && typeof value !== "number") throw invalidRnd(index, key);
+  // Cột `text` của Postgres không chứa được NUL: 400 thay vì lỗi DB 500.
+  if (String(value).includes("\u0000")) throw invalidRnd(index, key);
   const text = String(value).trim();
   return text || null;
 }
