@@ -44,4 +44,4 @@ Then zip `src/`, `node_modules/`, and `package.json`.
 
 ## API spec
 
-See [`openapi.yaml`](./openapi.yaml). Aggregated backend spec: `backend/api-spec.yaml` (not edited from this module).
+See [`openapi.yaml`](./openapi.yaml), the only API contract of this module (no aggregated backend spec).

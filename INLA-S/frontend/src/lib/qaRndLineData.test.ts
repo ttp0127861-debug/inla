@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LineItem, QaLineDataRow } from "../api/quotations";
+import type { QuotationDetailResponse } from "../api/quotations";
 import {
+  buildQaLineState,
   composeQaLinePayload,
   emptyRunPaperStructure,
   qaLineError,
@@ -209,5 +211,53 @@ describe("ⓘ tham chiếu Sales", () => {
 
   it("tóm tắt kết cấu cho biên bản PTDSP", () => {
     expect(qaPaperStructureSummary(structure(2), 2)).toBe("Lớp 1: K1 150 · Lớp 2: K2 150");
+  });
+});
+
+describe("TC chống thấm đọc số như Sales BM02 (strictDecimal)", () => {
+  it.each([["1a"], ["1.2.3"], ["-5"], ["1e3"], [" "]])("«%s» → lỗi TC", (tc) => {
+    expect(qaLineError(validRow({ runMoistureResistanceTc: tc }))).toBe("Dòng 1 — Nhập TC chống thấm (lớn hơn 0)");
+  });
+
+  it("dấu phẩy thập phân hợp lệ và gửi dạng số", () => {
+    const row = validRow({ runMoistureResistanceTc: "1,5" });
+    expect(qaLineError(row)).toBeNull();
+    expect(qaLinePayloadToApiRow(row).runMoistureResistanceTc).toBe(1.5);
+  });
+});
+
+describe("buildQaLineState (nguồn của biên bản PTDSP)", () => {
+  it("đọc field QA mới từ qaData, không lấy giá trị Sales khi dòng đã có QA", () => {
+    const detail = {
+      quotation: { code: "Q" },
+      lineItems: [{ lineNumber: 1, layerCount: 3, compressionStrengthNote: "Sales nén", productWeightG: 999 }],
+      tasks: [],
+      qaData: {
+        qaLineData: [
+          {
+            lineNumber: 1,
+            runBurstStandard: "8",
+            runCompressionStandard: "350",
+            runWeightLimitStandard: "420",
+            runEdgeCrushStandard: "6.5",
+            runSlipAngleStandard: "30",
+            runMoistureResistance: "Chống thấm 2 mặt",
+            runMoistureResistanceTc: 140,
+            runQaNote: "ghi chú QA",
+            runPaperStructures: [{ paperTypes: ["K", "M", "K"], basisWeights: ["150", "115", "135"] }],
+          },
+        ],
+      },
+    } as unknown as QuotationDetailResponse;
+    const [row] = buildQaLineState(detail);
+    expect(row).toMatchObject({
+      runCompressionStandard: "350",
+      runWeightLimitStandard: "420",
+      runEdgeCrushStandard: "6.5",
+      runSlipAngleStandard: "30",
+      runMoistureResistanceTc: "140",
+      runQaNote: "ghi chú QA",
+    });
+    expect(row.runPaperStructures[0].paperTypes.slice(0, 3)).toEqual(["K", "M", "K"]);
   });
 });

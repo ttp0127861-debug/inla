@@ -128,4 +128,4 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 
 ## Terraform handoff (PR2 + task inbox)
 
-After merge: refresh aggregated API spec from module `openapi.yaml` (`backend/scripts/merge-api-spec.mjs` or repo sync). Terraform: quotation attachment routes are list/confirm/delete only; S3 presign lives on **`backend/s3`**.
+Module `openapi.yaml` is the only API contract (no aggregated backend spec). Terraform: quotation attachment routes are list/confirm/delete only; S3 presign lives on **`backend/s3`**.

@@ -12,7 +12,10 @@ const state = vi.hoisted(() => ({
   groups: ["QA"] as string[],
   detail: {} as unknown,
   qaRow: {} as unknown,
+  /** QA đã lưu theo dòng (khác dòng 1); thiếu → `qaRow`. */
+  qaByLine: {} as Record<number, unknown>,
   saveQa: vi.fn(),
+  getSales: vi.fn(),
   getQa: vi.fn(),
   putLineQa: vi.fn(),
   getQuotation: vi.fn(),
@@ -22,15 +25,7 @@ vi.mock("../../api/quotations", async (original) => ({
   ...(await original<typeof import("../../api/quotations")>()),
   getQuotationLineItemQa: state.getQa,
   getQuotationLineItemRnd: vi.fn(async () => ({ lineNumber: 1 })),
-  getQuotationLineItemSales: vi.fn(async () => ({
-    lineNumber: 1,
-    attachments: [],
-    paperStructure1: "Kraft 150",
-    paperStructure2: "Sóng B 115",
-    paperStructure3: "Test 135",
-    moistureResistance: "Chống thấm 2 mặt",
-    moistureResistanceTc: 140,
-  })),
+  getQuotationLineItemSales: state.getSales,
   listAttachments: vi.fn(async () => ({
     attachments: [
       { id: "1:qa:qa-cu.pdf", fileName: "qa-cu.pdf", section: "qa", lineNumber: 1, uploadedBy: "qa@b.vn", uploadedAt: "2026-12-01T00:00:00Z" },
@@ -73,9 +68,21 @@ function detail(): QuotationDetailResponse {
   } as unknown as QuotationDetailResponse;
 }
 
-function savedQa(sets = 1): QaLineDataRow {
+function salesOf(lineNumber: number) {
   return {
-    lineNumber: 1,
+    lineNumber,
+    attachments: [],
+    paperStructure1: "Kraft 150",
+    paperStructure2: "Sóng B 115",
+    paperStructure3: "Test 135",
+    moistureResistance: "Chống thấm 2 mặt",
+    moistureResistanceTc: 140,
+  };
+}
+
+function savedQa(sets = 1, lineNumber = 1): QaLineDataRow {
+  return {
+    lineNumber,
     runBurstStandard: "8",
     runCompressionStandard: "350",
     runMoistureResistance: "Chống thấm 2 mặt",
@@ -94,6 +101,26 @@ async function openLine() {
   });
   fireEvent.click(screen.getByRole("button", { name: /Phân tích QA/ }));
   await waitFor(() => expect(screen.queryByDisplayValue("8") ?? screen.queryAllByText("8")[0] ?? null).not.toBeNull());
+}
+
+/** Báo giá 2 dòng: dòng 2 năm lớp, chưa mở. */
+function twoLineDetail(): QuotationDetailResponse {
+  const d = detail();
+  d.lineItems = [
+    ...d.lineItems,
+    { lineNumber: 2, itemName: "Thùng B", fluteType: "C", quantity: 50, layerCount: 5 },
+  ] as QuotationDetailResponse["lineItems"];
+  return d;
+}
+
+/** QA đã lưu hợp lệ cho dòng 5 lớp. */
+function savedQa5(lineNumber = 2): QaLineDataRow {
+  return {
+    ...savedQa(1, lineNumber),
+    runPaperStructures: [
+      { paperTypes: ["K", "M", "K", "M", "K", "", ""], basisWeights: ["150", "115", "135", "115", "150", "", ""] },
+    ],
+  };
 }
 
 const saveButton = () => screen.getByRole("button", { name: /^lưu$/i });
@@ -117,7 +144,10 @@ describe("form QA (QUO-06)", () => {
     state.detail = detail();
     state.qaRow = savedQa();
     state.getQa.mockReset();
-    state.getQa.mockImplementation(async () => state.qaRow);
+    state.qaByLine = {};
+    state.getQa.mockImplementation(async (_code: string, n: number) => state.qaByLine[n] ?? state.qaRow);
+    state.getSales.mockReset();
+    state.getSales.mockImplementation(async (_code: string, n: number) => salesOf(n));
     state.putLineQa.mockReset();
     state.saveQa.mockReset();
     // Server trả dữ liệu đã lưu của các dòng gửi `includesQaDetail: true`.
@@ -153,10 +183,89 @@ describe("form QA (QUO-06)", () => {
     expect(body).not.toHaveProperty("runFacePaperType");
   });
 
-  it("thiếu dữ liệu bắt buộc → Lưu tắt", async () => {
+  it("thiếu dữ liệu bắt buộc → Lưu vẫn bật; bấm Lưu hiện lỗi, không gọi PUT", async () => {
     await openLine();
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
     fireEvent.change(screen.getByLabelText("Nén"), { target: { value: " " } });
-    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toBeEnabled();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByText(/Dòng 1 — Nhập Nén/)).toBeInTheDocument());
+    expect(state.saveQa).not.toHaveBeenCalled();
+  });
+
+  it("TC chống thấm đọc số như Sales: «1a» bị chặn, «1,5» gửi 1.5", async () => {
+    await openLine();
+    fireEvent.change(screen.getByLabelText("TC chống thấm"), { target: { value: "1a" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByText(/Dòng 1 — Nhập TC chống thấm \(lớn hơn 0\)/)).toBeInTheDocument());
+    expect(state.saveQa).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("TC chống thấm"), { target: { value: "1,5" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.saveQa).toHaveBeenCalledTimes(1));
+    expect(sentLine(1).runMoistureResistanceTc).toBe(1.5);
+  });
+
+  it("có ô Trọng lượng, Nén cạnh, Góc trượt, Ghi chú và gửi chúng khi Lưu", async () => {
+    await openLine();
+    fireEvent.change(screen.getByLabelText("Trọng lượng"), { target: { value: "420" } });
+    fireEvent.change(screen.getByLabelText("Nén cạnh"), { target: { value: "6.5" } });
+    fireEvent.change(screen.getByLabelText("Góc trượt"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Ghi chú"), { target: { value: "ghi chú QA" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.saveQa).toHaveBeenCalledTimes(1));
+    const body = sentLine(1);
+    expect(body.runWeightLimitStandard).toBe("420");
+    expect(body.runEdgeCrushStandard).toBe("6.5");
+    expect(body.runSlipAngleStandard).toBe("30");
+    expect(body.runQaNote).toBe("ghi chú QA");
+  });
+
+  it("Lưu thành công → Lưu tắt lại", async () => {
+    await openLine();
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.getQuotation).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saveButton()).toBeDisabled());
+  });
+
+  it("Lưu tự tải dòng chưa mở (GET Sales + QA), kiểm hợp lệ rồi mới PUT", async () => {
+    state.detail = twoLineDetail();
+    state.qaByLine = { 2: savedQa5() };
+    await openLine();
+    expect(state.getQa.mock.calls.some(([, n]) => n === 2)).toBe(false);
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.saveQa).toHaveBeenCalledTimes(1));
+    expect(state.getSales.mock.calls.some(([, n]) => n === 2)).toBe(true);
+    expect(state.getQa.mock.calls.some(([, n]) => n === 2)).toBe(true);
+    const body = state.saveQa.mock.calls[0][1] as QaSaveRequest;
+    expect(body.lineItems.map((l) => [l.lineNumber, l.includesQaDetail])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+  });
+
+  it("dòng chưa mở không hợp lệ (chưa có QA, prefill chưa đủ) → hiện lỗi dòng đó, không PUT", async () => {
+    state.detail = twoLineDetail();
+    state.qaByLine = { 2: { lineNumber: 2 } };
+    await openLine();
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByText(/Dòng 2 — /)).toBeInTheDocument());
+    expect(state.saveQa).not.toHaveBeenCalled();
+  });
+
+  it("không tải được dòng chưa mở → báo lỗi, không PUT", async () => {
+    state.detail = twoLineDetail();
+    state.getQa.mockImplementation(async (_code: string, n: number) => {
+      if (n === 2) throw new Error("mạng lỗi");
+      return state.qaRow;
+    });
+    await openLine();
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByText(/Không tải được dữ liệu QA dòng 2/)).toBeInTheDocument());
+    expect(state.saveQa).not.toHaveBeenCalled();
   });
 
   it("hiện N cột lớp giấy cho mỗi kết cấu", async () => {
@@ -206,13 +315,9 @@ describe("form QA (QUO-06)", () => {
     expect(sentLine(1).runMoistureResistanceTc).toBeNull();
   });
 
-  it("một lần PUT /qa gửi mọi dòng: dòng dirty true kèm field, dòng chưa mở false; không gọi route theo dòng", async () => {
-    const twoLines = detail();
-    twoLines.lineItems = [
-      ...twoLines.lineItems,
-      { lineNumber: 2, itemName: "Thùng B", fluteType: "C", quantity: 50, layerCount: 5 },
-    ] as QuotationDetailResponse["lineItems"];
-    state.detail = twoLines;
+  it("một lần PUT /qa gửi mọi dòng: dòng dirty true kèm field, dòng không đổi false; không gọi route theo dòng", async () => {
+    state.detail = twoLineDetail();
+    state.qaByLine = { 2: savedQa5() };
     await openLine();
     fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
     fireEvent.click(saveButton());

@@ -543,7 +543,7 @@ export function mergeLineSalesDetailIntoRow(
   };
 }
 
-function isRequiredText(raw: string): boolean {
+export function isRequiredText(raw: string): boolean {
   return raw.trim().length > 0;
 }
 
@@ -733,7 +733,7 @@ function strictInt(raw: string): number | null {
 }
 
 /** Số thập phân không dấu, chặt; dấu phẩy thành chấm. */
-function strictDecimal(raw: string): number | null {
+export function strictDecimal(raw: string): number | null {
   const t = raw.trim();
   return /^\d+([.,]\d+)?$/.test(t) ? Number(t.replace(",", ".")) : null;
 }

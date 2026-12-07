@@ -802,7 +802,7 @@ function sanitizeKgfInput(raw: string): string {
   return v;
 }
 
-function InputWithInlineSuffix({
+export function InputWithInlineSuffix({
   value,
   suffix,
   disabled,
@@ -870,7 +870,7 @@ function TechNumericInput(props: {
   return <InputWithInlineSuffix {...props} suffix="(kgf/cm²)" mode="text" />;
 }
 
-function Bm02SubSelect({
+export function Bm02SubSelect({
   value,
   options,
   disabled,

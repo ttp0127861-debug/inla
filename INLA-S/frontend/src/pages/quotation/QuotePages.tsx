@@ -64,7 +64,6 @@ import {
   QA_BURST_COMPRESSION_UNIT,
   QA_COMPRESSION_UNIT,
   QA_EDGE_CRUSH_UNIT,
-  QA_MOISTURE_TC_UNIT,
   QA_SLIP_ANGLE_UNIT,
   QA_WEIGHT_UNIT,
   QaMetricSalesField,
@@ -72,7 +71,9 @@ import {
 import { QaSalesField } from "./qaRndFieldChrome";
 import { FieldSalesInfoButton } from "../../components/ui/FieldSalesInfoButton";
 import { MOISTURE_RESISTANCE_NONE, MOISTURE_RESISTANCE_OPTIONS } from "../../lib/bm02ProductionOptions";
-import { salesReferenceForPaperStructures } from "../../lib/qaSalesFieldReference";
+import { salesReferenceForPaperStructures, salesReferenceForQaField } from "../../lib/qaSalesFieldReference";
+import { Bm02SubSelect, InputWithInlineSuffix } from "./Bm02LineItemsView";
+import { PrintOnlyFieldLabel } from "../../components/ui/formControlChrome";
 import { RndFluteKindField } from "./RndFluteKindField";
 import { PalletDiagramBlock } from "./PalletDiagramBlock";
 import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, qaRndNestedSectionToggleClass } from "./quoteQaShared";
@@ -156,7 +157,7 @@ function formatDateTime(iso: string): string {
 function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: string }) {
   const toneClass =
     tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
-  return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
+  return <p className={`mb-4 whitespace-pre-line rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
 }
 
 type ListFilters = {
@@ -481,6 +482,71 @@ function QaRunPaperStructures({
   );
 }
 
+/** Chống thấm + TC: cùng control Sales BM02 (`Bm02SubSelect`, `InputWithInlineSuffix` đơn vị s), kèm ⓘ giá trị Sales. */
+function QaMoistureFields({
+  sales,
+  line,
+  disabled,
+  moisture,
+  tc,
+  onPatch,
+}: {
+  sales?: QuotationLineItemSales | null;
+  line?: import("../../api/quotations").LineItem | null;
+  disabled: boolean;
+  moisture: string;
+  tc: string;
+  onPatch: (patch: Partial<QaLinePayload>) => void;
+}) {
+  const salesText = salesReferenceForQaField("runMoistureResistance", sales, line);
+  const none = moisture === MOISTURE_RESISTANCE_NONE;
+  const iconBox = (
+    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-[#6b7280]" aria-hidden>
+      {qaIcons.water}
+    </span>
+  );
+  return (
+    <>
+      <div className="form-field w-full text-left">
+        <PrintOnlyFieldLabel label="Chống thấm" />
+        <span className="flex w-full max-w-[16rem] items-center gap-1.5">
+          {iconBox}
+          <span className="min-w-0 flex-1">
+            <Bm02SubSelect
+              ariaLabel="Chống thấm"
+              value={moisture}
+              options={MOISTURE_RESISTANCE_OPTIONS}
+              includeEmptyOption={false}
+              disabled={disabled}
+              onChange={(v) =>
+                onPatch(v === MOISTURE_RESISTANCE_NONE ? { runMoistureResistance: v, runMoistureResistanceTc: "" } : { runMoistureResistance: v })
+              }
+            />
+          </span>
+          <FieldSalesInfoButton fieldLabel="Chống thấm" salesValue={salesText} valueUnitSuffix="" />
+        </span>
+      </div>
+      <div className="form-field w-full text-left">
+        <PrintOnlyFieldLabel label="TC chống thấm" />
+        <span className="flex w-full max-w-[12rem] items-center gap-1.5">
+          {iconBox}
+          <span className="min-w-0 flex-1">
+            <InputWithInlineSuffix
+              suffix="s"
+              ariaLabel="TC chống thấm"
+              value={none ? "" : tc}
+              disabled={disabled || none}
+              mode="text"
+              onChange={(v) => onPatch({ runMoistureResistanceTc: v })}
+            />
+          </span>
+          <FieldSalesInfoButton fieldLabel="TC chống thấm" salesValue={salesText} valueUnitSuffix="" />
+        </span>
+      </div>
+    </>
+  );
+}
+
 function QaLineFieldsBody({
   row,
   disabled,
@@ -575,51 +641,14 @@ function QaLineFieldsBody({
                 value={row.runSlipAngleStandard}
                 onChange={(v) => onPatch({ runSlipAngleStandard: v })}
               />
-              <QaSalesField
-                fieldKey="runMoistureResistance"
+              <QaMoistureFields
                 sales={sales}
                 line={line}
-                viewOnly={disabled}
-                label="Chống thấm"
-                icon={qaIcons.water}
-                as="select"
-                options={[...MOISTURE_RESISTANCE_OPTIONS]}
-                required
-                requiredInside
-                labelOnHover={false}
-                value={row.runMoistureResistance}
-                onChange={(v) =>
-                  onPatch(v === MOISTURE_RESISTANCE_NONE ? { runMoistureResistance: v, runMoistureResistanceTc: "" } : { runMoistureResistance: v })
-                }
+                disabled={disabled}
+                moisture={row.runMoistureResistance}
+                tc={row.runMoistureResistanceTc}
+                onPatch={onPatch}
               />
-              {row.runMoistureResistance === MOISTURE_RESISTANCE_NONE ? (
-                <QaMetricSalesField
-                  fieldKey="runMoistureResistance"
-                  sales={sales}
-                  line={line}
-                  viewOnly
-                  label="TC chống thấm"
-                  icon={qaIcons.water}
-                  unitSuffix={QA_MOISTURE_TC_UNIT}
-                  salesUnitSuffix=""
-                  value=""
-                />
-              ) : (
-                <QaMetricSalesField
-                  fieldKey="runMoistureResistance"
-                  sales={sales}
-                  line={line}
-                  viewOnly={disabled}
-                  label="TC chống thấm"
-                  icon={qaIcons.water}
-                  required
-                  requiredInside
-                  unitSuffix={QA_MOISTURE_TC_UNIT}
-                  salesUnitSuffix=""
-                  value={row.runMoistureResistanceTc}
-                  onChange={(v) => onPatch({ runMoistureResistanceTc: v })}
-                />
-              )}
             </div>
             <QaSalesField
               fieldKey="runQaNote"
@@ -1461,13 +1490,9 @@ function QuoteQaPageBody() {
       return saved !== undefined && qaLineSignature(row) !== saved;
     })
     .map((row) => row.lineNumber);
-  const dirtyQaRows = qaLineRows.filter((row) => dirtyQaLines.includes(row.lineNumber));
-  // QA chỉ lưu khi có dòng khác bản đã lưu và mọi dòng đó qua luật QA (cùng luật backend).
+  // Lưu QA bật khi có dòng khác bản đã lưu. Luật QA kiểm lúc bấm Lưu trên MỌI dòng (`prepareQaSave`).
   // Dòng chỉ dirty khi đã biết bản đã lưu (GET theo dòng xong), nên không cần cờ hỗ trợ route.
-  const canPersistQa =
-    canEditQa &&
-    dirtyQaLines.length > 0 &&
-    validateQaLines(dirtyQaRows).length === 0;
+  const canPersistQa = canEditQa && dirtyQaLines.length > 0;
   const canPersistRnd =
     canEditRnd &&
     (rndPersistOk || serverSupportsPerLineRndFetch()) &&
@@ -1494,12 +1519,89 @@ function QuoteQaPageBody() {
     return fresh;
   };
 
-  const persistQaAndRnd = async (): Promise<typeof detail> => {
+  /** Dòng QA chưa tải lúc bấm Lưu: GET Sales (nếu cần) + GET QA, dựng như khi mở dòng (đã lưu + prefill ô trống). */
+  const loadQaLineForSave = async (lineNumber: number) => {
+    const base = lines.find((l) => l.lineNumber === lineNumber);
+    if (!base) throw new Error(`Không tìm thấy dòng ${lineNumber}.`);
+    const rawItem = detail.lineItems?.find((l) => l.lineNumber === lineNumber);
+    const hasNested = rawItem != null && isNestedQuotationLineItem(rawItem);
+    let lineForQa = base;
+    const cachedSales = peekQuotationLineSales(code, lineNumber);
+    if (cachedSales) {
+      lineForQa = mergeSalesDetailIntoLineItem(base, cachedSales);
+    } else if (!hasNested) {
+      const sales = await fetchQuotationLineSalesCached(code, lineNumber);
+      setSalesByLine((prev) => ({ ...prev, [lineNumber]: sales }));
+      lineForQa = mergeSalesDetailIntoLineItem(base, sales);
+    }
+    const api = await fetchQuotationLineQaCached(code, lineNumber);
+    return {
+      row: composeQaLinePayload(lineForQa, api),
+      saved: qaLineSignature(qaSavedLinePayload(lineForQa, api)),
+    };
+  };
+
+  /**
+   * Trước khi lưu QA: tải mọi dòng chưa mở, rồi kiểm luật QA trên MỌI dòng (giá trị prefill tính là dữ liệu thật).
+   * Trả về dòng + danh sách dòng dirty để PUT, hoặc `errors` (không PUT).
+   */
+  const prepareQaSave = async (): Promise<
+    { rows: QaLinePayload[]; dirty: number[]; errors?: undefined } | { errors: string[] }
+  > => {
+    let rows = qaLineRows;
+    const savedSigs = { ...qaSavedSignatures };
+    const missing = rows.filter((row) => savedSigs[row.lineNumber] === undefined).map((row) => row.lineNumber);
+    for (let index = 0; index < missing.length; index += 4) {
+      const batch = missing.slice(index, index + 4);
+      const loaded = await Promise.all(
+        batch.map(async (lineNumber) => {
+          try {
+            return { ok: true as const, lineNumber, ...(await loadQaLineForSave(lineNumber)) };
+          } catch (loadError: unknown) {
+            return { ok: false as const, lineNumber, loadError: `Không tải được dữ liệu QA dòng ${lineNumber}: ${quotationsErrorMessage(loadError)}` };
+          }
+        }),
+      );
+      const loadErrors: string[] = [];
+      for (const item of loaded) {
+        if (!item.ok) {
+          loadErrors.push(item.loadError);
+          continue;
+        }
+        rows = patchQaLine(rows, item.lineNumber, item.row);
+        savedSigs[item.lineNumber] = item.saved;
+      }
+      if (loadErrors.length > 0) return { errors: loadErrors };
+    }
+    if (missing.length > 0) {
+      setQaLineRows(rows);
+      setQaSavedSignatures(savedSigs);
+    }
+    const errors = validateQaLines(rows);
+    if (errors.length > 0) return { errors };
+    const dirty = rows
+      .filter((row) => savedSigs[row.lineNumber] !== undefined && qaLineSignature(row) !== savedSigs[row.lineNumber])
+      .map((row) => row.lineNumber);
+    return { rows, dirty };
+  };
+
+  const persistQaAndRnd = async (qa?: { rows: QaLinePayload[]; dirty: number[] }): Promise<typeof detail> => {
     let next = detail;
-    if (canPersistQa) {
+    if (canPersistQa && qa && qa.dirty.length > 0) {
       // Một lần PUT cho mọi dòng: dòng dirty gửi đủ field, dòng khác `includesQaDetail: false` (server giữ nguyên).
-      const saved = await saveQuotationQa(code, qaSaveBody(qaLineRows, dirtyQaLines));
+      const saved = await saveQuotationQa(code, qaSaveBody(qa.rows, qa.dirty));
       for (const row of saved.lineItems) primeQuotationLineQaCache(code, row.lineNumber, row);
+      // Bản đã lưu = response: hết dirty ngay, kể cả khi detail mới chưa dựng lại form.
+      const savedRows = saved.lineItems.flatMap((row) => {
+        const base = lines.find((l) => l.lineNumber === row.lineNumber);
+        return base ? [qaSavedLinePayload(base, row)] : [];
+      });
+      setQaLineRows((prev) => savedRows.reduce((acc, row) => patchQaLine(acc, row.lineNumber, row), prev));
+      setQaSavedSignatures((prev) => {
+        const out = { ...prev };
+        for (const row of savedRows) out[row.lineNumber] = qaLineSignature(row);
+        return out;
+      });
       // Detail mới → form dựng lại từ cache vừa ghi, hết dirty (không GET lại từng dòng).
       next = await getQuotation(code);
     }
@@ -1530,7 +1632,16 @@ function QuoteQaPageBody() {
     setPending(true);
     setError(null);
     try {
-      let next = await persistQaAndRnd();
+      let qa: { rows: QaLinePayload[]; dirty: number[] } | undefined;
+      if (canPersistQa) {
+        const prepared = await prepareQaSave();
+        if (prepared.errors) {
+          setError(prepared.errors.join("\n"));
+          return;
+        }
+        qa = prepared;
+      }
+      let next = await persistQaAndRnd(qa);
       const savedMinutes = await persistMinutes();
       applyDetail(savedMinutes ? { ...next, developmentMinutes: savedMinutes } : next);
     } catch (saveError: unknown) {

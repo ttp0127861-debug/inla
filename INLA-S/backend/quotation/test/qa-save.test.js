@@ -330,6 +330,48 @@ test("dòng 7 lớp: cần đủ 7 lớp; dòng chưa có số lớp hợp lệ 
   assert.match(res.body, /Số lớp/);
 });
 
+const layersStructure = (n) => ({
+  paperTypes: Array.from({ length: n }, (_, i) => `K${i + 1}`),
+  basisWeights: Array.from({ length: n }, () => "150"),
+});
+
+for (const n of [2, 5]) {
+  test(`dòng ${n} lớp: đủ ${n} lớp → 200 và lưu đúng ${n} lớp; thiếu lớp ${n} hoặc dư lớp ${n + 1} → 400`, async () => {
+    layerCounts.set(1, n);
+    let res = await putQa(eventFor("QA", { lineItems: [validLine(1, { runPaperStructures: [layersStructure(n)] }), skip(2)] }));
+    assert.equal(res.statusCode, 200);
+    const saved = JSON.parse(updates()[0].params[paramIdx("runPaperStructures")]);
+    assert.equal(saved[0].paperTypes.filter(Boolean).length, n);
+
+    txns = [];
+    const short = layersStructure(n);
+    short.paperTypes[n - 1] = "";
+    res = await putQa(eventFor("QA", { lineItems: [validLine(1, { runPaperStructures: [short] }), skip(2)] }));
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body, new RegExp(`lớp ${n}: nhập loại giấy`));
+
+    const extra = layersStructure(n + 1);
+    res = await putQa(eventFor("QA", { lineItems: [validLine(1, { runPaperStructures: [extra] }), skip(2)] }));
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body, new RegExp(`lớp ${n + 1}: phải để trống \\(dòng có ${n} lớp\\)`));
+    assert.equal(txns.length, 0);
+  });
+}
+
+test("5 kết cấu giấy qua PUT → 200, lưu đủ 5; 6 kết cấu → 400", async () => {
+  const five = Array.from({ length: 5 }, () => layersStructure(3));
+  let res = await putQa(eventFor("QA", { lineItems: [validLine(1, { runPaperStructures: five }), skip(2)] }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(updates()[0].params[paramIdx("runPaperStructures")]).length, 5);
+  const body = JSON.parse(res.body);
+  assert.equal(body.lineItems[0].runPaperStructures.length, 5);
+
+  txns = [];
+  res = await putQa(eventFor("QA", { lineItems: [validLine(1, { runPaperStructures: [...five, layersStructure(3)] }), skip(2)] }));
+  assert.equal(res.statusCode, 400);
+  assert.equal(txns.length, 0);
+});
+
 test("dòng có số lớp chưa hợp lệ nhưng gửi includesQaDetail false → không chặn lưu dòng khác", async () => {
   layerCounts.set(2, null);
   const res = await putQa(eventFor("QA", { lineItems: [validLine(1), skip(2)] }));

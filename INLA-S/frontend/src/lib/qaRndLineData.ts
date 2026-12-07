@@ -10,6 +10,7 @@ import type {
 import { isPalletCartonsPerLayer, isPalletLayerCount, isPalletWrapRounds } from "./palletDiagram";
 import { resolvedLineItems } from "./lineItems";
 import { MOISTURE_RESISTANCE_NONE, MOISTURE_RESISTANCE_OPTIONS } from "./bm02ProductionOptions";
+import { isRequiredText, strictDecimal } from "./bm02LineItems";
 import { shouldAttemptPerLineQaFetch } from "./quotationLineQaCache";
 import { shouldAttemptPerLineRndFetch } from "./quotationLineRndCache";
 
@@ -322,11 +323,11 @@ export function rndLineCostsByLine(detail: QuotationDetailResponse): RndLineCost
   return out;
 }
 
-function positiveNumber(text: string): boolean {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  const n = Number(trimmed);
-  return Number.isFinite(n) && n > 0;
+/** TC chống thấm: cùng cách đọc số với Sales BM02 (`isRequiredText` + `strictDecimal`, dấu phẩy thành chấm). */
+function positiveTc(text: string): boolean {
+  if (!isRequiredText(text)) return false;
+  const n = strictDecimal(text);
+  return n != null && n > 0;
 }
 
 /**
@@ -343,7 +344,7 @@ export function qaLineError(row: QaLinePayload): string | null {
   if (!(MOISTURE_RESISTANCE_OPTIONS as readonly string[]).includes(moisture)) return `Dòng ${n} — Chống thấm không hợp lệ`;
   if (moisture === MOISTURE_RESISTANCE_NONE) {
     if (row.runMoistureResistanceTc.trim()) return `Dòng ${n} — TC chống thấm phải để trống khi Không chống thấm`;
-  } else if (!positiveNumber(row.runMoistureResistanceTc)) {
+  } else if (!positiveTc(row.runMoistureResistanceTc)) {
     return `Dòng ${n} — Nhập TC chống thấm (lớn hơn 0)`;
   }
   const sets = row.runPaperStructures;
@@ -413,8 +414,7 @@ export function mergeRndLinePayloadFromPerLineGet(row: RndLinePayload, api: RndL
 export function qaLinePayloadToApiRow(row: QaLinePayload): QaLineDataRow {
   const layers = qaLayerCount(row.layerCount) ?? PAPER_LAYER_COUNT;
   const moisture = row.runMoistureResistance.trim();
-  const tcText = row.runMoistureResistanceTc.trim();
-  const tc = moisture === MOISTURE_RESISTANCE_NONE || !tcText ? null : Number(tcText);
+  const tc = moisture === MOISTURE_RESISTANCE_NONE ? null : strictDecimal(row.runMoistureResistanceTc);
   return {
     lineNumber: row.lineNumber,
     runBurstStandard: row.runBurstStandard.trim() || null,
@@ -423,7 +423,7 @@ export function qaLinePayloadToApiRow(row: QaLinePayload): QaLineDataRow {
     runEdgeCrushStandard: row.runEdgeCrushStandard.trim() || null,
     runSlipAngleStandard: row.runSlipAngleStandard.trim() || null,
     runMoistureResistance: moisture || null,
-    runMoistureResistanceTc: tc != null && Number.isFinite(tc) ? tc : null,
+    runMoistureResistanceTc: tc,
     runQaNote: row.runQaNote.trim() || null,
     runPaperStructures: row.runPaperStructures.map((item) => ({
       paperTypes: sevenLayers(item.paperTypes).slice(0, layers).map((value) => value.trim()),
