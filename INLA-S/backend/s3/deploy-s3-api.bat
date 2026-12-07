@@ -2,6 +2,21 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
+rem Always deploy the latest origin/main: update the repo, then run the updated copy of this
+rem script (the block is parsed once, so it is safe even when the pull changes this file).
+rem SKIP_GIT_SYNC=1 deploys the working tree as it is. See scripts\git-sync-main.bat.
+if not defined INLA_GIT_SYNCED (
+    call "%~dp0..\..\scripts\git-sync-main.bat"
+    if errorlevel 1 (
+        echo Deploy stopped: the code could not be updated to the latest origin/main.
+        if /I not "%~1"=="nopause" pause
+        exit /b 1
+    )
+    set "INLA_GIT_SYNCED=1"
+    call "%~f0" %*
+    exit /b
+)
+
 set "MODE=%~1"
 set AWS_PROFILE=inla-admin
 set S3_DIR=%~dp0
