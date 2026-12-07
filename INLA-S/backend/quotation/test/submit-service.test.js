@@ -133,6 +133,11 @@ test("submit draft hợp lệ → trả detail, ghi đủ câu lệnh trong mộ
   assert.ok(texts.some((t) => /INSERT INTO quotation_tasks/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_revisions/.test(t)));
   assert.ok(texts.some((t) => /INSERT INTO quotation_workflow_events/.test(t)));
+  const tasks = txnCalls[0].filter((c) => /INSERT INTO quotation_tasks/.test(c.text));
+  assert.equal(tasks.length, 1, "một task chung QA + R&D");
+  assert.equal(tasks[0].params[2], "qa_rnd_review");
+  assert.equal(tasks[0].params[3], 5);
+  assert.match(tasks[0].text, /'in_progress'/);
   const rev = txnCalls[0].find((c) => /INSERT INTO quotation_revisions/.test(c.text));
   assert.equal(rev.params[3], "REV-01");
 });

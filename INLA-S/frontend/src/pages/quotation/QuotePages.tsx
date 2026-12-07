@@ -1288,8 +1288,6 @@ function QuoteQaPageBody() {
 
   const canEditQa = canEditQaRndForm(detail, user, "QA");
   const canEditRnd = canEditQaRndForm(detail, user, "R&D");
-  const qaTask = detail.tasks.find((t) => t.taskType === "qa_review");
-  const rndTask = detail.tasks.find((t) => t.taskType === "rnd_review");
   const qaPersistOk = serverSupportsQaLinePersist(detail);
   const rndPersistOk = serverSupportsRndLinePersist(detail);
   const qaFormEditable = qaLineFormEditable(detail, canEditQa);
@@ -1342,17 +1340,17 @@ function QuoteQaPageBody() {
     setDirtyRndLines(prune);
   }
 
-  const canPersistQa =
-    canEditQa &&
-    (qaPersistOk || serverSupportsPerLineQaFetch()) &&
-    validateQaLines(qaLineRows).length === 0;
+  // Form QA hợp lệ: R&D cũng cần điều này để hoàn thành, kể cả khi form QA đang khóa với R&D.
+  const qaFormValid = validateQaLines(qaLineRows).length === 0;
+  const canPersistQa = canEditQa && (qaPersistOk || serverSupportsPerLineQaFetch()) && qaFormValid;
   const canPersistRnd =
     canEditRnd &&
     (rndPersistOk || serverSupportsPerLineRndFetch()) &&
     validateRndLines(rndLineRows).length === 0;
   const canSaveMinutes = canEditRnd && minutesReady && minutes != null;
-  const canCompleteQa = canPersistQa && qaTask?.taskStatus === "in_progress";
-  const canCompleteRnd = canPersistRnd && rndTask?.taskStatus === "in_progress";
+  // Một task chung QA + R&D: chỉ R&D hoàn thành. Bật khi báo giá ở qa_rnd_review (trong canEditRnd)
+  // và form QA + R&D hợp lệ; không xét trạng thái task.
+  const canCompleteRnd = canPersistRnd && qaFormValid;
 
   const patchMinutes = (patch: Partial<DevelopmentMinutes>) => setMinutes((prev) => ({ ...(prev ?? {}), ...patch }));
 
@@ -1430,20 +1428,14 @@ function QuoteQaPageBody() {
   };
 
   const complete = async () => {
-    if (!canCompleteQa && !canCompleteRnd) return;
+    if (!canCompleteRnd) return;
     setPending(true);
     setError(null);
     try {
       await persistQaAndRnd();
-      let next = detail;
-      if (canCompleteQa) {
-        next = await completeTask(code, "qa_review");
-      }
-      if (canCompleteRnd) {
-        const savedMinutes = await persistMinutes();
-        next = await completeTask(code, "rnd_review");
-        if (savedMinutes) next = { ...next, developmentMinutes: savedMinutes };
-      }
+      const savedMinutes = await persistMinutes();
+      let next = await completeTask(code, "qa_rnd_review");
+      if (savedMinutes) next = { ...next, developmentMinutes: savedMinutes };
       applyDetail(next);
     } catch (completeError: unknown) {
       setError(quotationsErrorMessage(completeError));
@@ -1585,7 +1577,7 @@ function QuoteQaPageBody() {
         onSave={() => void save()}
         onComplete={() => void complete()}
         canSave={canPersistQa || canPersistRnd || canSaveMinutes}
-        canComplete={Boolean(canCompleteQa || canCompleteRnd)}
+        canComplete={canCompleteRnd}
         pending={pending}
       />
     </Card>

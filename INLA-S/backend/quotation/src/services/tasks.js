@@ -11,15 +11,14 @@ const { assertTaskStage, assertTaskNotCompleted } = require("../lib/workflowLock
 const { quotationCode } = require("../lib/quotationKey");
 
 const STATUS_FOR_TASK = {
-  qa_review: "qa_rnd_review",
-  rnd_review: "qa_rnd_review",
+  qa_rnd_review: "qa_rnd_review",
   executor_consolidation: "executor_consolidation",
   director_review: "director_review",
 };
 
 const ATT_SECTION_BY_TASK = {
-  qa_review: { section: "qa", role: "QA" },
-  rnd_review: { section: "rnd", role: "R&D" },
+  // QA does not upload files: only the R&D section is required on the shared task.
+  qa_rnd_review: { section: "rnd", role: "R&D" },
   executor_consolidation: { section: "executor_consolidation", role: "EXECUTOR" },
 };
 
@@ -90,12 +89,11 @@ async function validateComplete(row, taskType) {
     }
   }
 
-  if (taskType === "qa_review") {
+  // TEMPORARY until the R&D submit flow: completing the shared task checks QA data (no QA
+  // attachment) and R&D data, so consolidation still starts with both filled in.
+  if (taskType === "qa_rnd_review") {
     const qaErr = await validateQaCompleteForQuotation(quotationCode(row));
     if (qaErr) return qaErr;
-  }
-
-  if (taskType === "rnd_review") {
     const rndErr = await validateRndCompleteForQuotation(quotationCode(row));
     if (rndErr) return rndErr;
   }
@@ -179,7 +177,7 @@ async function completeTask(event, row, taskType) {
       ),
     ];
 
-    if (taskType === "qa_review" || taskType === "rnd_review") {
+    if (taskType === "qa_rnd_review") {
       stmts.push(
         txn.query(
           `WITH moved AS (
@@ -187,12 +185,6 @@ async function completeTask(event, row, taskType) {
                workflow_status = 'executor_consolidation'::workflow_status_enum
              WHERE q.quotation_code = $1
                AND q.workflow_status = 'qa_rnd_review'::workflow_status_enum
-               AND NOT EXISTS (
-                 SELECT 1 FROM quotation_tasks t
-                 WHERE t.cycle_id = $3
-                   AND t.task_type IN ('qa_review'::task_type_enum, 'rnd_review'::task_type_enum)
-                   AND t.task_status != 'completed'::task_status_enum
-               )
              RETURNING q.quotation_code AS quotation_code
            ),
            ${nextTaskCte("executor_consolidation", 3, 5)}

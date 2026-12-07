@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AuthUser } from "../auth/cognito";
-import type { WorkflowStatus } from "../api/quotations";
+import type { QuotationDetailResponse, TaskStatus, WorkflowStatus } from "../api/quotations";
 import {
+  canEditQaRndForm,
   canCloneQuotationFromList,
   canDeleteQuotationDraft,
   canViewQuotationDetail,
@@ -232,5 +233,36 @@ describe("quotationDetailLinkForViewer", () => {
 
   it("sends the sales owner of a draft to edit", () => {
     expect(quotationDetailLinkForViewer(code, ownDraft, userWith(["SALES"]))).toBe("/quotations/QUO-260101-963-01/edit");
+  });
+});
+
+function qaRndDetail(status: WorkflowStatus, taskStatus: TaskStatus | null): QuotationDetailResponse {
+  const tasks =
+    taskStatus == null
+      ? []
+      : [{ id: "t1", quotationId: "q1", cycleId: "c1", taskType: "qa_rnd_review" as const, taskStatus }];
+  return { quotation: { workflowStatus: status }, tasks } as unknown as QuotationDetailResponse;
+}
+
+describe("canEditQaRndForm", () => {
+  it("QA và R&D sửa được khi báo giá ở qa_rnd_review, task chung ở trạng thái nào cũng được", () => {
+    for (const taskStatus of ["pending", "in_progress", "completed", null] as const) {
+      expect(canEditQaRndForm(qaRndDetail("qa_rnd_review", taskStatus), userWith(["QA"]), "QA")).toBe(true);
+      expect(canEditQaRndForm(qaRndDetail("qa_rnd_review", taskStatus), userWith(["R&D"]), "R&D")).toBe(true);
+    }
+  });
+
+  it("ngoài qa_rnd_review thì không sửa được", () => {
+    for (const status of ["draft", "executor_consolidation", "director_review", "approved"] as const) {
+      expect(canEditQaRndForm(qaRndDetail(status, "in_progress"), userWith(["QA"]), "QA")).toBe(false);
+      expect(canEditQaRndForm(qaRndDetail(status, "in_progress"), userWith(["R&D"]), "R&D")).toBe(false);
+    }
+  });
+
+  it("sai role hoặc ADMIN thì không sửa được", () => {
+    const detail = qaRndDetail("qa_rnd_review", "in_progress");
+    expect(canEditQaRndForm(detail, userWith(["QA"]), "R&D")).toBe(false);
+    expect(canEditQaRndForm(detail, userWith(["R&D"]), "QA")).toBe(false);
+    expect(canEditQaRndForm(detail, userWith(["ADMIN"]), "QA")).toBe(false);
   });
 });

@@ -73,14 +73,14 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     }
   });
 
-  test("SS-C3 task qa_review (4 giờ) và rnd_review (5 giờ) đều pending, deadline = bắt đầu + số giờ, không có executor_intake", async ({ page }) => {
+  test("SS-C3 một task chung qa_rnd_review (5 giờ) in_progress từ lúc submit, deadline = bắt đầu + số giờ, không có executor_intake", async ({ page }) => {
     const tasks = await openTasksOf(page, code);
-    expect(tasks).toHaveLength(2);
-    const byType = Object.fromEntries(tasks.map((t) => [t.taskType, t]));
-    expect(byType.qa_review?.slaDurationHours).toBe(4);
-    expect(byType.rnd_review?.slaDurationHours).toBe(5);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].taskType).toBe("qa_rnd_review");
+    expect(tasks[0].slaDurationHours).toBe(5);
     for (const t of tasks) {
-      expect(t.taskStatus).toBe("pending");
+      expect(t.taskStatus).toBe("in_progress");
+      expect(t.startedAt, "task bắt đầu ngay khi submit").toBeTruthy();
       expect(t.slaStartedAt, "có mốc bắt đầu SLA").toBeTruthy();
       expect(t.slaDeadlineAt, "có hạn SLA").toBeTruthy();
       const hours = (Date.parse(t.slaDeadlineAt!) - Date.parse(t.slaStartedAt!)) / 3_600_000;

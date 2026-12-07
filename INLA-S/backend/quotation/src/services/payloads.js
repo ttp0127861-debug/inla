@@ -15,7 +15,7 @@ const { quotationCode } = require("../lib/quotationKey");
 const { assertRolePayloadEditable } = require("./rolePayloadGate");
 
 async function updateQa(event, row, data) {
-  const gate = await assertRolePayloadEditable(row, "qa_review");
+  const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
   if (gate) return gate;
   const qc = quotationCode(row);
   const lineNumbers = await fetchLineNumbersOrdered(qc);
@@ -37,7 +37,7 @@ async function updateQa(event, row, data) {
 }
 
 async function updateRnd(event, row, data) {
-  const gate = await assertRolePayloadEditable(row, "rnd_review");
+  const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
   if (gate) return gate;
   const qc = quotationCode(row);
   const lineNumbers = await fetchLineNumbersOrdered(qc);
@@ -110,7 +110,7 @@ async function getDevelopmentMinutesRow(cycleId) {
 }
 
 async function updateDevelopmentMinutes(event, row, data) {
-  const gate = await assertRolePayloadEditable(row, "rnd_review");
+  const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
   if (gate) return gate;
   const qc = quotationCode(row);
   const payloadJson = data.payload === undefined ? null : JSON.stringify(data.payload);

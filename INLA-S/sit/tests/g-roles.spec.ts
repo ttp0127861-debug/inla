@@ -122,12 +122,12 @@ test.describe("G. Quyền theo role trên nháp", () => {
     qa: [
       ["PUT", "/line-items/1/qa", {}],
       ["PUT", "/qa", {}],
-      ["POST", "/tasks/qa_review/start", {}],
+      ["POST", "/tasks/qa_rnd_review/start", {}],
     ],
     rnd: [
       ["PUT", "/line-items/1/rnd", {}],
       ["PUT", "/rnd", {}],
-      ["POST", "/tasks/rnd_review/start", {}],
+      ["POST", "/tasks/qa_rnd_review/start", {}],
     ],
     director: [
       ["POST", "/director/decision", { lines: [{ lineNumber: 1, decision: "approved" }] }],

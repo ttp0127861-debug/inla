@@ -3,7 +3,7 @@ const WORKFLOW_BY_TASK_COMPLETE = {
 };
 
 function taskTypesForStatus(status) {
-  if (status === "qa_rnd_review") return ["qa_review", "rnd_review"];
+  if (status === "qa_rnd_review") return ["qa_rnd_review"];
   if (status === "executor_consolidation") return ["executor_consolidation"];
   if (status === "director_review") return ["director_review"];
   return [];

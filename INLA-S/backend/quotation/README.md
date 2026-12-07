@@ -7,7 +7,7 @@ Node.js ≥ 20 (CommonJS) Lambda for quotation MVP (workflow, tasks, role payloa
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres (same as `backend/db` migrations). |
-| `ATTACHMENTS_ENABLED` | No | Set `true` to enforce ATT-009–011 minimum attachments on QA/R&D/consolidation **complete**. |
+| `ATTACHMENTS_ENABLED` | No | Set `true` to enforce ATT-009–011 minimum attachments on R&D (shared `qa_rnd_review` task) / consolidation **complete**; QA has no attachment minimum. |
 | `S3_LAMBDA_NAME` | No | Name of the `backend/s3` Lambda. Draft delete invokes it asynchronously to remove `quotations/{code}/` objects; unset = objects are left and a warning is logged. |
 
 S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lambda only stores attachment metadata (`POST …/attachments/confirm`, list, soft-delete).
@@ -84,7 +84,8 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 ## QA / R&D per line
 
 - Lazy expand: `GET /quotations/{code}/line-items/{lineNumber}/qa` and `…/rnd` (tables `quotation_line_items_qa` / `quotation_line_items_rnd`, migration **037**).
-- `PUT` the same paths while `qa_review` / `rnd_review` is open (returns saved row).
+- `PUT` the same paths while the quotation is in `qa_rnd_review`, whatever the status of the shared task `qa_rnd_review` (returns saved row).
+- One shared QA + R&D task `qa_rnd_review`, created `in_progress` at submit. Only R&D starts / completes it; completing it moves the quotation to `executor_consolidation` (migration **051**).
 - Bulk `PUT /quotations/{code}/qa` and `…/rnd` remain but are **deprecated** (full `qaLineData` / `rndLineData` arrays).
 - `GET /quotations/{code}` no longer embeds `qaData` / `rndData` — use per-line GET.
 

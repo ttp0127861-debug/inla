@@ -15,12 +15,13 @@ const ACTIVE_WORKFLOW = [
 /** Mirrors `frontend/src/lib/taskInbox.ts` TASKS_BY_ROLE (+ ADMIN all types) */
 const TASKS_BY_ROLE = {
   EXECUTOR: ["executor_consolidation"],
-  QA: ["qa_review"],
-  "R&D": ["rnd_review"],
+  /** QA and R&D both see the shared task; only R&D completes it. */
+  QA: ["qa_rnd_review"],
+  "R&D": ["qa_rnd_review"],
   /** Read-only role: no workflow task. */
   ACCOUNTING: [],
   DIRECTOR: ["director_review"],
-  ADMIN: ["qa_review", "rnd_review", "executor_consolidation", "director_review"],
+  ADMIN: ["qa_rnd_review", "executor_consolidation", "director_review"],
 };
 
 const SLA_STATE_SQL = `
@@ -46,8 +47,7 @@ function inboxTaskTypes(event) {
 /** Task type must match quotation workflow stage (same as completeTask guard). */
 const STAGE_MATCH_SQL = `
   q.workflow_status = CASE t.task_type
-    WHEN 'qa_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
-    WHEN 'rnd_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
+    WHEN 'qa_rnd_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
     WHEN 'executor_consolidation'::task_type_enum THEN 'executor_consolidation'::workflow_status_enum
     WHEN 'director_review'::task_type_enum THEN 'director_review'::workflow_status_enum
   END

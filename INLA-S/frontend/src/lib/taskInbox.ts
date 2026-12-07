@@ -49,8 +49,7 @@ export function workflowPhaseLabel(status: WorkflowStatus): string {
 
 export function taskTabHref(code: string, taskType: TaskType): string {
   const segment: Partial<Record<TaskType, string>> = {
-    qa_review: "qa",
-    rnd_review: "qa",
+    qa_rnd_review: "qa",
     executor_consolidation: "consolidation",
     director_review: "approval",
   };

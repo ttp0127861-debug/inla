@@ -15,7 +15,8 @@ export interface paths {
          * Task inbox (open tasks on active workflow stages)
          * @description Replaces client N+1 (`GET /quotations` + `GET /quotations/{code}` per row).
          *     Returns open tasks (`pending` / `in_progress`) on the **current cycle** for quotations in active workflow stages.
-         *     Task types are scoped by JWT role (ADMIN = all types; SALES = owner quotations, all task types like FE fallback).
+         *     Task types are scoped by JWT role (ADMIN = all types; QA and R&D both get the shared `qa_rnd_review` task;
+         *     SALES = owner quotations, all task types like FE fallback).
          *     `slaAlertState` is computed on read (50% elapsed → `warning`, past deadline → `overdue`).
          *     Sort: overdue → warning → normal, then `slaDeadlineAt` ascending.
          */
@@ -160,7 +161,8 @@ export interface paths {
         get: operations["getQuotationLineItemQa"];
         /**
          * Save QA data for one line (QA)
-         * @description Updates one row on `quotation_line_items_qa` while `qa_review` is open. Body is a single `QuotationLineItemQa`
+         * @description Updates one row on `quotation_line_items_qa` while the quotation is in `qa_rnd_review`, whatever the
+         *     status of the shared task `qa_rnd_review` (409 at any other workflow status). Body is a single `QuotationLineItemQa`
          *     object (`lineNumber` must match the path). Preferred over deprecated `PUT /quotations/{code}/qa`.
          */
         put: operations["putQuotationLineItemQa"];
@@ -189,7 +191,8 @@ export interface paths {
         get: operations["getQuotationLineItemRnd"];
         /**
          * Save R&D scalars for one line (R&D)
-         * @description Updates `quotation_line_items_rnd` while `rnd_review` is open. Does not update print plates.
+         * @description Updates `quotation_line_items_rnd` while the quotation is in `qa_rnd_review`, whatever the status of the
+         *     shared task `qa_rnd_review` (409 at any other workflow status). Does not update print plates.
          *     Preferred over deprecated `PUT /quotations/{code}/rnd`.
          */
         put: operations["putQuotationLineItemRnd"];
@@ -358,7 +361,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start workflow task (matching role) */
+        /**
+         * Start workflow task (matching role)
+         * @description The shared QA + R&D task `qa_rnd_review` is created `in_progress` at Sales submit, so starting it changes
+         *     nothing; only `R&D` may call it (QA gets 403).
+         */
         post: operations["startTask"];
         delete?: never;
         options?: never;
@@ -382,16 +389,19 @@ export interface paths {
          * Complete workflow task (matching role)
          * @description **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
          *
-         *     **QA (`qa_review`):** each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
-         *     entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
-         *     **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
+         *     **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). Temporary rule until the
+         *     R&D submit flow: it checks both QA and R&D data.
          *
-         *     **R&D (`rnd_review`):** each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
-         *     `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
+         *     - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
+         *       entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
+         *       **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
+         *     - R&D: each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
+         *       `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
          *
          *     Consolidation: **unitPrice on every line item** (LIN-07) and `finalQuotationValue`; completing it moves to `director_review`.
-         *     Attachment minimums (QA/R&D/consolidation) apply when `ATTACHMENTS_ENABLED=true`.
-         *     QA+RND → `executor_consolidation` only when both tasks complete (one workflow transition event).
+         *     Attachment minimums apply when `ATTACHMENTS_ENABLED=true`: R&D (`rnd` section) on `qa_rnd_review`, none for QA;
+         *     EXECUTOR on consolidation.
+         *     Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event).
          */
         post: operations["completeTask"];
         delete?: never;
@@ -1441,7 +1451,7 @@ export interface components {
             /** Format: uuid */
             cycleId?: string;
             /** @enum {string} */
-            taskType?: "qa_review" | "rnd_review" | "executor_consolidation" | "director_review";
+            taskType?: "qa_rnd_review" | "executor_consolidation" | "director_review";
             /** @enum {string} */
             taskStatus?: "pending" | "in_progress" | "completed";
             /** Format: date-time */
@@ -1891,7 +1901,7 @@ export interface components {
     };
     parameters: {
         QuotationCode: string;
-        TaskType: "qa_review" | "rnd_review" | "executor_consolidation" | "director_review";
+        TaskType: "qa_rnd_review" | "executor_consolidation" | "director_review";
         Query: string;
         /** @description Partial match on `quotation_code` or customer `name` (living / `quotation_customer_snapshot`). */
         ListQuotationQuery: string;
@@ -1907,7 +1917,7 @@ export interface components {
         /** @description ISO date (YYYY-MM-DD). Default = today (UTC). */
         ReportToDate: string;
         /** @description Filter by workflow task type (department). Used on operations and departments reports. */
-        ReportDepartment: "qa_review" | "rnd_review" | "executor_consolidation" | "director_review";
+        ReportDepartment: "qa_rnd_review" | "executor_consolidation" | "director_review";
     };
     requestBodies: never;
     headers: never;

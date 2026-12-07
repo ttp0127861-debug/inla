@@ -27,8 +27,7 @@ export type CycleType = "new" | "re_submit";
 export type DimensionType = "inner" | "outer";
 
 export type TaskType =
-  | "qa_review"
-  | "rnd_review"
+  | "qa_rnd_review"
   | "executor_consolidation"
   | "accounting_review"
   | "director_review";

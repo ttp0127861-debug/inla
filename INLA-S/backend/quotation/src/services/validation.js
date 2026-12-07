@@ -10,8 +10,7 @@ const WORKFLOW_STATUSES = [
 const BUSINESS_OUTCOMES = ["not_updated", "sent_to_customer", "won", "lost"];
 const CYCLE_TYPES = ["new", "re_submit"];
 const TASK_TYPES = [
-  "qa_review",
-  "rnd_review",
+  "qa_rnd_review",
   "executor_consolidation",
   "director_review",
 ];

@@ -9,8 +9,7 @@ const { NON_DRAFT_READER_ROLES } = require("./access");
 const PERIOD_ANCHOR = "quotationCreatedAt";
 
 const DEPARTMENT_LABELS = {
-  qa_review: "QA",
-  rnd_review: "R&D",
+  qa_rnd_review: "QA / R&D",
   executor_consolidation: "Tổng hợp",
   accounting_review: "Kế toán",
   director_review: "Phê duyệt",
@@ -185,8 +184,7 @@ async function getDepartmentsReport(event, filters) {
        ${taskTypeSql}
      GROUP BY t.task_type
      ORDER BY CASE t.task_type
-       WHEN 'qa_review'::task_type_enum THEN 1
-       WHEN 'rnd_review'::task_type_enum THEN 2
+       WHEN 'qa_rnd_review'::task_type_enum THEN 1
        WHEN 'executor_consolidation'::task_type_enum THEN 3
        WHEN 'accounting_review'::task_type_enum THEN 4
        WHEN 'director_review'::task_type_enum THEN 5

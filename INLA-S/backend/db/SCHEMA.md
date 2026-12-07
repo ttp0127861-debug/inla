@@ -161,7 +161,7 @@ Create Postgres enums (names fixed until renamed in a later migration):
 | `workflow_status_enum` | `draft`, `cancelled`, `executor_intake`, **`qa_rnd_review`**, `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected` | **Workflow State Machine §4** — single gate while QA and R&D run in parallel (not separate `qa_review` / `rnd_review` workflow statuses). |
 | `business_outcome_enum` | `not_updated`, `sent_to_customer`, `won`, `lost` | SYS-04; meaningful when `workflow_status = approved`. |
 | `cycle_type_enum` | `new`, `re_submit` | SYS-05 |
-| `task_type_enum` | `executor_intake`, `qa_review`, `rnd_review`, `executor_consolidation`, `accounting_review`, `director_review` | SLA / permission matrix — **two tasks** under `qa_rnd_review`. |
+| `task_type_enum` | `qa_review` (legacy, no rows since `051`), **`qa_rnd_review`**, `executor_consolidation`, `accounting_review` (history only, `046`), `director_review` | SLA / permission matrix — **one shared task** `qa_rnd_review` for QA and R&D under status `qa_rnd_review` (`051`: `rnd_review` renamed, `qa_review` rows removed). `executor_intake` dropped in `031`. |
 | `task_status_enum` | `pending`, `in_progress`, `completed` | State machine §5 |
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SLA spec §10.1 |
@@ -627,6 +627,8 @@ Index: `quotation_line_director_quotation_code_idx` on `(quotation_code)`. `quot
 
 UNIQUE `(cycle_id, task_type)`.
 
+Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`.
+
 ---
 
 ### 4.15 `quotation_attachments` (minimal — `032`)
@@ -918,6 +920,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 48 | `048_quotation_code_seq_3digits.sql` | `next_quotation_code` returns `QUO-YYMMDD-XXX-NNN`: sequence padded to 3 digits, daily limit 999 (was `01`…`99`). Existing codes are not rewritten. |
 | 49 | `049_drop_quotation_sales_header_fields.sql` | Drop `quotation_sales_data.sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements`: the customer removed the BM02 header from the software. Notes and delivery place stay per line. |
 | 50 | `050_quotation_header_snapshot_naming.sql` | Rename `quotation_customer_images` → `quotation_customer_snapshot`, `quotation_contact_images` → `quotation_contact_snapshot`, `quotation_source_images` → `quotation_source_snapshot` (constraints renamed with them); drop unused `quotation_customer_snapshots` and remove it from `audit.capture_row_change()`. Forward-only. |
+| 51 | `051_merge_qa_rnd_review_task.sql` | One shared task for QA and R&D: cycles with only `qa_review` keep it as the shared row; open quotations in `qa_rnd_review` get their shared task set `in_progress` (completed R&D tasks reopened); all `qa_review` rows deleted; enum value `rnd_review` renamed `qa_rnd_review`. `qa_review` stays as a dead enum value. Forward-only. |
 
 Next migration after `050` (when needed).
 

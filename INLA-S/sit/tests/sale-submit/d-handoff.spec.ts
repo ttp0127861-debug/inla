@@ -14,7 +14,7 @@ import { RUN_TAG, saveDraftButton, submitButton } from "../../lib/app.ts";
 import type { Role } from "../../lib/accounts.ts";
 
 /**
- * SS-D. Chuyển giao sau submit (chỉ đọc, đúng phạm vi đã chốt): Sales thấy trạng thái, QA/R&D thấy task pending,
+ * SS-D. Chuyển giao sau submit (chỉ đọc, đúng phạm vi đã chốt): Sales thấy trạng thái, QA/R&D thấy task chung qa_rnd_review,
  * các role khác thấy báo giá nhưng không sửa được, Sales khác không thấy. Việc QA/R&D xử lý tiếp thuộc SIT khác.
  */
 test.describe.configure({ mode: "serial" });
@@ -51,8 +51,8 @@ test.describe("SS-D. Chuyển giao sang role khác", () => {
     });
   }
 
-  for (const [role, taskType] of [["qa", "qa_review"], ["rnd", "rnd_review"]] as const) {
-    test(`SS-D1 ${role}: hộp task có báo giá với task ${taskType} pending`, async ({ browser }) => {
+  for (const role of ["qa", "rnd"] as const) {
+    test(`SS-D1 ${role}: hộp task có báo giá với task chung qa_rnd_review`, async ({ browser }) => {
       const as = await pageAs(browser, role);
       try {
         // Hộp task sắp theo deadline: task mới nằm cuối, nên đọc mọi trang.

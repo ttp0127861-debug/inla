@@ -9,8 +9,8 @@ const GROUP_ORDER = ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "QA", "R&D", "ACC
 const QUOTATION_ROLES = new Set(GROUP_ORDER);
 
 const TASK_ROLE = {
-  qa_review: "QA",
-  rnd_review: "R&D",
+  /** Shared QA + R&D task: only R&D starts / completes it; QA saves QA data without a task. */
+  qa_rnd_review: "R&D",
   executor_consolidation: "EXECUTOR",
   director_review: "DIRECTOR",
 };

@@ -92,7 +92,7 @@ async function putQa(event) {
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
 
-  const gate = await assertRolePayloadEditable(loaded.row, "qa_review");
+  const gate = await assertRolePayloadEditable(loaded.row, "qa_rnd_review");
   if (gate) return gate;
 
   const exists = await lineItemExists(code, lineNumber);
@@ -129,7 +129,7 @@ async function putRnd(event) {
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
 
-  const gate = await assertRolePayloadEditable(loaded.row, "rnd_review");
+  const gate = await assertRolePayloadEditable(loaded.row, "qa_rnd_review");
   if (gate) return gate;
 
   const exists = await lineItemExists(code, lineNumber);

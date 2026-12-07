@@ -363,8 +363,8 @@ export async function expectStillDraft(page: Page, code: string): Promise<void> 
 
 /**
  * Trạng thái sau submit thành công, đọc qua API (không truy vấn DB): qa_rnd_review, đã chụp snapshot khách và liên hệ,
- * đúng một sự kiện submit draft → qa_rnd_review, và đúng 2 task đang mở QA 4 giờ + R&D 5 giờ.
- * Hợp đồng không có field loại chu kỳ; SLA 4/5 giờ chỉ áp cho chu kỳ `new` (re_submit là 2/2, xem backend sla.js),
+ * đúng một sự kiện submit draft → qa_rnd_review, và đúng 1 task chung QA + R&D `qa_rnd_review` 5 giờ đang mở.
+ * Hợp đồng không có field loại chu kỳ; SLA 5 giờ chỉ áp cho chu kỳ `new` (re_submit là 2 giờ, xem backend sla.js),
  * nên số giờ SLA là bằng chứng chu kỳ new đọc được qua API.
  */
 export async function expectSubmitted(page: Page, code: string): Promise<Detail> {
@@ -377,7 +377,7 @@ export async function expectSubmitted(page: Page, code: string): Promise<Detail>
   expect(submits, "đúng một sự kiện submit").toHaveLength(1);
   expect(submits[0]).toMatchObject({ fromStatus: "draft", toStatus: "qa_rnd_review" });
   const tasks = (await openTasksOf(page, code)).map((t) => [t.taskType, t.slaDurationHours]).sort();
-  expect(tasks, "đúng 2 task QA 4 giờ và R&D 5 giờ (SLA chu kỳ new)").toEqual([["qa_review", 4], ["rnd_review", 5]]);
+  expect(tasks, "đúng 1 task chung QA + R&D 5 giờ (SLA chu kỳ new)").toEqual([["qa_rnd_review", 5]]);
   return d;
 }
 

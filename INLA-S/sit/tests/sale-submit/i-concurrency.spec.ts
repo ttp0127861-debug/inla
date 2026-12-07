@@ -21,7 +21,7 @@ test.describe("SS-I. Song song", () => {
     expect([...statuses].sort()).toEqual([200, 409]);
     // Sau khi cả hai lệnh xong: đọc độc lập (không dựa vào response của lệnh thắng) để thấy lệnh thua không để lại gì.
     expect((await readDetail(page, code)).quotation.workflowStatus).toBe("qa_rnd_review");
-    expect((await openTasksOf(page, code)).map((t) => t.taskType).sort()).toEqual(["qa_review", "rnd_review"]);
+    expect((await openTasksOf(page, code)).map((t) => t.taskType).sort()).toEqual(["qa_rnd_review"]);
     expect(await revisionsOf(page, code)).toHaveLength(1);
     expect((await eventsOf(page, code)).filter((e) => e.actionType === "submit")).toHaveLength(1);
   });

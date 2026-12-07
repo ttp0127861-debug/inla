@@ -10,15 +10,13 @@ const CREATED_BY = "seed:quotations:dev";
 const ACTOR = { username: CREATED_BY, role: "SYSTEM", requestId: "seed-quotations-dev" };
 
 const TASK_TYPES = [
-  "qa_review",
-  "rnd_review",
+  "qa_rnd_review",
   "executor_consolidation",
   "director_review",
 ];
 
 const SLA_NEW = {
-  qa_review: 4,
-  rnd_review: 5,
+  qa_rnd_review: 5,
   executor_consolidation: 2,
   director_review: 2,
 };
@@ -1327,20 +1325,16 @@ function advanceToTarget(txn, ids, row) {
   if (target === "draft") return stmts;
 
   if (target === "qa_rnd_review") {
-    if (row.seedFlags === "both_active") {
-      stmts.push(setTaskStatus(txn, cycleId, "qa_review", "in_progress"));
-      stmts.push(setTaskStatus(txn, cycleId, "rnd_review", "in_progress"));
-    } else if (row.seedFlags === "qa_done") {
+    // Một task chung QA + R&D, bắt đầu ngay khi submit (051). `qa_done`: đã có dữ liệu QA.
+    if (row.seedFlags === "qa_done") {
       stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(0, 1));
-      stmts.push(setTaskStatus(txn, cycleId, "qa_review", "completed"));
-      stmts.push(setTaskStatus(txn, cycleId, "rnd_review", "pending"));
     }
+    stmts.push(setTaskStatus(txn, cycleId, "qa_rnd_review", "in_progress"));
     return stmts;
   }
 
   stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(0, 2));
-  stmts.push(setTaskStatus(txn, cycleId, "qa_review", "completed"));
-  stmts.push(setTaskStatus(txn, cycleId, "rnd_review", "completed"));
+  stmts.push(setTaskStatus(txn, cycleId, "qa_rnd_review", "completed"));
   stmts.push(...setWorkflow(txn, quotationCode, cycleId, "qa_rnd_review", "executor_consolidation"));
 
   if (target === "executor_consolidation") {

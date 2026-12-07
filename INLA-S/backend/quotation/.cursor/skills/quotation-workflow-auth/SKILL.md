@@ -9,14 +9,14 @@ description: Workflow statuses, tasks/SLA, role gates, SALES ownership. Use when
 
 `GROUP_ORDER`: ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING.
 
-`TASK_ROLE` maps task types to roles, e.g. `qa_review` → QA, `executor_consolidation` → EXECUTOR.
+`TASK_ROLE` maps task types to roles, e.g. `qa_rnd_review` → R&D (shared QA + R&D task; QA saves data without a task), `executor_consolidation` → EXECUTOR.
 
 Task start/complete and role-specific PUT routes must enforce the matching role (not ADMIN for mutations).
 
 ## Workflow core (`src/services/workflow.js`, `submit.js`, `tasks.js`)
 
-- Submit moves quotation into parallel **QA** and **R&D** tasks (`qa_rnd_review`).
-- **`executor_consolidation`** opens only after **both** QA and R&D tasks are completed (TR-09).
+- Submit moves the quotation to `qa_rnd_review` with one shared **QA + R&D** task `qa_rnd_review` (`in_progress` from submit).
+- **`executor_consolidation`** opens when R&D completes the shared task `qa_rnd_review` (TR-09).
 - On task complete, `WORKFLOW_BY_TASK_COMPLETE` advances status (consolidation → `director_review`) and opens the task of the stage it enters, with its SLA. Accounting left the workflow (migration 046).
 - Each transition: update `quotations.workflow_status` + insert `quotation_workflow_events` inside the same `runWithRequestContext` transaction.
 

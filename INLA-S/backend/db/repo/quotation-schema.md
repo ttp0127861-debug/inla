@@ -66,10 +66,10 @@ Create Postgres enums in migration `007_quotation_enums.sql` (names fixed until 
 
 | Enum | Values | Source |
 |------|--------|--------|
-| `workflow_status_enum` | `draft`, `cancelled`, `executor_intake`, **`qa_rnd_review`** (parallel QA+R&D gate), `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected` — per Workflow State Machine §4. Separate **`task_type_enum`** values `qa_review` / `rnd_review` for the two tasks. |
+| `workflow_status_enum` | `draft`, `cancelled`, `executor_intake`, **`qa_rnd_review`** (parallel QA+R&D gate), `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected` — per Workflow State Machine §4. One shared **`task_type_enum`** value `qa_rnd_review` for QA and R&D (`051`; was `qa_review` / `rnd_review`). |
 | `business_outcome_enum` | `not_updated`, `sent_to_customer`, `won`, `lost` | SYS-04 |
 | `cycle_type_enum` | `new`, `re_submit` | SYS-05 |
-| `task_type_enum` | `executor_intake`, `qa_review`, `rnd_review`, `executor_consolidation`, `accounting_review`, `director_review` | Permission matrix §7 |
+| `task_type_enum` | `qa_review` (legacy, no rows since `051`), `qa_rnd_review`, `executor_consolidation`, `accounting_review`, `director_review` | Permission matrix §7 — one shared QA + R&D task (`051`) |
 | `task_status_enum` | `pending`, `in_progress`, `completed` | QA-05, etc. |
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 (Lọt lòng / Phủ bì) |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SYS-12, SLA doc |

@@ -142,13 +142,10 @@ export function canUploadRndFiles(user: AuthUser | null | undefined): boolean {
   return groupMayEdit(user, "rnd");
 }
 
+/** QA / R&D sửa form khi báo giá ở `qa_rnd_review`, không xét task chung `qa_rnd_review` (giống backend). */
 export function canEditQaRndForm(detail: QuotationDetailResponse, user: AuthUser | null | undefined, role: "QA" | "R&D"): boolean {
   if (!groupMayEdit(user, role === "QA" ? "qa" : "rnd")) return false;
-  if (detail.quotation.workflowStatus !== "qa_rnd_review") return false;
-  const taskType: TaskType = role === "QA" ? "qa_review" : "rnd_review";
-  const task = findTask(detail.tasks, taskType);
-  if (!task) return true;
-  return taskIsOpen(task);
+  return detail.quotation.workflowStatus === "qa_rnd_review";
 }
 
 export function canEditConsolidationForm(detail: QuotationDetailResponse, user: AuthUser | null | undefined): boolean {

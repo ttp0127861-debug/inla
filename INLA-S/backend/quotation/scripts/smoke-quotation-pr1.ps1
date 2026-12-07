@@ -70,7 +70,7 @@ if ($RunCreate) {
 Write-Host "2. PUT draft: add second line with printColorCount=3 + inkCoverageBand=le_30"
 Write-Host "3. POST /quotations/{code}/submit — expect 200 when lines match Sales submit rules"
 Write-Host "4. Resubmit/clone regression: box_category + lamination_kind preserved on new cycle"
-Write-Host "5. POST .../tasks/qa_review/complete as QA without QA payload -> expect 400"
+Write-Host "5. POST .../tasks/qa_rnd_review/complete as R&D without QA payload -> expect 400 (QA -> 403)"
 Write-Host "6. PUT .../qa with qualityAssessmentResult; complete -> 200"
 Write-Host "7. PATCH .../business-outcome when approved (SALES owner)"
 

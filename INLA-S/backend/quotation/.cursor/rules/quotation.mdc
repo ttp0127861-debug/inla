@@ -101,7 +101,7 @@ Use project skills under `.cursor/skills/` for patterns and workflow detail.
 - **Submit and every later step** keep full validation. Full validation runs when the Sales owner submits the form ("Lưu & xử lý", `submitQuotation`): `lineItems.validateLineItemsForSubmit` (at least one line, `validateSalesLineRow` on each line), customer/contact check, then DB trigger `043` on commit. A rule removed from draft save must be checked at submit. Do not confuse the two paths.
 - **No cycle-level sales header:** the customer removed the BM02 header from the software (`049`). There is no `salesNote`, `printingDescription`, header `deliveryLocation`, `desiredDeliveryTime` or `additionalRequirements`. Notes and delivery place are per line (`salesLineNote`, `deliveryLocation`). The BM02 «Số YCBG» (SAL-07) **is** the quotation code `quotation_code`; never add a separate request-number field.
 - Submit creates snapshot, tasks (SLA from `services/sla.js`), revision milestone
-- TR-09: `executor_consolidation` only after **both** QA and R&D tasks completed
+- TR-09: one shared QA + R&D task `qa_rnd_review` (migration `051`), created `in_progress` at submit. QA and R&D save their data whenever the status is `qa_rnd_review` (task status does not matter). Only R&D completes the task; that moves the quotation to `executor_consolidation`
 - Optimistic lock: optional `version` on mutating requests → 409 on mismatch
 
 ## In-scope deliverables

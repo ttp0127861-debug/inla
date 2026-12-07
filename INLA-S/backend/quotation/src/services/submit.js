@@ -80,9 +80,9 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
         txn.query(
           `INSERT INTO quotation_tasks (
              quotation_code, cycle_id, task_type, task_status, sla_duration_hours,
-             sla_started_at, sla_deadline_at
+             started_at, sla_started_at, sla_deadline_at
            ) VALUES (
-             $1, $2, $3::task_type_enum, 'pending', $4, now(),
+             $1, $2, $3::task_type_enum, 'in_progress', $4, now(), now(),
              now() + ($4::numeric * interval '1 hour')
            )
            ON CONFLICT (cycle_id, task_type) DO NOTHING`,

@@ -49,5 +49,5 @@ Run **quotation down before customer down** — `quotations.customer_id` is `ON 
 | `business_outcome` | if approved | `not_updated`, `lost`, `won`, `sent_to_customer`, or `-` |
 | `cycle_type` | yes | `new` (only value supported in seed v1) |
 | `box_type`, `length_mm`, `width_mm`, `height_mm`, `quantity_pieces` | yes | Sales carton minimum |
-| `seed_flags` | no | `qa_done`, `both_active`, or `-` for `qa_rnd_review` variants |
+| `seed_flags` | no | `qa_done` (QA data filled), `both_active`, or `-` for `qa_rnd_review` variants. Since `051` all three leave the one shared `qa_rnd_review` task `in_progress` |
 | `notes` | no | Dev comment only (not loaded into DB) |

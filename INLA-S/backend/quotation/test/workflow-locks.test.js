@@ -25,7 +25,7 @@ test("assertDraftQuotationEditable: ok", () => {
 });
 
 test("assertWorkflowStageForTask: wrong stage", () => {
-  const r = assertWorkflowStageForTask("director_review", "qa_review");
+  const r = assertWorkflowStageForTask("director_review", "qa_rnd_review");
   assert.equal(r.statusCode, 409);
 });
 
@@ -36,8 +36,8 @@ test("assertTaskOpenForPayload: completed task", () => {
 });
 
 test("assertTaskStage and assertTaskNotCompleted", () => {
-  assert.equal(assertTaskStage("qa_rnd_review", "qa_review"), null);
-  assert.equal(assertTaskStage("draft", "qa_review")?.statusCode, 409);
+  assert.equal(assertTaskStage("qa_rnd_review", "qa_rnd_review"), null);
+  assert.equal(assertTaskStage("draft", "qa_rnd_review")?.statusCode, 409);
   assert.equal(assertTaskNotCompleted("in_progress"), null);
   assert.equal(assertTaskNotCompleted("completed")?.statusCode, 409);
 });

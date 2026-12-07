@@ -11,9 +11,9 @@ info:
 
     **Read scope:** SALES — own quotations (`lower(salesOwnerUsername)`); QA/R&D/EXECUTOR/ACCOUNTING/DIRECTOR — all except `draft`;
     ADMIN — all except `draft`. A `draft` is readable by its SALES owner only (list, by-code reads, tasks, reports, similar). Out-of-scope reads → **404**.
-    **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/outcome; department roles edit open tasks at matching stages only;
+    **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/outcome; department roles edit at matching stages only (QA and R&D data: whole `qa_rnd_review` status; later stages: open task);
     **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only, non-draft (a draft is **404** for ADMIN). **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
-    Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with parallel QA/R&D tasks (no `executor_intake`).
+    Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with one shared QA + R&D task `qa_rnd_review`, created `in_progress` (no `executor_intake`).
     **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `director_review` → `approved` / `rejected`. Each stage opens its task with an SLA on entry.
     **ACCOUNTING** is a read-only role with no workflow task.
 
@@ -43,7 +43,8 @@ paths:
       description: |
         Replaces client N+1 (`GET /quotations` + `GET /quotations/{code}` per row).
         Returns open tasks (`pending` / `in_progress`) on the **current cycle** for quotations in active workflow stages.
-        Task types are scoped by JWT role (ADMIN = all types; SALES = owner quotations, all task types like FE fallback).
+        Task types are scoped by JWT role (ADMIN = all types; QA and R&D both get the shared `qa_rnd_review` task;
+        SALES = owner quotations, all task types like FE fallback).
         `slaAlertState` is computed on read (50% elapsed → `warning`, past deadline → `overdue`).
         Sort: overdue → warning → normal, then `slaDeadlineAt` ascending.
       parameters:
@@ -256,7 +257,8 @@ paths:
       tags: [RoleData]
       summary: Save QA data for one line (QA)
       description: |
-        Updates one row on `quotation_line_items_qa` while `qa_review` is open. Body is a single `QuotationLineItemQa`
+        Updates one row on `quotation_line_items_qa` while the quotation is in `qa_rnd_review`, whatever the
+        status of the shared task `qa_rnd_review` (409 at any other workflow status). Body is a single `QuotationLineItemQa`
         object (`lineNumber` must match the path). Preferred over deprecated `PUT /quotations/{code}/qa`.
       requestBody:
         required: true
@@ -307,7 +309,8 @@ paths:
       tags: [RoleData]
       summary: Save R&D scalars for one line (R&D)
       description: |
-        Updates `quotation_line_items_rnd` while `rnd_review` is open. Does not update print plates.
+        Updates `quotation_line_items_rnd` while the quotation is in `qa_rnd_review`, whatever the status of the
+        shared task `qa_rnd_review` (409 at any other workflow status). Does not update print plates.
         Preferred over deprecated `PUT /quotations/{code}/rnd`.
       requestBody:
         required: true
@@ -499,6 +502,9 @@ paths:
       operationId: startTask
       tags: [Tasks]
       summary: Start workflow task (matching role)
+      description: |
+        The shared QA + R&D task `qa_rnd_review` is created `in_progress` at Sales submit, so starting it changes
+        nothing; only `R&D` may call it (QA gets 403).
       responses:
         "200":
           content:
@@ -521,16 +527,19 @@ paths:
       description: |
         **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
 
-        **QA (`qa_review`):** each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
-        entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
-        **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
+        **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). Temporary rule until the
+        R&D submit flow: it checks both QA and R&D data.
 
-        **R&D (`rnd_review`):** each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
-        `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
+        - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
+          entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
+          **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
+        - R&D: each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
+          `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
 
         Consolidation: **unitPrice on every line item** (LIN-07) and `finalQuotationValue`; completing it moves to `director_review`.
-        Attachment minimums (QA/R&D/consolidation) apply when `ATTACHMENTS_ENABLED=true`.
-        QA+RND → `executor_consolidation` only when both tasks complete (one workflow transition event).
+        Attachment minimums apply when `ATTACHMENTS_ENABLED=true`: R&D (`rnd` section) on `qa_rnd_review`, none for QA;
+        EXECUTOR on consolidation.
+        Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event).
       responses:
         "200":
           content:
@@ -1020,8 +1029,7 @@ components:
       schema:
         type: string
         enum:
-          - qa_review
-          - rnd_review
+          - qa_rnd_review
           - executor_consolidation
           - director_review
     Query:
@@ -1094,8 +1102,7 @@ components:
       schema:
         type: string
         enum:
-          - qa_review
-          - rnd_review
+          - qa_rnd_review
           - executor_consolidation
           - director_review
   schemas:
@@ -2316,8 +2323,7 @@ components:
         taskType:
           type: string
           enum:
-            - qa_review
-            - rnd_review
+            - qa_rnd_review
             - executor_consolidation
             - director_review
         taskStatus:
