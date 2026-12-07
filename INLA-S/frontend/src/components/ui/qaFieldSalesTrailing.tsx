@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FieldSalesInfoButton } from "./FieldSalesInfoButton";
 
-export function qaFieldSalesTrailing(fieldLabel: string, salesValue: string): ReactNode {
-  return <FieldSalesInfoButton fieldLabel={fieldLabel} salesValue={salesValue} />;
+/** ⓘ Sales cạnh field QA; `disabled` khi dòng đang tải (hiện nhưng chưa bấm được). */
+export function qaFieldSalesTrailing(fieldLabel: string, salesValue: string, disabled = false): ReactNode {
+  return <FieldSalesInfoButton fieldLabel={fieldLabel} salesValue={salesValue} disabled={disabled} />;
 }

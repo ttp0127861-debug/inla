@@ -1,9 +1,9 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QaLineDataRow, QaSaveRequest, QuotationDetailResponse } from "../../api/quotations";
 import { clearQuotationLineQaCache, peekQuotationLineQa } from "../../lib/quotationLineQaCache";
-import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
+import { clearQuotationLineSalesCache, fetchQuotationLineSalesCached } from "../../lib/quotationLineSalesCache";
 import { clearQuotationLineRndCache } from "../../lib/quotationLineRndCache";
 
 const CODE = "QUO-261207-001-01";
@@ -367,6 +367,126 @@ describe("form QA (QUO-06)", () => {
     await waitFor(() => expect(state.getQuotation).toHaveBeenCalledTimes(1));
     expect(peekQuotationLineQa(CODE, 1)?.runBurstStandard).toBe("9");
     expect(state.getQa.mock.calls.length).toBe(qaGets);
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Mở dòng `n` và phần Phân tích QA, không chờ dữ liệu về. */
+async function expandLine(n = 1) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `Mở rộng dòng ${n}` }));
+  });
+  fireEvent.click(within(screen.getByTestId(`qa-line-body-${n}`)).getByRole("button", { name: /Phân tích QA/ }));
+}
+
+describe("tải dòng QA khi mở dòng: shimmer, không mất chữ đã gõ", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    clearQuotationLineQaCache();
+    clearQuotationLineSalesCache();
+    clearQuotationLineRndCache();
+    state.groups = ["QA"];
+    state.detail = detail();
+    state.qaByLine = {};
+    state.getQa.mockReset();
+    state.getSales.mockReset();
+    state.getSales.mockImplementation(async (_code: string, n: number) => salesOf(n));
+    state.saveQa.mockReset();
+  });
+
+  it("GET QA chưa về: không có ô nhập, ⓘ hiện nhưng chưa bấm được; về rồi mới nhập, sửa → Lưu bật", async () => {
+    const qa = deferred<QaLineDataRow>();
+    state.getQa.mockImplementation(() => qa.promise);
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await expandLine();
+    const body = screen.getByTestId("qa-line-body-1");
+    expect(body).toHaveAttribute("aria-busy", "true");
+    expect(within(body).queryAllByRole("textbox")).toHaveLength(0);
+    expect(within(body).queryByRole("combobox")).toBeNull();
+    expect(screen.queryByTestId("qa-paper-add-1")).toBeNull();
+    const info = within(body).getByRole("button", { name: /^Bục - Yêu cầu từ khách/ });
+    expect(info).toBeDisabled();
+    expect(screen.getByTestId("qa-paper-info-1-1")).toBeDisabled();
+
+    await act(async () => qa.resolve(savedQa()));
+    await waitFor(() => expect(screen.getByLabelText("Bục")).toHaveValue("8"));
+    expect(screen.getByTestId("qa-line-body-1")).not.toHaveAttribute("aria-busy");
+    expect(screen.getByRole("button", { name: /^Bục - Yêu cầu từ khách/ })).toBeEnabled();
+    expect(saveButton()).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Góc trượt"), { target: { value: "30" } });
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("GET Sales chưa về (QA đã về): dòng vẫn đang tải", async () => {
+    const sales = deferred<ReturnType<typeof salesOf>>();
+    state.getSales.mockImplementation(() => sales.promise);
+    state.getQa.mockImplementation(async () => savedQa());
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await expandLine();
+    expect(screen.getByTestId("qa-line-body-1")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByLabelText("Bục")).toBeNull();
+    await act(async () => sales.resolve(salesOf(1)));
+    await waitFor(() => expect(screen.getByLabelText("Bục")).toHaveValue("8"));
+  });
+
+  it("Sales đã tải trước (cache) → không GET Sales lại, chỉ GET QA", async () => {
+    await fetchQuotationLineSalesCached(CODE, 1);
+    state.getSales.mockClear();
+    state.getQa.mockImplementation(async () => savedQa());
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await expandLine();
+    await waitFor(() => expect(screen.getByLabelText("Bục")).toHaveValue("8"));
+    expect(state.getSales).not.toHaveBeenCalled();
+    expect(state.getQa).toHaveBeenCalledTimes(1);
+  });
+
+  it("tải lỗi: chỉ dòng lỗi báo lỗi + Thử lại, dòng khác vẫn sửa được; Thử lại thành công → hiện form", async () => {
+    state.detail = twoLineDetail();
+    let failLine1 = true;
+    state.getQa.mockImplementation(async (_code: string, n: number) => {
+      if (n === 1 && failLine1) throw new Error("mạng lỗi");
+      return n === 2 ? savedQa5() : savedQa();
+    });
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    await waitFor(() => expect(screen.getByTestId("qa-line-error-1")).toHaveTextContent("Không tải được dữ liệu QA dòng 1"));
+    expect(within(screen.getByTestId("qa-line-body-1")).queryAllByRole("textbox")).toHaveLength(0);
+
+    await expandLine(2);
+    await waitFor(() => expect(within(screen.getByTestId("qa-line-body-2")).getByLabelText("Bục")).toHaveValue("8"));
+    expect(screen.queryByTestId("qa-line-error-2")).toBeNull();
+
+    failLine1 = false;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("qa-line-retry-1"));
+    });
+    await waitFor(() => expect(screen.queryByTestId("qa-line-error-1")).toBeNull());
+    fireEvent.click(within(screen.getByTestId("qa-line-body-1")).getByRole("button", { name: /Phân tích QA/ }));
+    await waitFor(() => expect(within(screen.getByTestId("qa-line-body-1")).getByLabelText("Bục")).toHaveValue("8"));
+  });
+
+  it("R&D (chỉ xem) cũng thấy shimmer khi dòng đang tải", async () => {
+    state.groups = ["R&D"];
+    const qa = deferred<QaLineDataRow>();
+    state.getQa.mockImplementation(() => qa.promise);
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await expandLine();
+    expect(screen.getByTestId("qa-line-body-1")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByTestId("qa-paper-type-1-1-1")).toBeNull();
+    await act(async () => qa.resolve(savedQa()));
+    await waitFor(() => expect(screen.getByTestId("qa-paper-type-1-1-1")).toHaveTextContent("K"));
   });
 });
 

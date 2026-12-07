@@ -9,6 +9,8 @@ type FieldSalesInfoButtonProps = {
   className?: string;
   /** `data-testid` của nút ⓘ (SIT). */
   testId?: string;
+  /** Dữ liệu Sales của dòng đang tải: nút vẫn hiện nhưng chưa bấm được. */
+  disabled?: boolean;
 };
 
 function customerRequestLine(fieldLabel: string, salesValue: string, valueUnitSuffix?: string): string {
@@ -23,6 +25,7 @@ export function FieldSalesInfoButton({
   valueUnitSuffix,
   className = "",
   testId,
+  disabled = false,
 }: FieldSalesInfoButtonProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -74,7 +77,7 @@ export function FieldSalesInfoButton({
   const popoverText = customerRequestLine(fieldLabel, salesValue, valueUnitSuffix);
 
   const panel =
-    open && panelPos
+    open && !disabled && panelPos
       ? createPortal(
           <div
             id={panelId}
@@ -93,11 +96,12 @@ export function FieldSalesInfoButton({
       <button
         ref={buttonRef}
         type="button"
-        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded text-base font-bold text-[#16a34a] hover:bg-[#f0fdf4]"
+        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded text-base font-bold text-[#16a34a] hover:bg-[#f0fdf4] disabled:cursor-wait disabled:opacity-50 disabled:hover:bg-transparent"
         aria-label={popoverText}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
+        aria-expanded={open && !disabled}
+        aria-controls={open && !disabled ? panelId : undefined}
         data-testid={testId}
+        disabled={disabled}
         onClick={() => setOpen((value) => !value)}
       >
         ⓘ

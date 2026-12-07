@@ -3,6 +3,7 @@ import type { LineItem, QuotationLineItemSales } from "../../api/quotations";
 import { FieldSalesInfoButton } from "../../components/ui/FieldSalesInfoButton";
 import { PrintOnlyFieldLabel } from "../../components/ui/formControlChrome";
 import { resolveFieldIcon } from "../../components/ui/fieldIcons";
+import { SkeletonBar } from "../../components/ui/Skeleton";
 import { salesReferenceForQaField, type QaSalesFieldKey } from "../../lib/qaSalesFieldReference";
 
 const unitClass = "shrink-0 text-[10px] text-[var(--color-text-muted)]";
@@ -29,6 +30,8 @@ type QaMetricSalesFieldProps = {
   onChange?: (value: string) => void;
   /** `data-testid` của khung field (SIT). */
   testId?: string;
+  /** Dòng đang tải: shimmer thay giá trị/ô nhập, ⓘ hiện nhưng chưa bấm được. */
+  loading?: boolean;
 };
 
 /** Hàng canh trái: icon → value → đơn vị → ⓘ (cột grid 50% giữ nguyên). */
@@ -47,13 +50,25 @@ export function QaMetricSalesField({
   salesUnitSuffix,
   onChange,
   testId,
+  loading = false,
 }: QaMetricSalesFieldProps) {
   const salesText = salesReferenceForQaField(fieldKey, sales, line);
   const resolvedIcon = resolveFieldIcon({ icon, label });
   const showAsterisk = Boolean(required && requiredInside && !value.trim() && !viewOnly);
   const display = value.trim() || "—";
 
-  const inner = viewOnly ? (
+  const inner = loading ? (
+    <span className="inline-flex max-w-full items-center gap-1.5 text-left">
+      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-[#6b7280]" aria-hidden>
+        {resolvedIcon}
+      </span>
+      <SkeletonBar preset="bar" className="h-5" />
+      <span className={unitClass}>{unitSuffix}</span>
+      {salesInfo ? (
+        <FieldSalesInfoButton fieldLabel={label} salesValue={salesText} valueUnitSuffix={salesUnitSuffix ?? unitSuffix} disabled />
+      ) : null}
+    </span>
+  ) : viewOnly ? (
     <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 text-left">
       <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-[#6b7280]" aria-hidden>
         {resolvedIcon}

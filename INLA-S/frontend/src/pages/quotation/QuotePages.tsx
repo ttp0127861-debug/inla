@@ -39,7 +39,7 @@ import {
   QuoteFilesTabLoading,
   QuoteQaTabLoading,
 } from "./quotationTabLoading";
-import { FILTER_EMPTY_HINT } from "../../components/ui/Skeleton";
+import { FILTER_EMPTY_HINT, SkeletonBar } from "../../components/ui/Skeleton";
 import {
   clearQuotationLineSalesCache,
   fetchQuotationLineSalesCached,
@@ -50,7 +50,6 @@ import {
   fetchQuotationLineQaCached,
   peekQuotationLineQa,
   primeQuotationLineQaCache,
-  shouldAttemptPerLineQaFetch,
 } from "../../lib/quotationLineQaCache";
 import {
   clearQuotationLineRndCache,
@@ -85,7 +84,7 @@ import {
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
 import { QUOTATION_ATTACHMENT_MAX_FILES } from "../../lib/quotationAttachmentUpload";
 import { Field } from "../../components/ui/Field";
-import { EditableOrViewField } from "../../components/ui/ViewOnlyField";
+import { EditableOrViewField, ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { businessOutcomeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
@@ -100,7 +99,6 @@ import {
   type RndLinePayload,
   emptyRunPaperStructure,
   buildQaLineState,
-  buildQaLinePayloadForLine,
   buildQaSavedSignatures,
   composeQaLinePayload,
   qaSavedLinePayload,
@@ -109,7 +107,6 @@ import {
   QA_MAX_PAPER_STRUCTURES,
   buildRndLineState,
   rndLineCostsByLine,
-  qaLineItemNeedsSalesEnrichment,
   mergeRndLinePayloadFromPerLineGet,
   qaSaveBody,
   rndDataFromLinePayloads,
@@ -403,6 +400,7 @@ function QaRunPaperStructures({
   layerCount,
   salesReference,
   disabled,
+  loading = false,
   onChange,
 }: {
   /** Dòng báo giá, chỉ dùng cho `data-testid` (SIT). */
@@ -413,6 +411,8 @@ function QaRunPaperStructures({
   /** Kết cấu khách yêu cầu (`paperStructure1..N`), cùng nội dung cho mọi ⓘ. */
   salesReference: string;
   disabled: boolean;
+  /** Dòng đang tải: shimmer thay ô lớp giấy, ⓘ hiện nhưng chưa bấm được, không thêm/xóa kết cấu. */
+  loading?: boolean;
   onChange: (next: QaRunPaperStructure[]) => void;
 }) {
   const { user } = useAuth();
@@ -420,6 +420,32 @@ function QaRunPaperStructures({
   const layers = qaLayerCount(layerCount) ?? 7;
   const atMax = sets.length >= QA_MAX_PAPER_STRUCTURES;
   const gridStyle = { gridTemplateColumns: `repeat(${layers}, minmax(0, 1fr))` };
+  if (loading) {
+    return (
+      <div className="form-stack">
+        <p className={`inline-flex items-center gap-1 text-left ${qaRndFakeLinkLabelClass}`}>
+          Kết cấu giấy 1
+          <FieldSalesInfoButton
+            fieldLabel="Kết cấu giấy 1"
+            salesValue={salesReference}
+            testId={`qa-paper-info-${lineNumber}-1`}
+            disabled
+          />
+        </p>
+        {[qaIcons.paper, qaIcons.flute].map((icon, row) => (
+          <div key={row} className="form-grid form-grid--tight items-center" style={gridStyle}>
+            {Array.from({ length: layers }, (_, index) => (
+              <ViewOnlyFieldValueLoading
+                key={index}
+                label={`Lớp sóng ${index + 1} — ${row === 0 ? "loại giấy" : "định lượng"}`}
+                icon={icon}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
   const updateSet = (setIndex: number, patch: Partial<QaRunPaperStructure>) => {
     onChange(sets.map((item, index) => (index === setIndex ? { ...item, ...patch } : item)));
   };
@@ -506,6 +532,7 @@ function QaMoistureFields({
   sales,
   line,
   disabled,
+  loading = false,
   moisture,
   tc,
   onPatch,
@@ -515,6 +542,8 @@ function QaMoistureFields({
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
   disabled: boolean;
+  /** Dòng đang tải: shimmer thay control, ⓘ hiện nhưng chưa bấm được. */
+  loading?: boolean;
   moisture: string;
   tc: string;
   onPatch: (patch: Partial<QaLinePayload>) => void;
@@ -533,18 +562,22 @@ function QaMoistureFields({
         <span className="flex w-full max-w-[16rem] items-center gap-1.5">
           {iconBox}
           <span className="min-w-0 flex-1">
-            <Bm02SubSelect
-              ariaLabel="Chống thấm"
-              value={moisture}
-              options={MOISTURE_RESISTANCE_OPTIONS}
-              includeEmptyOption={false}
-              disabled={disabled}
-              onChange={(v) =>
-                onPatch(v === MOISTURE_RESISTANCE_NONE ? { runMoistureResistance: v, runMoistureResistanceTc: "" } : { runMoistureResistance: v })
-              }
-            />
+            {loading ? (
+              <SkeletonBar preset="barWide" className="h-5 w-full max-w-none" />
+            ) : (
+              <Bm02SubSelect
+                ariaLabel="Chống thấm"
+                value={moisture}
+                options={MOISTURE_RESISTANCE_OPTIONS}
+                includeEmptyOption={false}
+                disabled={disabled}
+                onChange={(v) =>
+                  onPatch(v === MOISTURE_RESISTANCE_NONE ? { runMoistureResistance: v, runMoistureResistanceTc: "" } : { runMoistureResistance: v })
+                }
+              />
+            )}
           </span>
-          <FieldSalesInfoButton fieldLabel="Chống thấm" salesValue={salesText} valueUnitSuffix="" />
+          <FieldSalesInfoButton fieldLabel="Chống thấm" salesValue={salesText} valueUnitSuffix="" disabled={loading} />
         </span>
       </div>
       <div className="form-field w-full text-left" data-testid={`qa-field-runMoistureResistanceTc-${lineNumber}`}>
@@ -552,21 +585,31 @@ function QaMoistureFields({
         <span className="flex w-full max-w-[12rem] items-center gap-1.5">
           {iconBox}
           <span className="min-w-0 flex-1">
-            <InputWithInlineSuffix
-              suffix="s"
-              ariaLabel="TC chống thấm"
-              value={none ? "" : tc}
-              disabled={disabled || none}
-              mode="text"
-              onChange={(v) => onPatch({ runMoistureResistanceTc: v })}
-            />
+            {loading ? (
+              <SkeletonBar preset="barWide" className="h-5 w-full max-w-none" />
+            ) : (
+              <InputWithInlineSuffix
+                suffix="s"
+                ariaLabel="TC chống thấm"
+                value={none ? "" : tc}
+                disabled={disabled || none}
+                mode="text"
+                onChange={(v) => onPatch({ runMoistureResistanceTc: v })}
+              />
+            )}
           </span>
-          <FieldSalesInfoButton fieldLabel="TC chống thấm" salesValue={salesText} valueUnitSuffix="" />
+          <FieldSalesInfoButton fieldLabel="TC chống thấm" salesValue={salesText} valueUnitSuffix="" disabled={loading} />
         </span>
       </div>
     </>
   );
 }
+
+/**
+ * Trạng thái tải dữ liệu QA của một dòng (GET Sales nếu chưa có + GET QA). Chưa `loaded` thì form không có ô nhập
+ * (shimmer), nên dữ liệu về sau không thể ghi đè chữ người dùng vừa gõ.
+ */
+type QaLineLoad = { state: "loading" } | { state: "loaded" } | { state: "error"; message: string };
 
 function QaLineFieldsBody({
   row,
@@ -576,6 +619,8 @@ function QaLineFieldsBody({
   forceOpen,
   sales,
   line,
+  load,
+  onRetry,
 }: {
   row: QaLinePayload;
   disabled: boolean;
@@ -584,13 +629,31 @@ function QaLineFieldsBody({
   forceOpen: boolean;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
+  load: QaLineLoad;
+  onRetry: () => void;
 }) {
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const analysisShown = forceOpen || analysisOpen;
   const n = row.lineNumber;
+  const loading = load.state === "loading";
+
+  if (load.state === "error") {
+    return (
+      <div className="form-stack" data-testid={`qa-line-body-${n}`}>
+        <Notice tone="error" testId={`qa-line-error-${n}`}>
+          {`Không tải được dữ liệu QA dòng ${n}: ${load.message}`}
+        </Notice>
+        <div>
+          <Button variant="secondary" onClick={onRetry} testId={`qa-line-retry-${n}`}>
+            Thử lại
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="form-stack" data-testid={`qa-line-body-${n}`}>
+    <div className="form-stack" data-testid={`qa-line-body-${n}`} aria-busy={loading || undefined}>
       {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.qa}</h1> : null}
       <div>
         <button
@@ -611,6 +674,7 @@ function QaLineFieldsBody({
                 sales={sales}
                 line={line}
                 viewOnly={disabled}
+                loading={loading}
                 label="Bục"
                 testId={`qa-field-runBurstStandard-${n}`}
                 required
@@ -625,6 +689,7 @@ function QaLineFieldsBody({
                 sales={sales}
                 line={line}
                 viewOnly={disabled}
+                loading={loading}
                 label="Nén"
                 testId={`qa-field-runCompressionStandard-${n}`}
                 required
@@ -639,6 +704,7 @@ function QaLineFieldsBody({
                 sales={sales}
                 line={line}
                 viewOnly={disabled}
+                loading={loading}
                 label="Trọng lượng"
                 testId={`qa-field-runWeightLimitStandard-${n}`}
                 icon={qaIcons.weight}
@@ -651,6 +717,7 @@ function QaLineFieldsBody({
                 sales={sales}
                 line={line}
                 viewOnly={disabled}
+                loading={loading}
                 label="Nén cạnh"
                 testId={`qa-field-runEdgeCrushStandard-${n}`}
                 icon={qaIcons.edge}
@@ -662,6 +729,7 @@ function QaLineFieldsBody({
                 fieldKey="runEdgeCrushStandard"
                 salesInfo={false}
                 viewOnly={disabled}
+                loading={loading}
                 label="Góc trượt"
                 testId={`qa-field-runSlipAngleStandard-${n}`}
                 icon={qaIcons.angle}
@@ -674,6 +742,7 @@ function QaLineFieldsBody({
                 sales={sales}
                 line={line}
                 disabled={disabled}
+                loading={loading}
                 moisture={row.runMoistureResistance}
                 tc={row.runMoistureResistanceTc}
                 onPatch={onPatch}
@@ -684,6 +753,7 @@ function QaLineFieldsBody({
               sales={sales}
               line={line}
               viewOnly={disabled}
+              loading={loading}
               label="Ghi chú"
               testId={`qa-field-runQaNote-${n}`}
               as="textarea"
@@ -698,6 +768,7 @@ function QaLineFieldsBody({
               layerCount={row.layerCount}
               salesReference={salesReferenceForPaperStructures(sales, row.layerCount ?? line?.layerCount)}
               disabled={disabled}
+              loading={loading}
               onChange={(next) => onPatch({ runPaperStructures: next })}
             />
           </div>
@@ -1300,7 +1371,9 @@ function QuoteQaPageBody() {
   const [dirtyRndLines, setDirtyRndLines] = useState<Set<number>>(() => new Set());
   const developmentMinutesLoadCodeRef = useRef<string | null>(null);
   const prevQuotationCodeRef = useRef<string | null>(null);
-  const qaHydrateInFlightRef = useRef<Set<number>>(new Set());
+  // Promise tải dòng QA theo số dòng (của mã báo giá hiện tại): mở dòng và bấm Lưu dùng chung, không tải hai lần.
+  const qaLineLoadsRef = useRef<Map<number, Promise<{ row: QaLinePayload; saved: string }>>>(new Map());
+  const [qaLineLoad, setQaLineLoad] = useState<Record<number, QaLineLoad>>({});
   const [printKind, setPrintKind] = useState<"qa" | "rnd" | null>(null);
   const [printLineNumber, setPrintLineNumber] = useState<number | null>(null);
 
@@ -1311,6 +1384,7 @@ function QuoteQaPageBody() {
     setExpandedLines(new Set());
     setSalesByLine({});
     setQaSavedSignatures({});
+    setQaLineLoad({});
     setDirtyRndLines(new Set());
     setPrintLineNumber(null);
     setPrintKind(null);
@@ -1326,54 +1400,69 @@ function QuoteQaPageBody() {
       clearQuotationLineRndCache(previous);
     }
     prevQuotationCodeRef.current = code;
-    qaHydrateInFlightRef.current = new Set();
+    qaLineLoadsRef.current = new Map();
   }, [code]);
 
-  const applyQaRowFromDetail = useCallback(
-    (lineNumber: number, lineForQa: import("../../api/quotations").LineItem) => {
-      const row = buildQaLinePayloadForLine(detail, lineNumber, lineForQa, peekQuotationLineQa(code, lineNumber));
-      if (!row) return;
-      setQaLineRows((prev) => patchQaLine(prev, lineNumber, row));
+  /** Dữ liệu QA một dòng: Sales dùng lại cache (đã tải ở form Sales hoặc lần trước), chưa có thì GET; rồi GET QA. */
+  const loadQaLineData = useCallback(
+    async (lineNumber: number) => {
+      const base = resolvedLineItems(detail).find((l) => l.lineNumber === lineNumber);
+      if (!base) throw new Error(`Không tìm thấy dòng ${lineNumber}.`);
+      const rawItem = detail.lineItems?.find((l) => l.lineNumber === lineNumber);
+      const hasNested = rawItem != null && isNestedQuotationLineItem(rawItem);
+      let lineForQa = base;
+      const cachedSales = peekQuotationLineSales(code, lineNumber);
+      if (cachedSales) {
+        lineForQa = mergeSalesDetailIntoLineItem(base, cachedSales);
+      } else if (!hasNested) {
+        const sales = await fetchQuotationLineSalesCached(code, lineNumber);
+        setSalesByLine((prev) => ({ ...prev, [lineNumber]: sales }));
+        lineForQa = mergeSalesDetailIntoLineItem(base, sales);
+      }
+      const api = await fetchQuotationLineQaCached(code, lineNumber);
+      return {
+        row: composeQaLinePayload(lineForQa, api),
+        saved: qaLineSignature(qaSavedLinePayload(lineForQa, api)),
+      };
     },
     [code, detail],
   );
 
-  const ensureQaLineHydrated = useCallback(
-    async (lineNumber: number) => {
-      const lines = resolvedLineItems(detail);
-      const base = lines.find((l) => l.lineNumber === lineNumber);
-      if (!base) return;
-
-      const rawItem = detail.lineItems?.find((l) => l.lineNumber === lineNumber);
-      const hasNested = rawItem != null && isNestedQuotationLineItem(rawItem);
-      let lineForQa = base;
-
-      if (!hasNested && qaLineItemNeedsSalesEnrichment(base)) {
-        const cached = peekQuotationLineSales(code, lineNumber);
-        if (cached) {
-          lineForQa = mergeSalesDetailIntoLineItem(base, cached);
-          setSalesByLine((prev) => ({ ...prev, [lineNumber]: cached }));
-          applyQaRowFromDetail(lineNumber, lineForQa);
-          return;
-        }
-        if (qaHydrateInFlightRef.current.has(lineNumber)) return;
-        qaHydrateInFlightRef.current.add(lineNumber);
-        try {
-          const sales = await fetchQuotationLineSalesCached(code, lineNumber);
-          lineForQa = mergeSalesDetailIntoLineItem(base, sales);
-          setSalesByLine((prev) => ({ ...prev, [lineNumber]: sales }));
-          applyQaRowFromDetail(lineNumber, lineForQa);
-        } catch {
-          applyQaRowFromDetail(lineNumber, base);
-        } finally {
-          qaHydrateInFlightRef.current.delete(lineNumber);
-        }
-        return;
-      }
-
-      applyQaRowFromDetail(lineNumber, lineForQa);
+  /**
+   * Tải dòng QA một lần (mở dòng, in, hoặc bấm Lưu khi dòng chưa mở dùng chung promise). Dữ liệu chỉ ghi vào form
+   * khi tải xong lần đầu; trong lúc tải form hiện shimmer, không có ô nhập. Lỗi → dòng ở trạng thái lỗi, thử lại được.
+   */
+  const ensureQaLineLoaded = useCallback(
+    (lineNumber: number): Promise<{ row: QaLinePayload; saved: string }> => {
+      const existing = qaLineLoadsRef.current.get(lineNumber);
+      if (existing) return existing;
+      const loadCode = code;
+      const stillSameQuotation = () => prevQuotationCodeRef.current === loadCode;
+      setQaLineLoad((prev) => ({ ...prev, [lineNumber]: { state: "loading" } }));
+      const promise = loadQaLineData(lineNumber).then(
+        (result) => {
+          if (stillSameQuotation()) {
+            setQaLineRows((prev) => patchQaLine(prev, lineNumber, result.row));
+            setQaSavedSignatures((prev) => ({ ...prev, [lineNumber]: result.saved }));
+            setQaLineLoad((prev) => ({ ...prev, [lineNumber]: { state: "loaded" } }));
+          }
+          return result;
+        },
+        (loadError: unknown) => {
+          if (stillSameQuotation()) {
+            qaLineLoadsRef.current.delete(lineNumber);
+            setQaLineLoad((prev) => ({
+              ...prev,
+              [lineNumber]: { state: "error", message: quotationsErrorMessage(loadError) },
+            }));
+          }
+          throw loadError;
+        },
+      );
+      qaLineLoadsRef.current.set(lineNumber, promise);
+      return promise;
     },
-    [applyQaRowFromDetail, code, detail],
+    [code, loadQaLineData],
   );
 
   const loadSalesForLine = useCallback(async (lineNumber: number) => {
@@ -1391,31 +1480,9 @@ function QuoteQaPageBody() {
     }
   }, [code]);
 
-  const loadPerLineQaRnd = useCallback(
+  const loadPerLineRnd = useCallback(
     async (lineNumber: number) => {
-      const qaRow = qaLineRows.find((r) => r.lineNumber === lineNumber);
       const rndRow = rndLineRows.find((r) => r.lineNumber === lineNumber);
-      if (qaRow && shouldAttemptPerLineQaFetch()) {
-        try {
-          const api = await fetchQuotationLineQaCached(code, lineNumber);
-          const base = resolvedLineItems(detail).find((l) => l.lineNumber === lineNumber);
-          if (base) {
-            const sales = peekQuotationLineSales(code, lineNumber);
-            const lineForQa = sales ? mergeSalesDetailIntoLineItem(base, sales) : base;
-            setQaLineRows((prev) =>
-              prev.some((r) => r.lineNumber === lineNumber)
-                ? patchQaLine(prev, lineNumber, composeQaLinePayload(lineForQa, api))
-                : prev,
-            );
-            setQaSavedSignatures((prev) => ({
-              ...prev,
-              [lineNumber]: qaLineSignature(qaSavedLinePayload(lineForQa, api)),
-            }));
-          }
-        } catch {
-          /* bulk fallback */
-        }
-      }
       if (rndRow && shouldAttemptPerLineRndFetch()) {
         try {
           const api = await fetchQuotationLineRndCached(code, lineNumber);
@@ -1429,31 +1496,32 @@ function QuoteQaPageBody() {
         }
       }
     },
-    [code, detail, qaLineRows, rndLineRows],
+    [code, rndLineRows],
   );
 
   const hydrateLineOnExpand = useCallback(
     (lineNumber: number) => {
-      void ensureQaLineHydrated(lineNumber);
+      // Lỗi đã hiện trong dòng (trạng thái `error`), không cần bắt thêm ở đây.
+      ensureQaLineLoaded(lineNumber).catch(() => undefined);
       void loadSalesForLine(lineNumber);
-      void loadPerLineQaRnd(lineNumber);
+      void loadPerLineRnd(lineNumber);
     },
-    [ensureQaLineHydrated, loadPerLineQaRnd, loadSalesForLine],
+    [ensureQaLineLoaded, loadPerLineRnd, loadSalesForLine],
   );
 
   const toggleLine = useCallback(
     (lineNumber: number) => {
+      const opening = !expandedLines.has(lineNumber);
       setExpandedLines((prev) => {
         const next = new Set(prev);
-        if (next.has(lineNumber)) next.delete(lineNumber);
-        else {
-          next.add(lineNumber);
-          hydrateLineOnExpand(lineNumber);
-        }
+        if (opening) next.add(lineNumber);
+        else next.delete(lineNumber);
         return next;
       });
+      // Tải ngoài updater của setState: updater phải thuần (StrictMode gọi hai lần).
+      if (opening) hydrateLineOnExpand(lineNumber);
     },
-    [hydrateLineOnExpand],
+    [expandedLines, hydrateLineOnExpand],
   );
 
   const [pending, setPending] = useState(false);
@@ -1550,28 +1618,6 @@ function QuoteQaPageBody() {
     return fresh;
   };
 
-  /** Dòng QA chưa tải lúc bấm Lưu: GET Sales (nếu cần) + GET QA, dựng như khi mở dòng (đã lưu + prefill ô trống). */
-  const loadQaLineForSave = async (lineNumber: number) => {
-    const base = lines.find((l) => l.lineNumber === lineNumber);
-    if (!base) throw new Error(`Không tìm thấy dòng ${lineNumber}.`);
-    const rawItem = detail.lineItems?.find((l) => l.lineNumber === lineNumber);
-    const hasNested = rawItem != null && isNestedQuotationLineItem(rawItem);
-    let lineForQa = base;
-    const cachedSales = peekQuotationLineSales(code, lineNumber);
-    if (cachedSales) {
-      lineForQa = mergeSalesDetailIntoLineItem(base, cachedSales);
-    } else if (!hasNested) {
-      const sales = await fetchQuotationLineSalesCached(code, lineNumber);
-      setSalesByLine((prev) => ({ ...prev, [lineNumber]: sales }));
-      lineForQa = mergeSalesDetailIntoLineItem(base, sales);
-    }
-    const api = await fetchQuotationLineQaCached(code, lineNumber);
-    return {
-      row: composeQaLinePayload(lineForQa, api),
-      saved: qaLineSignature(qaSavedLinePayload(lineForQa, api)),
-    };
-  };
-
   /**
    * Trước khi lưu QA: tải mọi dòng chưa mở, rồi kiểm luật QA trên MỌI dòng (giá trị prefill tính là dữ liệu thật).
    * Trả về dòng + danh sách dòng dirty để PUT, hoặc `errors` (không PUT).
@@ -1587,7 +1633,7 @@ function QuoteQaPageBody() {
       const loaded = await Promise.all(
         batch.map(async (lineNumber) => {
           try {
-            return { ok: true as const, lineNumber, ...(await loadQaLineForSave(lineNumber)) };
+            return { ok: true as const, lineNumber, ...(await ensureQaLineLoaded(lineNumber)) };
           } catch (loadError: unknown) {
             return { ok: false as const, lineNumber, loadError: `Không tải được dữ liệu QA dòng ${lineNumber}: ${quotationsErrorMessage(loadError)}` };
           }
@@ -1707,11 +1753,13 @@ function QuoteQaPageBody() {
   const startLinePrint = useCallback(
     (kind: "qa" | "rnd", lineNumber: number | null) => {
       if (lineNumber != null) hydrateLineOnExpand(lineNumber);
+      // In mọi dòng: dòng QA chưa tải thì tải (form của dòng chưa tải là shimmer).
+      else for (const line of lines) ensureQaLineLoaded(line.lineNumber).catch(() => undefined);
       setPrintLineNumber(lineNumber);
       setPrintKind(kind);
       if (kind === "rnd") loadDevelopmentMinutes();
     },
-    [hydrateLineOnExpand, loadDevelopmentMinutes],
+    [ensureQaLineLoaded, hydrateLineOnExpand, lines, loadDevelopmentMinutes],
   );
 
   const rowPrintMenu = useCallback(
@@ -1796,6 +1844,8 @@ function QuoteQaPageBody() {
                         forceOpen={qaForceOpen}
                         sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
                         line={line}
+                        load={qaLineLoad[line.lineNumber] ?? { state: "loading" }}
+                        onRetry={() => hydrateLineOnExpand(line.lineNumber)}
                       />
                     </div>
                     <div data-print-root="rnd" className="mt-4 border-t border-[var(--color-border)] pt-4">
