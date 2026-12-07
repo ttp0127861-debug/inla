@@ -68,6 +68,7 @@ Nạp file này khi review/sửa `.cursor/rules/*.mdc` hoặc `.cursor/skills/**
   - Submit và mọi bước sau giữ validation đầy đủ.
   - Ghi trong `quotation.mdc` § Workflow, `frontend-quotation-change`, `frontend-screen-ui-spec`.
   - Không đề xuất thêm validate cho nháp.
+- **API ghi theo node workflow (2026-12-07, user chốt):** mỗi node chỉ có **một** route ghi ở cấp báo giá, body chứa dữ liệu node đó cho **mọi dòng**: `{ lineItems: [{ lineNumber, includes<Node>Detail, … }] }` (Sales: `PUT /quotations/{code}` + `includesSalesDetail`; QA: `PUT /quotations/{code}/qa` + `includesQaDetail`, commit `864f7b7`). Đúng tập dòng, atomic, dòng `false` giữ nguyên, dòng không đổi không UPDATE, người lưu sau thắng. Không PUT theo dòng; GET theo dòng giữ để mở rộng lười. R&D chuyển theo khuôn này ở việc R&D sau; response Sales sẽ đổi sang `{ lineItems }` sau. Ghi trong skill quotation `quotation-domain`, `quotation-workflow-auth`.
 - **Mã báo giá (2026-12-01):** chỉ `QUO-YYMMDD-XXX-NNN`; `BG-…` bỏ hẳn, không hỗ trợ mã cũ.
 - **Đã xóa (2026-12-01, user duyệt):** rule `inla-screen-description`; skill `inla-screen-ui-spec` (2 bản), `refuse-code-edits`, `backend-orchestrator`, `backend-api-spec`, `inla-s-db-scope` — trùng rule luôn bật hoặc đã được thay bằng `frontend-screen-ui-spec`. Không thêm lại. Tài liệu màn hình `document/ui` do agent frontend viết.
 - **`confirm-before-act.mdc`** chỉ hiệu lực khi workspace = `INLA/`; agent ở workspace con dựa vào skill/rule riêng.

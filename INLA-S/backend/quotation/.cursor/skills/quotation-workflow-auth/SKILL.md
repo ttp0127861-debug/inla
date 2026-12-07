@@ -29,13 +29,13 @@ Task start/complete and role-specific PUT routes must enforce the matching role 
 
 | Route segment | Stage / role |
 |---------------|----------------|
-| `PUT …/qa` | QA line payloads (`qaLineData` full replace) |
+| `PUT …/qa` | QA, every line in one call (`lineItems` + `includesQaDetail`) |
 | `PUT …/rnd` | R&D line payloads |
 | `PUT …/executor/intake` | Executor intake |
 | `PUT …/executor/consolidation` | Unit price / remarks per line; final value (typed, never computed), VAT, payment terms |
 | `POST …/director/decision` | Director |
 
-Match current `lineItems` length for per-line arrays (see OpenAPI `QaDataPut` / `RndDataPut`).
+QA `lineItems` must hold exactly the quotation's lines, each once (OpenAPI `QaSaveRequest`); bulk R&D `rndLineData` must match current `lineItems` length (OpenAPI `RndDataPut`).
 
 ## SLA
 

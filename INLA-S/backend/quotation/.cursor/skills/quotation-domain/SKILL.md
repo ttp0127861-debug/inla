@@ -9,7 +9,8 @@ description: Quotation domain — line items, cycles, revisions, attachments (st
 
 - Detail responses nest `lineItems[]` for the active cycle; writes use flat `LineItemSalesInput` on draft PUT (full replace when field present).
 - Submit: ≥1 valid line (LIN-02…06, LIN-08). Consolidation complete requires LIN-07 on every line; patches `unitPrice` / `lineRemark` on consolidation PUT.
-- QA/R&D: `qaLineData` / `rndLineData` arrays on GET; PUT requires **full** arrays matching `lineItems` count.
+- QA: one write route `PUT /quotations/{code}/qa`, body `{ lineItems: [{ lineNumber, includesQaDetail, … }] }` covering **every** line (exact line set; atomic; `includesQaDetail: false` keeps the stored line and skips the rules; unchanged lines are not updated); response `{ lineItems }`. Read one line with `GET …/line-items/{lineNumber}/qa`; there is no per-line QA PUT.
+- R&D: per-line `PUT …/line-items/{lineNumber}/rnd`; deprecated bulk `PUT …/rnd` needs the **full** `rndLineData` array matching `lineItems` count (R&D moves to the QA shape later).
 - Helpers: `lineItems.js`, `lineItemBm02.js`, `bm02Dimensions.js`, `aggregate.js`, `qaRndLinePayload.js`.
 
 ## Cycles & revisions
