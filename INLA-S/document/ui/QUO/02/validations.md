@@ -154,7 +154,8 @@ Trong lúc đang hydrate: cả hai nút và **Hủy** khóa. Hydrate chỉ xảy
 4. **Chỉ create:** `createQuotation` rồi `submitQuotation`. Edit: `updateQuotationDraft` rồi `submitQuotation`.
    - Create: POST gửi `clientRequestId` (UUID sinh một lần, giữ đến khi POST thành công) nên mất phản hồi rồi bấm lại không tạo nháp trùng. POST xong thì giữ mã; submit lỗi rồi bấm lại thì `updateQuotationDraft(mã đó)` rồi `submitQuotation`, không POST lại (SS-H1).
 5. Xong thì sang `/quotations/{code}` (màn xem, không còn `/edit`).
-6. Lỗi API chỉ hiện banner.
+6. Lỗi API hiện banner, trừ trường hợp ở bước 7.
+7. Khách không còn gán cho Sales (ADMIN đã gỡ quan hệ Sales–khách sau khi Sales chọn khách hoặc lưu nháp): POST/PUT nháp hoặc submit trả 400 `CUSTOMER_NOT_ASSIGNED`. Form hiện **toast lỗi** *"Khách hàng {tên khách} đã không gán cho bạn. Liên hệ admin để biết chi tiết."* (tên lấy từ khách đang chọn trên form; không có tên thì bỏ tên). Không hiện banner, ở lại form, không chuyển trang. Backend không ghi gì, nháp giữ nguyên.
 
 ## Đính kèm file trên form nháp
 
@@ -188,6 +189,7 @@ Có nhóm **SALES** (`viewerIsSales`) → `homeFor(groups)`. Còn lại → `/qu
 
 - Lỗi: nền đỏ (`SalesFormNotice` tone `error`).
 - Kết quả lưu nháp báo bằng toast (mục «Lưu nháp»), không có banner trên form.
+- «Lưu & xử lý» bị chặn vì khách không còn gán cho Sales (`CUSTOMER_NOT_ASSIGNED`) báo bằng toast lỗi, không banner (mục «Lưu & xử lý», bước 7).
 
 ## Test
 
@@ -210,6 +212,7 @@ Case mới (thêm ở T11–T18):
 - Xóa S3 sau khi DB thành công.
 - Toast lỗi (Thử lại / Mở nháp).
 - Không gọi API list attachments.
+- «Lưu & xử lý» nhận `CUSTOMER_NOT_ASSIGNED` → toast có tên khách, không banner, không chuyển trang (SS-F5).
 
 Mock cắt `listCustomers`, `getQuotation`, `LineItemsEditor`.
 
