@@ -14,6 +14,7 @@ let cycleRow;
 let lineRows;
 let lineValidator;
 let custErr;
+let relationOk;
 let statusRows;
 let txError;
 
@@ -48,7 +49,11 @@ const overrides = {
       return custErr;
     },
     assertCustomerAndContactForSales: async () => ({}),
-    hasActiveSalesRelation: async () => true,
+    hasActiveSalesRelation: async (customerId, username) => {
+      queries.push({ text: "hasActiveSalesRelation", params: [customerId, username] });
+      return relationOk;
+    },
+    customerNotAssigned: () => require("../src/lib/http").fail(400, "CUSTOMER_NOT_ASSIGNED", "Customer not found or not assigned to you."),
   },
   [path.join(srcServices, "lineItems.js")]: {
     ...realLineItems,
@@ -95,6 +100,7 @@ function draftRow(extra = {}) {
     current_cycle_id: CYCLE,
     customer_id: C,
     contact_id: K,
+    sales_owner_username: "sales.user@example.com",
     ...extra,
   };
 }
@@ -106,6 +112,7 @@ function setup() {
   lineRows = [{ line_number: 1 }];
   lineValidator = () => null;
   custErr = null;
+  relationOk = true;
   statusRows = [{ quotation_code: CODE }];
   txError = null;
 }
@@ -235,6 +242,27 @@ test("khách/liên hệ không hợp lệ → trả nguyên lỗi từ validateS
   const call = queries.find((q) => q.text === "validateSubmitCustomerContact");
   assert.deepEqual(call.params, [C, K]);
   assert.equal(txnCalls.length, 0);
+});
+
+test("quan hệ Sales chủ – khách đã bị gỡ → 400 CUSTOMER_NOT_ASSIGNED, không kiểm tiếp, không mở transaction", async () => {
+  setup();
+  relationOk = false;
+  const res = await submitQuotation(event, draftRow(), {});
+  assert.equal(res.statusCode, 400);
+  assert.equal(errorOf(res).code, "CUSTOMER_NOT_ASSIGNED");
+  assert.match(errorOf(res).message, /not assigned to you/);
+  const call = queries.find((q) => q.text === "hasActiveSalesRelation");
+  assert.deepEqual(call.params, [C, "sales.user@example.com"], "kiểm theo khách của nháp và Sales chủ");
+  assert.ok(!queries.some((q) => q.text === "validateSubmitCustomerContact"));
+  assert.equal(txnCalls.length, 0);
+});
+
+test("quan hệ còn hiệu lực → kiểm theo Sales chủ của nháp rồi submit", async () => {
+  setup();
+  const res = await submitQuotation(event, draftRow(), {});
+  assert.equal(res.statusCode, undefined);
+  assert.ok(queries.some((q) => q.text === "hasActiveSalesRelation"));
+  assert.equal(txnCalls.length, 1);
 });
 
 test("không có dòng (validator thật) → 400", async () => {

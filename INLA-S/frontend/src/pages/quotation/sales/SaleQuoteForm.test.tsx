@@ -14,6 +14,11 @@ const updateQuotationDraft = vi.hoisted(() => vi.fn());
 const getCustomer = vi.hoisted(() => vi.fn());
 const listContacts = vi.hoisted(() => vi.fn());
 const getQuotationLineItemSales = vi.hoisted(() => vi.fn());
+const showToast = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../components/ui/toast", () => ({
+  showToast: (...args: unknown[]) => showToast(...args),
+}));
 
 vi.mock("../../../lib/draftSaveQueue", () => ({
   pendingDraftSaveFor: (code: string) => pendingDraftSaveFor(code),
@@ -48,6 +53,8 @@ vi.mock("../../../api/quotations", () => ({
   updateQuotationDraft: (...args: unknown[]) => updateQuotationDraft(...args),
   getQuotationLineItemSales: (...args: unknown[]) => getQuotationLineItemSales(...args),
   quotationsErrorMessage: (e: unknown) => String(e),
+  isCustomerNotAssignedError: (e: unknown) => (e as { code?: string } | null)?.code === "CUSTOMER_NOT_ASSIGNED",
+  customerNotAssignedToastMessage: (name: string) => `Khách hàng ${name} đã không gán cho bạn. Liên hệ admin để biết chi tiết.`,
   QuotationsApiError: class QuotationsApiError extends Error {
     status: number;
     constructor(status: number, message = "x") {
@@ -143,6 +150,7 @@ describe("SaleQuoteForm", () => {
     listContacts.mockReset();
     listContacts.mockResolvedValue({ contacts: [] });
     getQuotationLineItemSales.mockReset();
+    showToast.mockReset();
   });
 
   afterEach(() => {
@@ -411,6 +419,23 @@ describe("SaleQuoteForm", () => {
       await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-003"));
       expect(updateQuotationDraft).toHaveBeenCalledTimes(1);
       expect(getQuotation).toHaveBeenCalledWith("QUO-261205-001-003");
+    });
+
+    it("Lưu & xử lý (SS-F5): quan hệ Sales–khách đã bị gỡ (submit 400 CUSTOMER_NOT_ASSIGNED) → toast có tên khách, không banner, ở lại form", async () => {
+      const { QuotationsApiError } = await import("../../../api/quotations");
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-005" } });
+      submitQuotation.mockRejectedValueOnce(Object.assign(new QuotationsApiError(400, "not assigned"), { code: "CUSTOMER_NOT_ASSIGNED" }));
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      await waitFor(() =>
+        expect(showToast).toHaveBeenCalledWith("Khách hàng Khách đã không gán cho bạn. Liên hệ admin để biết chi tiết.", "error"),
+      );
+      expect(screen.queryByTestId("quote-error")).not.toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      await waitFor(() => expect(submit()).toBeEnabled());
     });
 
     it("Lưu & xử lý (SS-H3): đã gửi submit, PUT 409 mà báo giá vẫn nháp → hiện banner lỗi", async () => {

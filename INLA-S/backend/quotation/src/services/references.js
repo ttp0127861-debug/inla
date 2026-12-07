@@ -36,6 +36,14 @@ async function hasPrimaryActiveContact(customerId) {
   return result.rows.length > 0;
 }
 
+/**
+ * Quan hệ Sales–khách không còn hiệu lực (chưa từng gán hoặc ADMIN đã gỡ). Mã riêng để frontend báo đúng tình huống;
+ * message giữ nguyên câu cũ cho client đang so message.
+ */
+function customerNotAssigned() {
+  return fail(400, "CUSTOMER_NOT_ASSIGNED", "Customer not found or not assigned to you.");
+}
+
 function isActiveNumericStatus(status) {
   return Number(status) === ACTIVE_STATUS;
 }
@@ -69,7 +77,7 @@ async function assertCustomerAndContactForSales(event, customerId, contactId) {
   const { username } = getPrincipal(event);
   const allowed = await hasActiveSalesRelation(customer.id, username);
   if (!allowed) {
-    return { response: fail(400, "VALIDATION_ERROR", "Customer not found or not assigned to you.") };
+    return { response: customerNotAssigned() };
   }
   const eligibility = await validateCustomerContactEligibility(customerId, contactId);
   if (eligibility) return { response: eligibility };
@@ -87,4 +95,5 @@ module.exports = {
   loadContactForCustomer,
   hasActiveSalesRelation,
   hasPrimaryActiveContact,
+  customerNotAssigned,
 };
