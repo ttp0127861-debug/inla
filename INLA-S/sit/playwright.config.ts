@@ -30,7 +30,7 @@ export default defineConfig({
   // Mỗi bộ SIT là một project: chạy riêng bằng `--project draft` hoặc `--project sale-submit`, hoặc cả hai.
   // `ux` không phải SIT: chụp màn hình cho Claude UX Scan (`npm run ux`), chỉ chạy khi gọi `--project ux`.
   projects: [
-    { name: "draft", testDir: "tests", testIgnore: ["**/sale-submit/**", "**/ux/**"], use: browser },
+    { name: "draft", testDir: "tests", testIgnore: ["**/sale-submit/**", "**/qa/**", "**/ux/**"], use: browser },
     // Điền đủ form BM02 qua UI và dọn (ADMIN cancel) nên cho mỗi case 2 phút.
     { name: "sale-submit", testDir: "tests/sale-submit", timeout: 120_000, use: browser },
     // QA lưu tiêu chuẩn kỹ thuật (QUO-06): mỗi case dựng báo giá đã gửi (qa_rnd_review) qua API và ADMIN cancel khi dọn.
