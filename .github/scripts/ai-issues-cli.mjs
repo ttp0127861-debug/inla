@@ -72,14 +72,48 @@ const commands = {
     console.log(`Cursor trả về ${items.length} mục, giữ ${kept.length}.`);
   },
 
+  // ---------------------------------------------------------------- Claude UX scan
+  // Ảnh chụp từ INLA-S/sit (project ux) + code frontend -> findings. Claude chỉ có Read/Glob/Grep, không có token GitHub.
+  'run-claude-ux'(shotsDir, schemaFile, promptFile, outFile) {
+    const manifestFile = join(shotsDir, 'manifest.json');
+    if (!existsSync(manifestFile)) throw new Error(`Không có ${manifestFile}: bước chụp màn hình chưa chạy xong`);
+    const manifest = json(manifestFile);
+    const existing = issuesOf('state=all').map((i) => `- #${i.number} [${i.state}] ${i.title}`).join('\n') || '(không có)';
+    // Claude không được nhận token GitHub: danh sách issue đã đọc ở trên, bên dưới không gọi gh.
+    delete process.env.GH_TOKEN;
+    delete process.env.GITHUB_TOKEN;
+    const areas = ctx.AREAS.filter((a) => a.id.startsWith('frontend-'));
+    const input =
+      `${readFileSync(promptFile, 'utf8')}\n${ctx.contextText(areas)}\n` +
+      `${lib.uxShotsText(manifest, shotsDir)}\n## Issue đã có (mở và đóng): không báo lại\n\n${lib.neutralizeMentions(existing)}\n`;
+    // Model: biến CLAUDE_UX_MODEL; trống = model mặc định của Claude Code CLI.
+    const model = (process.env.CLAUDE_UX_MODEL ?? '').trim();
+    const args = [
+      '-p', ...(model ? ['--model', model] : []), '--output-format', 'json', '--json-schema', JSON.stringify(json(schemaFile)),
+      '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep', '--strict-mcp-config', '--setting-sources', 'user',
+      `--add-dir=${shotsDir}`,
+    ];
+    console.log(`UX scan: ${manifest.shots?.length ?? 0} ảnh, model ${model || '(mặc định của CLI)'}`);
+    const run = runClaude(args, { ...opts, input, timeout: 40 * 60 * 1000 });
+    if (run.error) throw run.error;
+    if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
+    const items = lib.parseScanEnvelope(run.stdout);
+    const { kept, dropped } = lib.withEvidence(items);
+    for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
+    writeFileSync(outFile, JSON.stringify(kept));
+    console.log(`Claude trả về ${items.length} mục, giữ ${kept.length}.`);
+  },
+
   // ---------------------------------------------------------------- Issues
-  'create-issues'(file) {
+  // Label thêm sau tên file (vd. `ux`) được gắn cùng `triage`; chỉ nhận label có trong lib.LABELS.
+  'create-issues'(file, ...extraLabels) {
     ensureLabels();
     const items = lib.selectNew(json(file), issuesOf('state=all'));
     for (const item of items) {
       attempt(`Tạo issue "${item.title}"`, () => {
         const title = lib.neutralizeMentions(item.title).slice(0, 240);
-        const args = ['issue', 'create', '--title', title, '--label', 'triage', '--body-file', '-'];
+        const labels = ['triage', ...extraLabels.filter((l) => l in lib.LABELS)].flatMap((l) => ['--label', l]);
+        const args = ['issue', 'create', '--title', title, ...labels, '--body-file', '-'];
         console.log(gh(args, { input: lib.issueBody(item) }).trim());
       });
     }

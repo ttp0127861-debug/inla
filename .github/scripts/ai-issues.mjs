@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { locationProblem } from './ai-context.mjs';
 
-export const MAX_NEW_ISSUES = 10;
+export const MAX_NEW_ISSUES = 20;
 export const MAX_AUTO_CLAUDE = 5;
 /** Below this an issue is real but not worth doing automatically. */
 export const MIN_AUTO_SCORE = 40;
@@ -11,6 +11,7 @@ export const LABELS = {
   triage: ['fbca04', 'AI quét báo, chờ Claude duyệt'],
   ready: ['0e8a16', 'Claude đã duyệt và enrich; gắn claude thủ công khi muốn'],
   rejected: ['b60205', 'Claude từ chối'],
+  ux: ['c5def5', 'Góp ý UX từ Claude UX scan (ảnh chụp màn hình)'],
   claude: ['d4a373', 'Giao Claude Code làm'],
   'claude-failed': ['d93f0b', 'Claude Code không làm được'],
   manual: ['8b5cf6', 'Cần người làm thủ công'],
@@ -202,7 +203,8 @@ export function issueBody(item) {
   const files = item.files.map((f) => `- \`${f}\``).join('\n');
   const text =
     `## Context\n${item.context}\n\n**Kịch bản gây lỗi:** ${item.scenario}\n\n## Target Files\n${files}\n\n` +
-    `## Implementation Details\n${item.implementation}\n\n## Verification\n${item.verification}\n`;
+    `## Implementation Details\n${item.implementation}\n\n## Verification\n${item.verification}\n` +
+    (Array.isArray(item.screens) && item.screens.length ? `\n## Màn hình (UX scan)\n${item.screens.map((x) => `- \`${x}\``).join('\n')}\n` : '');
   return `${neutralizeMentions(text)}\n${marker(fingerprint(item))}\n`;
 }
 
@@ -389,4 +391,28 @@ export function checksFor(paths) {
     }
   }
   return checks;
+}
+
+/** `claude -p --output-format json --json-schema` envelope of a scan ({ findings: [...] }) -> findings. Throws when unusable. */
+export function parseScanEnvelope(raw) {
+  const envelope = JSON.parse(raw);
+  if (envelope.is_error) throw new Error(`Claude error: ${String(envelope.result).slice(0, 300)}`);
+  const out = envelope.structured_output ?? JSON.parse(envelope.result);
+  if (!Array.isArray(out?.findings)) throw new Error('Answer has no findings array');
+  return parseFindings(JSON.stringify(out.findings));
+}
+
+/** Screenshot list for the UX scan prompt: PNG path, role, viewport, route, source files, native dialog texts, note. */
+export function uxShotsText(manifest, dir) {
+  const base = String(dir).replace(/\\/g, '/');
+  const rows = (manifest?.shots ?? []).map((s) => {
+    const extra = [
+      `role ${s.role}, ${s.viewport}, URL ${s.url}`,
+      `code: ${(s.source ?? []).join(', ') || '(không rõ)'}`,
+      ...(s.dialogs?.length ? [`dialog gốc của trình duyệt: ${s.dialogs.map((d) => JSON.stringify(d)).join('; ')}`] : []),
+      ...(s.note ? [`ghi chú: ${s.note}`] : []),
+    ];
+    return `- \`${base}/${s.file}\` (màn \`${s.screen}\`): ${extra.join(' · ')}`;
+  });
+  return `## Ảnh chụp màn hình (${rows.length})\n\n${rows.join('\n') || '(không có)'}\n`;
 }

@@ -31,7 +31,7 @@ INLA-S/
 | `backend/customer/` | `backend/customer/.cursor/rules/customer.mdc` |
 | `backend/quotation/` | `backend/quotation/.cursor/rules/quotation.mdc` |
 | `backend/s3/` | `backend/s3/.cursor/rules/s3.mdc` |
-| `frontend/` | `frontend/.cursor/rules/*.mdc` (`00-frontend-scope`, `01-implement-plan-gate`, `frontend-specialist`, `bm02-editor-regression-gate`) |
+| `frontend/` | `frontend/.cursor/rules/*.mdc` (`00-frontend-scope`, `01-implement-plan-gate`, `frontend-specialist`, `bm02-editor-regression-gate`, `ux-review`) |
 
 Open the **matching folder** as workspace (or chat with those rules) before implementation.
 

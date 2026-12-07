@@ -24,7 +24,7 @@ Rule nằm trong `.cursor/rules/*.mdc`, skill trong `.cursor/skills/<tên>/SKILL
 | `INLA-S/backend/s3/` | `s3` | `s3-module`, `s3-api-change`, `s3-auth-access`, `s3-storage-access` |
 | `INLA-S/backend/db/` | `db` | `inla-s-db-overview`, `inla-s-db-client`, `inla-s-db-schema` |
 
-Sửa màn hình: đọc thêm `INLA-S/document/ui/{MODULE}/{NN}/`. Viết SQL: đọc thêm `INLA-S/backend/db/SCHEMA.md`.
+Sửa màn hình: đọc thêm `INLA-S/document/ui/{MODULE}/{NN}/`. Review hoặc quét UX frontend (Cursor scan, Claude UX Scan, triage issue `ux`): theo rule `ux-review` của frontend. Viết SQL: đọc thêm `INLA-S/backend/db/SCHEMA.md`.
 
 **Áp dụng:** stack, pattern, quy ước, điều cấm kỹ thuật, hợp đồng API, regression gate.
 

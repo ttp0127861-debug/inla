@@ -1,0 +1,52 @@
+---
+description: UX review criteria for INLA-S screens (Vietnamese UI, seven roles, carton quotation workflow). Use when reviewing or scanning frontend/src for UX problems.
+globs: src/**/*.tsx
+alwaysApply: false
+---
+
+# UX review: INLA-S
+
+Who uses it: INLA office staff, each in one Cognito group: SALES (create quotations, BM02 lines, customers),
+QA and R&D (review lines on their open tasks), EXECUTOR (consolidation, final unit price), DIRECTOR (approve or reject),
+ACCOUNTING (read only), ADMIN (users, SLA, reports). Desktop browsers in the office first; phones are secondary.
+Not technical users. All UI text is Vietnamese.
+
+Main jobs, in order of frequency: find a quotation and open the right tab; SALES fills BM02 lines (many columns,
+attachments) and saves a draft or sends it («Lưu & xử lý»); QA / R&D / EXECUTOR / DIRECTOR finish their task on a
+quotation; find or create a customer and contacts; read dashboards, task list and reports; ADMIN manages users and SLA.
+
+Screen rules in `../document/ui/{MODULE}/{NN}/` (skill `frontend-screen-ui-spec`) win over this list. Decided items in
+`AGENTS.md` (unit-price quotation, ACCOUNTING read only, `SharedPages.tsx` is a sample page) are not UX bugs.
+BM02 scroll and chrome per surface follow `bm02-editor-regression-gate.mdc`: do not propose changes that break it.
+
+## What to check
+
+1. **Task flow**: each main job takes the fewest steps; the primary action is obvious on every screen and tab;
+   the user can tell which step of the workflow the quotation is in and who acts next.
+2. **Feedback**: every action shows progress (saving, upload, sending), a clear success toast and a specific error
+   that says what to do next. Native `alert` / `confirm` dialogs are a UX smell: prefer `Modal` with clear wording.
+3. **Empty, loading, error states**: an empty list, a search with no result, an expired session, a 404 quotation and a
+   network error each have their own message (`ListPanelState`, `TableEmptyState`, skeletons), not a blank table or a raw error.
+4. **Destructive and final actions**: delete draft, cancel quotation, reject, deactivate customer/contact/user, reset
+   password need a confirmation that names the object and says whether it can be undone.
+5. **Vietnamese copy**: correct diacritics, consistent terms (báo giá, dòng, khách hàng, người liên hệ, nháp, gửi),
+   consistent button capitalisation, no English left in the UI, API error messages translated.
+6. **Role clarity**: the user sees their role and what they can do on a quotation; forms they cannot edit are
+   read-only or explained, not failing with 403. Route access comes only from `src/auth/routeAccess.ts`.
+7. **Data display**: long Vietnamese product/customer names do not break tables (truncate with the full text on
+   hover/tap), dates in Vietnamese format and local time, numbers and units (mm, gsm, /tháng) formatted consistently,
+   status badges (`WorkflowStatusBadge`, `SlaIndicatorBadge`) readable, sorting and filters behave as labelled.
+8. **Responsive**: at 1366 px wide nothing is cut off. At 390 px (secondary): login, dashboards, lists and the quotation
+   view stay readable; buttons are not cut off; touch targets ≥ 40 px. The wide BM02 grid scrolling sideways is expected.
+9. **Accessibility**: labels on inputs (not only placeholders), visible focus, keyboard use (Enter submits,
+   Esc closes dialogs), text contrast ≥ 4.5:1, status not shown by colour alone.
+10. **Consistency**: same component and wording for the same action across modules (quotation, customer, admin,
+    reports); colours and spacing from `src/styles/tokens.css` and components in `src/components/ui/` (skill `frontend-ui`).
+
+## How to report
+
+- Only problems a real user would hit, with the screen, the role and the step. No taste-only remarks.
+- Cite the code that causes it as `path:line` (the component, the text, the class).
+- Say the concrete fix (component, copy, state to add) and how to check it (screen, viewport, role).
+- Severity for UX: `high` when a main job is blocked or misleading (wrong quotation sent or deleted, save looks done
+  but failed), `medium` when it is slow or confusing, `low` for polish. Phone-only problems are at most `medium`.

@@ -41,9 +41,9 @@ test('Cursor: one more try after a failure, none for a bad key or model', () => 
   }
 });
 
-test('at most 10 new issues, in order', () => {
-  const out = lib.selectNew(Array.from({ length: 15 }, (_, i) => item(i)), []);
-  assert.equal(out.length, 10);
+test('at most 20 new issues, in order', () => {
+  const out = lib.selectNew(Array.from({ length: 25 }, (_, i) => item(i)), []);
+  assert.equal(out.length, 20);
   assert.equal(out[0].title, 'Lỗi 0');
 });
 
@@ -275,4 +275,38 @@ test('checks follow the touched parts', () => {
   assert.deepEqual(lib.checksFor(['INLA-S/frontend/src/a.ts']).map((c) => c.script), ['test', 'lint', 'build']);
   assert.deepEqual(lib.checksFor(['INLA-S/backend/db/src/index.js']).map((c) => c.dir), ['INLA-S/backend/quotation']);
   assert.deepEqual(lib.checksFor(['INLA-S/backend/customer/src/a.js']), []);
+});
+
+test('UX scan: envelope, screenshot list and screens section', () => {
+  const env = (o) => JSON.stringify(o);
+  const found = lib.parseScanEnvelope(env({ is_error: false, structured_output: { findings: [item(1, { screens: ['guest-mobile-login.png'] })] } }));
+  assert.equal(found.length, 1);
+  assert.deepEqual(lib.parseScanEnvelope(env({ result: '{"findings":[]}' })), []);
+  assert.throws(() => lib.parseScanEnvelope(env({ is_error: true, result: 'hết hạn mức' })), /hết hạn mức/);
+  assert.throws(() => lib.parseScanEnvelope(env({ structured_output: { findings: [{ title: 'x' }] } })), /Invalid finding/);
+  assert.throws(() => lib.parseScanEnvelope(env({ structured_output: {} })), /no findings array/);
+  assert.match(lib.issueBody(found[0]), /## Màn hình \(UX scan\)\n- `guest-mobile-login\.png`/);
+  assert.doesNotMatch(lib.issueBody(item(2)), /UX scan/);
+  assert.ok('ux' in lib.LABELS);
+
+  const manifest = {
+    shots: [
+      {
+        file: 'sales-desktop-quotations.png',
+        role: 'sales',
+        viewport: 'desktop',
+        screen: 'quotations',
+        url: '/quotations',
+        source: ['INLA-S/frontend/src/pages/quotation/QuotePages.tsx'],
+        dialogs: ['confirm: Rời trang?'],
+        note: 'danh sách có thể trống',
+      },
+    ],
+  };
+  const text = lib.uxShotsText(manifest, String.raw`C:\tmp\shots`);
+  assert.match(text, /^## Ảnh chụp màn hình \(1\)/);
+  assert.match(text, /`C:\/tmp\/shots\/sales-desktop-quotations\.png` \(màn `quotations`\): role sales, desktop, URL \/quotations/);
+  assert.match(text, /dialog gốc của trình duyệt: "confirm: Rời trang\?"/);
+  assert.match(text, /ghi chú: danh sách có thể trống/);
+  assert.match(lib.uxShotsText({}, 'x'), /\(không có\)/);
 });

@@ -27,7 +27,10 @@ npx playwright test --grep "A2|F1"  # một số case
 npx playwright test --grep @role    # ma trận quyền theo role
 npx playwright test --grep-invert @gap  # bỏ case đang chờ sửa lệch rule/đặc tả
 npx playwright show-report          # xem báo cáo HTML
+npm run ux                          # chụp màn hình cho Claude UX Scan, ra ux-shots/
 ```
+
+`npm test` chỉ chạy hai bộ SIT. `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
 
 Biến môi trường (đều tùy chọn):
 
@@ -46,6 +49,14 @@ Type response API trong `lib/api/` được sinh từ `backend/quotation/openapi
 Revision và sự kiện workflow (`/revisions`, `/history`) chưa có schema trong openapi. Type của chúng còn viết tay trong `lib/sale-submit.ts` (`RevisionRow`, `WorkflowEventRow`).
 
 Sửa helper dùng chung thì chạy thử 1–2 case đại diện trước (ví dụ `--grep "SS-C1"`), rồi mới chạy cả project.
+
+## Chụp màn hình cho UX scan (project `ux`)
+
+Project `ux` (`tests/ux/capture.spec.ts`) không kiểm đúng sai mà chụp các màn hình theo role cho workflow **Claude UX Scan** (`.github/workflows/claude-ux-scan.yml`): khách (đăng nhập, lỗi đăng nhập, quên mật khẩu, phiên hết hạn) và 7 role `sales`, `admin`, `director`, `executor`, `qa`, `rnd`, `accounting` (dashboard, danh sách và một báo giá role đó thấy, tab theo role, task, báo cáo, khách hàng, quản trị, màn không có quyền). Desktop 1440×900 chụp mọi màn; mobile 390×844 chỉ các màn chính. Danh sách màn theo role ở `PLAN` trong spec, theo `frontend/src/auth/routeAccess.ts`.
+
+- Chỉ mở trang và form, **không lưu, không gửi**: không tạo nháp, không tốn quota mã báo giá. Không assert nội dung: màn lỗi thì ảnh lỗi là bằng chứng.
+- Kết quả: `ux-shots/` (PNG + `manifest.json`: role, viewport, route, file code của màn, nội dung hộp `alert`/`confirm` gốc). Thư mục khác thì đặt `UX_SHOTS_DIR`.
+- Claude xem ảnh, đối chiếu code theo `frontend/.cursor/rules/ux-review.mdc`, tạo tối đa 20 issue `triage` + `ux`; Claude Triage duyệt như issue khác.
 
 ## Chạy trên GitHub Actions
 

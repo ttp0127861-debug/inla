@@ -4,7 +4,12 @@ import { join, normalize, isAbsolute } from 'node:path';
 
 const FE = 'INLA-S/frontend/';
 const BE = 'INLA-S/backend/';
-const feRules = [`${FE}.cursor/rules/frontend-specialist.mdc`, `${FE}.cursor/rules/03-read-screen-ui-before-change.mdc`];
+// ux-review: tiêu chí UX dùng chung cho Cursor scan, Claude triage, Claude UX scan và khi sửa màn hình.
+const feRules = [
+  `${FE}.cursor/rules/frontend-specialist.mdc`,
+  `${FE}.cursor/rules/03-read-screen-ui-before-change.mdc`,
+  `${FE}.cursor/rules/ux-review.mdc`,
+];
 const feSkill = (name) => `${FE}.cursor/skills/frontend-${name}/SKILL.md`;
 const beSkill = (module, name) => `${BE}${module}/.cursor/skills/${name}/SKILL.md`;
 // Màn hình: tra Screen ID/route rồi đọc document/ui của màn (rule 03 yêu cầu).

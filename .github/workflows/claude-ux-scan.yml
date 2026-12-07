@@ -1,0 +1,139 @@
+name: Claude UX Scan
+
+# Đánh giá UX từ ảnh chụp màn hình thật của INLA-S trên môi trường dev đã deploy, mỗi tuần một lần.
+#   capture: Playwright (INLA-S/sit, project ux) dùng phiên đăng nhập của các tài khoản test.* (mỗi nhóm Cognito một tài khoản),
+#            chụp các màn hình theo role ở desktop 1440x900 và một số màn ở mobile 390x844, ghi nội dung dialog gốc.
+#            Chỉ mở trang và form, không lưu, không gửi: không tạo nháp (không tốn quota mã báo giá), không đổi dữ liệu.
+#   review:  Claude (chỉ công cụ đọc, không có token GitHub) xem từng ảnh, đối chiếu code INLA-S/frontend/src
+#            theo tiêu chí INLA-S/frontend/.cursor/rules/ux-review.mdc, trả tối đa 20 mục có bằng chứng file:dòng thật.
+#   create:  mục chưa trùng issue cũ thành issue mới, label `triage` + `ux`; Claude Triage Issues duyệt như mọi issue khác.
+# Ảnh có dữ liệu trên dev (tên khách, mã báo giá): artifact chỉ giữ 3 ngày.
+# Model: vars.CLAUDE_UX_MODEL (trống = model mặc định của CLI).
+on:
+  schedule:
+    - cron: '41 1 * * 1' # 08:41 thứ Hai giờ Việt Nam
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'URL frontend cần chụp'
+        required: false
+        default: 'https://d2i3ye055vm13o.cloudfront.net'
+
+permissions: {}
+
+# Dùng chung tài khoản test với SIT: không chạy song song.
+concurrency:
+  group: sit
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: INLA-S/sit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_PWD: ${{ secrets.SIT_USER_PWD != '' }}
+        run: '[ "$HAS_PWD" = true ] || { echo "::error::Thiếu secret SIT_USER_PWD"; exit 1; }'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Capture screens
+        env:
+          SIT_BASE_URL: ${{ inputs.base_url || 'https://d2i3ye055vm13o.cloudfront.net' }}
+          SIT_API_URL: ${{ vars.SIT_API_URL }}
+          SIT_USER_PWD: ${{ secrets.SIT_USER_PWD }}
+          UX_SHOTS_DIR: ${{ runner.temp }}/ux-shots
+        run: npx playwright test --project ux
+      - name: Remove sessions
+        if: always()
+        run: rm -rf .auth
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ux-shots
+          path: ${{ runner.temp }}/ux-shots
+          retention-days: 3
+          if-no-files-found: error
+      # Trace có header Authorization (access token sống khoảng 1 giờ); giữ ngắn.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ux-capture-report
+          path: |
+            INLA-S/sit/playwright-report
+            INLA-S/sit/test-results
+          retention-days: 3
+          if-no-files-found: ignore
+
+  review:
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_CLAUDE: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 != '' || secrets.CLAUDE_OAUTH_TOKEN_INLA != '' }}
+        run: '[ "$HAS_CLAUDE" = true ] || { echo "::error::Thiếu cả secret CLAUDE_OAUTH_TOKEN_A3 và CLAUDE_OAUTH_TOKEN_INLA"; exit 1; }'
+      - uses: actions/download-artifact@v8
+        with:
+          name: ux-shots
+          path: ${{ runner.temp }}/ux-shots
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      # Claude chỉ có Read, Glob, Grep; token GitHub chỉ để script đọc danh sách issue (Claude không nhận token này).
+      - name: Review screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAUDE_UX_MODEL: ${{ vars.CLAUDE_UX_MODEL }}
+          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
+          CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
+          CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
+        run: |
+          node .github/scripts/ai-issues-cli.mjs run-claude-ux "$RUNNER_TEMP/ux-shots" \
+            .github/prompts/claude-ux-scan.schema.json .github/prompts/claude-ux-scan.md "$RUNNER_TEMP/findings.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ux-findings
+          path: ${{ runner.temp }}/findings.json
+          if-no-files-found: error
+
+  create:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ux-findings
+          path: ${{ runner.temp }}/findings
+      - name: Create issues (at most 20)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ai-issues-cli.mjs create-issues "$RUNNER_TEMP/findings/findings.json" ux

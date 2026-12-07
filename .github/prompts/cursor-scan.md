@@ -8,9 +8,11 @@ Rule Cursor trong repo: áp dụng phần kỹ thuật. **Không áp dụng** va
 
 Tìm các vấn đề **quan trọng nhất, cần sửa nhất**: lỗi logic, bảo mật, mất dữ liệu, hiệu năng, hợp đồng API lệch giữa backend và frontend, refactor có lợi ích rõ.
 
+Khi quét `INLA-S/frontend/src/`: tìm cả lỗi UX chắc chắn đọc ra được từ code (thiếu trạng thái loading/rỗng/lỗi, thao tác xóa/hủy/từ chối không xác nhận, lỗi API thô hiện cho người dùng, chữ tiếng Anh hoặc sai dấu trên giao diện, form không sửa được mà không giải thích) theo `INLA-S/frontend/.cursor/rules/ux-review.mdc`. Không báo góp ý thẩm mỹ; UX cần ảnh chụp do Claude UX Scan lo.
+
 Quy tắc:
 
-- Tối đa 10 mục, xếp từ quan trọng nhất. **Không có tối thiểu:** không có vấn đề đáng sửa thì trả về `[]`.
+- Tối đa 20 mục, xếp từ quan trọng nhất. **Không có tối thiểu:** không có vấn đề đáng sửa thì trả về `[]`.
 - Chỉ báo vấn đề bạn đã xác minh bằng cách đọc code. Không đoán. Không báo chuyện văn phong.
 - Mỗi mục phải có **bằng chứng `đường/dẫn/từ/gốc/repo:dòng` có thật** (mục sai file hoặc dòng sẽ bị script loại) và **kịch bản gây lỗi** cụ thể: ai làm gì, dữ liệu nào, kết quả sai ra sao. Không viết được kịch bản thì không báo.
 - Không báo điều trái với **Quyết định đã chốt** trong `AGENTS.md`.

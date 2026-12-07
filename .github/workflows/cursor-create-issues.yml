@@ -71,7 +71,7 @@ jobs:
         with:
           name: findings
           path: ${{ runner.temp }}/findings
-      - name: Create issues (at most 10)
+      - name: Create issues (at most 20)
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/ai-issues-cli.mjs create-issues "$RUNNER_TEMP/findings/findings.json"

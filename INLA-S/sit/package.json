@@ -7,10 +7,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --project draft --project sale-submit",
     "report": "playwright show-report",
     "gen:api": "openapi-typescript ../backend/quotation/openapi.yaml -o lib/api/quotation.ts && openapi-typescript ../backend/customer/openapi.yaml -o lib/api/customer.ts",
-    "typecheck": "npm run gen:api && tsc --noEmit"
+    "typecheck": "npm run gen:api && tsc --noEmit",
+    "ux": "playwright test --project ux"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
