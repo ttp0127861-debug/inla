@@ -798,6 +798,7 @@ paths:
     get:
       operationId: similarByProduct
       tags: [History]
+      summary: Latest 5 other non-draft quotations having a line with the same boxCategory as any line of this quotation (empty when no line has a boxCategory)
       responses:
         "200":
           content:

@@ -6,7 +6,7 @@ const db = require("inla-s-db");
 const calls = [];
 db.query = async (sql, params) => {
   calls.push({ sql, params });
-  if (/FROM quotation_sales_data WHERE/.test(sql)) return { rows: [{ box_type: "carton", material: "" }] };
+  if (/SELECT DISTINCT s\.box_category/.test(sql)) return { rows: [{ box_category: "carton" }] };
   return { rows: [] };
 };
 const { similarByProduct, similarByCustomer } = require("../src/services/similar");

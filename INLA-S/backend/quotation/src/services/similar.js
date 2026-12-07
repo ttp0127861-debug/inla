@@ -12,21 +12,28 @@ function scopedWhere(event, base, params) {
 }
 
 async function similarByProduct(event, row) {
-  const sales = await query(`SELECT * FROM quotation_sales_data WHERE workflow_cycle_id = $1`, [
-    row.current_cycle_id,
-  ]);
-  const s = sales.rows[0];
-  if (!s?.box_type) return { quotations: [] };
+  const code = row.quotation_code ?? row.code;
+  const lines = await query(
+    `SELECT DISTINCT s.box_category
+       FROM quotation_line_items_sales s
+      WHERE s.quotation_code = $1 AND COALESCE(btrim(s.box_category), '') <> ''`,
+    [code]
+  );
+  const categories = lines.rows.map((r) => r.box_category);
+  if (!categories.length) return { quotations: [] };
 
-  const params = [row.quotation_code ?? row.code, s.box_type, s.material || ""];
+  const params = [code, categories];
   const where = scopedWhere(
     event,
-    ["q.quotation_code <> $1", "sd.box_type = $2", "($3::text = '' OR sd.material = $3)"],
+    [
+      "q.quotation_code <> $1",
+      `EXISTS (SELECT 1 FROM quotation_line_items_sales ls
+               WHERE ls.quotation_code = q.quotation_code AND ls.box_category = ANY($2::text[]))`,
+    ],
     params
   );
   const result = await query(
     `${SELECT_QUOTATION}
-     JOIN quotation_sales_data sd ON sd.workflow_cycle_id = q.current_cycle_id
      WHERE ${where}
      ORDER BY q.created_at DESC LIMIT 5`,
     params
