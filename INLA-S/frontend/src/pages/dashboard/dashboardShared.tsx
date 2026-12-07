@@ -84,15 +84,7 @@ export function TaskStatsRow({
   /** KPI ô màu giống Tổng quan Sales (`SalesKpiRow`). */
   kpiBadges?: boolean;
 }) {
-  if (loading) {
-    return (
-      <div className="mb-8 grid gap-4 md:grid-cols-3">
-        {[0, 1, 2].map((key) => (
-          <div key={key} className="h-[108px] animate-pulse rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[#f9fafb]" />
-        ))}
-      </div>
-    );
-  }
+  // Nhãn ô hiện ngay; chỉ shimmer số đang chờ API (giống Tổng quan Sales).
   if (kpiBadges) {
     return (
       <div className="mb-8 grid gap-4 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
@@ -100,25 +92,28 @@ export function TaskStatsRow({
           label={labels?.pending ?? "Việc chờ xử lý"}
           value={String(counts.pending)}
           badgeTone="info"
+          loading={loading}
         />
         <DashboardKpiTile
           label={labels?.warning ?? "Gần đến hạn (WARNING)"}
           value={String(counts.warning)}
           badgeTone="warning"
+          loading={loading}
         />
         <DashboardKpiTile
           label={labels?.overdue ?? "Quá hạn (OVERDUE)"}
           value={String(counts.overdue)}
           badgeTone="danger"
+          loading={loading}
         />
       </div>
     );
   }
   return (
     <div className="mb-8 grid gap-4 md:grid-cols-3">
-      <Stat label={labels?.pending ?? "Việc chờ xử lý"} value={String(counts.pending)} />
-      <Stat label={labels?.warning ?? "Gần đến hạn (WARNING)"} value={String(counts.warning)} />
-      <Stat label={labels?.overdue ?? "Quá hạn (OVERDUE)"} value={String(counts.overdue)} />
+      <Stat label={labels?.pending ?? "Việc chờ xử lý"} value={String(counts.pending)} loading={loading} />
+      <Stat label={labels?.warning ?? "Gần đến hạn (WARNING)"} value={String(counts.warning)} loading={loading} />
+      <Stat label={labels?.overdue ?? "Quá hạn (OVERDUE)"} value={String(counts.overdue)} loading={loading} />
     </div>
   );
 }
