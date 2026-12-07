@@ -28,7 +28,7 @@
 - [ ] OpenAPI matches handlers
 - [ ] Permissions align with `Role_Permission_Matrix_*.md` where applicable
 - [ ] DB lambdas fail fast if `DATABASE_URL` missing (customer, quotation); s3 has no database access at all
-- [ ] s3: every presign PUT/GET and object delete asks the quotation Lambda first (`checkStorageAccess`; not allowed → 404, invoke error → 500)
+- [ ] s3: every presign PUT/GET and object delete asks the quotation Lambda first (`checkStorageAccess`; not allowed → 404, invoke error → 500); section `qa` → 403 for every role before asking (QUO-06)
 
 ## frontend/
 

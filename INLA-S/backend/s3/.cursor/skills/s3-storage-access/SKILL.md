@@ -35,7 +35,7 @@ Adjust factory if the module documents a non-default region for local developmen
 ## Presigned upload (PUT)
 
 1. Accept the client-derived `storageKey` and **validate** it against § Storage key conventions and `ALLOWED_KEY_PREFIXES` (allowed domain prefix, segments, safe `fileName`). Reject anything else with 400.
-2. **Parent scope check** (`s3-auth-access` § Parent resource scope check) — ask the quotation Lambda; not allowed → 404.
+2. **Parent scope check** (`s3-auth-access` § Parent resource scope check) — ask the quotation Lambda; not allowed → 404. Section `qa` → 403 before the check (`s3-auth-access` step 1).
 3. Client sends `storageKey`, `contentType`, and file **size in bytes**. Reject size > max upload size (§ Limits) with 400.
 4. `PutObjectCommand` with `Bucket`, `Key`, `ContentType`, **`ContentLength`** (the declared size) → `getSignedUrl(client, command, { expiresIn: ... })`. Signing `ContentLength` is what enforces the size — a presigned PUT without it cannot limit size. Return `uploadUrl`, expiry, and the exact headers the client must send (`Content-Type`, `Content-Length`). Upload method is **PUT** (not presigned POST).
 5. The client then sends `storageKey` to the module that owns the record (e.g. quotation `…/attachments/confirm`); that module stores the reference. Verifying the object exists (`HeadObject`) is done here if an s3 endpoint for it is defined in OpenAPI.
@@ -68,7 +68,7 @@ Field name everywhere: **`storageKey`**. The **client derives** the key; this mo
 - Segments (quotation):
   - `{code}`: `QUO-YYMMDD-XXX-NNN` only (`BG-…` is retired).
   - `{lineNumber}`: positive integer.
-  - `{section}`: `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation`, `accounting` (DB `attachment_section_enum`; checked in `src/services/storageKey.js`).
+  - `{section}`: `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation`, `accounting` (DB `attachment_section_enum`; checked in `src/services/storageKey.js`). `qa` still parses as a valid key, but presign answers 403 for it (QUO-06).
 - **`fileName` rule (client sanitizes, server validates the same rule):**
   1. Unicode **NFC**; Vietnamese letters are **kept**.
   2. Whitespace → `-`; collapse repeated `-`.

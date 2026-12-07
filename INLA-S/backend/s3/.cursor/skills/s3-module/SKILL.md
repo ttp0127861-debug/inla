@@ -26,7 +26,7 @@ description: s3 Lambda hub (presign, storageKey validation, parent scope checks)
 1. Confirm route exists or add branch in `src/index.js` (`event.routeKey`).
 2. Handler in `src/handlers/` — keep thin.
 3. Validate `storageKey` (format + `fileName` rule + `ALLOWED_KEY_PREFIXES`) — [s3-storage-access](../s3-storage-access/SKILL.md) § Storage key conventions.
-4. **Parent scope check** before every presign PUT, presign GET, and object delete — [s3-auth-access](../s3-auth-access/SKILL.md) § Parent resource scope check (synchronous invoke of the quotation Lambda; not allowed → 404, invoke error → 500). This module never connects to the database.
+4. **Parent scope check** before every presign PUT, presign GET, and object delete — [s3-auth-access](../s3-auth-access/SKILL.md) § Parent resource scope check (synchronous invoke of the quotation Lambda; not allowed → 404, invoke error → 500). Section `qa` → 403 before the invoke. This module never connects to the database.
 5. S3 calls in `src/services/` — bucket from env; no hard-coded ARNs.
 6. Update **`openapi.yaml`** for any API surface change.
 7. Local smoke: `README.md` example with JWT claims + bucket env + `QUOTATION_LAMBDA_NAME`. Unit tests stub `@aws-sdk/client-lambda`.
