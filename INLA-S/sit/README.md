@@ -161,13 +161,13 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 |---|---|
 | SS-A | Tạo mới → «Lưu & xử lý»: 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, chỉ lọt lòng (khóa nút, giống backend: phủ bì ≥ 2 chiều là bắt buộc), pallet, liên hệ phụ, bấm đúp, bảng bật/tắt nút theo từng trường bắt buộc + tooltip, file chờ, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
 | SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), nháp thiếu dữ liệu, file đã lưu, xóa file, thêm/xóa dòng |
-| SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 2 task SLA 4 giờ/5 giờ, REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409, 200 dòng (mức tối đa) gửi qua API và REV-01 đủ 200 dòng |
-| SS-D | Chuyển giao: 7 role đọc được; QA, R&D có task pending; sales2 không thấy; UI chỉ đọc |
+| SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 1 task chung `qa_rnd_review` SLA 5 giờ (in_progress), REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409, 200 dòng (mức tối đa) gửi qua API và REV-01 đủ 200 dòng |
+| SS-D | Chuyển giao: 7 role đọc được; QA, R&D cùng thấy task chung `qa_rnd_review` trong hộp việc; sales2 không thấy; UI chỉ đọc |
 | SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu 8 và nháp sai nhiều rule cùng lúc vẫn lưu 201 (submit mới 400), khách/liên hệ bị khóa, liên hệ thuộc khách khác (tạo nháp 400, PUT 400, chuyển liên hệ đang được nháp dùng 409) |
 | SS-F | Quan hệ Sales–khách phải còn hiệu lực lúc tạo, lưu nháp và gửi: mất quan hệ → 400 `CUSTOMER_NOT_ASSIGNED`; form «Lưu & xử lý» hiện toast «Khách hàng <tên> đã không gán cho bạn. Liên hệ admin để biết chi tiết.» |
 | SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI 6 role |
 | SS-H | UI bất thường: submit 500 rồi bấm lại không sinh nháp trùng, tạo 500, 409, 401, mất mạng, mạng chậm, mất phản hồi rồi gặp 409 (UI coi là thành công) |
-| SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 2 task/1 revision), hai tab |
+| SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 1 task/1 revision), hai tab |
 
 **Rule lưu nháp (quyết định 2026-12-05):** không rule nào chặn lưu nháp (độ đầy đủ, nghiệp vụ, khoảng giá trị, độ dài, cặp cờ, bắt có dòng). Ngoại lệ duy nhất: khách + liên hệ. Giữ vì là giới hạn bảo mật/hợp đồng: quyền Sales và quan hệ Sales–khách, hình dạng body, UUID, `lineNumber` duy nhất, file đính kèm, tối đa 200 dòng, sai kiểu JSON → 400. Mọi rule giá trị chỉ áp khi submit.
 

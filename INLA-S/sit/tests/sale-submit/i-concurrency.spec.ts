@@ -6,7 +6,7 @@ import { RUN_TAG, openEdit, submitButton } from "../../lib/app.ts";
 const sit = useSitCustomer();
 
 test.describe("SS-I. Song song", () => {
-  test("SS-I1 hai submit song song: một 200, một 409; đúng 2 task và 1 revision", async ({ page, tracked }) => {
+  test("SS-I1 hai submit song song: một 200, một 409; đúng 1 task chung và 1 revision", async ({ page, tracked }) => {
     const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} I1`)]);
     tracked.push(code);
     const statuses = await page.evaluate(

@@ -69,7 +69,7 @@ draft
        └─ reject  → rejected
 ```
 
-Sales gửi nháp hợp lệ thì trong cùng transaction báo giá sang `qa_rnd_review` và tạo đồng thời task `qa_review` và `rnd_review`. SLA của hai task bắt đầu lúc gửi. Không tạo task tiếp nhận.
+Sales gửi nháp hợp lệ thì trong cùng transaction báo giá sang `qa_rnd_review` và tạo **một** task chung QA + R&D `qa_rnd_review`, ở `in_progress` ngay lúc gửi. SLA bắt đầu lúc gửi: 5 giờ (chu kỳ new), 2 giờ (re-submit). Không tạo task tiếp nhận. (Cập nhật 2026-12-07, migration `051`: trước đó là hai task `qa_review` và `rnd_review`.)
 
 Re-submit vẫn về `draft` để Sales sửa, rồi gửi thì vào `qa_rnd_review` như trên. Không bắt đầu từ tiếp nhận.
 
