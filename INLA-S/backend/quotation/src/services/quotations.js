@@ -32,6 +32,7 @@ const {
 const { quotationCode } = require("../lib/quotationKey");
 const { salesAttachmentSyncStatements } = require("./attachments");
 const { listOrderBySql } = require("./quotationListOrder");
+const { escapeLike } = require("../lib/escapeLike");
 
 function buildListQuotationsQuery(event, filters, pagination) {
   const params = [];
@@ -47,10 +48,10 @@ function buildListQuotationsQuery(event, filters, pagination) {
     where.push(`q.business_outcome = $${params.length}::business_outcome_enum`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
+    params.push(`%${escapeLike(filters.q)}%`);
     const idx = params.length;
     where.push(
-      `(q.quotation_code ILIKE $${idx} OR COALESCE(c.name, qci.name) ILIKE $${idx})`
+      `(q.quotation_code ILIKE $${idx} ESCAPE '\\' OR COALESCE(c.name, qci.name) ILIKE $${idx} ESCAPE '\\')`
     );
   }
 
