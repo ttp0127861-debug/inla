@@ -694,9 +694,10 @@ paths:
       - name: attachmentId
         in: path
         required: true
+        description: "Composite id `{lineNumber}:{section}:{fileName}`, lấy từ `Attachment.id`. `fileName` có thể chứa `:`. Client phải URL-encode khi gọi."
+        example: "1:qa:bao-gia.pdf"
         schema:
           type: string
-          format: uuid
     delete:
       operationId: deleteAttachment
       tags: [Attachments]
@@ -710,6 +711,7 @@ paths:
                 properties:
                   ok:
                     type: boolean
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2740,6 +2742,7 @@ components:
         id:
           type: string
           description: Composite key `{lineNumber}:{section}:{fileName}` (DB PK after migration 032).
+          example: "1:qa:bao-gia.pdf"
         quotationId:
           type: string
           description: Quotation code (`quotation_code` natural key).
