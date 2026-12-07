@@ -1762,12 +1762,15 @@ async function seedAll(rows) {
     );
   }
 
+  // Chỉ báo giá của seed: nháp do người dùng lưu được phép chưa có dòng (lưu nháp không chặn nghiệp vụ).
   const quotationsWithoutLines = await query(
     `SELECT count(*)::int AS n
      FROM quotations q
-     WHERE NOT EXISTS (
-       SELECT 1 FROM quotation_line_items li WHERE li.quotation_code = q.quotation_code
-     )`
+     WHERE q.created_by = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM quotation_line_items li WHERE li.quotation_code = q.quotation_code
+       )`,
+    [CREATED_BY]
   );
   const linesWithoutSales = await query(
     `SELECT count(*)::int AS n
