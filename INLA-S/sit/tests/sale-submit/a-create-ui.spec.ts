@@ -6,7 +6,6 @@ import {
   fillLineViaUi,
   validLineSpec,
   submitAndWait,
-  readDetail,
   expectSubmitted,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
@@ -123,9 +122,9 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A4`));
     const code = await submitAndWait(page);
     tracked.push(code);
-    const detail = await readDetail(page, code);
-    expect(detail.quotation.workflowStatus).toBe("qa_rnd_review");
-    expect(JSON.stringify(detail.quotation) + JSON.stringify(detail.customerSnapshot)).toContain("SIT Liên hệ phụ");
+    const detail = await expectSubmitted(page, code);
+    // Liên hệ sống đã NULL sau submit: tên hiển thị lấy từ bản chụp liên hệ.
+    expect(detail.quotation.contactFullName).toBe("SIT Liên hệ phụ");
   });
 
   test("SS-A5 bấm đúp «Lưu & xử lý»: đúng 1 POST tạo và 1 POST submit", async ({ page, net, tracked }) => {

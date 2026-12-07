@@ -102,7 +102,14 @@ async function listSitContacts(admin: Page, code: string): Promise<ContactRow[]>
 export async function ensureSitCustomer(admin: Page): Promise<SitCustomer> {
   const found = await apiCall(admin, "GET", `/customers?q=${encodeURIComponent(SIT_CUSTOMER_NAME)}&pageSize=50`);
   expect(found.status, "GET /customers").toBe(200);
-  let customer = (found.json as { customers: CustomerRow[] }).customers.find((c) => c.name === SIT_CUSTOMER_NAME);
+  const rows = (found.json as { customers: CustomerRow[] }).customers;
+  // SS-C2 đổi tên tạm thành `SIT sale-submit <marker>`; lần chạy bị ngắt giữa chừng thì đưa tên về đây.
+  let customer = rows.find((c) => c.name === SIT_CUSTOMER_NAME) ?? rows.find((c) => c.name.startsWith(`${SIT_CUSTOMER_NAME} `));
+  if (customer && customer.name !== SIT_CUSTOMER_NAME) {
+    const renamed = await apiCall(admin, "PUT", `/customers/${customer.code}`, { name: SIT_CUSTOMER_NAME });
+    expect(renamed.status, `PUT tên khách SIT ${JSON.stringify(renamed.json)}`).toBe(200);
+    customer = { ...customer, name: SIT_CUSTOMER_NAME };
+  }
   if (!customer) {
     const created = await apiCall(admin, "POST", "/customers", {
       customerType: "business",
@@ -230,18 +237,57 @@ export async function submitViaApi(page: Page, code: string): Promise<{ status: 
   return apiCall(page, "POST", `/quotations/${code}/submit`, {});
 }
 
+/**
+ * `GET /quotations/{code}` là màn landing (`QuotationLandingResponse`): header báo giá + dòng tóm tắt.
+ * KHÔNG có `currentCycle`, `tasks`, `customerSnapshot` hay field mở rộng của dòng (số màu, cờ pallet…):
+ * task đọc qua `openTasksOf`, field mở rộng của dòng qua `lineSalesOf`, chu kỳ qua `quotation.currentCycleType` + `eventsOf`.
+ */
 type Detail = {
-  quotation: Record<string, unknown> & { code: string; workflowStatus: string; customerId?: string | null; contactId?: string | null };
-  currentCycle?: Record<string, unknown> & { cycleType?: string; submittedAt?: string | null };
-  tasks?: { taskType: string; taskStatus: string; slaDurationHours: number | null; slaStartedAt: string; slaDeadlineAt: string }[];
-  lineItems: Record<string, unknown>[];
-  customerSnapshot?: Record<string, unknown> | null;
+  quotation: Record<string, unknown> & {
+    code: string;
+    workflowStatus: string;
+    customerId?: string | null;
+    contactId?: string | null;
+    customerSnapshotId?: string | null;
+    contactSnapshotId?: string | null;
+    customerName?: string;
+    contactFullName?: string;
+    currentCycleType?: string;
+  };
+  lineItems: (Record<string, unknown> & { lineNumber: number })[];
 };
 
 export async function readDetail(page: Page, code: string): Promise<Detail> {
   const res = await apiCall(page, "GET", `/quotations/${code}`);
   expect(res.status, `GET /quotations/${code}`).toBe(200);
   return res.json as Detail;
+}
+
+/** `GET …/line-items/{n}/sales`: field mở rộng BM02 của một dòng (`QuotationLineItemSales`). */
+export async function lineSalesOf(page: Page, code: string, lineNumber: number): Promise<Record<string, unknown>> {
+  const res = await apiCall(page, "GET", `/quotations/${code}/line-items/${lineNumber}/sales`);
+  expect(res.status, `GET line-items/${lineNumber}/sales ${code}`).toBe(200);
+  return res.json as Record<string, unknown>;
+}
+
+export type OpenTask = { taskType: string; taskStatus: string; slaDurationHours: number | null; slaStartedAt: string; slaDeadlineAt: string };
+
+/**
+ * Task đang mở (pending / in_progress) của chu kỳ hiện tại, đọc qua hộp việc `GET /tasks` bằng phiên của `page`
+ * (Sales chủ thấy mọi loại task trên báo giá của mình), duyệt mọi trang rồi lọc theo mã.
+ * Hộp việc chỉ gồm báo giá ở bước đang chạy (qa_rnd_review, executor_consolidation, director_review):
+ * báo giá còn nháp luôn trả rỗng, nên KHÔNG dùng hàm này để chứng minh «nháp không có task».
+ */
+export async function openTasksOf(page: Page, code: string): Promise<OpenTask[]> {
+  const out: OpenTask[] = [];
+  for (let p = 1; p <= 50; p += 1) {
+    const res = await apiCall(page, "GET", `/tasks?page=${p}&pageSize=100`);
+    expect(res.status, `GET /tasks trang ${p}`).toBe(200);
+    const json = res.json as { tasks: { quotation: { code: string }; task: OpenTask }[]; total: number };
+    for (const row of json.tasks) if (row.quotation.code === code) out.push(row.task);
+    if (p * 100 >= json.total) break;
+  }
+  return out;
 }
 
 export async function revisionsOf(page: Page, code: string): Promise<{ revisionCode: string }[]> {
@@ -256,22 +302,36 @@ export async function eventsOf(page: Page, code: string): Promise<{ fromStatus: 
   return (res.json as { events: { fromStatus: string; toStatus: string; actionType: string; actorRole: string }[] }).events;
 }
 
-/** Submit bị từ chối: báo giá vẫn là nháp, không sinh task, revision hay snapshot khách. */
+/**
+ * Submit bị từ chối: báo giá vẫn là nháp, chưa chụp snapshot khách/liên hệ, không có revision, không có sự kiện submit.
+ * Task của nháp không đọc được qua API (hộp việc chỉ gồm bước đang chạy); submit chạy trong một transaction,
+ * nên còn draft + không revision + không sự kiện submit là bằng chứng quan sát được qua API rằng không có gì được ghi.
+ */
 export async function expectStillDraft(page: Page, code: string): Promise<void> {
   const d = await readDetail(page, code);
   expect(d.quotation.workflowStatus, `${code} phải còn draft`).toBe("draft");
-  expect(d.quotation.customerId, "chưa chụp snapshot khách").toBeTruthy();
-  expect(d.tasks ?? [], "không có task").toHaveLength(0);
+  expect(d.quotation.customerId, "còn khách sống (chưa chụp snapshot)").toBeTruthy();
+  expect(d.quotation.customerSnapshotId ?? null, "chưa có snapshot khách").toBeNull();
+  expect(d.quotation.contactSnapshotId ?? null, "chưa có snapshot liên hệ").toBeNull();
   expect(await revisionsOf(page, code), "không có revision").toHaveLength(0);
+  const submits = (await eventsOf(page, code)).filter((e) => e.actionType === "submit");
+  expect(submits, "không có sự kiện submit").toHaveLength(0);
 }
 
-/** Trạng thái sau submit thành công (đọc qua API, không truy vấn DB). */
+/**
+ * Trạng thái sau submit thành công, đọc qua API (không truy vấn DB): qa_rnd_review, chu kỳ `new`, đã chụp snapshot
+ * khách và liên hệ, đúng một sự kiện submit draft → qa_rnd_review, và đúng 2 task đang mở QA + R&D.
+ */
 export async function expectSubmitted(page: Page, code: string): Promise<Detail> {
   const d = await readDetail(page, code);
   expect(d.quotation.workflowStatus).toBe("qa_rnd_review");
-  expect(d.currentCycle?.submittedAt, "cycle đã submit").toBeTruthy();
-  expect(d.currentCycle?.cycleType).toBe("new");
-  const types = (d.tasks ?? []).map((t) => t.taskType).sort();
+  expect(d.quotation.currentCycleType, "chu kỳ new").toBe("new");
+  expect(d.quotation.customerSnapshotId, "đã chụp snapshot khách").toBeTruthy();
+  expect(d.quotation.contactSnapshotId, "đã chụp snapshot liên hệ").toBeTruthy();
+  const submits = (await eventsOf(page, code)).filter((e) => e.actionType === "submit");
+  expect(submits, "đúng một sự kiện submit").toHaveLength(1);
+  expect(submits[0]).toMatchObject({ fromStatus: "draft", toStatus: "qa_rnd_review" });
+  const types = (await openTasksOf(page, code)).map((t) => t.taskType).sort();
   expect(types, "đúng 2 task QA và R&D").toEqual(["qa_review", "rnd_review"]);
   return d;
 }

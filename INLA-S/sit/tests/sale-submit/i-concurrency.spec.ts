@@ -1,4 +1,4 @@
-import { test, expect, useSitCustomer, createDraftFor, uiReadyLine, revisionsOf, readDetail, errorBanner } from "../../lib/sale-submit.ts";
+import { test, expect, useSitCustomer, createDraftFor, uiReadyLine, revisionsOf, readDetail, errorBanner, openTasksOf, eventsOf } from "../../lib/sale-submit.ts";
 import { API_URL, apiCall } from "../../lib/fixtures.ts";
 import { RUN_TAG, openEdit, submitButton } from "../../lib/app.ts";
 
@@ -19,9 +19,11 @@ test.describe("SS-I. Song song", () => {
       { url: `${API_URL}/quotations/${code}/submit` },
     );
     expect([...statuses].sort()).toEqual([200, 409]);
-    const detail = await readDetail(page, code);
-    expect(detail.tasks).toHaveLength(2);
+    // Sau khi cả hai lệnh xong: đọc độc lập (không dựa vào response của lệnh thắng) để thấy lệnh thua không để lại gì.
+    expect((await readDetail(page, code)).quotation.workflowStatus).toBe("qa_rnd_review");
+    expect((await openTasksOf(page, code)).map((t) => t.taskType).sort()).toEqual(["qa_review", "rnd_review"]);
     expect(await revisionsOf(page, code)).toHaveLength(1);
+    expect((await eventsOf(page, code)).filter((e) => e.actionType === "submit")).toHaveLength(1);
   });
 
   test("SS-I2 hai tab: tab A gửi trước, tab B bấm «Lưu & xử lý» → PUT 409, banner, trạng thái không đổi thêm", async ({ page, context, tracked }) => {

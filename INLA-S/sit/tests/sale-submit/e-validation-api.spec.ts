@@ -7,6 +7,7 @@ import {
   createDraftFor,
   submitViaApi,
   expectStillDraft,
+  lineSalesOf,
   addTempContact,
   setPrimaryContact,
   deactivateContact,
@@ -149,13 +150,15 @@ test.describe("SS-E. Giá trị sai khi lưu nháp", () => {
       }),
     ]);
     tracked.push(code);
-    const d = await readDetail(page, code);
-    expect(d.lineItems[0]).toMatchObject({ itemName: name, quantity: 0, printColorCount: 8, palletStackStrapped: true, palletStackUnstrapped: true });
+    // Tên + SL nằm ở dòng tóm tắt (landing); số màu + cờ pallet là field mở rộng, đọc ở …/line-items/1/sales.
+    const saved = { summary: { itemName: name, quantity: 0 }, sales: { printColorCount: 8, palletStackStrapped: true, palletStackUnstrapped: true } };
+    expect((await readDetail(page, code)).lineItems[0]).toMatchObject(saved.summary);
+    expect(await lineSalesOf(page, code, 1)).toMatchObject(saved.sales);
     const sub = await submitViaApi(page, code);
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(400);
     await expectStillDraft(page, code);
-    const after = await readDetail(page, code);
-    expect(after.lineItems[0]).toMatchObject({ itemName: name, quantity: 0, printColorCount: 8 });
+    expect((await readDetail(page, code)).lineItems[0]).toMatchObject(saved.summary);
+    expect(await lineSalesOf(page, code, 1)).toMatchObject(saved.sales);
   });
 });
 
