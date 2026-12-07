@@ -278,7 +278,6 @@ function purgeQuotationsForSeedCustomers(txn) {
     txn.query(`DELETE FROM quotation_revisions WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
     txn.query(`DELETE FROM quotation_attachments WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
     txn.query(`DELETE FROM quotation_tasks WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
-    txn.query(`DELETE FROM quotation_customer_snapshots WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
     txn.query(`DELETE FROM quotation_line_qa WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
     txn.query(`DELETE FROM quotation_line_rnd_print_plates WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),
     txn.query(`DELETE FROM quotation_line_rnd WHERE quotation_id IN (${SEED_CUSTOMER_QUOTATION_IDS})`),

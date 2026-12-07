@@ -761,7 +761,7 @@ function lineItemInsert(txn, quotationCode, row, sales, lineNumber = 1, scenario
 
 const CAPTURE_HEADER_ON_SUBMIT = `
 WITH cust AS (
-  INSERT INTO quotation_customer_images (
+  INSERT INTO quotation_customer_snapshot (
     source_customer_id, code, customer_type, name, short_name, tax_id, phone, email,
     address_line, province, website, notes, status, created_at, created_by, captured_by
   )
@@ -774,7 +774,7 @@ WITH cust AS (
   RETURNING id, code AS customer_code, name AS customer_name
 ),
 cont AS (
-  INSERT INTO quotation_contact_images (
+  INSERT INTO quotation_contact_snapshot (
     source_contact_id, source_customer_id, full_name, job_title, department, email, phone,
     notes, is_primary, status, created_at, created_by, captured_by
   )
@@ -800,39 +800,13 @@ FROM cust, cont
 WHERE q.quotation_code = $1
 `;
 
-function submitStatements(txn, ids, customer, revisionNumber = 1) {
+function submitStatements(txn, ids, _customer, revisionNumber = 1) {
   const { quotationCode, cycleId } = ids;
   const revisionCode = `REV-${String(revisionNumber).padStart(2, "0")}`;
   const stmts = [
     txn.query(
       `UPDATE workflow_cycles SET submitted_at = now(), submitted_by = $2 WHERE id = $1`,
       [cycleId, CREATED_BY]
-    ),
-    txn.query(
-      `INSERT INTO quotation_customer_snapshots (
-         workflow_cycle_id, quotation_code, customer_type, customer_code, customer_name, tax_id,
-         phone, email, address_line, province, contact_id, contact_full_name, contact_email,
-         contact_phone, contact_job_title
-       ) VALUES (
-         $1, $2, $3::customer_type_enum, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
-       ) ON CONFLICT (workflow_cycle_id) DO NOTHING`,
-      [
-        cycleId,
-        quotationCode,
-        customer.customer_type,
-        customer.code,
-        customer.name,
-        customer.tax_id,
-        customer.phone,
-        customer.email,
-        customer.address_line,
-        customer.province,
-        customer.contact_id,
-        customer.contact_full_name,
-        customer.contact_email,
-        customer.contact_phone,
-        customer.contact_job_title,
-      ]
     ),
   ];
   for (const taskType of TASK_TYPES) {
@@ -866,7 +840,7 @@ function submitStatements(txn, ids, customer, revisionNumber = 1) {
 
 const CANCEL_DRAFT_WITH_HEADER_CAPTURE = `
 WITH cust AS (
-  INSERT INTO quotation_customer_images (
+  INSERT INTO quotation_customer_snapshot (
     source_customer_id, code, customer_type, name, short_name, tax_id, phone, email,
     address_line, province, website, notes, status, created_at, created_by, captured_by
   )
@@ -879,7 +853,7 @@ WITH cust AS (
   RETURNING id
 ),
 cont AS (
-  INSERT INTO quotation_contact_images (
+  INSERT INTO quotation_contact_snapshot (
     source_contact_id, source_customer_id, full_name, job_title, department, email, phone,
     notes, is_primary, status, created_at, created_by, captured_by
   )
@@ -1865,9 +1839,6 @@ async function removeSeed() {
     ),
     txn.query(`DELETE FROM quotation_attachments WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_tasks WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
-    txn.query(`DELETE FROM quotation_customer_snapshots WHERE quotation_code IN (${codeSubquery})`, [
-      CREATED_BY,
-    ]),
     txn.query(`DELETE FROM quotation_line_items_qa WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_line_items_rnd_print_plates WHERE quotation_code IN (${codeSubquery})`, [
       CREATED_BY,
@@ -1906,7 +1877,7 @@ async function removeSeed() {
          cancelled_at = NULL,
          cancelled_by = NULL,
          current_cycle_id = NULL
-       FROM quotation_customer_images ci, quotation_contact_images cci
+       FROM quotation_customer_snapshot ci, quotation_contact_snapshot cci
        WHERE q.created_by = $1
          AND q.customer_snapshot_id = ci.id
          AND q.contact_snapshot_id = cci.id`,

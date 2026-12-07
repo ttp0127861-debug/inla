@@ -67,7 +67,7 @@ paths:
       summary: List quotations (header table only)
       description: |
         Base row from **`quotations`** plus **`customerName`** via read-only joins:
-        `customers` (draft `customer_id`) or `quotation_customer_images` (`customer_snapshot_id`).
+        `customers` (draft `customer_id`) or `quotation_customer_snapshot` (`customer_snapshot_id`).
         Cycle type, final value, `clonedFromSnapshotId`, and `currentCycleId` are **not** on this response.
 
         Filter `q` matches **`quotation_code`** or customer **name** (partial, case-insensitive). `cycleType` is not supported.
@@ -181,7 +181,7 @@ paths:
         **SALES** owner only (`lower(salesOwnerUsername)`); non-owner → **404**. Other roles (including ADMIN) → **403**.
         Non-draft → **409** (use `POST …/cancel` for ADMIN cancel).
         Removes dependent rows (lines, cycle payloads, tasks, attachments, history) in one transaction;
-        does not delete shared `quotation_source_images` / customer or contact images referenced elsewhere.
+        does not delete shared `quotation_source_snapshot` / `quotation_customer_snapshot` / `quotation_contact_snapshot` rows referenced elsewhere.
         `quotations_snapshot` rows cascade with the quotation.
         After the transaction commits, asynchronously invokes the `backend/s3` Lambda (Lambda Invoke, not HTTP API)
         to delete every S3 object under `quotations/{code}/`. Invoke failure is logged only; the response stays **204**.
@@ -439,8 +439,8 @@ paths:
       tags: [Workflow]
       summary: Clone to new draft quotation (SALES owner)
       description: |
-        Rejects source in `draft`. Creates `quotation_source_images` and sets `clonedFromSnapshotId` on the new draft.
-        New draft uses living `customerId` / `contactId` resolved from source header images; fails if either living row is gone.
+        Rejects source in `draft`. Creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` on the new draft.
+        New draft uses living `customerId` / `contactId` resolved from the source header snapshots; fails if either living row is gone.
         Copies sales data and line items only (not department payloads, tasks, SLA, outcome, or workflow history).
         `copyAttachmentIds` is temporarily rejected until attachment clone redesign (per-line storage keys).
       responses:
@@ -1023,7 +1023,7 @@ components:
     ListQuotationQuery:
       name: q
       in: query
-      description: Partial match on `quotation_code` or customer `name` (living / `quotation_customer_images`).
+      description: Partial match on `quotation_code` or customer `name` (living / `quotation_customer_snapshot`).
       schema:
         type: string
         maxLength: 200
@@ -2166,6 +2166,33 @@ components:
           $ref: "#/components/schemas/DirectorData"
         customerSnapshot:
           type: object
+          nullable: true
+          description: |
+            Snapshot khách + liên hệ chụp lúc Sales submit: `quotation_customer_snapshot` (`customer_snapshot_id`)
+            join `quotation_contact_snapshot` (`contact_snapshot_id`). Null khi còn nháp (chưa có snapshot).
+            Sửa khách / liên hệ sau submit không đổi các giá trị này.
+          properties:
+            customerType: { type: string }
+            customerCode: { type: string }
+            customerName: { type: string }
+            taxId: { type: string }
+            phone: { type: string, nullable: true }
+            email: { type: string, nullable: true }
+            addressLine: { type: string, nullable: true }
+            province: { type: string }
+            contactId:
+              type: string
+              format: uuid
+              nullable: true
+              description: Id liên hệ sống lúc chụp (`quotation_contact_snapshot.source_contact_id`).
+            contactFullName: { type: string, nullable: true }
+            contactEmail: { type: string, nullable: true }
+            contactPhone: { type: string, nullable: true }
+            contactJobTitle: { type: string, nullable: true }
+            createdAt:
+              type: string
+              format: date-time
+              description: Thời điểm chụp (`quotation_customer_snapshot.captured_at`).
         tasks:
           type: array
           items:
@@ -2173,7 +2200,7 @@ components:
     QuotationTableRow:
       type: object
       description: |
-        `quotations` columns (PK `quotation_code`) plus display `customerName` from joined customer master or header image.
+        `quotations` columns (PK `quotation_code`) plus display `customerName` from joined customer master or header snapshot.
       required: [code, salesOwnerUsername, workflowStatus, businessOutcome, createdAt]
       properties:
         code:
@@ -2184,7 +2211,7 @@ components:
           nullable: true
           description: |
             Draft — `customers.name` via `customer_id`.
-            After submit — `quotation_customer_images.name` via `customer_snapshot_id`.
+            After submit — `quotation_customer_snapshot.name` via `customer_snapshot_id`.
             Null when no linked customer row (data gap).
         salesOwnerUsername:
           type: string

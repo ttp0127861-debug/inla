@@ -3,7 +3,7 @@
 | | |
 |--|--|
 | **Ngày** | 2026-11-16 |
-| **Phạm vi** | `quotations`, `quotations_snapshot`, ảnh khách, ảnh contact, ảnh nguồn khi clone |
+| **Phạm vi** | `quotations`, `quotations_snapshot`, snapshot khách, snapshot contact, snapshot nguồn khi clone |
 | **Không thuộc phạm vi** | Cột dòng hàng, payload phòng ban, task, SLA, attachment |
 
 Dòng sống là hiện tại. Lịch sử header là `quotations_snapshot`. Không có `version`, `updated_at`, `updated_by` trên `quotations`. Hai lần lưu cùng một nháp ghi đè theo lệnh tới sau. Lệnh vẫn kiểm tra `workflow_status` trước khi đổi trạng thái.
@@ -19,9 +19,9 @@ Dòng sống là hiện tại. Lịch sử header là `quotations_snapshot`. Kh�
 | `sales_owner_username` | Bắt buộc, `varchar(256)`, viết thường. Trống hoặc chỉ khoảng trắng thì lỗi. Không có bảng users. Username lấy từ Cognito. |
 | `customer_id` | UUID, được `NULL`. Khóa ngoại tới `customers(id)`, `ON DELETE RESTRICT`. |
 | `contact_id` | UUID, được `NULL`. Khóa ngoại tới `customer_contacts(id)`, `ON DELETE RESTRICT`. |
-| `customer_snapshot_id` | UUID, được `NULL`. Khóa ngoại tới `quotation_customer_images(id)`, `ON DELETE RESTRICT`. |
-| `contact_snapshot_id` | UUID, được `NULL`. Khóa ngoại tới `quotation_contact_images(id)`, `ON DELETE RESTRICT`. |
-| `cloned_from_snapshot_id` | UUID, được `NULL`. Khóa ngoại tới `quotation_source_images(id)`, `ON DELETE RESTRICT`. |
+| `customer_snapshot_id` | UUID, được `NULL`. Khóa ngoại tới `quotation_customer_snapshot(id)`, `ON DELETE RESTRICT`. |
+| `contact_snapshot_id` | UUID, được `NULL`. Khóa ngoại tới `quotation_contact_snapshot(id)`, `ON DELETE RESTRICT`. |
+| `cloned_from_snapshot_id` | UUID, được `NULL`. Khóa ngoại tới `quotation_source_snapshot(id)`, `ON DELETE RESTRICT`. |
 | `workflow_status` | Bắt buộc. Mặc định `draft`. Giá trị: `draft`, `cancelled`, `qa_rnd_review`, `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected`. Không có `executor_intake`. |
 | `business_outcome` | Bắt buộc. Mặc định `not_updated`. Giá trị: `not_updated`, `sent_to_customer`, `won`, `lost`. |
 | `current_cycle_id` | UUID, được `NULL`. Khóa ngoại tới `workflow_cycles(id)`, `ON DELETE RESTRICT`. |
@@ -46,21 +46,21 @@ Một báo giá luôn có đúng một cặp. Không có trạng thái nào đ�
 
 Gửi xử lý, trong cùng transaction, trước khi đổi trạng thái:
 
-1. Chụp một dòng `quotation_customer_images` từ khách đang chọn và một dòng `quotation_contact_images` từ contact đang chọn.
-2. Ghi hai id ảnh vào báo giá, rồi đặt `customer_id` và `contact_id` thành `NULL`.
+1. Chụp một dòng `quotation_customer_snapshot` từ khách đang chọn và một dòng `quotation_contact_snapshot` từ contact đang chọn.
+2. Ghi hai id snapshot vào báo giá, rồi đặt `customer_id` và `contact_id` thành `NULL`.
 3. Đưa `workflow_status` sang `qa_rnd_review` và tạo task QA cùng task R&D.
 
 Nếu không xóa hai id sống, nháp cũ vẫn chặn xóa khách sau khi đã gửi.
 
-Re-submit đưa báo giá về `draft`. Đọc `source_customer_id` và `source_contact_id` trên hai ảnh hiện tại. Cả hai dòng sống còn tồn tại và contact vẫn thuộc khách đó thì ghi lại `customer_id`, `contact_id` và đặt hai cột ảnh thành `NULL`. Một trong hai dòng sống không còn thì từ chối re-submit, không đổi trạng thái. Ảnh của vòng đã gửi vẫn còn trên version `quotations_snapshot` của lần gửi đó.
+Re-submit đưa báo giá về `draft`. Đọc `source_customer_id` và `source_contact_id` trên hai snapshot hiện tại. Cả hai dòng sống còn tồn tại và contact vẫn thuộc khách đó thì ghi lại `customer_id`, `contact_id` và đặt hai cột snapshot thành `NULL`. Một trong hai dòng sống không còn thì từ chối re-submit, không đổi trạng thái. Snapshot của vòng đã gửi vẫn còn trên version `quotations_snapshot` của lần gửi đó.
 
-## 2. Ảnh khách và ảnh contact của báo giá
+## 2. Snapshot khách và snapshot contact của báo giá
 
 Hai bảng này không phải `customers_snapshot` hay `customer_contacts_snapshot`. Hai bảng lịch sử đó không có `id` và bị xóa theo khách hoặc contact. Ảnh của báo giá đã gửi phải còn sau khi khách hoặc contact bị xóa.
 
 Không khóa ngoại về `customers` hay `customer_contacts`. `source_customer_id` và `source_contact_id` chỉ là giá trị để re-submit tìm lại dòng sống.
 
-### 2.1 `quotation_customer_images`
+### 2.1 `quotation_customer_snapshot`
 
 | Cột | Quy tắc |
 |---|---|
@@ -70,7 +70,7 @@ Không khóa ngoại về `customers` hay `customer_contacts`. `source_customer_
 | `captured_at` | Database ghi `now()`. |
 | `captured_by` | `varchar(256)`, được `NULL`. Username trong phiên. |
 
-### 2.2 `quotation_contact_images`
+### 2.2 `quotation_contact_snapshot`
 
 | Cột | Quy tắc |
 |---|---|
@@ -112,11 +112,11 @@ Báo giá nguồn đang `draft` thì không được clone, kể cả khi đang 
 
 Dòng mới là một nháp. Dòng mới được có `cloned_from_snapshot_id`. Quy tắc cấm áp vào báo giá nguồn.
 
-`quotation_source_images` giữ ảnh header của nguồn tại lúc sao. Không khóa ngoại về `quotations`, nên xóa báo giá nguồn không xóa ảnh này và không bị bản sao chặn. `cloned_from_snapshot_id` trỏ tới `id` của ảnh đó. Không phải clone thì cột này là `NULL`.
+`quotation_source_snapshot` giữ snapshot header của nguồn tại lúc sao. Không khóa ngoại về `quotations`, nên xóa báo giá nguồn không xóa snapshot này và không bị bản sao chặn. `cloned_from_snapshot_id` trỏ tới `id` của snapshot đó. Không phải clone thì cột này là `NULL`.
 
 Ảnh nguồn gồm `id`, `source_quotation_id` (không khóa ngoại), `source_code`, `sales_owner_username`, `workflow_status`, `business_outcome`, `customer_id`, `contact_id`, `customer_snapshot_id`, `contact_snapshot_id`, `captured_at`, `captured_by`. Các id khách và contact là giá trị copy, không khóa ngoại.
 
-Nháp mới cần `customer_id` và `contact_id` sống. Lấy từ dòng sống mà ảnh nguồn đang chỉ tới. Một trong hai dòng sống không còn, hoặc contact không còn thuộc khách, thì clone lỗi.
+Nháp mới cần `customer_id` và `contact_id` sống. Lấy từ dòng sống mà snapshot nguồn đang chỉ tới. Một trong hai dòng sống không còn, hoặc contact không còn thuộc khách, thì clone lỗi.
 
 Clone vẫn không copy kết quả phòng ban, task, SLA, approval, outcome, lịch sử workflow, và không copy attachment trừ tệp Sales chọn. Những quy tắc đó không đổi.
 

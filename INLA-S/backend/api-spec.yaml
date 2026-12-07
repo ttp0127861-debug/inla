@@ -1156,8 +1156,8 @@ paths:
         Removes dependent rows (lines, cycle payloads, tasks, attachments,
         history) in one transaction;
 
-        does not delete shared `quotation_source_images` / customer or contact
-        images referenced elsewhere.
+        does not delete shared `quotation_source_snapshot` / customer or contact
+        snapshots referenced elsewhere.
 
         `quotations_snapshot` rows cascade with the quotation.
       responses:
@@ -1274,11 +1274,11 @@ paths:
         - INLA-S_Quotation_Workflow
       summary: Clone to new draft quotation (SALES owner)
       description: >
-        Rejects source in `draft`. Creates `quotation_source_images` and sets
+        Rejects source in `draft`. Creates `quotation_source_snapshot` and sets
         `clonedFromSnapshotId` on the new draft.
 
         New draft uses living `customerId` / `contactId` resolved from source
-        header images; fails if either living row is gone.
+        header snapshot; fails if either living row is gone.
 
         Copies sales data and line items only (not department payloads, tasks,
         SLA, outcome, or workflow history).

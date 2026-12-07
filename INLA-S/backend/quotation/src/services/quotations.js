@@ -16,7 +16,7 @@ const {
   QUOTATION_HEADER_JOINS,
   QUOTATION_LIST_CUSTOMER_NAME_JOINS,
   QUOTATION_LIST_CUSTOMER_NAME_SQL,
-} = require("./headerImages");
+} = require("./headerSnapshots");
 const { copyLineItemsInsertSql, resubmitCopyLineItemsSql } = require("./lineItems");
 const { assertDraftQuotationEditable } = require("../lib/workflowLocks");
 const { lineChildInsertCtes } = require("./cycles");
@@ -439,7 +439,7 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
   const createRes = await runWithRequestContext(event, (txn) => [
     txn.query(
       `WITH src_img AS (
-         INSERT INTO quotation_source_images (
+         INSERT INTO quotation_source_snapshot (
            source_quotation_id, source_code, sales_owner_username, workflow_status, business_outcome,
            customer_id, contact_id, customer_snapshot_id, contact_snapshot_id, captured_by
          ) VALUES ($1, $2, $3, $4::workflow_status_enum, $5::business_outcome_enum,

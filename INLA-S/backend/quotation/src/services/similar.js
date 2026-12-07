@@ -37,7 +37,7 @@ async function similarByProduct(event, row) {
 async function similarByCustomer(event, row) {
   let customerId = row.customer_id;
   if (!customerId && row.customer_snapshot_id) {
-    const snap = await query(`SELECT source_customer_id FROM quotation_customer_images WHERE id = $1`, [
+    const snap = await query(`SELECT source_customer_id FROM quotation_customer_snapshot WHERE id = $1`, [
       row.customer_snapshot_id,
     ]);
     customerId = snap.rows[0]?.source_customer_id;

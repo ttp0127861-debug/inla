@@ -551,7 +551,7 @@ Lưu source reference nếu cần audit.
 CLN-009
 Quotation đích lưu tham chiếu “Sao chép từ báo giá”.
 MUST
-`cloned_from_snapshot_id` trỏ `quotation_source_images`. Xóa báo giá nguồn không xóa ảnh này. Spec delta 2026-11-16-quotation-header.
+`cloned_from_snapshot_id` trỏ `quotation_source_snapshot`. Xóa báo giá nguồn không xóa snapshot này. Spec delta 2026-11-16-quotation-header.
 CLN-010
 Clone không làm thay đổi quotation nguồn.
 MUST

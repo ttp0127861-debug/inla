@@ -9,7 +9,7 @@ let snapshotRows;
 Object.assign(db, {
   query: async (text, params) => {
     queries.push({ text, params });
-    if (/FROM quotation_customer_images WHERE id = \$1/.test(text)) return { rows: snapshotRows };
+    if (/FROM quotation_customer_snapshot WHERE id = \$1/.test(text)) return { rows: snapshotRows };
     return { rows: [] };
   },
 });

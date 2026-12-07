@@ -126,7 +126,7 @@ Link/RO
 Không
 Trống
 System
-Chỉ có khi clone. `clonedFromSnapshotId` trỏ ảnh nguồn, không trỏ id báo giá sống. Nguồn đang draft thì database từ chối clone.
+Chỉ có khi clone. `clonedFromSnapshotId` trỏ `quotation_source_snapshot` (snapshot header nguồn), không trỏ id báo giá sống. Nguồn đang draft thì database từ chối clone.
 SYS-11
 Mã revision
 revisionId

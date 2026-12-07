@@ -84,12 +84,12 @@ erDiagram
     uuid current_cycle_id FK "nullable"
   }
 
-  quotation_customer_images {
+  quotation_customer_snapshot {
     uuid id PK
     uuid source_customer_id "no FK"
   }
 
-  quotation_contact_images {
+  quotation_contact_snapshot {
     uuid id PK
     uuid source_contact_id "no FK"
   }
@@ -118,9 +118,8 @@ erDiagram
 
   quotations ||--o{ workflow_cycles : has
   quotations ||--o{ quotations_snapshot : header_history
-  quotations ||--o| quotation_customer_images : customer_image
-  quotations ||--o| quotation_contact_images : contact_image
-  workflow_cycles ||--|| quotation_customer_snapshots : snapshot
+  quotations ||--o| quotation_customer_snapshot : customer_snapshot
+  quotations ||--o| quotation_contact_snapshot : contact_snapshot
   workflow_cycles ||--|| quotation_sales_data : sales
   workflow_cycles ||--o{ quotation_line_items : lines
   quotation_line_items ||--|| quotation_line_items_sales : sales
@@ -314,7 +313,7 @@ Append-only audit log for all sub-modules.
 
 ### 4.5 `quotations` (living header)
 
-Current quotation header only (`030`). Append-only header history is **`quotations_snapshot`** (§4.5.4). Customer/contact point-in-time copies for submitted quotations are **`quotation_customer_images`** / **`quotation_contact_images`** (not `customers_snapshot` / `customer_contacts_snapshot`). Spec: `document/spec-deltas/2026-11-16-quotation-header.md`.
+Current quotation header only (`030`). Append-only header history is **`quotations_snapshot`** (§4.5.4). Customer/contact point-in-time copies for submitted quotations are **`quotation_customer_snapshot`** / **`quotation_contact_snapshot`** (not `customers_snapshot` / `customer_contacts_snapshot`). Spec: `document/spec-deltas/2026-11-16-quotation-header.md`.
 
 | Column | Type | Constraints | Notes |
 |--------|------|-------------|-------|
@@ -322,9 +321,9 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 | `sales_owner_username` | `varchar(256)` | NOT NULL | Lowercase CHECK; app from JWT. |
 | `customer_id` | `uuid` | NULL, FK → `customers(id)` ON DELETE RESTRICT | **Draft only** (see pair CHECK). |
 | `contact_id` | `uuid` | NULL, FK → `customer_contacts(id)` ON DELETE RESTRICT | **Draft only**; required when `workflow_status = draft`. |
-| `customer_snapshot_id` | `uuid` | NULL, FK → `quotation_customer_images(id)` ON DELETE RESTRICT | **Non-draft only**. |
-| `contact_snapshot_id` | `uuid` | NULL, FK → `quotation_contact_images(id)` ON DELETE RESTRICT | **Non-draft only**. |
-| `cloned_from_snapshot_id` | `uuid` | NULL, FK → `quotation_source_images(id)` ON DELETE RESTRICT | Clone target references source header image. |
+| `customer_snapshot_id` | `uuid` | NULL, FK → `quotation_customer_snapshot(id)` ON DELETE RESTRICT | **Non-draft only**. |
+| `contact_snapshot_id` | `uuid` | NULL, FK → `quotation_contact_snapshot(id)` ON DELETE RESTRICT | **Non-draft only**. |
+| `cloned_from_snapshot_id` | `uuid` | NULL, FK → `quotation_source_snapshot(id)` ON DELETE RESTRICT | Clone target references the source header snapshot. |
 | `workflow_status` | `workflow_status_enum` | NOT NULL, default `draft` | |
 | `business_outcome` | `business_outcome_enum` | NOT NULL, default `not_updated` | |
 | `current_cycle_id` | `uuid` | NULL, FK → `workflow_cycles(id)` ON DELETE RESTRICT | `009` |
@@ -332,9 +331,9 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 | `created_by` | `varchar(256)` | NULL | App on create. |
 | `cancelled_at` | `timestamptz` | NULL | Set when `workflow_status = cancelled`. |
 | `cancelled_by` | `varchar(256)` | NULL | Username when cancelled. |
-| `customer_code` | `text` | NULL | **`033`** — denormalized display; draft from `customers.code`, non-draft from `quotation_customer_images.code`. Sync on write (quotation module). |
-| `customer_name` | `text` | NULL | **`033`** — living `customers.name` or image `name`. |
-| `contact_full_name` | `text` | NULL | **`033`** — living `customer_contacts.full_name` or image `full_name`. |
+| `customer_code` | `text` | NULL | **`033`** — denormalized display; draft from `customers.code`, non-draft from `quotation_customer_snapshot.code`. Sync on write (quotation module). |
+| `customer_name` | `text` | NULL | **`033`** — living `customers.name` or `quotation_customer_snapshot.name`. |
+| `contact_full_name` | `text` | NULL | **`033`** — living `customer_contacts.full_name` or `quotation_contact_snapshot.full_name`. |
 | `client_request_id` | `uuid` | NULL, partial UNIQUE | **`047`** — UUID the client sends on `POST /quotations`. A repeat POST with the same UUID returns the existing draft instead of creating another. Not in the snapshot compare set. |
 
 **Removed (`030`):** `version`, `updated_at`, `updated_by`, `cloned_from_quotation_id`, `quotations_touch_updated_at`.
@@ -347,7 +346,7 @@ Current quotation header only (`030`). Append-only header history is **`quotatio
 
 **Audit:** `quotations_audit_row_change` (`013`) — row JSON only; no `updated_at`.
 
-#### 4.5.1 `quotation_customer_images`
+#### 4.5.1 `quotation_customer_snapshot`
 
 Immutable copy of customer master at capture (submit, migration backfill, etc.). **No** FK to `customers`. **No** audit trigger.
 
@@ -359,7 +358,7 @@ Immutable copy of customer master at capture (submit, migration backfill, etc.).
 | `captured_at` | `timestamptz` | default `now()` |
 | `captured_by` | `varchar(256)` | NULL | Session username |
 
-#### 4.5.2 `quotation_contact_images`
+#### 4.5.2 `quotation_contact_snapshot`
 
 Immutable contact copy at capture. **No** FK to `customer_contacts`. **No** audit.
 
@@ -370,7 +369,7 @@ Immutable contact copy at capture. **No** FK to `customer_contacts`. **No** audi
 | `full_name`, `job_title`, `department`, `email`, `phone`, `notes`, `is_primary`, `status`, `created_at`, `created_by` | Same as living `customer_contacts` | Copied at capture |
 | `captured_at`, `captured_by` | | As §4.5.1 |
 
-#### 4.5.3 `quotation_source_images`
+#### 4.5.3 `quotation_source_snapshot`
 
 Header of clone source at clone time. **No** FK to `quotations` (source quotation may be deleted). **No** audit.
 
@@ -418,11 +417,9 @@ First submit creates cycle type `new`. Re-submit creates new cycle type `re_subm
 
 ---
 
-### 4.7 `quotation_customer_snapshots`
+### 4.7 (removed) `quotation_customer_snapshots`
 
-One row per `workflow_cycle_id` (UNIQUE on `workflow_cycle_id`). Filled at Submit; **no UPDATE** in app after insert.
-
-Columns: `workflow_cycle_id`, `quotation_code`; snapshot of customer type, code, name, tax_id, phone, email, address_line, province; contact id + name, email, phone, job_title (nullable as needed); `created_at`.
+Dropped by **`050`**: the app never wrote it, so `customerSnapshot` read from it was always null. The customer/contact copy taken at submit is `quotation_customer_snapshot` + `quotation_contact_snapshot` (§4.5.1–4.5.2), referenced by `quotations.customer_snapshot_id` / `contact_snapshot_id`; the API `customerSnapshot` reads those rows.
 
 ---
 
@@ -742,7 +739,6 @@ SELECT set_config('audit.request_id', :request_id, true);
 
 - `quotations`
 - `workflow_cycles`
-- `quotation_customer_snapshots`
 - `quotation_sales_data`
 - `quotation_development_minutes`
 - `quotation_line_items`
@@ -769,7 +765,7 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `customer_contacts`, `customer_sales_relations` → `customer_id` from row
 - Any quotation-domain row with `quotation_code` column → set `audit_events.quotation_code`
 - `quotations` → `entity_id = quotation_code`; also set `customer_id` from row when draft
-- Payload tables whose PK is `workflow_cycle_id` (`quotation_customer_snapshots`, `quotation_sales_data`, `quotation_development_minutes`, `quotation_executor_intake`, `quotation_executor_consolidation`, `quotation_accounting_data`) use `workflow_cycle_id::text` as `entity_id`
+- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_development_minutes`, `quotation_executor_intake`, `quotation_executor_consolidation`, `quotation_accounting_data`) use `workflow_cycle_id::text` as `entity_id`
 - Line header and line children → `entity_id = quotation_code || ':' || line_number` (`quotation_line_items_rnd_print_plates` appends `:` || `plate_no`)
 - `quotation_attachments` → `entity_id = quotation_code:line_number:section:attachment`
 - Child rows without `customer_id` → resolve `customer_id` from `quotations` via `quotation_code` when non-draft snapshot path does not apply
@@ -807,7 +803,6 @@ SELECT set_config('audit.request_id', :request_id, true);
 | quotations UPDATE (other) | `quotation.updated` |
 | workflow_cycles INSERT | `quotation.cycle.created` |
 | workflow_cycles UPDATE | `quotation.cycle.updated` |
-| quotation_customer_snapshots INSERT | `quotation.snapshot.recorded` |
 | quotation_sales_data UPDATE | `quotation.sales.updated` |
 | quotation_development_minutes INSERT/UPDATE | `quotation.development_minutes.updated` |
 | quotation_development_minutes DELETE | `quotation.development_minutes.deleted` |
@@ -903,7 +898,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 26 | `027_customer_contacts_snapshot_by.sql` | `customer_contacts_snapshot.snapshot_by` from `audit.actor_username` on insert |
 | 27 | `028_customer_contacts_created_by.sql` | `created_by` on contact + snapshot; immutable on living row |
 | 29 | `029_customers_snapshot.sql` | Customer snapshot + contact copies; living `customers` reshape; deferred capture |
-| 30 | `030_quotation_header_snapshot.sql` | Header images + `quotations_snapshot`; living `quotations` reshape; `BG-yymmdd-NNN` codes |
+| 30 | `030_quotation_header_snapshot.sql` | Header customer/contact/source copies (renamed `*_snapshot` in `050`) + `quotations_snapshot`; living `quotations` reshape; `BG-yymmdd-NNN` codes |
 | 31 | `031_drop_executor_intake_enums.sql` | Remap `executor_intake` status; parallel QA/R&D tasks |
 | 32 | `032_quotation_natural_keys.sql` | Natural PKs; truncate dev quotation domain; drop `quotation_line_items_flat_v`; attachments minimal schema; `audit_events.quotation_code` |
 | 33 | `033_quotation_line_items_summary.sql` | Landing SKU summary on `quotation_line_items`; denormalized `customer_*` / `contact_full_name` on `quotations` |
@@ -922,8 +917,9 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 47 | `047_quotation_client_request_id.sql` | `quotations.client_request_id` + partial unique index: a repeated create POST returns the same draft. |
 | 48 | `048_quotation_code_seq_3digits.sql` | `next_quotation_code` returns `QUO-YYMMDD-XXX-NNN`: sequence padded to 3 digits, daily limit 999 (was `01`…`99`). Existing codes are not rewritten. |
 | 49 | `049_drop_quotation_sales_header_fields.sql` | Drop `quotation_sales_data.sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements`: the customer removed the BM02 header from the software. Notes and delivery place stay per line. |
+| 50 | `050_quotation_header_snapshot_naming.sql` | Rename `quotation_customer_images` → `quotation_customer_snapshot`, `quotation_contact_images` → `quotation_contact_snapshot`, `quotation_source_images` → `quotation_source_snapshot` (constraints renamed with them); drop unused `quotation_customer_snapshots` and remove it from `audit.capture_row_change()`. Forward-only. |
 
-Next migration after `046` (when needed).
+Next migration after `050` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 

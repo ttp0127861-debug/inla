@@ -17,7 +17,6 @@ Attach to every **mutable** quotation business table:
 
 - [ ] `quotations`
 - [ ] `workflow_cycles`
-- [ ] `quotation_customer_snapshots`
 - [ ] `quotation_sales_data`
 - [x] `quotation_development_minutes` (`014` — `quotation.development_minutes.updated` / `.deleted`)
 - [x] `quotation_line_items` (`015` — `quotation.line_item.created` / `.updated` / `.deleted`)
