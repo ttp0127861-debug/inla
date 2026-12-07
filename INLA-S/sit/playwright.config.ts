@@ -33,6 +33,8 @@ export default defineConfig({
     { name: "draft", testDir: "tests", testIgnore: ["**/sale-submit/**", "**/ux/**"], use: browser },
     // Điền đủ form BM02 qua UI và dọn (ADMIN cancel) nên cho mỗi case 2 phút.
     { name: "sale-submit", testDir: "tests/sale-submit", timeout: 120_000, use: browser },
+    // QA lưu tiêu chuẩn kỹ thuật (QUO-06): mỗi case dựng báo giá đã gửi (qa_rnd_review) qua API và ADMIN cancel khi dọn.
+    { name: "qa", testDir: "tests/qa", timeout: 120_000, use: browser },
     // Mỗi test chụp mọi màn của một role ở một cỡ màn hình nên cho 5 phút.
     { name: "ux", testDir: "tests/ux", timeout: 300_000, use: browser },
   ],

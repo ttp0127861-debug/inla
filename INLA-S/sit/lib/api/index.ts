@@ -21,6 +21,16 @@ export type RevisionSnapshot = QS["RevisionSnapshot"];
 export type RevisionDetailResponse = QO["getRevision"]["responses"][200]["content"]["application/json"];
 export type WorkflowEvent = QS["WorkflowEvent"];
 export type HistoryResponse = QS["HistoryResponse"];
+export type AuditEvent = QS["AuditEvent"];
+/** `GET …/line-items/{n}/qa` và từng phần tử response của `PUT /quotations/{code}/qa`. */
+export type QuotationLineItemQa = QS["QuotationLineItemQa"];
+export type QaSaveRequest = QS["QaSaveRequest"];
+/**
+ * Một dòng của `QaSaveRequest`. openapi-typescript sinh `includesQaDetail` thành bắt buộc vì có `default: true`;
+ * theo hợp đồng cờ này không bắt buộc (vắng = true), nên dựng lại từ `QaLineItemData` với cờ tùy chọn.
+ */
+export type QaLineItemInput = QS["QaLineItemData"] & { includesQaDetail?: boolean };
+export type QaSaveResponse = QS["QaSaveResponse"];
 
 export type Customer = CS["Customer"];
 export type Contact = CS["Contact"];
