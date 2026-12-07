@@ -43,8 +43,6 @@ Biến môi trường (đều tùy chọn):
 
 Type response API trong `lib/api/` được sinh từ `backend/quotation/openapi.yaml` và `backend/customer/openapi.yaml` (`npm run gen:api`). Không sửa tay các file này. `npm run typecheck` sinh lại type rồi chạy `tsc`, nên assertion đọc field không có trong hợp đồng sẽ lỗi ngay khi typecheck, không đợi tới lúc chạy SIT. Nếu openapi đổi, `git diff lib/api/` sau typecheck cho thấy hợp đồng đã đổi ở đâu.
 
-Revision và sự kiện workflow (`/revisions`, `/history`) chưa có schema trong openapi. Type của chúng còn viết tay trong `lib/sale-submit.ts` (`RevisionRow`, `WorkflowEventRow`).
-
 Sửa helper dùng chung thì chạy thử 1–2 case đại diện trước (ví dụ `--grep "SS-C1"`), rồi mới chạy cả project.
 
 ## Chạy trên GitHub Actions
@@ -153,11 +151,11 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 2 task SLA 4 giờ/5 giờ, REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409 |
 | SS-D | Chuyển giao: 7 role đọc được; QA, R&D có task pending; sales2 không thấy; UI chỉ đọc |
 | SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu 8 và nháp sai nhiều rule cùng lúc vẫn lưu 201 (submit mới 400), khách/liên hệ bị khóa |
-| SS-F | Quan hệ Sales–khách phải còn hiệu lực (strict). Case gắn `@gap` đỏ cho tới khi backend kiểm quan hệ lúc submit |
+| SS-F | Quan hệ Sales–khách phải còn hiệu lực lúc tạo, lưu nháp và gửi: mất quan hệ → 400 `CUSTOMER_NOT_ASSIGNED`; form «Lưu & xử lý» hiện toast «Khách hàng <tên> đã không gán cho bạn. Liên hệ admin để biết chi tiết.» |
 | SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI 6 role |
 | SS-H | UI bất thường: submit 500 rồi bấm lại không sinh nháp trùng, tạo 500, 409, 401, mất mạng, mạng chậm, mất phản hồi rồi gặp 409 (UI coi là thành công) |
 | SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 2 task/1 revision), hai tab |
 
 **Rule lưu nháp (quyết định 2026-12-05):** không rule nào chặn lưu nháp (độ đầy đủ, nghiệp vụ, khoảng giá trị, độ dài, cặp cờ, bắt có dòng). Ngoại lệ duy nhất: khách + liên hệ. Giữ vì là giới hạn bảo mật/hợp đồng: quyền Sales và quan hệ Sales–khách, hình dạng body, UUID, `lineNumber` duy nhất, file đính kèm, tối đa 200 dòng, sai kiểu JSON → 400. Mọi rule giá trị chỉ áp khi submit.
 
-Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-F2, F2b, F4, F5 (`@gap`, kiểm quan hệ lúc submit), SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công), SS-E paper và flute-layer (backend chưa kiểm ở tầng app, trigger DB chặn nhưng ra 500), SS-E colors-range, multi-invalid, pallet-both và case SIT A8, H3b (backend/FE còn chặn Lưu nháp vì giá trị: đỏ cho tới khi xong D4, D6). Chạy `--grep-invert @gap` để bỏ nhóm F.
+Case kỳ vọng theo quyết định chưa có trong code (đỏ cho tới khi sửa): SS-G `resubmit/submit` trên nháp NEW → 400, SS-H1 (bấm lại sau submit lỗi không tạo trùng), SS-H7 (409 sau khi đã gửi coi là thành công), SS-E paper và flute-layer (backend chưa kiểm ở tầng app, trigger DB chặn nhưng ra 500), SS-E colors-range, multi-invalid, pallet-both và case SIT A8, H3b (backend/FE còn chặn Lưu nháp vì giá trị: đỏ cho tới khi xong D4, D6).
