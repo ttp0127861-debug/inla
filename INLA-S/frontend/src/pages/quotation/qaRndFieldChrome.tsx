@@ -13,11 +13,12 @@ type QaSalesFieldProps = FieldProps & {
   line?: LineItem | null;
 };
 
-export function QaSalesField({ fieldKey, sales, line, viewOnly, label, ...rest }: QaSalesFieldProps) {
+/** `testId` gắn vào khung bọc field (SIT), không vào ô nhập. */
+export function QaSalesField({ fieldKey, sales, line, viewOnly, label, testId, ...rest }: QaSalesFieldProps) {
   const salesText = salesReferenceForQaField(fieldKey, sales, line);
   const fieldLabel = typeof label === "string" ? label : "";
   return (
-    <div className="min-w-0 w-full">
+    <div className="min-w-0 w-full" data-testid={testId}>
       <EditableOrViewField
         {...rest}
         label={label}

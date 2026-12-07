@@ -7,6 +7,8 @@ type FieldSalesInfoButtonProps = {
   /** Gắn thêm đơn vị vào giá trị Sales trong popover (vd. Bục/Nén). */
   valueUnitSuffix?: string;
   className?: string;
+  /** `data-testid` của nút ⓘ (SIT). */
+  testId?: string;
 };
 
 function customerRequestLine(fieldLabel: string, salesValue: string, valueUnitSuffix?: string): string {
@@ -20,6 +22,7 @@ export function FieldSalesInfoButton({
   salesValue,
   valueUnitSuffix,
   className = "",
+  testId,
 }: FieldSalesInfoButtonProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -94,6 +97,7 @@ export function FieldSalesInfoButton({
         aria-label={popoverText}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
+        data-testid={testId}
         onClick={() => setOpen((value) => !value)}
       >
         ⓘ

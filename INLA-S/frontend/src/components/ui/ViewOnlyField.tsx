@@ -16,6 +16,8 @@ export type ViewOnlyFieldProps = {
   trailing?: ReactNode;
   labelOnHover?: boolean;
   showStaticLabel?: boolean;
+  /** `data-testid` của phần chữ hiển thị (SIT); không truyền thì DOM không đổi. */
+  testId?: string;
 };
 
 /** Read-only display: icon + value, label on hover/focus (customer detail pattern). */
@@ -52,9 +54,11 @@ export function ViewOnlyField({
   trailing,
   labelOnHover = true,
   showStaticLabel = false,
+  testId,
 }: ViewOnlyFieldProps) {
   return (
     <Field
+      testId={testId}
       label={label}
       value={value}
       icon={icon}
@@ -89,6 +93,7 @@ export function EditableOrViewField({ viewOnly, value, ...rest }: EditableOrView
         labelOnHover={rest.labelOnHover}
         showStaticLabel={rest.showStaticLabel}
         alignWithControl={rest.alignWithControl}
+        testId={rest.testId}
       />
     );
   }

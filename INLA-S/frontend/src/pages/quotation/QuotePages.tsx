@@ -154,10 +154,14 @@ function formatDateTime(iso: string): string {
   return date.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: string }) {
+function Notice({ tone, children, testId }: { tone: "error" | "info" | "ok"; children: string; testId?: string }) {
   const toneClass =
     tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
-  return <p className={`mb-4 whitespace-pre-line rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
+  return (
+    <p className={`mb-4 whitespace-pre-line rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`} data-testid={testId}>
+      {children}
+    </p>
+  );
 }
 
 type ListFilters = {
@@ -365,6 +369,7 @@ function RoleActionBar({
   saveVisible = canSave,
   canComplete,
   pending,
+  saveTestId,
 }: {
   onSave: () => void;
   onComplete: () => void;
@@ -373,6 +378,8 @@ function RoleActionBar({
   saveVisible?: boolean;
   canComplete: boolean;
   pending: boolean;
+  /** `data-testid` của nút Lưu (SIT). */
+  saveTestId?: string;
 }) {
   return (
     <div className="print-hide mt-6 flex justify-end gap-3">
@@ -382,7 +389,7 @@ function RoleActionBar({
         </Button>
       ) : null}
       {saveVisible ? (
-        <Button disabled={pending || !canSave} onClick={onSave}>
+        <Button disabled={pending || !canSave} onClick={onSave} testId={saveTestId}>
           Lưu
         </Button>
       ) : null}
@@ -391,12 +398,15 @@ function RoleActionBar({
 }
 
 function QaRunPaperStructures({
+  lineNumber,
   sets,
   layerCount,
   salesReference,
   disabled,
   onChange,
 }: {
+  /** Dòng báo giá, chỉ dùng cho `data-testid` (SIT). */
+  lineNumber: number;
   sets: QaRunPaperStructure[];
   /** N của dòng Sales; form hiện N cột lớp (mặc định 7 khi chưa có N hợp lệ). */
   layerCount: number | null;
@@ -416,17 +426,22 @@ function QaRunPaperStructures({
   return (
     <div className="form-stack">
       {sets.map((set, setIndex) => (
-        <div key={setIndex} className="form-stack">
+        <div key={setIndex} className="form-stack" data-testid={`qa-paper-set-${lineNumber}-${setIndex + 1}`}>
           <div className="flex items-center justify-between gap-3">
             <p className={`inline-flex items-center gap-1 text-left ${qaRndFakeLinkLabelClass}`}>
               Kết cấu giấy {setIndex + 1}
-              <FieldSalesInfoButton fieldLabel={`Kết cấu giấy ${setIndex + 1}`} salesValue={salesReference} />
+              <FieldSalesInfoButton
+                fieldLabel={`Kết cấu giấy ${setIndex + 1}`}
+                salesValue={salesReference}
+                testId={`qa-paper-info-${lineNumber}-${setIndex + 1}`}
+              />
             </p>
             {!disabled && sets.length > 1 ? (
               <button
                 type="button"
                 className="print-hide cursor-pointer text-sm font-semibold text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={disabled}
+                data-testid={`qa-paper-remove-${lineNumber}-${setIndex + 1}`}
                 onClick={() => onChange(sets.filter((_, index) => index !== setIndex))}
               >
                 Xóa
@@ -439,6 +454,7 @@ function QaRunPaperStructures({
                 key={`type-${index}`}
                 viewOnly={disabled}
                 label={`Lớp sóng ${index + 1} — loại giấy`}
+                testId={`qa-paper-type-${lineNumber}-${setIndex + 1}-${index + 1}`}
                 labelOnHover={false}
                 icon={qaIcons.paper}
                 value={value}
@@ -453,6 +469,7 @@ function QaRunPaperStructures({
                 key={`weight-${index}`}
                 viewOnly={disabled}
                 label={`Lớp sóng ${index + 1} — định lượng`}
+                testId={`qa-paper-weight-${lineNumber}-${setIndex + 1}-${index + 1}`}
                 labelOnHover={false}
                 icon={qaIcons.flute}
                 value={value}
@@ -470,6 +487,7 @@ function QaRunPaperStructures({
             className="print-hide inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Thêm kết cấu giấy"
             disabled={disabled || atMax}
+            data-testid={`qa-paper-add-${lineNumber}`}
             onClick={() => onChange([...sets, emptyRunPaperStructure()])}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden>
@@ -484,6 +502,7 @@ function QaRunPaperStructures({
 
 /** Chống thấm + TC: cùng control Sales BM02 (`Bm02SubSelect`, `InputWithInlineSuffix` đơn vị s), kèm ⓘ giá trị Sales. */
 function QaMoistureFields({
+  lineNumber,
   sales,
   line,
   disabled,
@@ -491,6 +510,8 @@ function QaMoistureFields({
   tc,
   onPatch,
 }: {
+  /** Dòng báo giá, chỉ dùng cho `data-testid` (SIT). */
+  lineNumber: number;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
   disabled: boolean;
@@ -507,7 +528,7 @@ function QaMoistureFields({
   );
   return (
     <>
-      <div className="form-field w-full text-left">
+      <div className="form-field w-full text-left" data-testid={`qa-field-runMoistureResistance-${lineNumber}`}>
         <PrintOnlyFieldLabel label="Chống thấm" />
         <span className="flex w-full max-w-[16rem] items-center gap-1.5">
           {iconBox}
@@ -526,7 +547,7 @@ function QaMoistureFields({
           <FieldSalesInfoButton fieldLabel="Chống thấm" salesValue={salesText} valueUnitSuffix="" />
         </span>
       </div>
-      <div className="form-field w-full text-left">
+      <div className="form-field w-full text-left" data-testid={`qa-field-runMoistureResistanceTc-${lineNumber}`}>
         <PrintOnlyFieldLabel label="TC chống thấm" />
         <span className="flex w-full max-w-[12rem] items-center gap-1.5">
           {iconBox}
@@ -566,9 +587,10 @@ function QaLineFieldsBody({
 }) {
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const analysisShown = forceOpen || analysisOpen;
+  const n = row.lineNumber;
 
   return (
-    <div className="form-stack">
+    <div className="form-stack" data-testid={`qa-line-body-${n}`}>
       {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.qa}</h1> : null}
       <div>
         <button
@@ -576,6 +598,7 @@ function QaLineFieldsBody({
           className={qaRndAnalysisToggleClass}
           onClick={() => setAnalysisOpen((value) => !value)}
           aria-expanded={analysisShown}
+          data-testid={`qa-analysis-toggle-${n}`}
         >
           Phân tích QA
           <LineCollapseToggle open={analysisShown} />
@@ -589,6 +612,7 @@ function QaLineFieldsBody({
                 line={line}
                 viewOnly={disabled}
                 label="Bục"
+                testId={`qa-field-runBurstStandard-${n}`}
                 required
                 requiredInside
                 icon={qaIcons.burst}
@@ -602,6 +626,7 @@ function QaLineFieldsBody({
                 line={line}
                 viewOnly={disabled}
                 label="Nén"
+                testId={`qa-field-runCompressionStandard-${n}`}
                 required
                 requiredInside
                 icon={qaIcons.compression}
@@ -615,6 +640,7 @@ function QaLineFieldsBody({
                 line={line}
                 viewOnly={disabled}
                 label="Trọng lượng"
+                testId={`qa-field-runWeightLimitStandard-${n}`}
                 icon={qaIcons.weight}
                 unitSuffix={QA_WEIGHT_UNIT}
                 value={row.runWeightLimitStandard}
@@ -626,6 +652,7 @@ function QaLineFieldsBody({
                 line={line}
                 viewOnly={disabled}
                 label="Nén cạnh"
+                testId={`qa-field-runEdgeCrushStandard-${n}`}
                 icon={qaIcons.edge}
                 unitSuffix={QA_EDGE_CRUSH_UNIT}
                 value={row.runEdgeCrushStandard}
@@ -636,12 +663,14 @@ function QaLineFieldsBody({
                 salesInfo={false}
                 viewOnly={disabled}
                 label="Góc trượt"
+                testId={`qa-field-runSlipAngleStandard-${n}`}
                 icon={qaIcons.angle}
                 unitSuffix={QA_SLIP_ANGLE_UNIT}
                 value={row.runSlipAngleStandard}
                 onChange={(v) => onPatch({ runSlipAngleStandard: v })}
               />
               <QaMoistureFields
+                lineNumber={n}
                 sales={sales}
                 line={line}
                 disabled={disabled}
@@ -656,6 +685,7 @@ function QaLineFieldsBody({
               line={line}
               viewOnly={disabled}
               label="Ghi chú"
+              testId={`qa-field-runQaNote-${n}`}
               as="textarea"
               rows={3}
               icon={qaIcons.note}
@@ -663,6 +693,7 @@ function QaLineFieldsBody({
               onChange={(v) => onPatch({ runQaNote: v })}
             />
             <QaRunPaperStructures
+              lineNumber={n}
               sets={row.runPaperStructures}
               layerCount={row.layerCount}
               salesReference={salesReferenceForPaperStructures(sales, row.layerCount ?? line?.layerCount)}
@@ -1729,7 +1760,7 @@ function QuoteQaPageBody() {
         </div>
       ) : null}
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {error ? <Notice tone="error" testId="qa-error-banner">{error}</Notice> : null}
 
       <div className="form-stack">
         <section className="form-stack">
@@ -1798,6 +1829,7 @@ function QuoteQaPageBody() {
         onSave={() => void save()}
         onComplete={() => void complete()}
         canSave={canPersistQa || canPersistRnd || canSaveMinutes}
+        saveTestId="qa-save"
         // QA: nút Lưu luôn hiện khi được sửa, chỉ bật khi form khác bản đã lưu và hợp lệ.
         saveVisible={canPersistQa || canPersistRnd || canSaveMinutes || (canEditQa && qaFormEditable)}
         canComplete={canCompleteRnd}

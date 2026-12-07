@@ -64,6 +64,7 @@ export function QaLineItemsTable({
       onToggleLine={onToggleLine}
       summaryColumns={columns}
       printRoot={printRoot}
+      testIdPrefix="qa"
       renderRowActions={renderRowActions}
       renderExpand={(line, lineIndex) => {
         const row = rows.find((r) => r.lineNumber === line.lineNumber);

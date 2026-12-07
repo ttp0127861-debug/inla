@@ -306,6 +306,32 @@ describe("form QA (QUO-06)", () => {
     expect(screen.queryByRole("button", { name: /^Góc trượt - / })).toBeNull();
   });
 
+  it.each([["QA", true], ["R&D", false]])("testid SIT ở chế độ %s (sửa = %s)", async (group, editable) => {
+    state.groups = [group];
+    await openLine();
+    expect(screen.getByTestId("qa-line-1")).toBeInTheDocument();
+    expect(screen.getByTestId("qa-line-body-1")).toBeInTheDocument();
+    expect(screen.getByTestId("qa-analysis-toggle-1")).toBeInTheDocument();
+    for (const key of ["runBurstStandard", "runCompressionStandard", "runMoistureResistance", "runMoistureResistanceTc", "runQaNote"]) {
+      expect(screen.getByTestId(`qa-field-${key}-1`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("qa-paper-set-1-1")).toBeInTheDocument();
+    expect(screen.getByTestId("qa-paper-info-1-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("qa-paper-type-1-1-4")).toBeNull();
+    const type1 = screen.getByTestId("qa-paper-type-1-1-1");
+    const weight3 = screen.getByTestId("qa-paper-weight-1-1-3");
+    if (editable) {
+      expect(type1).toHaveValue("K");
+      expect(weight3).toHaveValue("135");
+      expect(screen.getByTestId("qa-paper-add-1")).toBeEnabled();
+      expect(screen.getByTestId("qa-save")).toBeInTheDocument();
+    } else {
+      expect(type1).toHaveTextContent("K");
+      expect(weight3).toHaveTextContent("135");
+      expect(screen.queryByTestId("qa-paper-add-1")).toBeNull();
+    }
+  });
+
   it("Không chống thấm → ô TC chỉ xem, payload TC null", async () => {
     await openLine();
     fireEvent.change(screen.getByLabelText("Chống thấm"), { target: { value: "Không chống thấm" } });

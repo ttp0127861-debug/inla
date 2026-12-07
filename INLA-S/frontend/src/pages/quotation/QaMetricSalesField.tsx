@@ -27,6 +27,8 @@ type QaMetricSalesFieldProps = {
   /** Đơn vị nối sau giá trị Sales trong ⓘ. Mặc định = `unitSuffix`; `""` khi ⓘ đã tự mô tả (vd. TC chống thấm). */
   salesUnitSuffix?: string;
   onChange?: (value: string) => void;
+  /** `data-testid` của khung field (SIT). */
+  testId?: string;
 };
 
 /** Hàng canh trái: icon → value → đơn vị → ⓘ (cột grid 50% giữ nguyên). */
@@ -44,6 +46,7 @@ export function QaMetricSalesField({
   salesInfo = true,
   salesUnitSuffix,
   onChange,
+  testId,
 }: QaMetricSalesFieldProps) {
   const salesText = salesReferenceForQaField(fieldKey, sales, line);
   const resolvedIcon = resolveFieldIcon({ icon, label });
@@ -82,7 +85,7 @@ export function QaMetricSalesField({
   );
 
   return (
-    <div className="form-field w-full text-left">
+    <div className="form-field w-full text-left" data-testid={testId}>
       <PrintOnlyFieldLabel label={label} />
       <span className="block w-full text-left">{inner}</span>
     </div>

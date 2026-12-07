@@ -19,6 +19,8 @@ type QaRndExpandableTableShellProps = {
   renderRowActions?: (line: LineItem, lineIndex: number) => ReactNode;
   /** e.g. `data-print-root="qa"` */
   printRoot?: string;
+  /** Tiền tố `data-testid` của hàng dòng: `{prefix}-line-{lineNumber}` (SIT). */
+  testIdPrefix?: string;
 };
 
 const CHEVRON_COL = "w-[3%]";
@@ -33,6 +35,7 @@ export function QaRndExpandableTableShell({
   renderExpand,
   renderRowActions,
   printRoot,
+  testIdPrefix,
 }: QaRndExpandableTableShellProps) {
   const colSpan = 2 + summaryColumns.length + (renderRowActions ? 1 : 0);
 
@@ -69,7 +72,10 @@ export function QaRndExpandableTableShell({
             const open = expanded.has(line.lineNumber);
             return (
               <Fragment key={line.lineNumber}>
-                <tr className="bg-white text-[var(--color-text-body)]">
+                <tr
+                  className="bg-white text-[var(--color-text-body)]"
+                  data-testid={testIdPrefix ? `${testIdPrefix}-line-${line.lineNumber}` : undefined}
+                >
                   <td className="border border-[var(--color-border)] p-0 text-center">
                     <button
                       type="button"

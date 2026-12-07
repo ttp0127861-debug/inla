@@ -33,7 +33,7 @@ type FieldProps = {
   /** Allow clearing select to empty value (filters). */
   allowEmpty?: boolean;
   trailing?: ReactNode;
-  /** `data-testid` của ô nhập (SIT). */
+  /** `data-testid` của ô nhập; khi `readOnly` gắn vào phần chữ hiển thị (SIT). */
   testId?: string;
   onChange?: (value: string) => void;
   onBlur?: () => void;
@@ -112,6 +112,7 @@ export function Field({
                 {resolvedIcon}
               </span>
               <span
+                data-testid={testId}
                 className={`min-w-0 flex-1 break-words text-[#111827] ${
                   multiline
                     ? `text-base font-medium whitespace-pre-wrap ${textareaParagraphs ? "" : "leading-5"}`
