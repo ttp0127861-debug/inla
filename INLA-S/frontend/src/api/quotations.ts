@@ -1164,10 +1164,18 @@ function localizeQuotationValidationMessage(message: string): string {
     const label = lineItemFieldLabel(fmt[2]!);
     return `Dữ liệu dòng ${Number(fmt[1]) + 1} không hợp lệ (${label}).`;
   }
-  if (/^Customer not found or not assigned to you\./.test(trimmed)) {
-    return "Khách hàng không tồn tại hoặc không thuộc phạm vi Sales của bạn.";
-  }
   return trimmed;
+}
+
+/** Backend trả `CUSTOMER_NOT_ASSIGNED` (400) khi quan hệ Sales–khách không còn hiệu lực (tạo, lưu nháp, submit). */
+export function isCustomerNotAssignedError(error: unknown): boolean {
+  return error instanceof QuotationsApiError && error.code === "CUSTOMER_NOT_ASSIGNED";
+}
+
+/** Toast khi «Lưu & xử lý» bị chặn vì khách đã không còn gán cho Sales. */
+export function customerNotAssignedToastMessage(customerName: string | null | undefined): string {
+  const name = customerName?.trim();
+  return `Khách hàng ${name ? `${name} ` : ""}đã không gán cho bạn. Liên hệ admin để biết chi tiết.`;
 }
 
 export function quotationsErrorMessage(error: unknown): string {
@@ -1178,6 +1186,7 @@ export function quotationsErrorMessage(error: unknown): string {
       "Dữ liệu không hợp lệ. Kiểm tra các trường bắt buộc."
     );
   }
+  if (error.code === "CUSTOMER_NOT_ASSIGNED") return "Khách hàng không tồn tại hoặc không thuộc phạm vi Sales của bạn.";
   if (error.code === "FORBIDDEN") return "Bạn không có quyền thực hiện thao tác này.";
   if (error.code === "UNAUTHORIZED") return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (error.code === "NOT_FOUND") return "Không tìm thấy báo giá.";

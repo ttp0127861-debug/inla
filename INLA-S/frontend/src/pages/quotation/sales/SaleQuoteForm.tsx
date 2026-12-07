@@ -11,7 +11,9 @@ import {
 } from "../../../api/customers";
 import {
   createQuotation,
+  customerNotAssignedToastMessage,
   getQuotation,
+  isCustomerNotAssignedError,
   QuotationsApiError,
   quotationsErrorMessage,
   submitQuotation,
@@ -20,6 +22,7 @@ import {
 import { useAuth } from "../../../auth/AuthContext";
 import { homeFor } from "../../../auth/cognito";
 import { Button } from "../../../components/ui/Button";
+import { showToast } from "../../../components/ui/toast";
 import { Card, PageTitle } from "../../../components/ui/DataTable";
 import { Combobox } from "../../../components/ui/Combobox";
 import { CircleIconButton, CollapsibleSection } from "../../../components/ui/CollapsibleSection";
@@ -401,6 +404,11 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
           navigate(quoteHref(code));
           return;
         }
+      }
+      // Quan hệ Sales–khách đã bị gỡ (PUT hoặc submit trả CUSTOMER_NOT_ASSIGNED): báo bằng toast, ở lại form.
+      if (isCustomerNotAssignedError(submitError)) {
+        showToast(customerNotAssignedToastMessage(selectedCustomer?.name), "error");
+        return;
       }
       setError(quotationsErrorMessage(submitError));
     } finally {

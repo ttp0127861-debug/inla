@@ -15,6 +15,7 @@ import {
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
+import type { RevisionDetailResponse } from "../../lib/api/index.ts";
 
 /**
  * SS-C. Dữ liệu sau submit, đọc qua API (không truy vấn DB). Dùng chung một báo giá đã gửi cho các case chỉ đọc;
@@ -88,11 +89,15 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect(tasks.map((t) => t.taskType)).not.toContain("executor_intake");
   });
 
-  test("SS-C4 đúng một revision REV-01 có snapshot gồm cả hai dòng", async ({ page }) => {
+  test("SS-C4 đúng một revision REV-01 có snapshot gồm cả hai dòng, chụp ở chu kỳ new", async ({ page }) => {
     expect((await revisionsOf(page, code)).map((r) => r.revisionCode)).toEqual(["REV-01"]);
     const rev = await apiCall(page, "GET", `/quotations/${code}/revisions/REV-01`);
     expect(rev.status).toBe(200);
-    const text = JSON.stringify(rev.json);
+    const { revision, snapshot } = rev.json as RevisionDetailResponse;
+    expect(revision.revisionNumber).toBe(1);
+    expect(snapshot.currentCycle?.cycleType, "snapshot chụp ở chu kỳ new").toBe("new");
+    expect(snapshot.currentCycle?.id).toBe(revision.cycleId);
+    const text = JSON.stringify(snapshot.lineItems);
     expect(text).toContain(`${RUN_TAG} C`);
     expect(text).toContain(`${RUN_TAG} C-2`);
   });
@@ -103,7 +108,7 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect(submit).toHaveLength(1);
     expect(submit[0]!.fromStatus).toBe("draft");
     expect(submit[0]!.toStatus).toBe("qa_rnd_review");
-    expect(submit[0]!.actorRole.toLowerCase()).toBe("sales");
+    expect((submit[0]!.actorRole ?? "").toLowerCase()).toBe("sales");
   });
 
   test("SS-C6 đã gửi thì: submit lần 2, PUT, DELETE đều 409 và không sinh thêm task hay revision", async ({ page, tracked }) => {

@@ -12,7 +12,10 @@ import type {
   QuotationLanding,
   QuotationLineItemSales,
   QuotationTask,
+  Revision,
+  HistoryResponse,
   TaskInboxResponse,
+  WorkflowEvent,
 } from "./api/index.ts";
 
 export { expect };
@@ -286,24 +289,16 @@ export async function openTasksOf(page: Page, code: string): Promise<OpenTask[]>
   return out;
 }
 
-/**
- * Revision và sự kiện workflow: openapi CHƯA mô tả field (`Revision` và `HistoryResponse.events` chỉ là `type: object`).
- * Type dưới đây viết tay theo `mapRevision` / `mapWorkflowEvent` (backend/quotation/src/services/mappers.js).
- * Đây là khoảng trống hợp đồng; khi openapi có schema thì xóa type tay và dùng type sinh.
- */
-export type RevisionRow = { revisionCode: string };
-export type WorkflowEventRow = { fromStatus: string; toStatus: string; actionType: string; actorRole: string };
-
-export async function revisionsOf(page: Page, code: string): Promise<RevisionRow[]> {
+export async function revisionsOf(page: Page, code: string): Promise<Revision[]> {
   const res = await apiCall(page, "GET", `/quotations/${code}/revisions`);
   expect(res.status, `GET revisions ${code}`).toBe(200);
-  return (res.json as { revisions: RevisionRow[] }).revisions;
+  return (res.json as { revisions: Revision[] }).revisions;
 }
 
-export async function eventsOf(page: Page, code: string): Promise<WorkflowEventRow[]> {
+export async function eventsOf(page: Page, code: string): Promise<WorkflowEvent[]> {
   const res = await apiCall(page, "GET", `/quotations/${code}/history?pageSize=100`);
   expect(res.status, `GET history ${code}`).toBe(200);
-  return (res.json as { events: WorkflowEventRow[] }).events;
+  return (res.json as HistoryResponse).events;
 }
 
 /**

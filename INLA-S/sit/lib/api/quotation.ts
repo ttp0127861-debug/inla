@@ -68,6 +68,8 @@ export interface paths {
          *     **Chống tạo trùng:** client gửi `clientRequestId` (UUID, một giá trị cho mỗi lần Lưu nháp tạo mới) và gửi lại
          *     đúng giá trị đó khi Thử lại. Nếu UUID đã gắn với nháp của chính người gọi → trả **201** với nháp đó, không tạo mới,
          *     không ghi lại body. UUID đã thuộc Sales khác → **409**.
+         *
+         *     Khách không gán cho người gọi (không có `customer_sales_relations` active) → 400 `CUSTOMER_NOT_ASSIGNED`.
          */
         post: operations["createQuotationDraft"];
         delete?: never;
@@ -91,7 +93,10 @@ export interface paths {
          *     Line `fgCode` maps DB column `quotation_line_items.code` (migration 034).
          */
         get: operations["getQuotation"];
-        /** Lưu nháp — upsert mọi SKU theo lineNumber (SALES owner) */
+        /**
+         * Lưu nháp — upsert mọi SKU theo lineNumber (SALES owner)
+         * @description Khách không gán cho người gọi (không có `customer_sales_relations` active, ví dụ ADMIN đã gỡ) → 400 `CUSTOMER_NOT_ASSIGNED`.
+         */
         put: operations["updateQuotationDraft"];
         post?: never;
         /**
@@ -245,6 +250,9 @@ export interface paths {
          *     - Độ dài: itemName 500, fgCode 100, fluteType 100, boxCategory/boxStyle 200, paperStructure 500/lớp,
          *       laminationSpec/outerCoating/outerCoatingSpec/deliveryLocation 500, burst/compression 2000, salesLineNote 4000.
          *     Trigger DB `043` kiểm lại khi commit; vi phạm từ DB cũng trả 400 (không 500).
+         *
+         *     Quan hệ Sales chủ – khách của nháp không còn active (ADMIN gỡ sau khi lưu nháp) → 400 `CUSTOMER_NOT_ASSIGNED`,
+         *     kiểm trước các rule trên; không mở transaction, nháp giữ nguyên.
          */
         post: operations["submitQuotation"];
         delete?: never;
@@ -874,6 +882,12 @@ export interface components {
             businessOutcome?: components["schemas"]["BusinessOutcome"];
             /** Format: uuid */
             currentCycleId?: string;
+            /**
+             * @description Chỉ có khi câu đọc join `workflow_cycles` (response chi tiết / mutation như submit, PUT).
+             *     **Không có** trên `GET /quotations/{code}` (landing); đọc loại chu kỳ ở `QuotationDetailResponse.currentCycle`.
+             */
+            currentCycleNumber?: number;
+            currentCycleType?: components["schemas"]["CycleType"];
             /** Format: date-time */
             createdAt?: string;
             createdBy?: string | null;
@@ -1332,7 +1346,7 @@ export interface components {
         QuotationLineItemRnd: components["schemas"]["RndLineItemData"];
         QuotationDetailResponse: {
             quotation?: components["schemas"]["Quotation"];
-            currentCycle?: Record<string, never>;
+            currentCycle?: components["schemas"]["WorkflowCycle"] | null;
             salesData?: components["schemas"]["SalesData"];
             lineItems?: components["schemas"]["QuotationLineItem"][];
             developmentMinutes?: components["schemas"]["DevelopmentMinutes"] | null;
@@ -1368,7 +1382,8 @@ export interface components {
                  */
                 createdAt?: string;
             } | null;
-            tasks?: Record<string, never>[];
+            /** @description Mọi task của chu kỳ hiện tại (mọi trạng thái). */
+            tasks?: components["schemas"]["QuotationTask"][];
         };
         /** @description `quotations` columns (PK `quotation_code`) plus display `customerName` from joined customer master or header snapshot. */
         QuotationTableRow: {
@@ -1702,20 +1717,118 @@ export interface components {
             /** Format: date-time */
             deletedAt?: string | null;
         };
-        Revision: Record<string, never>;
+        /**
+         * @description `cycle_type_enum`. Trên `Quotation` chỉ có khi câu đọc join `workflow_cycles` (response chi tiết / mutation);
+         *     **không có** trên `GET /quotations/{code}` (landing).
+         * @enum {string}
+         */
+        CycleType: "new" | "re_submit";
+        /** @description Một dòng `workflow_cycles` (`mapCycle`). */
+        WorkflowCycle: {
+            /** Format: uuid */
+            id: string;
+            /** @description Mã báo giá (`quotation_code`). */
+            quotationId: string;
+            cycleNumber: number;
+            /** @enum {string} */
+            cycleType: "new" | "re_submit";
+            resubmitReason?: string | null;
+            /** Format: date-time */
+            submittedAt?: string | null;
+            submittedBy?: string | null;
+            /** Format: date-time */
+            endedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Mốc revision (`quotation_revisions`, `mapRevision`); tạo khi Sales submit / re-submit. */
+        Revision: {
+            /** Format: uuid */
+            id: string;
+            /** @description Mã báo giá (`quotation_code`). */
+            quotationId: string;
+            /** Format: uuid */
+            cycleId: string;
+            revisionNumber: number;
+            /** @example REV-01 */
+            revisionCode: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy?: string | null;
+        };
+        /**
+         * @description `quotation_revisions.snapshot_jsonb`: bản chụp `QuotationDetailResponse` lúc submit (`submit.js`).
+         *     Lưu nguyên tại thời điểm chụp; revision cũ có thể thiếu field mới thêm sau này, nên mọi field đều tùy chọn.
+         */
+        RevisionSnapshot: {
+            /** Format: date-time */
+            submittedAt?: string;
+            quotation?: components["schemas"]["Quotation"];
+            currentCycle?: components["schemas"]["WorkflowCycle"] | null;
+            salesData?: components["schemas"]["SalesData"];
+            lineItems?: components["schemas"]["QuotationLineItem"][];
+        };
+        /** @description Một dòng `quotation_workflow_events` (`mapWorkflowEvent`), append-only. */
+        WorkflowEvent: {
+            id: number;
+            /** @description Mã báo giá (`quotation_code`). */
+            quotationId: string;
+            /** Format: uuid */
+            cycleId?: string | null;
+            fromStatus?: components["schemas"]["WorkflowStatus"] | null;
+            toStatus: components["schemas"]["WorkflowStatus"];
+            /** @enum {string} */
+            actionType: "submit" | "cancel" | "task_start" | "task_complete" | "approve" | "reject" | "outcome_update" | "resubmit_open" | "clone";
+            actorUsername?: string | null;
+            /** @description Role của người thao tác lúc ghi (ví dụ `SALES`). */
+            actorRole?: string | null;
+            /** Format: date-time */
+            actionAt: string;
+            actionNote?: string | null;
+        };
+        /** @description Một dòng `audit_events` của báo giá (`mapAuditEvent`), ghi bởi trigger DB. */
+        AuditEvent: {
+            id: number;
+            /** Format: date-time */
+            occurredAt: string;
+            actorUsername?: string | null;
+            actorRole?: string | null;
+            requestId?: string | null;
+            tableName: string;
+            /** @enum {string} */
+            operation: "INSERT" | "UPDATE" | "DELETE";
+            entityId: string;
+            quotationId?: string | null;
+            quotationCode?: string | null;
+            action: string;
+            oldData?: {
+                [key: string]: unknown;
+            } | null;
+            newData?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * @description `events`: mọi sự kiện workflow (không phân trang, mới nhất trước).
+         *     `auditEvents`: audit phân trang theo `page` / `pageSize`; `total` là tổng số audit.
+         */
         HistoryResponse: {
-            events?: Record<string, never>[];
-            auditEvents?: Record<string, never>[];
+            events: components["schemas"]["WorkflowEvent"][];
+            auditEvents: components["schemas"]["AuditEvent"][];
             /** @default 1 */
             page: number;
             /** @default 20 */
             pageSize: number;
-            total?: number;
+            total: number;
         };
         Error: {
             error: {
-                /** @enum {string} */
-                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INTERNAL_ERROR";
+                /**
+                 * @description `CUSTOMER_NOT_ASSIGNED` (400): khách không gán cho Sales (không có `customer_sales_relations` active) khi tạo nháp,
+                 *     lưu nháp hoặc submit. Message: `Customer not found or not assigned to you.`
+                 * @enum {string}
+                 */
+                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INTERNAL_ERROR" | "CUSTOMER_NOT_ASSIGNED";
                 message: string;
             };
         };
@@ -2597,6 +2710,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -2683,8 +2797,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        revision?: components["schemas"]["Revision"];
-                        snapshot?: Record<string, never>;
+                        revision: components["schemas"]["Revision"];
+                        snapshot: components["schemas"]["RevisionSnapshot"];
                     };
                 };
             };

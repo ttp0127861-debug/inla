@@ -1,7 +1,7 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
-const { validateSubmitCustomerContact } = require("./references");
+const { validateSubmitCustomerContact, hasActiveSalesRelation, customerNotAssigned } = require("./references");
 const { fetchLineItemRows, validateLineItemsForSubmit } = require("./lineItems");
 const { slaHoursForTask, SUBMIT_TASK_TYPES } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
@@ -35,6 +35,10 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
   }
   if (!row.customer_id || !row.contact_id) {
     return fail(400, "VALIDATION_ERROR", "Draft must reference a customer and contact.");
+  }
+  // Quan hệ Sales chủ – khách phải còn hiệu lực lúc gửi, như lúc tạo/lưu nháp (ADMIN có thể gỡ sau khi lưu nháp).
+  if (!(await hasActiveSalesRelation(row.customer_id, row.sales_owner_username))) {
+    return customerNotAssigned();
   }
 
   const custErr = await validateSubmitCustomerContact(row.customer_id, row.contact_id);

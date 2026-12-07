@@ -20,17 +20,17 @@ import {
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { hasAccount } from "../../lib/accounts.ts";
-import { RUN_TAG, openEdit, saveDraftAndWait, submitButton } from "../../lib/app.ts";
+import { RUN_TAG, openEdit, saveDraftAndWait, submitButton, toast } from "../../lib/app.ts";
 
 /**
- * SS-F. Quan hệ Sales–khách phải còn hiệu lực lúc gửi (strict), như lúc tạo (`assertCustomerAndContactForSales`).
+ * SS-F. Quan hệ Sales–khách phải còn hiệu lực lúc tạo, lưu nháp và gửi. Mất quan hệ → 400 `CUSTOMER_NOT_ASSIGNED`;
+ * trên form «Lưu & xử lý» hiện toast «Khách hàng <tên> đã không gán cho bạn. Liên hệ admin để biết chi tiết.».
  * Trường hợp: Sales lưu nháp cho khách X, ADMIN gỡ quan hệ, Sales bấm «Lưu & xử lý».
  *
- * Các case mất quan hệ gắn @gap: backend submit hiện CHƯA kiểm quan hệ (chỉ khách/liên hệ active), nên các case này
- * đỏ cho tới khi sửa code. Chạy `--grep-invert @gap` để bỏ qua. Hậu quả nếu không sửa: nháp mất tham chiếu, không ai
- * mở được qua UI.
+ * Không dùng mode serial: mỗi case tự tạo nháp riêng và `afterEach` trả quan hệ về chuẩn, nên các case độc lập.
+ * Một case fail không được làm các case sau bị bỏ qua. Config chạy 1 worker và không fullyParallel, nên các case
+ * vẫn chạy lần lượt theo thứ tự trong file và không giành nhau quan hệ của khách SIT.
  */
-test.describe.configure({ mode: "serial" });
 const sit = useSitCustomer();
 
 test.afterEach(async ({ browser }) => {
@@ -54,7 +54,7 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-F2 @gap quan hệ bị gỡ sau khi lưu nháp: submit 400 (cùng mã với lúc tạo), nháp nguyên vẹn", async ({ page, browser, tracked }) => {
+  test("SS-F2 quan hệ bị gỡ sau khi lưu nháp: submit 400 CUSTOMER_NOT_ASSIGNED, nháp nguyên vẹn", async ({ page, browser, tracked }) => {
     const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} F2`)]);
     tracked.push(code);
     const admin = await pageAs(browser, "admin");
@@ -65,11 +65,14 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
     }
     const sub = await submitViaApi(page, code);
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(400);
-    expect(JSON.stringify(sub.json)).toMatch(/not assigned to you/i);
+    expect((sub.json as { error: { code: string; message: string } }).error).toMatchObject({
+      code: "CUSTOMER_NOT_ASSIGNED",
+      message: expect.stringMatching(/not assigned to you/i),
+    });
     await expectStillDraft(page, code);
   });
 
-  test("SS-F2b @gap quan hệ bị gỡ: PUT nháp cũng bị chặn 400, nháp không đổi", async ({ page, browser, tracked }) => {
+  test("SS-F2b quan hệ bị gỡ: PUT nháp cũng bị chặn 400 CUSTOMER_NOT_ASSIGNED", async ({ page, browser, tracked }) => {
     const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} F2b`)]);
     tracked.push(code);
     const admin = await pageAs(browser, "admin");
@@ -84,6 +87,7 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
       lineItems: [uiReadyLine(1, `${RUN_TAG} F2b đổi`)],
     });
     expect(put.status, `PUT ${JSON.stringify(put.json)}`).toBe(400);
+    expect((put.json as { error: { code: string } }).error.code).toBe("CUSTOMER_NOT_ASSIGNED");
   });
 
   test("SS-F2c tạo nháp mới cho khách đã gỡ quan hệ: 400, không tạo nháp", async ({ page, browser }) => {
@@ -110,7 +114,7 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
     expect((await submitViaApi(page, code)).status).toBe(200);
   });
 
-  test("SS-F4 @gap quan hệ chuyển sang sales2: sales bị chặn 400; sales2 không gửi được nháp của sales (404)", async ({ page, browser, tracked }) => {
+  test("SS-F4 quan hệ chuyển sang sales2: sales bị chặn 400; sales2 không gửi được nháp của sales (404)", async ({ page, browser, tracked }) => {
     requireSales2();
     const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} F4`)]);
     tracked.push(code);
@@ -129,10 +133,11 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
     }
     const sub = await submitViaApi(page, code);
     expect(sub.status, `sales submit ${JSON.stringify(sub.json)}`).toBe(400);
+    expect((sub.json as { error: { code: string } }).error.code).toBe("CUSTOMER_NOT_ASSIGNED");
     await expectStillDraft(page, code);
   });
 
-  test("SS-F5 @gap UI: gỡ quan hệ khi form sửa đang mở, bấm «Lưu & xử lý» → banner lỗi, ở lại form, nháp còn nguyên", async ({ page, browser, tracked }) => {
+  test("SS-F5 UI: gỡ quan hệ khi form sửa đang mở, bấm «Lưu & xử lý» → toast có tên khách, không banner, ở lại form, nháp còn nguyên", async ({ page, browser, tracked }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} F5`));
     const code = await saveDraftAndWait(page);
@@ -145,8 +150,12 @@ test.describe("SS-F. Quan hệ Sales–khách", () => {
     } finally {
       await admin.close();
     }
+    const put = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(`/quotations/${code}`), { timeout: 20_000 });
     await submitButton(page).click();
-    await expect(errorBanner(page)).toContainText(/not assigned to you|không thuộc|Customer not found/i, { timeout: 20_000 });
+    expect((await put).status(), "PUT nháp bị chặn vì mất quan hệ").toBe(400);
+    // Toast tự tắt sau 4,5 giây; chờ nó xuất hiện ngay sau response, không chờ nó biến mất.
+    await expect(toast(page, `Khách hàng ${sit().name} đã không gán cho bạn. Liên hệ admin để biết chi tiết.`)).toBeVisible();
+    await expect(errorBanner(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/edit$/);
     await expectStillDraft(page, code);
   });

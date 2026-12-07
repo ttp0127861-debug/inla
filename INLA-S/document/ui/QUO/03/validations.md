@@ -66,6 +66,7 @@ Sales **không cần mở từng dòng** mới gửi được. Dòng chưa mở 
 - Còn thiếu → banner *"SKU dòng N: chưa đủ thông tin để gửi (…)."*, không PUT, không submit.
 - Tải chi tiết lỗi → banner lỗi API, không PUT, không submit.
 - Đủ → `PUT` (mọi dòng `includesSalesDetail: true`) rồi `submitQuotation`.
+- `PUT` hoặc submit trả 400 `CUSTOMER_NOT_ASSIGNED` (ADMIN đã gỡ quan hệ Sales–khách khi form đang mở) → toast lỗi *"Khách hàng {tên khách} đã không gán cho bạn. Liên hệ admin để biết chi tiết."*, không banner, ở lại `/edit`, nháp giữ nguyên ([QUO-02](../02/validations.md), «Lưu & xử lý» bước 7).
 
 ## Upload
 
