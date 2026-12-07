@@ -169,6 +169,50 @@ export async function addTempContact(admin: Page, customerCode: string, fullName
   return (res.json as ContactResponse).contact.id;
 }
 
+/** Khách SIT thứ hai «SIT sale-submit khác»: chỉ để có liên hệ thuộc khách khác (SS-E contact-*). Không gán quan hệ với Sales. */
+export const SIT_OTHER_CUSTOMER_NAME = "SIT sale-submit khác";
+const SIT_OTHER_TAX_ID = "9999000002";
+const SIT_OTHER_CONTACT = { fullName: "SIT Liên hệ khách khác", phone: "0900000003", isPrimary: true };
+
+export type SitOtherCustomer = { id: string; code: string; contactId: string };
+
+/** Khách thứ hai đang hoạt động, có liên hệ chính «SIT Liên hệ khách khác» đang hoạt động. Có rồi thì dùng lại; chưa có thì ADMIN tạo. */
+export async function ensureOtherSitCustomer(admin: Page): Promise<SitOtherCustomer> {
+  const found = await apiCall(admin, "GET", `/customers?q=${encodeURIComponent(SIT_OTHER_CUSTOMER_NAME)}&pageSize=50`);
+  expect(found.status, "GET /customers").toBe(200);
+  let customer: Customer | undefined = (found.json as CustomerListResponse).customers.find((c) => c.name === SIT_OTHER_CUSTOMER_NAME);
+  if (!customer) {
+    const created = await apiCall(admin, "POST", "/customers", {
+      customerType: "business",
+      name: SIT_OTHER_CUSTOMER_NAME,
+      taxId: SIT_OTHER_TAX_ID,
+      province: "Hà Nội",
+      phone: "0900000000",
+      contacts: [SIT_OTHER_CONTACT],
+    });
+    expect(created.status, `POST /customers ${JSON.stringify(created.json)}`).toBe(201);
+    customer = (created.json as CustomerResponse).customer;
+  }
+  if (customer.status !== 1) {
+    expect((await apiCall(admin, "POST", `/customers/${customer.code}/activate`, {})).status).toBe(200);
+  }
+  const activeNamed = async () =>
+    (await listSitContacts(admin, customer!.code)).find((c) => c.fullName === SIT_OTHER_CONTACT.fullName && c.status === 1);
+  let contact = await activeNamed();
+  if (!contact) {
+    const res = await apiCall(admin, "POST", `/customers/${customer.code}/contacts`, SIT_OTHER_CONTACT);
+    expect(res.status, `POST contact ${JSON.stringify(res.json)}`).toBe(201);
+    contact = await activeNamed();
+  }
+  expect(contact, "liên hệ của khách SIT thứ hai").toBeTruthy();
+  return { id: customer.id, code: customer.code, contactId: contact!.id };
+}
+
+/** ADMIN thử chuyển liên hệ sang khách khác (`UpdateContactRequest.customerId`, không làm liên hệ chính ở khách đích); trả kết quả để case tự kiểm. */
+export async function tryMoveContact(admin: Page, fromCustomerCode: string, contactId: string, toCustomerId: string): Promise<{ status: number; json: unknown }> {
+  return apiCall(admin, "PUT", `/customers/${fromCustomerCode}/contacts/${contactId}`, { customerId: toCustomerId, isPrimary: false });
+}
+
 export async function setPrimaryContact(admin: Page, customerCode: string, contactId: string): Promise<void> {
   const res = await apiCall(admin, "PUT", `/customers/${customerCode}/contacts/${contactId}`, { isPrimary: true });
   expect(res.status, `PUT isPrimary ${JSON.stringify(res.json)}`).toBe(200);

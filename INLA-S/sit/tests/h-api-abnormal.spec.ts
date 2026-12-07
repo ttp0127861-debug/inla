@@ -95,6 +95,24 @@ test.describe("H. API bất thường (Sales)", () => {
     expect(await draftCount(page), "request lỗi không được tạo nháp").toBe(before);
   });
 
+  // QUO-017: tối đa 200 dòng. 201 dòng bị chặn ở H3; đây là biên trên hợp lệ, cả tạo (POST) lẫn sửa (PUT).
+  test("H3c 200 dòng (mức tối đa QUO-017): POST 201 và PUT 200 dòng 200, đọc lại đủ 200 dòng đúng thứ tự", async ({ page, created }) => {
+    const refs = await validDraftRefs(page);
+    const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+    const lines = (tag: string) => numbers.map((n) => ({ lineNumber: n, itemName: `${RUN_TAG} ${tag}-${n}` }));
+    const code = await createDraftViaApi(page, draftBody(refs, lines("H3c")));
+    created.push(code);
+    const first = await readDraft(page, code);
+    expect(first.lineItems.map((l) => l.lineNumber), "POST lưu đủ 200 dòng").toEqual(numbers);
+    expect(first.lineItems.map((l) => l.itemName)).toEqual(lines("H3c").map((l) => l.itemName));
+
+    const put = await apiCall(page, "PUT", `/quotations/${code}`, draftBody(refs, lines("H3c-put")));
+    expect(put.status, `PUT 200 dòng ${JSON.stringify(put.json).slice(0, 200)}`).toBe(200);
+    const second = await readDraft(page, code);
+    expect(second.lineItems.map((l) => l.lineNumber), "PUT giữ đủ 200 dòng").toEqual(numbers);
+    expect(second.lineItems.map((l) => l.itemName)).toEqual(lines("H3c-put").map((l) => l.itemName));
+  });
+
   test("H3b giá trị sai rule vẫn lưu nháp 201 và được giữ (salesLineNote > 4000, itemName > 500 ký tự)", async ({ page, created }) => {
     const refs = await validDraftRefs(page);
     // Ghi chú Sales chỉ có theo dòng (salesLineNote); header chu kỳ đã bỏ theo quyết định khách hàng (migration 049).

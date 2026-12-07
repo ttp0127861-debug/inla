@@ -12,9 +12,14 @@ import {
   setPrimaryContact,
   deactivateContact,
   readDetail,
+  expectSubmitted,
+  ensureOtherSitCustomer,
+  tryMoveContact,
+  sitQuotationCodes,
 } from "../../lib/sale-submit.ts";
 import { apiCall, pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
+import type { ContactListResponse } from "../../lib/api/index.ts";
 
 /**
  * SS-E. Validation backend khi submit (API). Mỗi case tạo một nháp thiếu/sai đúng một thứ, rồi POST /submit:
@@ -202,6 +207,71 @@ test.describe("SS-E. Khách và liên hệ khi submit", () => {
       const sub = await submitViaApi(page, code);
       expect(sub.status, JSON.stringify(sub.json)).toBe(400);
       await expectStillDraft(page, code);
+    } finally {
+      await admin.close();
+    }
+  });
+
+  /*
+   * Liên hệ thuộc khách khác (State Machine 7.1: «Contact được chọn phải … thuộc khách đó»). Backend chặn ở cả ba cửa:
+   * tạo nháp, PUT nháp, và phía customer không cho chuyển liên hệ đang được nháp dùng (409). Vì vậy không có đường hợp lệ
+   * nào để nháp trỏ tới liên hệ của khách khác lúc submit; ba case dưới chứng minh từng cửa.
+   */
+  test("SS-E contact-other-create: tạo nháp với liên hệ của khách khác → 400 VALIDATION_ERROR, không tạo nháp", async ({ page, browser }) => {
+    const admin = await pageAs(browser, "admin");
+    const other = await ensureOtherSitCustomer(admin.page).finally(() => admin.close());
+    const before = await sitQuotationCodes(page, ["draft"]);
+    const res = await apiCall(page, "POST", "/quotations", {
+      customerId: sit().id,
+      contactId: other.contactId,
+      lineItems: [uiReadyLine(1, `${RUN_TAG} E-other-create`)],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(400);
+    expect((res.json as { error: { code: string; message: string } }).error).toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: expect.stringMatching(/contact not found for this customer/i),
+    });
+    expect([...(await sitQuotationCodes(page, ["draft"]))].filter((c) => !before.has(c)), "không có nháp mới").toEqual([]);
+  });
+
+  test("SS-E contact-other-put: PUT nháp đổi sang liên hệ của khách khác → 400, nháp giữ liên hệ cũ và gửi được", async ({ page, browser, tracked }) => {
+    const admin = await pageAs(browser, "admin");
+    const other = await ensureOtherSitCustomer(admin.page).finally(() => admin.close());
+    const name = `${RUN_TAG} E-other-put`;
+    const code = await createDraftFor(page, sit(), [uiReadyLine(1, name)]);
+    tracked.push(code);
+    const put = await apiCall(page, "PUT", `/quotations/${code}`, {
+      customerId: sit().id,
+      contactId: other.contactId,
+      lineItems: [uiReadyLine(1, `${name} đổi`)],
+    });
+    expect(put.status, JSON.stringify(put.json)).toBe(400);
+    expect((put.json as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    const d = await readDetail(page, code);
+    expect(d.quotation.contactId, "nháp giữ liên hệ cũ").toBe(sit().primaryContactId);
+    expect(d.lineItems.map((l) => l.itemName), "PUT bị từ chối không ghi dòng nào").toEqual([name]);
+    const sub = await submitViaApi(page, code);
+    expect(sub.status, JSON.stringify(sub.json)).toBe(200);
+    await expectSubmitted(page, code);
+  });
+
+  test("SS-E contact-move-blocked: liên hệ đang được nháp dùng không chuyển được sang khách khác (409), nháp vẫn gửi được", async ({ page, browser, tracked }) => {
+    const admin = await pageAs(browser, "admin");
+    try {
+      const other = await ensureOtherSitCustomer(admin.page);
+      const temp = await addTempContact(admin.page, sit().code, `SIT tạm ${RUN_TAG} move`);
+      const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} E-move`)], temp);
+      tracked.push(code);
+      const move = await tryMoveContact(admin.page, sit().code, temp, other.id);
+      expect(move.status, JSON.stringify(move.json)).toBe(409);
+      expect(JSON.stringify(move.json)).toMatch(/draft quotation/i);
+      const contacts = await apiCall(admin.page, "GET", `/customers/${sit().code}/contacts?pageSize=100`);
+      expect((contacts.json as ContactListResponse).contacts.some((c) => c.id === temp), "liên hệ vẫn thuộc khách SIT").toBe(true);
+      const sub = await submitViaApi(page, code);
+      expect(sub.status, JSON.stringify(sub.json)).toBe(200);
+      await expectSubmitted(page, code);
+      // Báo giá đã chụp snapshot liên hệ: khóa liên hệ tạm để khách SIT không tích liên hệ đang hoạt động qua các lần chạy.
+      await deactivateContact(admin.page, sit().code, temp);
     } finally {
       await admin.close();
     }

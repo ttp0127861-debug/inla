@@ -128,4 +128,25 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect((await eventsOf(page, own)).filter((e) => e.actionType === "submit")).toHaveLength(1);
     expect(after.lineItems).toHaveLength(1);
   });
+
+  // QUO-017: tối đa 200 dòng (201 dòng bị chặn ở bộ Lưu nháp, H3). Gửi qua API để chứng minh backend chịu được mức tối đa:
+  // validation từng dòng, snapshot và revision với 200 dòng, trong giới hạn thời gian của Lambda/API Gateway.
+  test("SS-C7 200 dòng (mức tối đa QUO-017) qua API: lưu nháp 201, gửi 200, landing và REV-01 đủ 200 dòng đúng thứ tự", async ({ page, tracked }) => {
+    const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+    const names = numbers.map((n) => `${RUN_TAG} C7-${n}`);
+    const own = await createDraftFor(page, sit(), numbers.map((n, i) => uiReadyLine(n, names[i]!)));
+    tracked.push(own);
+    const sub = await submitViaApi(page, own);
+    expect(sub.status, `submit ${JSON.stringify(sub.json).slice(0, 300)}`).toBe(200);
+    const d = await expectSubmitted(page, own);
+    expect(d.lineItems.map((l) => l.lineNumber), "landing đủ 200 dòng, đúng thứ tự").toEqual(numbers);
+    expect(d.lineItems.map((l) => l.itemName)).toEqual(names);
+    expect((await revisionsOf(page, own)).map((r) => r.revisionCode)).toEqual(["REV-01"]);
+    const rev = await apiCall(page, "GET", `/quotations/${own}/revisions/REV-01`);
+    expect(rev.status).toBe(200);
+    const { snapshot } = rev.json as RevisionDetailResponse;
+    const snapLines = [...(snapshot.lineItems ?? [])].sort((a, b) => a.lineNumber - b.lineNumber);
+    expect(snapLines.map((l) => l.lineNumber), "REV-01 chụp đủ 200 dòng").toEqual(numbers);
+    expect(snapLines.map((l) => l.salesData.productSpec.itemName)).toEqual(names);
+  });
 });

@@ -554,6 +554,70 @@ describe("SaleQuoteForm", () => {
       expect(submitQuotation).toHaveBeenCalledWith(code);
     });
 
+    describe("200 dòng (mức tối đa QUO-017)", () => {
+      const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+
+      function renderEdit200(code: string) {
+        getQuotation.mockResolvedValue({
+          quotation: {
+            workflowStatus: "draft",
+            customerId: "c1",
+            contactId: "p1",
+            customerCode: "",
+            clonedFromSnapshotId: null,
+            currentCycleId: "cy",
+            salesOwnerUsername: "sales.user@x.vn",
+          },
+          lineItems: numbers.map((n) => ({ lineNumber: n, itemName: `Thùng ${n}`, quantity: 1000, layerCount: 3, fluteType: "B" })),
+        });
+        render(
+          <MemoryRouter initialEntries={[`/quotations/${code}/edit`]}>
+            <Routes>
+              <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+            </Routes>
+          </MemoryRouter>,
+        );
+      }
+
+      it("Lưu nháp: enqueue đủ 200 dòng, đúng thứ tự", async () => {
+        renderEdit200("QUO-261207-001-200");
+        await screen.findByTestId("line-items-editor");
+        fireEvent.click(screen.getByText("set-qty-ok"));
+        await waitFor(() => expect(draftButton()).toBeEnabled());
+        fireEvent.click(draftButton());
+        expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+        const job = enqueueDraftSave.mock.calls[0]![0];
+        expect(job).toMatchObject({ mode: "edit", code: "QUO-261207-001-200" });
+        expect(job.body.lineItems.map((l: { lineNumber: number }) => l.lineNumber)).toEqual(numbers);
+      });
+
+      it("Lưu & xử lý: tải sales đủ 200 dòng chưa mở, 1 PUT mang đủ 200 dòng có chi tiết, rồi 1 submit", async () => {
+        const code = "QUO-261207-001-201";
+        renderEdit200(code);
+        getQuotationLineItemSales.mockImplementation(async (_code: string, n: number) => ({
+          lineNumber: n,
+          deliveryLocation: `Kho ${n}`,
+          outerCoating: "Không",
+          attachments: [],
+        }));
+        updateQuotationDraft.mockResolvedValue({});
+        submitQuotation.mockResolvedValue({ quotation: { code } });
+        await screen.findByTestId("line-items-editor");
+        const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+        await waitFor(() => expect(submit()).toBeEnabled());
+        fireEvent.click(submit());
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(`/quotations/${code}`));
+        expect(getQuotationLineItemSales).toHaveBeenCalledTimes(200);
+        expect(updateQuotationDraft).toHaveBeenCalledTimes(1);
+        const lines = updateQuotationDraft.mock.calls[0]![1].lineItems as { lineNumber: number; includesSalesDetail: boolean; deliveryLocation: string }[];
+        expect(lines.map((l) => l.lineNumber)).toEqual(numbers);
+        expect(lines.every((l) => l.includesSalesDetail)).toBe(true);
+        expect(lines[199]!.deliveryLocation).toBe("Kho 200");
+        expect(submitQuotation).toHaveBeenCalledTimes(1);
+        expect(submitQuotation).toHaveBeenCalledWith(code);
+      });
+    });
+
     it("Lưu & xử lý ở màn sửa: tải GET sales lỗi → banner lỗi, không PUT, không submit", async () => {
       const code = "QUO-261206-001-011";
       getQuotation.mockResolvedValue({
