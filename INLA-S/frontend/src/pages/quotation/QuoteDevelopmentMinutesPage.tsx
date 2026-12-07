@@ -14,7 +14,7 @@ import { LoadingFieldGrid, LoadingSection } from "../../components/ui/Skeleton";
 import { EditableOrViewField, ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { qaIcons } from "../../components/ui/fieldIcons";
 import { resolvedLineItems } from "../../lib/lineItems";
-import { buildQaLineState, buildRndLineState } from "../../lib/qaRndLineData";
+import { buildQaLineState, buildRndLineState, qaPaperStructureSummary } from "../../lib/qaRndLineData";
 import { LineContextHeading, LineItemsSummaryTable } from "./quoteLineReviewUi";
 import { canEditQaRndForm } from "../../lib/quotationAccess";
 import { QuoteDevelopmentMinutesTabLoading } from "./quotationTabLoading";
@@ -222,14 +222,18 @@ function QuoteDevelopmentMinutesPageBody() {
             <div key={qaRow.lineNumber} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white p-3">
               <LineContextHeading line={line} />
               <div className="mt-3 form-grid form-grid--2 form-grid--tight">
-                <ViewOnlyField label="Tiêu chuẩn — Bục (QA-09)" icon={qaIcons.burst} value={displayOrDash(qaRow.burstStandard)} />
-                <ViewOnlyField label="Tiêu chuẩn — Nén (QA-10)" icon={qaIcons.compression} value={displayOrDash(qaRow.compressionStandard)} />
-                <ViewOnlyField label="Tiêu chuẩn — TL (QA-11)" icon={qaIcons.weight} value={displayOrDash(qaRow.weightLimitStandard)} />
-                <ViewOnlyField label="Tiêu chuẩn — KCG (QA-12)" icon={qaIcons.kcg} value={displayOrDash(qaRow.kcgStandard)} />
+                <ViewOnlyField label="Tiêu chuẩn — Bục (QA-09)" icon={qaIcons.burst} value={displayOrDash(qaRow.runBurstStandard)} />
+                <ViewOnlyField label="Tiêu chuẩn — Nén (QA-10)" icon={qaIcons.compression} value={displayOrDash(qaRow.runCompressionStandard)} />
+                <ViewOnlyField label="Tiêu chuẩn — Trọng lượng (QA-11)" icon={qaIcons.weight} value={displayOrDash(qaRow.runWeightLimitStandard)} />
               </div>
-              <ViewOnlyField label="KCG QA+SX đề xuất — dòng 1 (QA-13)" icon={qaIcons.proposal} value={displayOrDash(qaRow.kcgQaSxProposal1)} />
-              <ViewOnlyField label="KCG QA+SX đề xuất — dòng 2 (QA-14)" icon={qaIcons.proposal} value={displayOrDash(qaRow.kcgQaSxProposal2)} />
-              <ViewOnlyField label="KCG QA+SX đề xuất — dòng 3 (QA-15)" icon={qaIcons.proposal} value={displayOrDash(qaRow.kcgQaSxProposal3)} />
+              {qaRow.runPaperStructures.map((set, setIndex) => (
+                <ViewOnlyField
+                  key={setIndex}
+                  label={`Kết cấu giấy ${setIndex + 1}`}
+                  icon={qaIcons.paper}
+                  value={displayOrDash(qaPaperStructureSummary(set, qaRow.layerCount))}
+                />
+              ))}
             </div>
           );
         })}

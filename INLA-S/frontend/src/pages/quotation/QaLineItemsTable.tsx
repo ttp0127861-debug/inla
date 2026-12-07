@@ -44,7 +44,7 @@ export function QaLineItemsTable({
       header: "Bục",
       cell: (line) => {
         const row = rows.find((r) => r.lineNumber === line.lineNumber);
-        return truncateSummary(row?.burstStandard || row?.runBurstStandard || "—", 16);
+        return truncateSummary(row?.runBurstStandard || "—", 16);
       },
     },
     {
@@ -52,7 +52,7 @@ export function QaLineItemsTable({
       header: "Nén",
       cell: (line) => {
         const row = rows.find((r) => r.lineNumber === line.lineNumber);
-        return truncateSummary(row?.compressionStandard || row?.runCompressionStandard || "—", 16);
+        return truncateSummary(row?.runCompressionStandard || "—", 16);
       },
     },
   ];

@@ -288,9 +288,9 @@ Quy tắc
 Mức độ
 Ghi chú/Validation
 QUO-023
-QA nhập Kết quả đánh giá chất lượng và Yêu cầu chất lượng; cả hai bắt buộc.
+QA nhập theo từng dòng: Bục, Nén, Chống thấm (+ TC chống thấm khi có chống thấm) và 1–5 kết cấu giấy đúng N lớp của dòng Sales là bắt buộc; Trọng lượng, Nén cạnh, Góc trượt, Ghi chú tùy chọn. Luật kiểm ở mỗi lần QA Lưu và khi R&D Complete task chung. Đã bỏ Kết quả đánh giá chất lượng, Yêu cầu chất lượng, KCG (`052`).
 MUST
-Ghi chú tùy chọn.
+Sai → 400 VALIDATION_ERROR nêu dòng, field, kết cấu, lớp; không ghi gì. Frontend chặn trước bằng cùng luật. Chỉ role QA lưu, chỉ ở QA_RND_REVIEW.
 QUO-024
 QA không nhập bất kỳ chi phí/giá trị tiền nào.
 MUST
@@ -411,7 +411,7 @@ Attachment của role/task trước không thỏa validation bắt buộc của 
 MUST
 Ownership theo task.
 ATT-009
-Đã bỏ: QA không upload file và không có task riêng để Complete (task chung QA_RND_REVIEW, `051`).
+Đã bỏ: QA không upload và không xem file, không có task riêng để Complete (task chung QA_RND_REVIEW, `051`). Presign và xác nhận file section qa trả 403 với mọi role; file qa cũ vẫn lưu nhưng không hiển thị.
 MUST
 Frontend + backend.
 ATT-010

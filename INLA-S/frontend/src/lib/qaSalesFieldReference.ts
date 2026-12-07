@@ -1,39 +1,21 @@
 import type { LineItem, QuotationLineItemSales } from "../api/quotations";
-import type { QaLinePayload } from "./qaRndLineData";
+import { paperStructureValuesForLayer } from "./bm02LineItems";
 
 export type QaSalesFieldKey =
-  | "qualityAssessmentResult"
-  | "qaNote"
-  | "burstStandard"
-  | "compressionStandard"
-  | "weightLimitStandard"
-  | "kcgStandard"
-  | "edgeCrushStandard"
-  | "slipAngleStandard"
-  | "waterproofStandard"
-  | "kcgQaSxProposal1"
   | "runBurstStandard"
   | "runCompressionStandard"
   | "runWeightLimitStandard"
   | "runEdgeCrushStandard"
-  | "runKcgStandard";
+  | "runMoistureResistance"
+  | "runQaNote";
 
 const FIELD_LABELS: Record<QaSalesFieldKey, string> = {
-  qualityAssessmentResult: "Kết quả đánh giá chất lượng",
-  qaNote: "Ghi chú QA",
-  burstStandard: "Tiêu chuẩn — Bục",
-  compressionStandard: "Tiêu chuẩn — Nén",
-  weightLimitStandard: "Tiêu chuẩn — TL",
-  kcgStandard: "Tiêu chuẩn — KCG",
-  edgeCrushStandard: "Nén cạnh (kgf/10cm)",
-  slipAngleStandard: "Góc trượt (độ)",
-  waterproofStandard: "Chống thấm (s)",
-  kcgQaSxProposal1: "KCG QA+SX đề xuất",
-  runBurstStandard: "Bục (chạy thực tế)",
-  runCompressionStandard: "Nén (chạy thực tế)",
-  runWeightLimitStandard: "TL (chạy thực tế)",
+  runBurstStandard: "Bục",
+  runCompressionStandard: "Nén",
+  runWeightLimitStandard: "Trọng lượng",
   runEdgeCrushStandard: "Nén cạnh (kgf/10cm)",
-  runKcgStandard: "KCG (chạy thực tế)",
+  runMoistureResistance: "Chống thấm",
+  runQaNote: "Ghi chú",
 };
 
 function burstFromSales(sales: QuotationLineItemSales | null | undefined, line: LineItem | null | undefined): string {
@@ -64,25 +46,20 @@ export function salesReferenceForQaField(
   line: LineItem | null | undefined,
 ): string {
   switch (fieldKey) {
-    case "burstStandard":
     case "runBurstStandard":
       return burstFromSales(sales, line);
-    case "compressionStandard":
     case "runCompressionStandard":
       return textOrEmpty(sales?.compressionStrengthNote ?? line?.compressionStrengthNote);
-    case "qaNote":
+    case "runQaNote":
       return textOrEmpty(line?.paperStructureNote ?? sales?.salesLineNote);
-    case "weightLimitStandard":
     case "runWeightLimitStandard":
       return textOrEmpty(sales?.productWeightG ?? line?.productWeightG);
-    case "waterproofStandard":
-      return textOrEmpty(
-        sales?.moistureResistance != null
-          ? [sales.moistureResistance, sales.moistureResistanceTc].filter((v) => v != null).join(" — ")
-          : line?.moistureResistance,
-      );
-    case "qualityAssessmentResult":
-      return textOrEmpty(sales?.salesLineNote ?? line?.lineRemark);
+    case "runMoistureResistance": {
+      // Dùng chung cho Chống thấm và TC chống thấm: «Chống thấm 2 mặt — 140».
+      const moisture = textOrEmpty(sales?.moistureResistance ?? line?.moistureResistance);
+      const tc = sales ? sales.moistureResistanceTc : line?.moistureResistanceTc;
+      return [moisture, textOrEmpty(tc)].filter(Boolean).join(" — ");
+    }
     default:
       return "";
   }
@@ -92,15 +69,15 @@ export function qaSalesFieldLabel(fieldKey: QaSalesFieldKey): string {
   return FIELD_LABELS[fieldKey];
 }
 
-export type QaPaperLayerSalesKey = {
-  typeKey: keyof QaLinePayload;
-  weightKey: keyof QaLinePayload;
-};
-
-/** Paper-layer hint stays on the technical-spec note. GET sales no longer returns `paperStructureNote`. */
-export function salesReferenceForPaperLayer(
-  _sales: QuotationLineItemSales | null | undefined,
-  line: LineItem | null | undefined,
+/**
+ * ⓘ cạnh mỗi «Kết cấu giấy {n}»: kết cấu khách yêu cầu `paperStructure1..N` của Sales, kèm nhãn lớp.
+ * Mọi kết cấu cùng nội dung.
+ */
+export function salesReferenceForPaperStructures(
+  sales: QuotationLineItemSales | null | undefined,
+  layerCount: number | null | undefined,
 ): string {
-  return textOrEmpty(line?.paperStructureNote);
+  const values = paperStructureValuesForLayer(sales, layerCount == null ? "" : String(layerCount));
+  if (!values || !sales) return "";
+  return values.map((value, index) => `Lớp ${index + 1}: ${value}`).join(" · ");
 }

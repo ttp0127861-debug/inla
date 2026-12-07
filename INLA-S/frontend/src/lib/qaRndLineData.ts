@@ -9,141 +9,39 @@ import type {
 } from "../api/quotations";
 import { isPalletCartonsPerLayer, isPalletLayerCount, isPalletWrapRounds } from "./palletDiagram";
 import { resolvedLineItems } from "./lineItems";
+import { MOISTURE_RESISTANCE_NONE, MOISTURE_RESISTANCE_OPTIONS } from "./bm02ProductionOptions";
 import { shouldAttemptPerLineQaFetch } from "./quotationLineQaCache";
 import { shouldAttemptPerLineRndFetch } from "./quotationLineRndCache";
 
-/** QA fields that may show a “từ Sales” hint when pre-filled from BM02 line notes. */
-export type QaSalesHintKey = "burstStandard" | "compressionStandard" | "runBurstStandard" | "runCompressionStandard" | "qaNote" | "runQaNote";
+/** Số ô lớp giấy cố định của một kết cấu (khớp `paperStructure1..7` của Sales). */
+const PAPER_LAYER_COUNT = 7;
+/** Số kết cấu giấy tối đa trên một dòng (QUO-06). */
+export const QA_MAX_PAPER_STRUCTURES = 5;
+const QA_LAYER_COUNTS = [2, 3, 5, 7];
 
-function burstHintFromSales(line: LineItem): string {
-  const parts = [line.burstWithDriverNote, line.burstWithoutDriverNote]
-    .map((value) => value?.trim())
-    .filter(Boolean);
-  return parts.join(" / ");
-}
-
-function applySalesBm02QaHints(row: QaLinePayload, line: LineItem): { row: QaLinePayload; hints: Set<QaSalesHintKey> } {
-  const hints = new Set<QaSalesHintKey>();
-  const next = { ...row };
-  const burst = burstHintFromSales(line);
-  const compression = line.compressionStrengthNote?.trim() ?? "";
-  const paper = line.paperStructureNote?.trim() ?? "";
-
-  if (burst) {
-    if (!next.burstStandard.trim()) {
-      next.burstStandard = burst;
-      hints.add("burstStandard");
-    }
-    if (!next.runBurstStandard.trim()) {
-      next.runBurstStandard = burst;
-      hints.add("runBurstStandard");
-    }
-  }
-  if (compression) {
-    if (!next.compressionStandard.trim()) {
-      next.compressionStandard = compression;
-      hints.add("compressionStandard");
-    }
-    if (!next.runCompressionStandard.trim()) {
-      next.runCompressionStandard = compression;
-      hints.add("runCompressionStandard");
-    }
-  }
-  if (paper) {
-    if (!next.qaNote.trim()) {
-      next.qaNote = paper;
-      hints.add("qaNote");
-    }
-    if (!next.runQaNote.trim()) {
-      next.runQaNote = paper;
-      hints.add("runQaNote");
-    }
-  }
-  const weight =
-    line.productWeightG != null && Number.isFinite(line.productWeightG) ? String(line.productWeightG) : "";
-  if (weight) {
-    if (!next.weightLimitStandard.trim()) next.weightLimitStandard = weight;
-    if (!next.runWeightLimitStandard.trim()) next.runWeightLimitStandard = weight;
-  }
-  return { row: next, hints };
-}
-
-export function qaSalesHintKeysForLine(line: LineItem, row: QaLinePayload): Set<QaSalesHintKey> {
-  const hints = new Set<QaSalesHintKey>();
-  const burst = burstHintFromSales(line);
-  const compression = line.compressionStrengthNote?.trim() ?? "";
-  const paper = line.paperStructureNote?.trim() ?? "";
-  if (burst) {
-    if (!row.burstStandard.trim()) hints.add("burstStandard");
-    if (!row.runBurstStandard.trim()) hints.add("runBurstStandard");
-  }
-  if (compression) {
-    if (!row.compressionStandard.trim()) hints.add("compressionStandard");
-    if (!row.runCompressionStandard.trim()) hints.add("runCompressionStandard");
-  }
-  if (paper) {
-    if (!row.qaNote.trim()) hints.add("qaNote");
-    if (!row.runQaNote.trim()) hints.add("runQaNote");
-  }
-  return hints;
-}
-
+/**
+ * Một dòng QA trên form (QUO-06). `layerCount` = N của dòng Sales, chỉ dùng cho form và luật; không gửi API.
+ * Kết cấu giấy giữ đủ 7 ô; form hiện N cột, payload chỉ gửi lớp 1..N.
+ */
 export type QaLinePayload = {
   lineNumber: number;
-  qualityAssessmentResult: string;
-  qaNote: string;
-  burstStandard: string;
-  compressionStandard: string;
-  weightLimitStandard: string;
-  kcgStandard: string;
-  kcgQaSxProposal1: string;
-  kcgQaSxProposal2: string;
-  kcgQaSxProposal3: string;
-  edgeCrushStandard: string;
-  slipAngleStandard: string;
-  waterproofStandard: string;
-  facePaperType: string;
-  faceBasisWeight: string;
-  flutePaperType: string;
-  fluteBasisWeight: string;
-  middlePaperType: string;
-  middleBasisWeight: string;
-  flute2PaperType: string;
-  flute2BasisWeight: string;
-  middle2PaperType: string;
-  middle2BasisWeight: string;
-  flute3PaperType: string;
-  flute3BasisWeight: string;
-  bottomPaperType: string;
-  bottomBasisWeight: string;
-  runQualityAssessmentResult: string;
-  runQaNote: string;
+  layerCount: number | null;
   runBurstStandard: string;
   runCompressionStandard: string;
   runWeightLimitStandard: string;
-  runKcgStandard: string;
   runEdgeCrushStandard: string;
   runSlipAngleStandard: string;
-  runWaterproofStandard: string;
-  runKcgQaSxProposal1: string;
-  runFacePaperType: string;
-  runFaceBasisWeight: string;
-  runFlutePaperType: string;
-  runFluteBasisWeight: string;
-  runMiddlePaperType: string;
-  runMiddleBasisWeight: string;
-  runFlute2PaperType: string;
-  runFlute2BasisWeight: string;
-  runMiddle2PaperType: string;
-  runMiddle2BasisWeight: string;
-  runFlute3PaperType: string;
-  runFlute3BasisWeight: string;
-  runBottomPaperType: string;
-  runBottomBasisWeight: string;
+  runMoistureResistance: string;
+  runMoistureResistanceTc: string;
+  runQaNote: string;
   runPaperStructures: QaRunPaperStructure[];
 };
 
-const PAPER_LAYER_COUNT = 7;
+/** N hợp lệ (2, 3, 5, 7) hoặc `null`. */
+export function qaLayerCount(value: number | string | null | undefined): number | null {
+  const n = Number(value);
+  return QA_LAYER_COUNTS.includes(n) ? n : null;
+}
 
 export function emptyRunPaperStructure(): QaRunPaperStructure {
   return {
@@ -163,18 +61,46 @@ function normalizeRunPaperStructure(raw: QaRunPaperStructure | null | undefined)
   };
 }
 
-function structureFromFlatRun(row: Pick<QaLinePayload, "runFacePaperType" | "runFlutePaperType" | "runMiddlePaperType" | "runFlute2PaperType" | "runMiddle2PaperType" | "runFlute3PaperType" | "runBottomPaperType" | "runFaceBasisWeight" | "runFluteBasisWeight" | "runMiddleBasisWeight" | "runFlute2BasisWeight" | "runMiddle2BasisWeight" | "runFlute3BasisWeight" | "runBottomBasisWeight">): QaRunPaperStructure {
-  return {
-    paperTypes: [row.runFacePaperType, row.runFlutePaperType, row.runMiddlePaperType, row.runFlute2PaperType, row.runMiddle2PaperType, row.runFlute3PaperType, row.runBottomPaperType],
-    basisWeights: [row.runFaceBasisWeight, row.runFluteBasisWeight, row.runMiddleBasisWeight, row.runFlute2BasisWeight, row.runMiddle2BasisWeight, row.runFlute3BasisWeight, row.runBottomBasisWeight],
-  };
+/** Luôn có ít nhất 1 kết cấu để form có chỗ nhập. */
+function withAtLeastOneStructure(sets: QaRunPaperStructure[]): QaRunPaperStructure[] {
+  return sets.length > 0 ? sets : [emptyRunPaperStructure()];
 }
 
-function resolveRunPaperStructures(row: QaLinePayload): QaRunPaperStructure[] {
-  if (row.runPaperStructures.length > 0) return row.runPaperStructures.map((item) => normalizeRunPaperStructure(item));
-  const flat = structureFromFlatRun(row);
-  const hasFlat = [...flat.paperTypes, ...flat.basisWeights].some((value) => value.trim());
-  return hasFlat ? [flat] : [emptyRunPaperStructure()];
+function burstHintFromSales(line: LineItem): string {
+  const parts = [line.burstWithDriverNote, line.burstWithoutDriverNote]
+    .map((value) => value?.trim())
+    .filter(Boolean);
+  return parts.join(" / ");
+}
+
+/**
+ * Prefill từ Sales vào ô QA còn trống: Bục, Nén, Trọng lượng, Chống thấm (+ TC), Ghi chú.
+ * Giá trị prefill là dữ liệu thật: được lưu và tính vào dirty.
+ */
+function applySalesBm02QaPrefill(row: QaLinePayload, line: LineItem): QaLinePayload {
+  const next = { ...row };
+  const burst = burstHintFromSales(line);
+  const compression = line.compressionStrengthNote?.trim() ?? "";
+  const note = line.paperStructureNote?.trim() ?? "";
+  const weight =
+    line.productWeightG != null && Number.isFinite(line.productWeightG) ? String(line.productWeightG) : "";
+  if (burst && !next.runBurstStandard.trim()) next.runBurstStandard = burst;
+  if (compression && !next.runCompressionStandard.trim()) next.runCompressionStandard = compression;
+  if (weight && !next.runWeightLimitStandard.trim()) next.runWeightLimitStandard = weight;
+  if (note && !next.runQaNote.trim()) next.runQaNote = note;
+  const moisture = line.moistureResistance?.trim() ?? "";
+  if (moisture && (MOISTURE_RESISTANCE_OPTIONS as readonly string[]).includes(moisture) && !next.runMoistureResistance.trim()) {
+    next.runMoistureResistance = moisture;
+    if (
+      moisture !== MOISTURE_RESISTANCE_NONE &&
+      !next.runMoistureResistanceTc.trim() &&
+      line.moistureResistanceTc != null &&
+      Number.isFinite(line.moistureResistanceTc)
+    ) {
+      next.runMoistureResistanceTc = String(line.moistureResistanceTc);
+    }
+  }
+  return next;
 }
 
 export type RndLinePayload = {
@@ -192,59 +118,18 @@ export type RndLinePayload = {
   palletWrapRounds: number;
 };
 
-export function emptyQaLinePayload(lineNumber: number): QaLinePayload {
+export function emptyQaLinePayload(lineNumber: number, layerCount: number | null = null): QaLinePayload {
   return {
     lineNumber,
-    qualityAssessmentResult: "",
-    qaNote: "",
-    burstStandard: "",
-    compressionStandard: "",
-    weightLimitStandard: "",
-    kcgStandard: "",
-    kcgQaSxProposal1: "",
-    kcgQaSxProposal2: "",
-    kcgQaSxProposal3: "",
-    edgeCrushStandard: "",
-    slipAngleStandard: "",
-    waterproofStandard: "",
-    facePaperType: "",
-    faceBasisWeight: "",
-    flutePaperType: "",
-    fluteBasisWeight: "",
-    middlePaperType: "",
-    middleBasisWeight: "",
-    flute2PaperType: "",
-    flute2BasisWeight: "",
-    middle2PaperType: "",
-    middle2BasisWeight: "",
-    flute3PaperType: "",
-    flute3BasisWeight: "",
-    bottomPaperType: "",
-    bottomBasisWeight: "",
-    runQualityAssessmentResult: "",
-    runQaNote: "",
+    layerCount: qaLayerCount(layerCount),
     runBurstStandard: "",
     runCompressionStandard: "",
     runWeightLimitStandard: "",
-    runKcgStandard: "",
     runEdgeCrushStandard: "",
     runSlipAngleStandard: "",
-    runWaterproofStandard: "",
-    runKcgQaSxProposal1: "",
-    runFacePaperType: "",
-    runFaceBasisWeight: "",
-    runFlutePaperType: "",
-    runFluteBasisWeight: "",
-    runMiddlePaperType: "",
-    runMiddleBasisWeight: "",
-    runFlute2PaperType: "",
-    runFlute2BasisWeight: "",
-    runMiddle2PaperType: "",
-    runMiddle2BasisWeight: "",
-    runFlute3PaperType: "",
-    runFlute3BasisWeight: "",
-    runBottomPaperType: "",
-    runBottomBasisWeight: "",
+    runMoistureResistance: "",
+    runMoistureResistanceTc: "",
+    runQaNote: "",
     runPaperStructures: [],
   };
 }
@@ -266,148 +151,103 @@ export function emptyRndLinePayload(lineNumber: number): RndLinePayload {
   };
 }
 
-function legacyQaFields(qa: QaData | null | undefined): Omit<QaLinePayload, "lineNumber"> {
-  return {
-    qualityAssessmentResult: qa?.qualityAssessmentResult ?? "",
-    qaNote: qa?.qaNote ?? "",
-    burstStandard: qa?.burstStandard ?? "",
-    compressionStandard: qa?.compressionStandard ?? "",
-    weightLimitStandard: qa?.weightLimitStandard ?? "",
-    kcgStandard: qa?.kcgStandard ?? "",
-    kcgQaSxProposal1: qa?.kcgQaSxProposal1 ?? "",
-    kcgQaSxProposal2: qa?.kcgQaSxProposal2 ?? "",
-    kcgQaSxProposal3: qa?.kcgQaSxProposal3 ?? "",
-    edgeCrushStandard: qa?.edgeCrushStandard ?? "",
-    slipAngleStandard: qa?.slipAngleStandard ?? "",
-    waterproofStandard: qa?.waterproofStandard ?? "",
-    facePaperType: qa?.facePaperType ?? "",
-    faceBasisWeight: qa?.faceBasisWeight ?? "",
-    flutePaperType: qa?.flutePaperType ?? "",
-    fluteBasisWeight: qa?.fluteBasisWeight ?? "",
-    middlePaperType: qa?.middlePaperType ?? "",
-    middleBasisWeight: qa?.middleBasisWeight ?? "",
-    flute2PaperType: qa?.flute2PaperType ?? "",
-    flute2BasisWeight: qa?.flute2BasisWeight ?? "",
-    middle2PaperType: qa?.middle2PaperType ?? "",
-    middle2BasisWeight: qa?.middle2BasisWeight ?? "",
-    flute3PaperType: qa?.flute3PaperType ?? "",
-    flute3BasisWeight: qa?.flute3BasisWeight ?? "",
-    bottomPaperType: qa?.bottomPaperType ?? "",
-    bottomBasisWeight: qa?.bottomBasisWeight ?? "",
-    runQualityAssessmentResult: qa?.runQualityAssessmentResult ?? "",
-    runQaNote: qa?.runQaNote ?? "",
-    runBurstStandard: qa?.runBurstStandard ?? "",
-    runCompressionStandard: qa?.runCompressionStandard ?? "",
-    runWeightLimitStandard: qa?.runWeightLimitStandard ?? "",
-    runKcgStandard: qa?.runKcgStandard ?? "",
-    runEdgeCrushStandard: qa?.runEdgeCrushStandard ?? "",
-    runSlipAngleStandard: qa?.runSlipAngleStandard ?? "",
-    runWaterproofStandard: qa?.runWaterproofStandard ?? "",
-    runKcgQaSxProposal1: qa?.runKcgQaSxProposal1 ?? "",
-    runFacePaperType: qa?.runFacePaperType ?? "",
-    runFaceBasisWeight: qa?.runFaceBasisWeight ?? "",
-    runFlutePaperType: qa?.runFlutePaperType ?? "",
-    runFluteBasisWeight: qa?.runFluteBasisWeight ?? "",
-    runMiddlePaperType: qa?.runMiddlePaperType ?? "",
-    runMiddleBasisWeight: qa?.runMiddleBasisWeight ?? "",
-    runFlute2PaperType: qa?.runFlute2PaperType ?? "",
-    runFlute2BasisWeight: qa?.runFlute2BasisWeight ?? "",
-    runMiddle2PaperType: qa?.runMiddle2PaperType ?? "",
-    runMiddle2BasisWeight: qa?.runMiddle2BasisWeight ?? "",
-    runFlute3PaperType: qa?.runFlute3PaperType ?? "",
-    runFlute3BasisWeight: qa?.runFlute3BasisWeight ?? "",
-    runBottomPaperType: qa?.runBottomPaperType ?? "",
-    runBottomBasisWeight: qa?.runBottomBasisWeight ?? "",
-    runPaperStructures: (qa?.runPaperStructures ?? []).map((item) => normalizeRunPaperStructure(item)),
-  };
-}
-
+/** Dữ liệu đã lưu từ API (không prefill). Key cũ đã bỏ ở `052` bị bỏ qua; thiếu key mới → rỗng. */
 function qaRowFromApi(row: QaLineDataRow): Partial<QaLinePayload> {
   return {
-    qualityAssessmentResult: row.qualityAssessmentResult ?? "",
-    qaNote: row.qaNote ?? "",
-    burstStandard: row.burstStandard ?? "",
-    compressionStandard: row.compressionStandard ?? "",
-    weightLimitStandard: row.weightLimitStandard ?? "",
-    kcgStandard: row.kcgStandard ?? "",
-    kcgQaSxProposal1: row.kcgQaSxProposal1 ?? "",
-    kcgQaSxProposal2: row.kcgQaSxProposal2 ?? "",
-    kcgQaSxProposal3: row.kcgQaSxProposal3 ?? "",
-    edgeCrushStandard: row.edgeCrushStandard ?? "",
-    slipAngleStandard: row.slipAngleStandard ?? "",
-    waterproofStandard: row.waterproofStandard ?? "",
-    facePaperType: row.facePaperType ?? "",
-    faceBasisWeight: row.faceBasisWeight ?? "",
-    flutePaperType: row.flutePaperType ?? "",
-    fluteBasisWeight: row.fluteBasisWeight ?? "",
-    middlePaperType: row.middlePaperType ?? "",
-    middleBasisWeight: row.middleBasisWeight ?? "",
-    flute2PaperType: row.flute2PaperType ?? "",
-    flute2BasisWeight: row.flute2BasisWeight ?? "",
-    middle2PaperType: row.middle2PaperType ?? "",
-    middle2BasisWeight: row.middle2BasisWeight ?? "",
-    flute3PaperType: row.flute3PaperType ?? "",
-    flute3BasisWeight: row.flute3BasisWeight ?? "",
-    bottomPaperType: row.bottomPaperType ?? "",
-    bottomBasisWeight: row.bottomBasisWeight ?? "",
-    runQualityAssessmentResult: row.runQualityAssessmentResult ?? "",
-    runQaNote: row.runQaNote ?? "",
     runBurstStandard: row.runBurstStandard ?? "",
     runCompressionStandard: row.runCompressionStandard ?? "",
     runWeightLimitStandard: row.runWeightLimitStandard ?? "",
-    runKcgStandard: row.runKcgStandard ?? "",
     runEdgeCrushStandard: row.runEdgeCrushStandard ?? "",
     runSlipAngleStandard: row.runSlipAngleStandard ?? "",
-    runWaterproofStandard: row.runWaterproofStandard ?? "",
-    runKcgQaSxProposal1: row.runKcgQaSxProposal1 ?? "",
-    runFacePaperType: row.runFacePaperType ?? "",
-    runFaceBasisWeight: row.runFaceBasisWeight ?? "",
-    runFlutePaperType: row.runFlutePaperType ?? "",
-    runFluteBasisWeight: row.runFluteBasisWeight ?? "",
-    runMiddlePaperType: row.runMiddlePaperType ?? "",
-    runMiddleBasisWeight: row.runMiddleBasisWeight ?? "",
-    runFlute2PaperType: row.runFlute2PaperType ?? "",
-    runFlute2BasisWeight: row.runFlute2BasisWeight ?? "",
-    runMiddle2PaperType: row.runMiddle2PaperType ?? "",
-    runMiddle2BasisWeight: row.runMiddle2BasisWeight ?? "",
-    runFlute3PaperType: row.runFlute3PaperType ?? "",
-    runFlute3BasisWeight: row.runFlute3BasisWeight ?? "",
-    runBottomPaperType: row.runBottomPaperType ?? "",
-    runBottomBasisWeight: row.runBottomBasisWeight ?? "",
+    runMoistureResistance: row.runMoistureResistance ?? "",
+    runMoistureResistanceTc:
+      row.runMoistureResistanceTc != null && Number.isFinite(Number(row.runMoistureResistanceTc))
+        ? String(Number(row.runMoistureResistanceTc))
+        : "",
+    runQaNote: row.runQaNote ?? "",
     runPaperStructures: (row.runPaperStructures ?? []).map((item) => normalizeRunPaperStructure(item)),
   };
 }
 
-function buildQaLinePayloadForLineItem(detail: QuotationDetailResponse, li: LineItem): QaLinePayload {
-  const qa = detail.qaData;
-  const legacy = qa ? legacyQaFields(qa) : ({} as Omit<QaLinePayload, "lineNumber">);
-  const perLine = new Map((qa?.qaLineData ?? []).map((row) => [row.lineNumber, row]));
-  const n = li.lineNumber;
-  const fromApi = perLine.get(n);
-  const merged: QaLinePayload = {
-    ...emptyQaLinePayload(n),
-    ...legacy,
-    ...(fromApi ? qaRowFromApi(fromApi) : {}),
-    lineNumber: n,
-  };
-  const withSales = applySalesBm02QaHints(merged, li).row;
-  return { ...withSales, runPaperStructures: resolveRunPaperStructures(withSales) };
+function savedQaApiRow(detail: QuotationDetailResponse, lineNumber: number): QaLineDataRow | undefined {
+  return (detail.qaData?.qaLineData ?? []).find((row) => row.lineNumber === lineNumber);
 }
 
-/** One QA editor row per line; legacy cycle `qaData` fills defaults until `qaLineData` exists per line. */
-export function buildQaLineState(detail: QuotationDetailResponse): QaLinePayload[] {
-  return resolvedLineItems(detail).map((li) => buildQaLinePayloadForLineItem(detail, li));
+/** Dòng QA như đã lưu (API hoặc rỗng), chưa prefill. */
+export function qaSavedLinePayload(line: LineItem, api?: QaLineDataRow | null): QaLinePayload {
+  const n = line.lineNumber;
+  const merged: QaLinePayload = {
+    ...emptyQaLinePayload(n, line.layerCount ?? null),
+    ...(api ? qaRowFromApi(api) : {}),
+    lineNumber: n,
+    layerCount: qaLayerCount(line.layerCount),
+  };
+  return { ...merged, runPaperStructures: withAtLeastOneStructure(merged.runPaperStructures) };
+}
+
+/** Đã có dữ liệu QA lưu trên server (ít nhất một ô khác rỗng). */
+function qaApiRowHasData(api: QaLineDataRow | null | undefined): boolean {
+  if (!api) return false;
+  const saved = qaRowFromApi(api);
+  const texts = [
+    saved.runBurstStandard,
+    saved.runCompressionStandard,
+    saved.runWeightLimitStandard,
+    saved.runEdgeCrushStandard,
+    saved.runSlipAngleStandard,
+    saved.runMoistureResistance,
+    saved.runMoistureResistanceTc,
+    saved.runQaNote,
+  ];
+  if (texts.some((value) => (value ?? "").trim())) return true;
+  return (saved.runPaperStructures ?? []).some((set) =>
+    [...set.paperTypes, ...set.basisWeights].some((value) => value.trim()),
+  );
+}
+
+/**
+ * Dòng QA trên form = đã lưu + prefill Sales vào ô trống. Prefill chỉ áp khi dòng chưa có dữ liệu QA
+ * nào trên server, để ô QA cố ý để trống không bị prefill lại sau khi lưu (dirty về false sau Lưu).
+ */
+export function composeQaLinePayload(line: LineItem, api?: QaLineDataRow | null): QaLinePayload {
+  const saved = qaSavedLinePayload(line, api);
+  return qaApiRowHasData(api) ? saved : applySalesBm02QaPrefill(saved, line);
+}
+
+/** Chữ ký đã lưu theo dòng, cho các dòng đã biết dữ liệu server (bulk `qaData` hoặc cache per-line). */
+export function buildQaSavedSignatures(
+  detail: QuotationDetailResponse,
+  qaApiByLine?: (lineNumber: number) => QaLineDataRow | undefined,
+): Record<number, string> {
+  const out: Record<number, string> = {};
+  const bulk = serverSupportsQaLinePersist(detail);
+  for (const li of resolvedLineItems(detail)) {
+    const api = qaApiByLine?.(li.lineNumber) ?? savedQaApiRow(detail, li.lineNumber);
+    if (api || bulk) out[li.lineNumber] = qaLineSignature(qaSavedLinePayload(li, api));
+  }
+  return out;
+}
+
+/** One QA editor row per line; `qaApiByLine` = dữ liệu QA đã lưu theo dòng (cache GET per-line), nếu có. */
+export function buildQaLineState(
+  detail: QuotationDetailResponse,
+  qaApiByLine?: (lineNumber: number) => QaLineDataRow | undefined,
+): QaLinePayload[] {
+  return resolvedLineItems(detail).map((li) =>
+    composeQaLinePayload(li, qaApiByLine?.(li.lineNumber) ?? savedQaApiRow(detail, li.lineNumber)),
+  );
 }
 
 export function buildQaLinePayloadForLine(
   detail: QuotationDetailResponse,
   lineNumber: number,
   lineOverride?: LineItem,
+  api?: QaLineDataRow,
 ): QaLinePayload | null {
   const lines = resolvedLineItems(detail);
   const li = lineOverride ?? lines.find((row) => row.lineNumber === lineNumber);
   if (!li) return null;
-  return buildQaLinePayloadForLineItem(detail, li);
+  return composeQaLinePayload(li, api ?? savedQaApiRow(detail, lineNumber));
 }
 
 /** Landing `lineItems` thiếu BM02 — cần GET `.../line-items/{n}/sales` để prefill QA từ Sales. */
@@ -416,7 +256,8 @@ export function qaLineItemNeedsSalesEnrichment(line: LineItem): boolean {
   const hasBurst = Boolean(line.burstWithDriverNote?.trim() || line.burstWithoutDriverNote?.trim());
   const hasCompression = Boolean(line.compressionStrengthNote?.trim());
   const hasWeight = line.productWeightG != null && Number.isFinite(line.productWeightG);
-  return !(hasPaper || hasBurst || hasCompression || hasWeight);
+  const hasMoisture = Boolean(line.moistureResistance?.trim());
+  return !(hasPaper || hasBurst || hasCompression || hasWeight || hasMoisture);
 }
 
 function legacyRndFields(rnd: RndData | null | undefined): Omit<RndLinePayload, "lineNumber"> {
@@ -481,19 +322,45 @@ export function rndLineCostsByLine(detail: QuotationDetailResponse): RndLineCost
   return out;
 }
 
-function runPaperStructureFilled(row: QaLinePayload): boolean {
-  return row.runPaperStructures.some((set) => [...set.paperTypes, ...set.basisWeights].some((value) => value.trim()));
+function positiveNumber(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n > 0;
+}
+
+/**
+ * Lỗi đầu tiên của một dòng QA, cùng luật và câu chữ với backend (`qaLineRules.js`), hoặc `null`.
+ */
+export function qaLineError(row: QaLinePayload): string | null {
+  const n = row.lineNumber;
+  const layers = qaLayerCount(row.layerCount);
+  if (layers == null) return `Dòng ${n} — Số lớp của dòng Sales phải là 2, 3, 5 hoặc 7 trước khi QA lưu.`;
+  if (!row.runBurstStandard.trim()) return `Dòng ${n} — Nhập Bục`;
+  if (!row.runCompressionStandard.trim()) return `Dòng ${n} — Nhập Nén`;
+  const moisture = row.runMoistureResistance.trim();
+  if (!moisture) return `Dòng ${n} — Chọn Chống thấm`;
+  if (!(MOISTURE_RESISTANCE_OPTIONS as readonly string[]).includes(moisture)) return `Dòng ${n} — Chống thấm không hợp lệ`;
+  if (moisture === MOISTURE_RESISTANCE_NONE) {
+    if (row.runMoistureResistanceTc.trim()) return `Dòng ${n} — TC chống thấm phải để trống khi Không chống thấm`;
+  } else if (!positiveNumber(row.runMoistureResistanceTc)) {
+    return `Dòng ${n} — Nhập TC chống thấm (lớn hơn 0)`;
+  }
+  const sets = row.runPaperStructures;
+  if (sets.length === 0) return `Dòng ${n} — Nhập ít nhất 1 kết cấu giấy`;
+  if (sets.length > QA_MAX_PAPER_STRUCTURES) return `Dòng ${n} — Tối đa ${QA_MAX_PAPER_STRUCTURES} kết cấu giấy`;
+  for (let si = 0; si < sets.length; si++) {
+    const label = `Dòng ${n} — Kết cấu giấy ${si + 1}`;
+    for (let li = 0; li < layers; li++) {
+      if (!(sets[si].paperTypes[li] ?? "").trim()) return `${label}, lớp ${li + 1}: nhập loại giấy`;
+      if (!(sets[si].basisWeights[li] ?? "").trim()) return `${label}, lớp ${li + 1}: nhập định lượng`;
+    }
+  }
+  return null;
 }
 
 export function validateQaLines(rows: QaLinePayload[]): string[] {
-  const errors: string[] = [];
-  for (const row of rows) {
-    const n = row.lineNumber;
-    if (!row.runBurstStandard.trim()) errors.push(`Dòng ${n} — Nhập Bục`);
-    if (!row.runCompressionStandard.trim()) errors.push(`Dòng ${n} — Nhập Nén`);
-    if (!runPaperStructureFilled(row)) errors.push(`Dòng ${n} — Nhập ít nhất 1 kết cấu giấy`);
-  }
-  return errors;
+  return rows.map(qaLineError).filter((error): error is string => error != null);
 }
 
 export function validateRndLines(rows: RndLinePayload[]): string[] {
@@ -537,74 +404,48 @@ export function rndLineFormEditable(detail: QuotationDetailResponse, canEditRole
   return serverSupportsRndLinePersist(detail) || shouldAttemptPerLineRndFetch();
 }
 
-/** Merge GET `.../line-items/{n}/qa` over editor row (keeps local lineNumber). */
-export function mergeQaLinePayloadFromPerLineGet(row: QaLinePayload, api: QaLineDataRow): QaLinePayload {
-  const merged = { ...row, ...qaRowFromApi(api), lineNumber: row.lineNumber };
-  return { ...merged, runPaperStructures: resolveRunPaperStructures(merged) };
-}
 
 export function mergeRndLinePayloadFromPerLineGet(row: RndLinePayload, api: RndLineDataRow): RndLinePayload {
   return { ...row, ...rndRowFromApi(api), lineNumber: row.lineNumber };
 }
 
+/** Payload PUT: chỉ lớp 1..N của mỗi kết cấu; TC là số, `null` khi «Không chống thấm» hoặc trống. */
 export function qaLinePayloadToApiRow(row: QaLinePayload): QaLineDataRow {
+  const layers = qaLayerCount(row.layerCount) ?? PAPER_LAYER_COUNT;
+  const moisture = row.runMoistureResistance.trim();
+  const tcText = row.runMoistureResistanceTc.trim();
+  const tc = moisture === MOISTURE_RESISTANCE_NONE || !tcText ? null : Number(tcText);
   return {
     lineNumber: row.lineNumber,
-    qualityAssessmentResult: row.qualityAssessmentResult.trim() || undefined,
-    qaNote: row.qaNote.trim() || undefined,
-    burstStandard: row.burstStandard.trim() || undefined,
-    compressionStandard: row.compressionStandard.trim() || undefined,
-    weightLimitStandard: row.weightLimitStandard.trim() || undefined,
-    kcgStandard: row.kcgStandard.trim() || undefined,
-    kcgQaSxProposal1: row.kcgQaSxProposal1.trim() || undefined,
-    kcgQaSxProposal2: row.kcgQaSxProposal2.trim() || undefined,
-    kcgQaSxProposal3: row.kcgQaSxProposal3.trim() || undefined,
-    edgeCrushStandard: row.edgeCrushStandard.trim() || undefined,
-    slipAngleStandard: row.slipAngleStandard.trim() || undefined,
-    waterproofStandard: row.waterproofStandard.trim() || undefined,
-    facePaperType: row.facePaperType.trim() || undefined,
-    faceBasisWeight: row.faceBasisWeight.trim() || undefined,
-    flutePaperType: row.flutePaperType.trim() || undefined,
-    fluteBasisWeight: row.fluteBasisWeight.trim() || undefined,
-    middlePaperType: row.middlePaperType.trim() || undefined,
-    middleBasisWeight: row.middleBasisWeight.trim() || undefined,
-    flute2PaperType: row.flute2PaperType.trim() || undefined,
-    flute2BasisWeight: row.flute2BasisWeight.trim() || undefined,
-    middle2PaperType: row.middle2PaperType.trim() || undefined,
-    middle2BasisWeight: row.middle2BasisWeight.trim() || undefined,
-    flute3PaperType: row.flute3PaperType.trim() || undefined,
-    flute3BasisWeight: row.flute3BasisWeight.trim() || undefined,
-    bottomPaperType: row.bottomPaperType.trim() || undefined,
-    bottomBasisWeight: row.bottomBasisWeight.trim() || undefined,
-    runQualityAssessmentResult: row.runQualityAssessmentResult.trim() || undefined,
-    runQaNote: row.runQaNote.trim() || undefined,
-    runBurstStandard: row.runBurstStandard.trim() || undefined,
-    runCompressionStandard: row.runCompressionStandard.trim() || undefined,
-    runWeightLimitStandard: row.runWeightLimitStandard.trim() || undefined,
-    runKcgStandard: row.runKcgStandard.trim() || undefined,
-    runEdgeCrushStandard: row.runEdgeCrushStandard.trim() || undefined,
-    runSlipAngleStandard: row.runSlipAngleStandard.trim() || undefined,
-    runWaterproofStandard: row.runWaterproofStandard.trim() || undefined,
-    runKcgQaSxProposal1: row.runKcgQaSxProposal1.trim() || undefined,
-    runFacePaperType: row.runPaperStructures[0]?.paperTypes[0]?.trim() || undefined,
-    runFaceBasisWeight: row.runPaperStructures[0]?.basisWeights[0]?.trim() || undefined,
-    runFlutePaperType: row.runPaperStructures[0]?.paperTypes[1]?.trim() || undefined,
-    runFluteBasisWeight: row.runPaperStructures[0]?.basisWeights[1]?.trim() || undefined,
-    runMiddlePaperType: row.runPaperStructures[0]?.paperTypes[2]?.trim() || undefined,
-    runMiddleBasisWeight: row.runPaperStructures[0]?.basisWeights[2]?.trim() || undefined,
-    runFlute2PaperType: row.runPaperStructures[0]?.paperTypes[3]?.trim() || undefined,
-    runFlute2BasisWeight: row.runPaperStructures[0]?.basisWeights[3]?.trim() || undefined,
-    runMiddle2PaperType: row.runPaperStructures[0]?.paperTypes[4]?.trim() || undefined,
-    runMiddle2BasisWeight: row.runPaperStructures[0]?.basisWeights[4]?.trim() || undefined,
-    runFlute3PaperType: row.runPaperStructures[0]?.paperTypes[5]?.trim() || undefined,
-    runFlute3BasisWeight: row.runPaperStructures[0]?.basisWeights[5]?.trim() || undefined,
-    runBottomPaperType: row.runPaperStructures[0]?.paperTypes[6]?.trim() || undefined,
-    runBottomBasisWeight: row.runPaperStructures[0]?.basisWeights[6]?.trim() || undefined,
+    runBurstStandard: row.runBurstStandard.trim() || null,
+    runCompressionStandard: row.runCompressionStandard.trim() || null,
+    runWeightLimitStandard: row.runWeightLimitStandard.trim() || null,
+    runEdgeCrushStandard: row.runEdgeCrushStandard.trim() || null,
+    runSlipAngleStandard: row.runSlipAngleStandard.trim() || null,
+    runMoistureResistance: moisture || null,
+    runMoistureResistanceTc: tc != null && Number.isFinite(tc) ? tc : null,
+    runQaNote: row.runQaNote.trim() || null,
     runPaperStructures: row.runPaperStructures.map((item) => ({
-      paperTypes: sevenLayers(item.paperTypes).map((value) => value.trim()),
-      basisWeights: sevenLayers(item.basisWeights).map((value) => value.trim()),
+      paperTypes: sevenLayers(item.paperTypes).slice(0, layers).map((value) => value.trim()),
+      basisWeights: sevenLayers(item.basisWeights).slice(0, layers).map((value) => value.trim()),
     })),
   };
+}
+
+/** Một kết cấu giấy thành chuỗi đọc: «Lớp 1: Kraft 150 · Lớp 2: …» (lớp 1..N; trống → ""). */
+export function qaPaperStructureSummary(set: QaRunPaperStructure, layerCount: number | null): string {
+  const layers = qaLayerCount(layerCount) ?? PAPER_LAYER_COUNT;
+  const parts: string[] = [];
+  for (let index = 0; index < layers; index++) {
+    const text = [set.paperTypes[index], set.basisWeights[index]].map((v) => (v ?? "").trim()).filter(Boolean).join(" ");
+    if (text) parts.push(`Lớp ${index + 1}: ${text}`);
+  }
+  return parts.join(" · ");
+}
+
+/** Chữ ký so sánh dirty: form đang nhập vs dữ liệu đã lưu, theo đúng payload sẽ gửi. */
+export function qaLineSignature(row: QaLinePayload): string {
+  return JSON.stringify(qaLinePayloadToApiRow(row));
 }
 
 export function qaDataFromLinePayloads(lines: QaLinePayload[]): QaData {

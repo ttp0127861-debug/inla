@@ -6,6 +6,7 @@ const { consolidationLinePatchQueries } = require("./lineItems");
 const { fetchQuotationRow } = require("./access");
 const {
   fetchLineNumbersOrdered,
+  fetchLineLayerCounts,
   assertQaLineDataForPut,
   assertRndLineDataForPut,
 } = require("./qaRndLinePayload");
@@ -18,8 +19,8 @@ async function updateQa(event, row, data) {
   const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
   if (gate) return gate;
   const qc = quotationCode(row);
-  const lineNumbers = await fetchLineNumbersOrdered(qc);
-  const check = assertQaLineDataForPut(data.qaLineData, lineNumbers);
+  const layerCounts = await fetchLineLayerCounts(qc);
+  const check = assertQaLineDataForPut(data.qaLineData, [...layerCounts.keys()], layerCounts);
   if (check.statusCode) return check;
   const { setSql } = qaLineUpdateAssignments(3);
   await runWithRequestContext(event, (txn) =>

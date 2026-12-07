@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import type { LineItem, QaLineDataRow } from "../api/quotations";
+import {
+  composeQaLinePayload,
+  emptyRunPaperStructure,
+  qaLineError,
+  qaLinePayloadToApiRow,
+  qaLineSignature,
+  qaPaperStructureSummary,
+  qaSavedLinePayload,
+  validateQaLines,
+  type QaLinePayload,
+} from "./qaRndLineData";
+import { salesReferenceForPaperStructures, salesReferenceForQaField } from "./qaSalesFieldReference";
+
+function structure(layers: number, type = "K", weight = "150") {
+  const set = emptyRunPaperStructure();
+  for (let i = 0; i < layers; i++) {
+    set.paperTypes[i] = `${type}${i + 1}`;
+    set.basisWeights[i] = weight;
+  }
+  return set;
+}
+
+function validRow(overrides: Partial<QaLinePayload> = {}): QaLinePayload {
+  return {
+    lineNumber: 1,
+    layerCount: 3,
+    runBurstStandard: "8",
+    runCompressionStandard: "350",
+    runWeightLimitStandard: "",
+    runEdgeCrushStandard: "",
+    runSlipAngleStandard: "",
+    runMoistureResistance: "Chống thấm 2 mặt",
+    runMoistureResistanceTc: "140",
+    runQaNote: "",
+    runPaperStructures: [structure(3)],
+    ...overrides,
+  };
+}
+
+const line = (overrides: Partial<LineItem> = {}): LineItem =>
+  ({ lineNumber: 1, layerCount: 3, ...overrides }) as LineItem;
+
+describe("validateQaLines (cùng luật backend qaLineRules.js)", () => {
+  it("dòng đủ dữ liệu → không lỗi", () => {
+    expect(validateQaLines([validRow()])).toEqual([]);
+  });
+
+  it.each([
+    ["thiếu Bục", { runBurstStandard: " " }, "Dòng 1 — Nhập Bục"],
+    ["thiếu Nén", { runCompressionStandard: "" }, "Dòng 1 — Nhập Nén"],
+    ["thiếu Chống thấm", { runMoistureResistance: "" }, "Dòng 1 — Chọn Chống thấm"],
+    ["Chống thấm lạ", { runMoistureResistance: "Chống thấm 3 mặt" }, "Dòng 1 — Chống thấm không hợp lệ"],
+    ["có chống thấm, thiếu TC", { runMoistureResistanceTc: "" }, "Dòng 1 — Nhập TC chống thấm (lớn hơn 0)"],
+    ["TC = 0", { runMoistureResistanceTc: "0" }, "Dòng 1 — Nhập TC chống thấm (lớn hơn 0)"],
+    [
+      "Không chống thấm nhưng có TC",
+      { runMoistureResistance: "Không chống thấm", runMoistureResistanceTc: "5" },
+      "Dòng 1 — TC chống thấm phải để trống khi Không chống thấm",
+    ],
+    ["0 kết cấu", { runPaperStructures: [] }, "Dòng 1 — Nhập ít nhất 1 kết cấu giấy"],
+    [
+      "6 kết cấu",
+      { runPaperStructures: Array.from({ length: 6 }, () => structure(3)) },
+      "Dòng 1 — Tối đa 5 kết cấu giấy",
+    ],
+    [
+      "kết cấu 2 thiếu loại giấy lớp 3",
+      { runPaperStructures: [structure(3), structure(2)] },
+      "Dòng 1 — Kết cấu giấy 2, lớp 3: nhập loại giấy",
+    ],
+    ["chưa có số lớp hợp lệ", { layerCount: null }, "Dòng 1 — Số lớp của dòng Sales phải là 2, 3, 5 hoặc 7 trước khi QA lưu."],
+  ])("%s", (_name, overrides, message) => {
+    expect(qaLineError(validRow(overrides as Partial<QaLinePayload>))).toBe(message);
+  });
+
+  it("định lượng thiếu ở lớp N", () => {
+    const set = structure(3);
+    set.basisWeights[2] = " ";
+    expect(qaLineError(validRow({ runPaperStructures: [set] }))).toBe("Dòng 1 — Kết cấu giấy 1, lớp 3: nhập định lượng");
+  });
+
+  it("Không chống thấm + TC trống → hợp lệ; 5 kết cấu là tối đa hợp lệ", () => {
+    expect(
+      qaLineError(
+        validRow({
+          runMoistureResistance: "Không chống thấm",
+          runMoistureResistanceTc: "",
+          runPaperStructures: Array.from({ length: 5 }, () => structure(3)),
+        }),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("qaLinePayloadToApiRow", () => {
+  it("chỉ gửi lớp 1..N; TC là số; field đã xóa không còn trong payload", () => {
+    const set = structure(7);
+    const api = qaLinePayloadToApiRow(validRow({ layerCount: 5, runPaperStructures: [set] }));
+    expect(api.runPaperStructures?.[0].paperTypes).toEqual(["K1", "K2", "K3", "K4", "K5"]);
+    expect(api.runPaperStructures?.[0].basisWeights).toHaveLength(5);
+    expect(api.runMoistureResistanceTc).toBe(140);
+    expect(api).not.toHaveProperty("layerCount");
+    for (const removed of ["qualityAssessmentResult", "burstStandard", "kcgQaSxProposal1", "runFacePaperType", "qaNote"]) {
+      expect(api).not.toHaveProperty(removed);
+    }
+  });
+
+  it("Không chống thấm → TC null", () => {
+    const api = qaLinePayloadToApiRow(validRow({ runMoistureResistance: "Không chống thấm", runMoistureResistanceTc: "9" }));
+    expect(api.runMoistureResistanceTc).toBeNull();
+  });
+});
+
+describe("prefill và dirty", () => {
+  const sales: Partial<LineItem> = {
+    burstWithDriverNote: "8 kgf",
+    compressionStrengthNote: "350",
+    productWeightG: 420,
+    paperStructureNote: "K/M/K",
+    moistureResistance: "Chống thấm mặt ngoài",
+    moistureResistanceTc: 120,
+  };
+
+  it("dòng chưa có dữ liệu QA: prefill Bục, Nén, Trọng lượng, Chống thấm + TC, Ghi chú", () => {
+    const row = composeQaLinePayload(line(sales), undefined);
+    expect(row).toMatchObject({
+      runBurstStandard: "8 kgf",
+      runCompressionStandard: "350",
+      runWeightLimitStandard: "420",
+      runQaNote: "K/M/K",
+      runMoistureResistance: "Chống thấm mặt ngoài",
+      runMoistureResistanceTc: "120",
+      runSlipAngleStandard: "",
+      layerCount: 3,
+    });
+    expect(row.runPaperStructures).toHaveLength(1);
+  });
+
+  it("prefill khác bản đã lưu → dirty; sửa về bản đã lưu → hết dirty", () => {
+    const saved = qaLineSignature(qaSavedLinePayload(line(sales), undefined));
+    const form = composeQaLinePayload(line(sales), undefined);
+    expect(qaLineSignature(form)).not.toBe(saved);
+    const reverted = qaSavedLinePayload(line(sales), undefined);
+    expect(qaLineSignature(reverted)).toBe(saved);
+  });
+
+  it("dòng đã lưu: không prefill lại ô cố ý để trống, nên vừa lưu xong không dirty", () => {
+    const api: QaLineDataRow = {
+      lineNumber: 1,
+      runBurstStandard: "9",
+      runCompressionStandard: "300",
+      runQaNote: null,
+      runMoistureResistance: "Không chống thấm",
+      runMoistureResistanceTc: null,
+      runPaperStructures: [{ paperTypes: ["K", "M", "K"], basisWeights: ["1", "2", "3"] }],
+    };
+    const form = composeQaLinePayload(line(sales), api);
+    expect(form.runQaNote).toBe("");
+    expect(qaLineSignature(form)).toBe(qaLineSignature(qaSavedLinePayload(line(sales), api)));
+  });
+
+  it("dữ liệu cũ còn key đã xóa và thiếu key mới: bỏ qua key cũ, ô mới rỗng", () => {
+    const old = { lineNumber: 1, qualityAssessmentResult: "Đạt", burstStandard: "x", runBurstStandard: "7" } as QaLineDataRow;
+    const row = qaSavedLinePayload(line(), old);
+    expect(row.runBurstStandard).toBe("7");
+    expect(row.runMoistureResistance).toBe("");
+    expect(row).not.toHaveProperty("qualityAssessmentResult");
+  });
+});
+
+describe("ⓘ tham chiếu Sales", () => {
+  it("Chống thấm và TC dùng chung: «Chống thấm 2 mặt — 140»", () => {
+    expect(
+      salesReferenceForQaField("runMoistureResistance", { lineNumber: 1, attachments: [], moistureResistance: "Chống thấm 2 mặt", moistureResistanceTc: 140 }, null),
+    ).toBe("Chống thấm 2 mặt — 140");
+  });
+
+  it("Kết cấu giấy: paperStructure1..N kèm nhãn lớp", () => {
+    expect(
+      salesReferenceForPaperStructures(
+        { lineNumber: 1, attachments: [], paperStructure1: "Kraft 150", paperStructure2: "Sóng B", paperStructure3: "Test 135", paperStructure4: "x" },
+        3,
+      ),
+    ).toBe("Lớp 1: Kraft 150 · Lớp 2: Sóng B · Lớp 3: Test 135");
+  });
+
+  it("tóm tắt kết cấu cho biên bản PTDSP", () => {
+    expect(qaPaperStructureSummary(structure(2), 2)).toBe("Lớp 1: K1 150 · Lớp 2: K2 150");
+  });
+});

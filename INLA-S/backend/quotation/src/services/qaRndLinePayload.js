@@ -1,7 +1,8 @@
 const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { mapQaLineRow, mapRndLineRow } = require("./mappers");
-const { QA_LINE_SQL_SELECT, QA_LINE_COLUMN_MAP } = require("./qaLineColumns");
+const { QA_LINE_SQL_SELECT, QA_LINE_COLUMN_MAP, QA_NUMERIC_KEYS } = require("./qaLineColumns");
+const { qaLineRuleError, QA_PAPER_LAYER_SLOTS } = require("./qaLineRules");
 const {
   RND_LINE_SQL_SELECT,
   RND_LINE_COLUMN_MAP,
@@ -20,6 +21,15 @@ async function fetchLineNumbersOrdered(quotationCode) {
     [quotationCode]
   );
   return result.rows.map((r) => r.line_number);
+}
+
+/** `Map<lineNumber, layer_count>` của các dòng Sales (N dùng cho luật kết cấu giấy QA). */
+async function fetchLineLayerCounts(quotationCode) {
+  const result = await query(
+    `SELECT line_number, layer_count FROM quotation_line_items WHERE quotation_code = $1 ORDER BY line_number`,
+    [quotationCode]
+  );
+  return new Map(result.rows.map((r) => [r.line_number, r.layer_count == null ? null : Number(r.layer_count)]));
 }
 
 async function fetchQaLinesForQuotation(quotationCode) {
@@ -54,24 +64,40 @@ function optionalQaText(item, key) {
 }
 
 function parseRunPaperStructures(value, index) {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
+  if (value === undefined || value === null) return null;
   if (!Array.isArray(value)) throw new Error(`INVALID:qaLineData[${index}].runPaperStructures`);
   return value.map((entry, si) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw new Error(`INVALID:qaLineData[${index}].runPaperStructures[${si}]`);
     }
-    const paperTypes = Array.isArray(entry.paperTypes)
-      ? entry.paperTypes.map((v) => String(v ?? "").trim())
-      : [];
-    const basisWeights = Array.isArray(entry.basisWeights)
-      ? entry.basisWeights.map((v) => String(v ?? "").trim())
-      : [];
-    return { paperTypes, basisWeights };
+    for (const key of ["paperTypes", "basisWeights"]) {
+      if (entry[key] !== undefined && entry[key] !== null && !Array.isArray(entry[key])) {
+        throw new Error(`INVALID:qaLineData[${index}].runPaperStructures[${si}].${key}`);
+      }
+    }
+    // Client gửi lớp 1..N; lưu đủ 7 ô (N+1..7 rỗng). Mảng dài hơn 7 giữ nguyên để luật báo lỗi.
+    const pad = (arr) => {
+      const cells = (Array.isArray(arr) ? arr : []).map((v) => String(v ?? "").trim());
+      while (cells.length < QA_PAPER_LAYER_SLOTS) cells.push("");
+      return cells;
+    };
+    return { paperTypes: pad(entry.paperTypes), basisWeights: pad(entry.basisWeights) };
   });
 }
 
-const QA_TEXT_API_KEYS = QA_LINE_COLUMN_MAP.filter(([k]) => k !== "runPaperStructures").map(([k]) => k);
+function parseQaNumber(item, key, index) {
+  const val = item[key];
+  if (val === undefined || val === null || (typeof val === "string" && val.trim() === "")) return null;
+  const n = Number(val);
+  if (typeof val === "boolean" || !Number.isFinite(n) || n < 0 || n >= 1e16) {
+    throw new Error(`INVALID:qaLineData[${index}].${key}`);
+  }
+  return n;
+}
+
+const QA_TEXT_API_KEYS = QA_LINE_COLUMN_MAP.filter(
+  ([k]) => k !== "runPaperStructures" && !QA_NUMERIC_KEYS.has(k)
+).map(([k]) => k);
 
 function parseQaLineItemRaw(item, index) {
   if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -86,40 +112,19 @@ function parseQaLineItemRaw(item, index) {
     const val = optionalQaText(item, key);
     row[key] = val === undefined ? null : val;
   }
+  for (const key of QA_NUMERIC_KEYS) {
+    row[key] = parseQaNumber(item, key, index);
+  }
   return row;
 }
 
-function runPaperStructureFilled(line) {
-  const structures = line.runPaperStructures;
-  if (!Array.isArray(structures)) return false;
-  return structures.some((set) => {
-    if (!set || typeof set !== "object") return false;
-    const types = Array.isArray(set.paperTypes) ? set.paperTypes : [];
-    const weights = Array.isArray(set.basisWeights) ? set.basisWeights : [];
-    return [...types, ...weights].some((v) => nonEmptyText(v));
-  });
+/** Luật QA (`qaLineRules.js`) → 400 VALIDATION_ERROR, hoặc `null` khi hợp lệ. */
+function validateQaLineShape(line, layerCount) {
+  const message = qaLineRuleError(line, layerCount);
+  return message ? fail(400, "VALIDATION_ERROR", message) : null;
 }
 
-function validateQaLineShape(line, { forComplete = false } = {}) {
-  if (forComplete) {
-    const n = line.lineNumber;
-    if (!nonEmptyText(line.qualityAssessmentResult)) {
-      return fail(400, "VALIDATION_ERROR", `Dòng ${n} — Kết quả đánh giá chất lượng.`);
-    }
-    if (!nonEmptyText(line.runBurstStandard)) {
-      return fail(400, "VALIDATION_ERROR", `Dòng ${n} — Nhập Bục`);
-    }
-    if (!nonEmptyText(line.runCompressionStandard)) {
-      return fail(400, "VALIDATION_ERROR", `Dòng ${n} — Nhập Nén`);
-    }
-    if (!runPaperStructureFilled(line)) {
-      return fail(400, "VALIDATION_ERROR", `Dòng ${n} — Nhập ít nhất 1 kết cấu giấy`);
-    }
-  }
-  return null;
-}
-
-function assertQaLineDataForPut(qaLineData, lineNumbers) {
+function assertQaLineDataForPut(qaLineData, lineNumbers, layerCounts = new Map()) {
   if (!Array.isArray(qaLineData)) {
     return fail(400, "VALIDATION_ERROR", "qaLineData must be an array.");
   }
@@ -163,6 +168,10 @@ function assertQaLineDataForPut(qaLineData, lineNumbers) {
     }
   }
   parsed.sort((a, b) => a.lineNumber - b.lineNumber);
+  for (const line of parsed) {
+    const err = validateQaLineShape(line, layerCounts.get(line.lineNumber));
+    if (err) return err;
+  }
   return { normalized: parsed };
 }
 
@@ -236,7 +245,8 @@ function rndPalletIntInRange(value, key) {
   return Number.isInteger(n) && n >= rule.min && n <= rule.max;
 }
 
-function assertQaLineRowForPut(item, expectedLineNumber) {
+/** PUT một dòng QA: parse + luật QA với `layerCount` (N) của dòng Sales. Lỗi → 400, không ghi gì. */
+function assertQaLineRowForPut(item, expectedLineNumber, layerCount) {
   try {
     const raw = parseQaLineItemRaw(item, 0);
     if (raw.lineNumber !== expectedLineNumber) {
@@ -246,6 +256,8 @@ function assertQaLineRowForPut(item, expectedLineNumber) {
         `lineNumber ${raw.lineNumber} does not match path lineNumber ${expectedLineNumber}.`
       );
     }
+    const err = validateQaLineShape(raw, layerCount);
+    if (err) return err;
     return { normalized: raw };
   } catch (e) {
     if (e.message.startsWith("INVALID:")) {
@@ -358,7 +370,8 @@ function assertRndLineDataForPut(rndLineData, lineNumbers) {
 }
 
 async function validateQaCompleteForQuotation(quotationCode) {
-  const lineNumbers = await fetchLineNumbersOrdered(quotationCode);
+  const layerCounts = await fetchLineLayerCounts(quotationCode);
+  const lineNumbers = [...layerCounts.keys()];
   const lines = await fetchQaLinesForQuotation(quotationCode);
   if (lineNumbers.length === 0) return null;
   if (lines.length !== lineNumbers.length) {
@@ -370,7 +383,7 @@ async function validateQaCompleteForQuotation(quotationCode) {
     if (!line) {
       return fail(400, "VALIDATION_ERROR", `QA data missing for line ${n}.`);
     }
-    const err = validateQaLineShape(line, { forComplete: true });
+    const err = validateQaLineShape(line, layerCounts.get(n));
     if (err) return err;
   }
   return null;
@@ -397,6 +410,7 @@ async function validateRndCompleteForQuotation(quotationCode) {
 
 module.exports = {
   fetchLineNumbersOrdered,
+  fetchLineLayerCounts,
   fetchQaLinesForQuotation,
   fetchRndLinesForQuotation,
   assertQaLineDataForPut,

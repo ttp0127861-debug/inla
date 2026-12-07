@@ -7,10 +7,9 @@ const { CLOSED_STATUSES } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
 
-/** ATT-007/008: section must match caller role. */
+/** ATT-007/008: section must match caller role. Section `qa` không còn dùng (QUO-06): mọi role → 403. */
 const SECTION_ROLE = {
   sales: "SALES",
-  qa: "QA",
   rnd: "R&D",
   executor_intake: "EXECUTOR",
   executor_consolidation: "EXECUTOR",

@@ -22,6 +22,10 @@ type QaMetricSalesFieldProps = {
   requiredInside?: boolean;
   sales?: QuotationLineItemSales | null;
   line?: LineItem | null;
+  /** `false`: không có ⓘ Sales (vd. Góc trượt). Mặc định có. */
+  salesInfo?: boolean;
+  /** Đơn vị nối sau giá trị Sales trong ⓘ. Mặc định = `unitSuffix`; `""` khi ⓘ đã tự mô tả (vd. TC chống thấm). */
+  salesUnitSuffix?: string;
   onChange?: (value: string) => void;
 };
 
@@ -37,6 +41,8 @@ export function QaMetricSalesField({
   requiredInside,
   sales,
   line,
+  salesInfo = true,
+  salesUnitSuffix,
   onChange,
 }: QaMetricSalesFieldProps) {
   const salesText = salesReferenceForQaField(fieldKey, sales, line);
@@ -51,7 +57,7 @@ export function QaMetricSalesField({
       </span>
       <span className="text-base font-medium leading-5 text-[#111827]">{display}</span>
       <span className={unitClass}>{unitSuffix}</span>
-      <FieldSalesInfoButton fieldLabel={label} salesValue={salesText} valueUnitSuffix={unitSuffix} />
+      {salesInfo ? <FieldSalesInfoButton fieldLabel={label} salesValue={salesText} valueUnitSuffix={salesUnitSuffix ?? unitSuffix} /> : null}
     </span>
   ) : (
     <span className={`relative ${editShell}`}>
@@ -66,7 +72,7 @@ export function QaMetricSalesField({
         onChange={(event) => onChange?.(event.target.value)}
       />
       <span className={unitClass}>{unitSuffix}</span>
-      <FieldSalesInfoButton fieldLabel={label} salesValue={salesText} valueUnitSuffix={unitSuffix} />
+      {salesInfo ? <FieldSalesInfoButton fieldLabel={label} salesValue={salesText} valueUnitSuffix={salesUnitSuffix ?? unitSuffix} /> : null}
       {showAsterisk ? (
         <span className="font-semibold text-[var(--color-semantic-error)]" aria-hidden>
           *
@@ -88,3 +94,6 @@ export const QA_BURST_COMPRESSION_UNIT = "(kgf/cm²)";
 export const QA_COMPRESSION_UNIT = "(kgf)";
 export const QA_WEIGHT_UNIT = "(g)";
 export const QA_EDGE_CRUSH_UNIT = "(kgf/10cm)";
+export const QA_SLIP_ANGLE_UNIT = "(độ)";
+/** Sales BM02: TC chống thấm đơn vị giây (s). */
+export const QA_MOISTURE_TC_UNIT = "(s)";

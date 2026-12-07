@@ -2,6 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const { query, runWithRequestContext } = require("../../src/index.js");
 const { resolveDevSalesUserId } = require("./generateQuoRef.js");
+// Luật QA dùng chung với Lambda quotation (file thuần, không DB): mỗi dòng QA seed phải hợp lệ trước khi ghi.
+const { qaLineRuleError } = require("../../../quotation/src/services/qaLineRules.js");
 
 const REPO_DIR = path.resolve(__dirname, "../../../repo");
 const TSV_PATH = path.join(REPO_DIR, "quotations.tsv");
@@ -918,137 +920,78 @@ function setWorkflow(txn, quotationCode, cycleId, fromStatus, toStatus) {
   ];
 }
 
-function samplePaperLayers(suffix) {
+/**
+ * Một kết cấu giấy QA đúng N lớp (lớp N+1..7 rỗng), lưu đủ 7 ô như API (`qaRndLinePayload.js`).
+ * Free text: loại giấy theo biến thể, định lượng theo lớp.
+ */
+function runPaperStructure(variant, layerCount) {
+  const types = ["Kraft", "Sóng", "Test", "Sóng", "Test", "Sóng", "Lót"];
+  const weights = ["150", "115", "135", "115", "135", "115", "150"];
   return {
-    facePaperType: `Duplex mặt ${suffix}`,
-    faceBasisWeight: "250",
-    flutePaperType: "Kraft liner",
-    fluteBasisWeight: "150",
-    middlePaperType: "Medium C",
-    middleBasisWeight: "112",
-    flute2PaperType: "Kraft liner",
-    flute2BasisWeight: "150",
-    middle2PaperType: "Medium B",
-    middle2BasisWeight: "125",
-    flute3PaperType: "Test liner nâu",
-    flute3BasisWeight: "140",
-    bottomPaperType: "Test liner",
-    bottomBasisWeight: "180",
+    paperTypes: types.map((t, i) => (i < layerCount ? `${t} ${variant}` : "")),
+    basisWeights: weights.map((w, i) => (i < layerCount ? w : "")),
   };
 }
 
-function runPaperStructure(variant) {
-  const types = [
-    `K80-${variant}`,
-    `M112-${variant}`,
-    `K150-${variant}`,
-    `M125-${variant}`,
-    `K150-${variant}`,
-    `M112-${variant}`,
-    `T180-${variant}`,
-  ];
-  const weights = ["250", "112", "150", "125", "150", "112", "180"];
-  return { paperTypes: types, basisWeights: weights };
-}
-
-const SEED_QA_LINE_JSON = JSON.stringify([
+/** Dữ liệu QA seed theo dòng 1..3; khác nhau ở số kết cấu và chống thấm để phủ các luật QUO-06. */
+const SEED_QA_LINES = [
   {
     lineNumber: 1,
-    qualityAssessmentResult: "Đạt (seed full UI)",
-    qualityRequirements: "Đáp ứng quy cách dev seed — QaLineDataRow đầy đủ",
-    qaNote: "Ghi chú QA mẫu thùng dòng 1",
-    burstStandard: "≥ 800 kPa",
-    compressionStandard: "≥ 4000 N",
-    weightLimitStandard: "≤ 15 kg",
-    kcgStandard: "Đạt Tiger spec seed",
-    kcgQaSxProposal1: "Đề xuất QA+SX dòng 1 (seed)",
-    kcgQaSxProposal2: "Đề xuất QA+SX phương án 2",
-    kcgQaSxProposal3: "Đề xuất QA+SX phương án 3",
-    edgeCrushStandard: "≥ 6.5 kN/m",
-    slipAngleStandard: "≥ 28°",
-    waterproofStandard: "Chống ẩm 24h không vỡ",
-    ...samplePaperLayers("L1"),
-    runQualityAssessmentResult: "Đạt chạy máy (seed)",
-    runQaNote: "Chạy thử line 1 — 2 cấu trúc giấy",
+    runQaNote: "Chạy thử dòng 1 — 2 kết cấu giấy",
     runBurstStandard: "≥ 780 kPa",
     runCompressionStandard: "≥ 3950 N",
     runWeightLimitStandard: "≤ 14.5 kg",
-    runKcgStandard: "Đạt spec chạy máy",
     runEdgeCrushStandard: "≥ 6.2 kN/m",
-    runSlipAngleStandard: "≥ 27°",
-    runWaterproofStandard: "Không thấm 12h",
-    runKcgQaSxProposal1: "Run proposal 1 — giảm middle 5%",
-    runFacePaperType: "Duplex chạy máy",
-    runFaceBasisWeight: "245",
-    runFlutePaperType: "Kraft",
-    runFluteBasisWeight: "148",
-    runMiddlePaperType: "Medium C run",
-    runMiddleBasisWeight: "110",
-    runFlute2PaperType: "Kraft 2",
-    runFlute2BasisWeight: "148",
-    runMiddle2PaperType: "Medium B run",
-    runMiddle2BasisWeight: "122",
-    runFlute3PaperType: "Test liner",
-    runFlute3BasisWeight: "138",
-    runBottomPaperType: "Test liner đáy",
-    runBottomBasisWeight: "175",
-    runPaperStructures: [runPaperStructure("A"), runPaperStructure("B")],
+    runSlipAngleStandard: "27",
+    runMoistureResistance: "Chống thấm 2 mặt",
+    runMoistureResistanceTc: 140,
+    structureVariants: ["A", "B"],
   },
   {
     lineNumber: 2,
-    qualityAssessmentResult: "Đạt (seed L2)",
-    qualityRequirements: "Quy cách dòng 2 seed",
-    qaNote: "Ghi chú QA dòng 2",
-    burstStandard: "≥ 750 kPa",
-    compressionStandard: "≥ 3800 N",
-    weightLimitStandard: "≤ 14 kg",
-    kcgStandard: "Tiger spec seed L2",
-    kcgQaSxProposal1: "Đề xuất QA+SX L2-1",
-    kcgQaSxProposal2: null,
-    kcgQaSxProposal3: "Đề xuất QA+SX L2-3",
-    edgeCrushStandard: "≥ 6.0 kN/m",
-    slipAngleStandard: "≥ 26°",
-    waterproofStandard: "Chống ẩm cơ bản",
-    ...samplePaperLayers("L2"),
-    runQualityAssessmentResult: "Đạt chạy máy L2",
+    runQaNote: null,
     runBurstStandard: "≥ 740 kPa",
     runCompressionStandard: "≥ 3750 N",
-    runWeightLimitStandard: "≤ 13.8 kg",
-    runKcgStandard: "Spec L2 run",
-    runEdgeCrushStandard: "≥ 5.8 kN/m",
-    runSlipAngleStandard: "≥ 25°",
-    runWaterproofStandard: "Không thấm 8h",
-    runKcgQaSxProposal1: "Run L2 — tăng flute",
-    runPaperStructures: [runPaperStructure("L2")],
+    runWeightLimitStandard: null,
+    runEdgeCrushStandard: null,
+    runSlipAngleStandard: null,
+    runMoistureResistance: "Không chống thấm",
+    runMoistureResistanceTc: null,
+    structureVariants: ["L2"],
   },
   {
     lineNumber: 3,
-    qualityAssessmentResult: "Đạt (seed L3)",
-    qualityRequirements: "Quy cách dòng 3 — multi-line full cycle",
-    qaNote: "Ghi chú QA dòng 3",
-    burstStandard: "≥ 720 kPa",
-    compressionStandard: "≥ 3600 N",
-    weightLimitStandard: "≤ 13 kg",
-    kcgStandard: "Tiger spec seed L3",
-    kcgQaSxProposal1: "Đề xuất QA+SX L3-1",
-    kcgQaSxProposal2: "Đề xuất QA+SX L3-2",
-    kcgQaSxProposal3: null,
-    edgeCrushStandard: "≥ 5.5 kN/m",
-    slipAngleStandard: "≥ 24°",
-    waterproofStandard: "Không yêu cầu đặc biệt",
-    ...samplePaperLayers("L3"),
-    runQualityAssessmentResult: "Đạt chạy máy L3",
+    runQaNote: "Dòng 3 — 3 phương án kết cấu",
     runBurstStandard: "≥ 710 kPa",
     runCompressionStandard: "≥ 3550 N",
     runWeightLimitStandard: "≤ 12.8 kg",
-    runKcgStandard: "Spec L3 run",
     runEdgeCrushStandard: "≥ 5.4 kN/m",
-    runSlipAngleStandard: "≥ 23°",
-    runWaterproofStandard: "—",
-    runKcgQaSxProposal1: "Run L3 — giữ nguyên cấu trúc",
-    runPaperStructures: [runPaperStructure("L3")],
+    runSlipAngleStandard: "23",
+    runMoistureResistance: "Chống thấm mặt ngoài",
+    runMoistureResistanceTc: 120,
+    structureVariants: ["L3a", "L3b", "L3c"],
   },
-]);
+];
+
+/**
+ * QA của 3 dòng theo `layer_count` thật của từng dòng (`layerCountForLine`).
+ * Mỗi dòng phải qua luật QA của backend (`qaLineRuleError`) trước khi ghi; sai thì seed dừng.
+ */
+function seedQaLineJson(scenarioOrdinal) {
+  const lines = SEED_QA_LINES.map(({ structureVariants, ...line }) => {
+    const layerCount = layerCountForLine(scenarioOrdinal, line.lineNumber);
+    const qa = {
+      ...line,
+      runPaperStructures: structureVariants.map((v) => runPaperStructure(v, layerCount)),
+    };
+    const error = qaLineRuleError(qa, layerCount);
+    if (error) {
+      throw new Error(`Seed QA scenario ${scenarioOrdinal} line ${line.lineNumber} (N=${layerCount}): ${error}`);
+    }
+    return qa;
+  });
+  return JSON.stringify(lines);
+}
 
 const SEED_RND_LINE_JSON = JSON.stringify([
   {
@@ -1155,72 +1098,25 @@ function seedDevelopmentMinutesPayload() {
 }
 
 /** Order: 0 QA, 1 minutes, 2 RND, 3 print plates, 4 unit prices, 5 consolidation */
-function fillRoleDataStatements(txn, cycleId, quotationCode) {
+function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
   return [
     txn.query(
       `UPDATE quotation_line_items_qa qa SET
-         quality_assessment_result = elem->>'qualityAssessmentResult',
-         quality_requirements = elem->>'qualityRequirements',
-         qa_note = elem->>'qaNote',
-         burst_standard = elem->>'burstStandard',
-         compression_standard = elem->>'compressionStandard',
-         weight_limit_standard = elem->>'weightLimitStandard',
-         kcg_standard = elem->>'kcgStandard',
-         kcg_qa_sx_proposal_1 = elem->>'kcgQaSxProposal1',
-         kcg_qa_sx_proposal_2 = elem->>'kcgQaSxProposal2',
-         kcg_qa_sx_proposal_3 = elem->>'kcgQaSxProposal3',
-         edge_crush_standard = elem->>'edgeCrushStandard',
-         slip_angle_standard = elem->>'slipAngleStandard',
-         waterproof_standard = elem->>'waterproofStandard',
-         face_paper_type = elem->>'facePaperType',
-         face_basis_weight = elem->>'faceBasisWeight',
-         flute_paper_type = elem->>'flutePaperType',
-         flute_basis_weight = elem->>'fluteBasisWeight',
-         middle_paper_type = elem->>'middlePaperType',
-         middle_basis_weight = elem->>'middleBasisWeight',
-         flute2_paper_type = elem->>'flute2PaperType',
-         flute2_basis_weight = elem->>'flute2BasisWeight',
-         middle2_paper_type = elem->>'middle2PaperType',
-         middle2_basis_weight = elem->>'middle2BasisWeight',
-         flute3_paper_type = elem->>'flute3PaperType',
-         flute3_basis_weight = elem->>'flute3BasisWeight',
-         bottom_paper_type = elem->>'bottomPaperType',
-         bottom_basis_weight = elem->>'bottomBasisWeight',
-         run_quality_assessment_result = elem->>'runQualityAssessmentResult',
          run_qa_note = elem->>'runQaNote',
          run_burst_standard = elem->>'runBurstStandard',
          run_compression_standard = elem->>'runCompressionStandard',
          run_weight_limit_standard = elem->>'runWeightLimitStandard',
-         run_kcg_standard = elem->>'runKcgStandard',
          run_edge_crush_standard = elem->>'runEdgeCrushStandard',
          run_slip_angle_standard = elem->>'runSlipAngleStandard',
-         run_waterproof_standard = elem->>'runWaterproofStandard',
-         run_kcg_qa_sx_proposal_1 = elem->>'runKcgQaSxProposal1',
-         run_face_paper_type = elem->>'runFacePaperType',
-         run_face_basis_weight = elem->>'runFaceBasisWeight',
-         run_flute_paper_type = elem->>'runFlutePaperType',
-         run_flute_basis_weight = elem->>'runFluteBasisWeight',
-         run_middle_paper_type = elem->>'runMiddlePaperType',
-         run_middle_basis_weight = elem->>'runMiddleBasisWeight',
-         run_flute2_paper_type = elem->>'runFlute2PaperType',
-         run_flute2_basis_weight = elem->>'runFlute2BasisWeight',
-         run_middle2_paper_type = elem->>'runMiddle2PaperType',
-         run_middle2_basis_weight = elem->>'runMiddle2BasisWeight',
-         run_flute3_paper_type = elem->>'runFlute3PaperType',
-         run_flute3_basis_weight = elem->>'runFlute3BasisWeight',
-         run_bottom_paper_type = elem->>'runBottomPaperType',
-         run_bottom_basis_weight = elem->>'runBottomBasisWeight',
-         run_paper_structures = CASE
-           WHEN elem->'runPaperStructures' IS NOT NULL AND jsonb_typeof(elem->'runPaperStructures') = 'array'
-           THEN elem->'runPaperStructures'
-           ELSE NULL
-         END
+         run_moisture_resistance = elem->>'runMoistureResistance',
+         run_moisture_resistance_tc = (elem->>'runMoistureResistanceTc')::numeric,
+         run_paper_structures = elem->'runPaperStructures'
        FROM quotation_line_items li
        JOIN jsonb_array_elements($2::jsonb) elem
          ON (elem->>'lineNumber')::int = li.line_number
        WHERE qa.quotation_code = li.quotation_code AND qa.line_number = li.line_number
          AND li.quotation_code = $1`,
-      [quotationCode, SEED_QA_LINE_JSON]
+      [quotationCode, seedQaLineJson(scenarioOrdinal)]
     ),
     txn.query(
       `UPDATE quotation_development_minutes SET meeting_place = $3, meeting_date = $4::date,
@@ -1318,7 +1214,7 @@ function fillRoleDataStatements(txn, cycleId, quotationCode) {
 }
 
 function advanceToTarget(txn, ids, row) {
-  const { quotationCode, cycleId } = ids;
+  const { quotationCode, cycleId, scenarioOrdinal } = ids;
   const target = row.workflowStatus;
   const stmts = [];
 
@@ -1327,13 +1223,13 @@ function advanceToTarget(txn, ids, row) {
   if (target === "qa_rnd_review") {
     // Một task chung QA + R&D, bắt đầu ngay khi submit (051). `qa_done`: đã có dữ liệu QA.
     if (row.seedFlags === "qa_done") {
-      stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(0, 1));
+      stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(0, 1));
     }
     stmts.push(setTaskStatus(txn, cycleId, "qa_rnd_review", "in_progress"));
     return stmts;
   }
 
-  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(0, 2));
+  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(0, 2));
   stmts.push(setTaskStatus(txn, cycleId, "qa_rnd_review", "completed"));
   stmts.push(...setWorkflow(txn, quotationCode, cycleId, "qa_rnd_review", "executor_consolidation"));
 
@@ -1342,7 +1238,7 @@ function advanceToTarget(txn, ids, row) {
     return stmts;
   }
 
-  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode).slice(2, 6));
+  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(2, 6));
   stmts.push(setTaskStatus(txn, cycleId, "executor_consolidation", "completed"));
   stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "director_review"));
 
@@ -1487,7 +1383,7 @@ async function createQuotationShell(row, customer, scenarioOrdinal) {
   return { quotationCode, cycleId, sales };
 }
 
-async function finishQuotationWorkflow(row, customer, quotationCode, cycleId, revisionNumber = 1) {
+async function finishQuotationWorkflow(row, customer, quotationCode, cycleId, revisionNumber, scenarioOrdinal) {
   if (row.workflowStatus === "cancelled") {
     await runWithRequestContext(ACTOR, (txn) => cancelDraftStatements(txn, quotationCode, cycleId));
     return;
@@ -1498,13 +1394,13 @@ async function finishQuotationWorkflow(row, customer, quotationCode, cycleId, re
     submitStatements(txn, { quotationCode, cycleId }, customer, revisionNumber)
   );
   await runWithRequestContext(ACTOR, (txn) =>
-    advanceToTarget(txn, { quotationCode, cycleId }, row)
+    advanceToTarget(txn, { quotationCode, cycleId, scenarioOrdinal }, row)
   );
 }
 
 async function seedRow(row, customer, scenarioOrdinal) {
   const { quotationCode, cycleId } = await createQuotationShell(row, customer, scenarioOrdinal);
-  await finishQuotationWorkflow(row, customer, quotationCode, cycleId, 1);
+  await finishQuotationWorkflow(row, customer, quotationCode, cycleId, 1, scenarioOrdinal);
 }
 
 async function seedResubmitRow(row, customer, scenarioOrdinal) {
@@ -1524,7 +1420,7 @@ async function seedResubmitRow(row, customer, scenarioOrdinal) {
     submitStatements(txn, { quotationCode, cycleId: cycle1Id }, customer, 1)
   );
   await runWithRequestContext(ACTOR, (txn) =>
-    advanceToTarget(txn, { quotationCode, cycleId: cycle1Id }, bootstrapApproved)
+    advanceToTarget(txn, { quotationCode, cycleId: cycle1Id, scenarioOrdinal }, bootstrapApproved)
   );
 
   await runWithRequestContext(ACTOR, (txn) => [
@@ -1580,7 +1476,7 @@ async function seedResubmitRow(row, customer, scenarioOrdinal) {
     ),
   ]);
 
-  await finishQuotationWorkflow(row, customer, quotationCode, cycle2Id, 2);
+  await finishQuotationWorkflow(row, customer, quotationCode, cycle2Id, 2, scenarioOrdinal);
 }
 
 async function seedAll(rows) {

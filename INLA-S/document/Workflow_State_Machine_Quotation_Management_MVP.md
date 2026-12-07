@@ -280,17 +280,23 @@ Cycle RE_SUBMIT bắt buộc có lý do re-submit.
 Backend tái kiểm tra toàn bộ điều kiện và chống submit lặp.
 7.2 Bỏ tiếp nhận
 Không có bước EXECUTOR tiếp nhận. Submit tạo một task chung QA_RND_REVIEW cho QA và R&D, ở IN_PROGRESS, SLA bắt đầu lúc gửi.
-7.3 Dữ liệu QA (kiểm khi R&D Complete task chung, tạm thời)
+7.3 Dữ liệu QA (kiểm mỗi lần QA Lưu và khi R&D Complete task chung)
 Validation
 Quy tắc
-Kết quả đánh giá chất lượng
+Quyền
+Chỉ role QA lưu (PUT theo dòng), chỉ khi báo giá ở QA_RND_REVIEW (409 ở trạng thái khác). R&D, ADMIN và role khác 403; không token 401. QA không Hoàn thành, không Submit, không upload.
+Bục, Nén
 Bắt buộc, không để trống.
-Yêu cầu chất lượng
-Bắt buộc, không để trống.
-Ghi chú
+Chống thấm
+Bắt buộc, một trong 4 giá trị như Sales. Khác «Không chống thấm» thì TC chống thấm bắt buộc và > 0; «Không chống thấm» thì TC để trống.
+Kết cấu giấy
+1–5 kết cấu. Mỗi kết cấu: lớp 1..N (N = số lớp của dòng Sales) có cả loại giấy và định lượng; lớp N+1..7 để trống.
+Trọng lượng, Nén cạnh, Góc trượt, Ghi chú
 Tùy chọn.
+Kết quả
+Sai bất kỳ luật nào → 400 VALIDATION_ERROR nêu dòng, field, kết cấu, lớp; không ghi gì. Complete dùng cùng hàm kiểm (tạm thời, đến khi có R&D submit).
 Attachment
-Không yêu cầu. QA không upload file.
+Không yêu cầu. QA không upload file; presign và xác nhận file section qa trả 403 với mọi role.
 
 7.4 R&D Complete task chung QA_RND_REVIEW
 Validation

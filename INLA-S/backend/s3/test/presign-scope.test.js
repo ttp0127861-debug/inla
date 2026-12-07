@@ -151,3 +151,21 @@ test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và k
   assert.equal(res.ok, false);
   assert.equal(invokes.length, 0);
 });
+
+for (const action of ["get", "put", "delete"]) {
+  for (const group of ["QA", "R&D", "ADMIN", "SALES"]) {
+    test(`section qa → 403 cho ${group} (${action}), không hỏi quotation`, async () => {
+      const res = await handler(
+        presignEvent(
+          {
+            ...(action === "put" ? { action, contentType: "application/pdf", contentLength: 10 } : { action }),
+            objectKey: "quotations/QUO-261204-123-01/1/qa/kq.pdf",
+          },
+          { ...CLAIMS, "cognito:groups": group }
+        )
+      );
+      assert.equal(res.statusCode, 403);
+      assert.equal(invokes.length, 0);
+    });
+  }
+}

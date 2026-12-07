@@ -31,6 +31,9 @@ info:
     - `put` / `delete`: the caller can read the quotation, is not ADMIN, and the quotation is not
       `approved`, `rejected` or `cancelled`. Section `sales`: SALES owner while the quotation is draft.
       Other sections: currently any non-ADMIN role that can read the quotation.
+
+    **Section `qa` (QUO-06):** QA no longer uploads or reads files. Any `action` on a `qa` key returns
+    **403** `FORBIDDEN` for every role, before the quotation check. Old `qa` objects stay in the bucket.
 servers:
   - url: https://{apiHost}
     variables:
@@ -63,6 +66,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Section `qa` — QA attachments are no longer supported (every role, every action).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":

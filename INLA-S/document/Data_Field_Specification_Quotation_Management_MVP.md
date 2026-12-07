@@ -348,38 +348,86 @@ Bắt buộc
 Mặc định
 Quyền nhập/sửa
 Validation / Ghi chú
-QA-01
-Kết quả đánh giá chất lượng
-qualityAssessmentResult
-Textarea
+QA-09
+Bục
+runBurstStandard
+Text
 Có
-Trống
+Prefill từ Sales (Bục có/không tài xế)
 QA
-Bắt buộc khi Hoàn thành; không chỉ whitespace.
-QA-02
-Yêu cầu chất lượng
-qualityRequirements
-Textarea
+Bắt buộc mỗi lần Lưu; không chỉ whitespace. ⓘ hiện yêu cầu Sales.
+QA-10
+Nén
+runCompressionStandard
+Text
 Có
-Trống
+Prefill từ Sales (Nén)
 QA
-Bắt buộc khi Hoàn thành; không chỉ whitespace.
-QA-03
-Ghi chú
-qaNote
-Textarea
+Bắt buộc mỗi lần Lưu; không chỉ whitespace. ⓘ hiện yêu cầu Sales.
+QA-11
+Trọng lượng
+runWeightLimitStandard
+Text
+Không
+Prefill từ Sales (Trọng lượng)
+QA
+Tùy chọn. ⓘ hiện yêu cầu Sales.
+QA-16
+Nén cạnh
+runEdgeCrushStandard
+Text (kgf/10cm)
 Không
 Trống
 QA
 Tùy chọn.
-QA-04
-Tệp đính kèm QA
-qaAttachments
-Upload
+QA-17
+Góc trượt
+runSlipAngleStandard
+Text (độ)
 Không
-0 tệp
--
-Đã bỏ: QA không upload file (task chung QA_RND_REVIEW, `051`).
+Trống
+QA
+Tùy chọn. Không prefill, không ⓘ.
+QA-18
+Chống thấm
+runMoistureResistance
+Select (4 giá trị như Sales)
+Có
+Prefill từ Sales (Chống thấm)
+QA
+Bắt buộc mỗi lần Lưu: Không chống thấm, Chống thấm mặt ngoài, Chống thấm mặt trong, Chống thấm 2 mặt. ⓘ hiện «Chống thấm 2 mặt — 140».
+QA-19
+TC chống thấm
+runMoistureResistanceTc
+Số (s), numeric(18,2)
+Điều kiện
+Prefill từ Sales (TC chống thấm)
+QA
+Bắt buộc và > 0 khi Chống thấm khác «Không chống thấm»; để trống (null) khi «Không chống thấm». Dùng chung ⓘ với Chống thấm.
+QA-03
+Ghi chú
+runQaNote
+Textarea
+Không
+Prefill từ Sales (ghi chú kết cấu giấy)
+QA
+Tùy chọn. ⓘ hiện yêu cầu Sales.
+QA-20
+Kết cấu giấy 1..5
+runPaperStructures
+Nhóm N cột: loại giấy + định lượng
+Có
+1 kết cấu trống
+QA
+1–5 kết cấu. N = số lớp của dòng Sales (2, 3, 5, 7). Mỗi kết cấu: lớp 1..N bắt buộc cả loại giấy và định lượng (text tự do), lớp N+1..7 để trống. Không xóa được kết cấu cuối; đủ 5 thì nút Thêm tắt. ⓘ cạnh mỗi «Kết cấu giấy n» hiện kết cấu khách yêu cầu (paperStructure1..N, kèm nhãn lớp).
+QA-01, QA-02, QA-04, QA-12…QA-15
+Kết quả đánh giá chất lượng, Yêu cầu chất lượng, Tệp đính kèm QA, KCG, KCG QA+SX đề xuất 1..3
+—
+—
+—
+—
+—
+Đã bỏ (`052`). Dữ liệu cũ trong snapshot revision giữ key cũ; màn hình không đọc các key này. QA không upload và không xem file (file section qa cũ vẫn lưu, không hiển thị).
 QA-05
 Trạng thái task chung
 qaTaskStatus
@@ -414,8 +462,8 @@ System
 Hạn của task chung QA_RND_REVIEW: NEW 5h; RE_SUBMIT 2h theo config snapshot.
 
 QA không có bất kỳ trường chi phí hoặc giá trị tiền nào.
-QA có thể Hoàn thành trực tiếp từ PENDING nếu các field và attachment hợp lệ.
-Sau Complete, toàn bộ field QA và attachment chuyển read-only.
+QA chỉ Lưu (PUT theo dòng) khi báo giá ở QA_RND_REVIEW; QA không Hoàn thành, không Submit, không upload. Mỗi lần Lưu, frontend và backend kiểm cùng luật ở bảng trên; sai thì trả 400 VALIDATION_ERROR nêu dòng, field, kết cấu, lớp và không ghi gì. Nút Lưu chỉ bật khi form khác bản đã lưu (giá trị prefill cũng tính).
+Sau khi R&D Complete task chung, toàn bộ field QA chuyển read-only.
 5. Dữ liệu R&D nhập
 ID
 Label UI

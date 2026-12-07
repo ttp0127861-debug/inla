@@ -258,8 +258,10 @@ paths:
       summary: Save QA data for one line (QA)
       description: |
         Updates one row on `quotation_line_items_qa` while the quotation is in `qa_rnd_review`, whatever the
-        status of the shared task `qa_rnd_review` (409 at any other workflow status). Body is a single `QuotationLineItemQa`
-        object (`lineNumber` must match the path). Preferred over deprecated `PUT /quotations/{code}/qa`.
+        status of the shared task `qa_rnd_review` (409 at any other workflow status). Only role **QA** (403 for R&D,
+        ADMIN and every other role; 401 without token). Body is a single `QuotationLineItemQa` object (`lineNumber` must
+        match the path). Every save runs the QA rules in `QaLineItemData` (400 VALIDATION_ERROR, nothing written).
+        Full replace of the row: omitted fields are stored as null. Preferred over deprecated `PUT /quotations/{code}/qa`.
       requestBody:
         required: true
         content:
@@ -531,8 +533,8 @@ paths:
         R&D submit flow: it checks both QA and R&D data.
 
         - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
-          entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
-          **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
+          entry (`lineNumber` = `line_number`) that passes the same rules as a QA save (`QaLineItemData`: Bục, Nén,
+          Chống thấm + TC, 1–5 paper structures of exactly N layers).
         - R&D: each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
           `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
 
@@ -566,6 +568,7 @@ paths:
         **Full replace** of `qaLineData` for the current cycle. Body must include `qaLineData` (array).
         Length and `lineNumber` set must match `lineItems` for the cycle (sorted `line_number`); use `[]` only when the cycle has no lines.
         Persisted on `quotation_line_items_qa` (one row per line), joined by `lineNumber`.
+        Each line must pass the QA rules in `QaLineItemData` (400 VALIDATION_ERROR, nothing written).
       requestBody:
         required: true
         content:
@@ -728,7 +731,8 @@ paths:
       description: >
         Same file name on the same line and section overwrites the existing row
         (a soft-deleted row is restored); returns 201. 409 only when a new file
-        name would exceed 5 files per line and section.
+        name would exceed 5 files per line and section. Section `qa` is no longer
+        used (QUO-06): 403 for every role; old `qa` rows stay in the DB.
       requestBody:
         required: true
         content:
@@ -2382,186 +2386,80 @@ components:
       type: object
       required: [lineNumber]
       description: |
-        Full per-line QA (`QaLineDataRow`) — sample standards, paper layers, technical run, and `runPaperStructures` jsonb.
+        Per-line QA data on `quotation_line_items_qa` (QUO-06, migration `052`). N = `layerCount` of the Sales line
+        (2, 3, 5 or 7). Every save (`PUT .../line-items/{lineNumber}/qa`) and the complete of the shared task
+        `qa_rnd_review` run the same rules; a failure returns **400 VALIDATION_ERROR** naming line, field, set and layer
+        (e.g. «Dòng 2 — Kết cấu giấy 3, lớp 4: nhập loại giấy») and nothing is written:
+        - `runBurstStandard`, `runCompressionStandard` required (non-empty after trim).
+        - `runMoistureResistance` required, one of `Bm02MoistureResistance`. When it is not «Không chống thấm»,
+          `runMoistureResistanceTc` must be > 0; when it is «Không chống thấm», `runMoistureResistanceTc` must be null.
+        - `runPaperStructures`: 1–5 sets (missing, null, `[]` or 6+ → 400). In each set layers 1..N need both a paper type
+          and a basis weight (free text, non-empty after trim); layers N+1..7 must be empty. Arrays longer than 7 → 400.
+          The server stores each set padded to 7 cells.
+        Unknown or removed fields (old clients) are ignored, not rejected.
       properties:
         lineNumber:
           type: integer
           minimum: 1
           description: Must match `lineItems[].lineNumber` for the current cycle.
-        qualityAssessmentResult:
-          type: string
-          nullable: true
-        qualityRequirements:
-          type: string
-          nullable: true
-        qaNote:
-          type: string
-          nullable: true
-        burstStandard:
-          type: string
-          nullable: true
-          description: QA-09
-        compressionStandard:
-          type: string
-          nullable: true
-          description: QA-10
-        weightLimitStandard:
-          type: string
-          nullable: true
-          description: QA-11
-        kcgStandard:
-          type: string
-          nullable: true
-          description: QA-12
-        kcgQaSxProposal1:
-          type: string
-          nullable: true
-          description: QA-13
-        kcgQaSxProposal2:
-          type: string
-          nullable: true
-          description: QA-14
-        kcgQaSxProposal3:
-          type: string
-          nullable: true
-          description: QA-15
-        edgeCrushStandard:
-          type: string
-          nullable: true
-        slipAngleStandard:
-          type: string
-          nullable: true
-        waterproofStandard:
-          type: string
-          nullable: true
-        facePaperType:
-          type: string
-          nullable: true
-        faceBasisWeight:
-          type: string
-          nullable: true
-        flutePaperType:
-          type: string
-          nullable: true
-        fluteBasisWeight:
-          type: string
-          nullable: true
-        middlePaperType:
-          type: string
-          nullable: true
-        middleBasisWeight:
-          type: string
-          nullable: true
-        flute2PaperType:
-          type: string
-          nullable: true
-        flute2BasisWeight:
-          type: string
-          nullable: true
-        middle2PaperType:
-          type: string
-          nullable: true
-        middle2BasisWeight:
-          type: string
-          nullable: true
-        flute3PaperType:
-          type: string
-          nullable: true
-        flute3BasisWeight:
-          type: string
-          nullable: true
-        bottomPaperType:
-          type: string
-          nullable: true
-        bottomBasisWeight:
-          type: string
-          nullable: true
-        runQualityAssessmentResult:
-          type: string
-          nullable: true
-        runQaNote:
-          type: string
-          nullable: true
         runBurstStandard:
           type: string
           nullable: true
+          description: Bục (required on save).
         runCompressionStandard:
           type: string
           nullable: true
+          description: Nén (required on save).
         runWeightLimitStandard:
           type: string
           nullable: true
-        runKcgStandard:
-          type: string
-          nullable: true
+          description: Trọng lượng.
         runEdgeCrushStandard:
           type: string
           nullable: true
+          description: Nén cạnh.
         runSlipAngleStandard:
           type: string
           nullable: true
-        runWaterproofStandard:
+          description: Góc trượt (độ).
+        runMoistureResistance:
+          allOf:
+            - $ref: "#/components/schemas/Bm02MoistureResistance"
+          nullable: true
+          description: Chống thấm (required on save; same 4 values as Sales `moistureResistance`).
+        runMoistureResistanceTc:
+          type: number
+          nullable: true
+          exclusiveMinimum: true
+          minimum: 0
+          description: TC chống thấm, `numeric(18,2)`. Required (> 0) unless «Không chống thấm»; null then.
+        runQaNote:
           type: string
           nullable: true
-        runKcgQaSxProposal1:
-          type: string
-          nullable: true
-        runFacePaperType:
-          type: string
-          nullable: true
-        runFaceBasisWeight:
-          type: string
-          nullable: true
-        runFlutePaperType:
-          type: string
-          nullable: true
-        runFluteBasisWeight:
-          type: string
-          nullable: true
-        runMiddlePaperType:
-          type: string
-          nullable: true
-        runMiddleBasisWeight:
-          type: string
-          nullable: true
-        runFlute2PaperType:
-          type: string
-          nullable: true
-        runFlute2BasisWeight:
-          type: string
-          nullable: true
-        runMiddle2PaperType:
-          type: string
-          nullable: true
-        runMiddle2BasisWeight:
-          type: string
-          nullable: true
-        runFlute3PaperType:
-          type: string
-          nullable: true
-        runFlute3BasisWeight:
-          type: string
-          nullable: true
-        runBottomPaperType:
-          type: string
-          nullable: true
-        runBottomBasisWeight:
-          type: string
-          nullable: true
+          description: Ghi chú.
         runPaperStructures:
           type: array
           nullable: true
+          minItems: 1
+          maxItems: 5
+          description: Kết cấu giấy 1..5 — the only source of QA paper structures.
           items:
-            type: object
-            properties:
-              paperTypes:
-                type: array
-                items:
-                  type: string
-              basisWeights:
-                type: array
-                items:
-                  type: string
+            $ref: "#/components/schemas/QaPaperStructure"
+    QaPaperStructure:
+      type: object
+      properties:
+        paperTypes:
+          type: array
+          maxItems: 7
+          description: Layers 1..7; 1..N required, N+1..7 empty.
+          items:
+            type: string
+        basisWeights:
+          type: array
+          maxItems: 7
+          description: Layers 1..7; 1..N required, N+1..7 empty.
+          items:
+            type: string
     RndLineItemData:
       type: object
       required: [lineNumber]
@@ -2664,14 +2562,14 @@ components:
       example:
         qaLineData:
           - lineNumber: 1
-            qualityAssessmentResult: Đạt
-            burstStandard: "≥ 800 kPa"
-            compressionStandard: "≥ 4000 N"
-            weightLimitStandard: "≤ 15 kg"
-            kcgStandard: Đạt Tiger spec
-            kcgQaSxProposal1: Đề xuất 1
-            kcgQaSxProposal2: Đề xuất 2
-            kcgQaSxProposal3: null
+            runBurstStandard: "≥ 800 kPa"
+            runCompressionStandard: "≥ 4000 N"
+            runWeightLimitStandard: "≤ 15 kg"
+            runMoistureResistance: Chống thấm 2 mặt
+            runMoistureResistanceTc: 140
+            runPaperStructures:
+              - paperTypes: [K, M, K]
+                basisWeights: ["150", "110", "150"]
     QaDataPut:
       type: object
       required: [qaLineData]
@@ -2865,7 +2763,9 @@ components:
         - rnd
         - executor_intake
         - executor_consolidation
-      description: Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`.
+      description: |
+        Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. `qa` stays in the enum for old rows only:
+        confirm and presign for `qa` return 403 for every role (QUO-06).
     ConfirmAttachmentRequest:
       type: object
       required: [lineNumber, fileName, mimeType, section, size, storageKey]

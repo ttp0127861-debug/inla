@@ -10,8 +10,27 @@ const {
 test("mapLineItemQaRow: missing row — null fields, lineNumber kept", () => {
   const mapped = mapLineItemQaRow(null, 2);
   assert.equal(mapped.lineNumber, 2);
-  assert.equal(mapped.burstStandard, null);
+  assert.equal(mapped.runBurstStandard, null);
+  assert.equal(mapped.runMoistureResistance, null);
+  assert.equal(mapped.runMoistureResistanceTc, null);
   assert.equal(mapped.runPaperStructures, null);
+  assert.equal("burstStandard" in mapped, false);
+  assert.equal("qualityAssessmentResult" in mapped, false);
+});
+
+test("mapLineItemQaRow: TC numeric → number; jsonb kết cấu giấy giữ nguyên", () => {
+  const mapped = mapLineItemQaRow(
+    {
+      line_number: 1,
+      run_moisture_resistance: "Chống thấm 2 mặt",
+      run_moisture_resistance_tc: "140.00",
+      run_paper_structures: [{ paperTypes: ["K"], basisWeights: ["150"] }],
+    },
+    1
+  );
+  assert.equal(mapped.runMoistureResistanceTc, 140);
+  assert.equal(mapped.runMoistureResistance, "Chống thấm 2 mặt");
+  assert.deepEqual(mapped.runPaperStructures, [{ paperTypes: ["K"], basisWeights: ["150"] }]);
 });
 
 test("mapLineItemRndRow: maps DB columns to camelCase", () => {
@@ -91,7 +110,7 @@ test("validateRndLineShape forComplete: wrap 0 OK; missing cartons fails", () =>
 });
 
 test("assertQaLineRowForPut: rejects lineNumber mismatch", () => {
-  const res = assertQaLineRowForPut({ lineNumber: 2, burstStandard: "x" }, 1);
+  const res = assertQaLineRowForPut({ lineNumber: 2, runBurstStandard: "x" }, 1, 3);
   assert.equal(res.statusCode, 400);
 });
 

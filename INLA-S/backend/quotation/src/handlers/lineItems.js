@@ -3,7 +3,7 @@ const { readBody, pathParam } = require("../lib/request");
 const { requireRole } = require("../middleware/auth");
 const { loadQuotationForRead } = require("../services/access");
 const { loadLineItemSales, loadLineItemSalesAttachments, lineItemExists } = require("../services/lineItemSales");
-const { loadLineItemQa, updateLineItemQa } = require("../services/lineItemQa");
+const { loadLineItemQa, updateLineItemQa, loadLineLayerCount } = require("../services/lineItemQa");
 const { loadLineItemRnd, updateLineItemRnd } = require("../services/lineItemRnd");
 const { assertRolePayloadEditable } = require("../services/rolePayloadGate");
 const { assertQaLineRowForPut, assertRndLineRowForPut } = require("../services/qaRndLinePayload");
@@ -95,8 +95,8 @@ async function putQa(event) {
   const gate = await assertRolePayloadEditable(loaded.row, "qa_rnd_review");
   if (gate) return gate;
 
-  const exists = await lineItemExists(code, lineNumber);
-  if (!exists) {
+  const layerCount = await loadLineLayerCount(code, lineNumber);
+  if (layerCount === undefined) {
     return fail(404, "NOT_FOUND", "Line item not found.");
   }
 
@@ -110,7 +110,7 @@ async function putQa(event) {
     throw e;
   }
 
-  const check = assertQaLineRowForPut(body, lineNumber);
+  const check = assertQaLineRowForPut(body, lineNumber, layerCount);
   if (check.statusCode) return check;
 
   await updateLineItemQa(event, code, lineNumber, check.normalized);

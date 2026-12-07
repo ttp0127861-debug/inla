@@ -448,7 +448,7 @@ Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business
 | `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note`, and since `046` `payment_terms`, `vat_rate` default 10, `final_quotation_value`. EXECUTOR enters all of them; `final_quotation_value` is never computed from unit price and quantity. **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_rnd`**. |
 | `quotation_accounting_data` | **History only since `046`** (accounting left the workflow; the application no longer reads or writes it). One row per cycle: `payment_terms`, `vat_rate` default 10, `financial_adjustment`, `final_quotation_value`, `accounting_note`. `final_quotation_value` is not recalculated from line decisions. |
 
-**API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `qualityAssessmentResult`, `qualityRequirements`, `qaNote`, `burstStandard`, `compressionStandard`, `weightLimitStandard`, `kcgStandard`, `kcgQaSxProposal1`…`3`; R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
+**API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `runBurstStandard`, `runCompressionStandard`, `runWeightLimitStandard`, `runEdgeCrushStandard`, `runSlipAngleStandard`, `runMoistureResistance`, `runMoistureResistanceTc`, `runQaNote`, `runPaperStructures` (§4.13.2.0.1, `052`); R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
 
 ### 4.13.1 `quotation_development_minutes` (BM03 việc B)
 
@@ -542,19 +542,17 @@ One row per SKU. Replaces `quotation_qa_data` (scalars and `qa_line_data`).
 | Column | Type | Notes |
 |--------|------|-------|
 | `quotation_code`, `line_number` | `text`, `int` | PK/FK |
-| `quality_assessment_result`, `quality_requirements`, `qa_note` | `text` | nullable |
-| `burst_standard`, `compression_standard`, `weight_limit_standard`, `kcg_standard` | `text` | QA-09…12 |
-| `kcg_qa_sx_proposal_1`, `kcg_qa_sx_proposal_2`, `kcg_qa_sx_proposal_3` | `text` | QA-13…15 |
-| `edge_crush_standard`, `slip_angle_standard`, `waterproof_standard` | `text` | nullable (`021`) |
-| `face_paper_type`, `face_basis_weight`, `flute_paper_type`, `flute_basis_weight`, `middle_paper_type`, `middle_basis_weight`, `flute2_paper_type`, `flute2_basis_weight`, `middle2_paper_type`, `middle2_basis_weight`, `flute3_paper_type`, `flute3_basis_weight`, `bottom_paper_type`, `bottom_basis_weight` | `text` | sample paper 7 layers (`021`, maps `QaLineDataRow` face…bottom) |
-| `run_quality_assessment_result`, `run_qa_note` | `text` | technical run header (`021`) |
-| `run_burst_standard`, `run_compression_standard`, `run_weight_limit_standard`, `run_kcg_standard`, `run_edge_crush_standard`, `run_slip_angle_standard`, `run_waterproof_standard` | `text` | run standards (`021`) |
-| `run_kcg_qa_sx_proposal_1` | `text` | UI exposes one run proposal (`021`) |
-| `run_face_paper_type` … `run_bottom_basis_weight` | `text` | run flat paper layer mirror (`021`) |
-| `run_paper_structures` | `jsonb` | nullable — `QaRunPaperStructure[]`: each `{ "paperTypes": string[7], "basisWeights": string[7] }` (`021`) |
+| `run_burst_standard`, `run_compression_standard` | `text` | Bục, Nén — required on every QA save (app, QUO-06) |
+| `run_weight_limit_standard`, `run_edge_crush_standard`, `run_slip_angle_standard` | `text` | Trọng lượng, Nén cạnh, Góc trượt (độ) — nullable |
+| `run_moisture_resistance` | `text` | Chống thấm (`052`). Same 4 values as `quotation_line_items_sales.moisture_resistance`; required on QA save. **No DB CHECK** — app validates |
+| `run_moisture_resistance_tc` | `numeric(18,2)` | TC chống thấm (`052`). > 0 unless «Không chống thấm», then NULL — app validates |
+| `run_qa_note` | `text` | Ghi chú — nullable |
+| `run_paper_structures` | `jsonb` | nullable — `QaRunPaperStructure[]`: each `{ "paperTypes": string[7], "basisWeights": string[7] }` (`021`). Only source of QA paper structures since `052`. App rule on save: 1–5 sets; layers 1..N (`quotation_line_items.layer_count`) non-empty type and weight, N+1..7 empty |
 | `created_at`, `updated_at` | `timestamptz` | NOT NULL default `now()`; `touch_updated_at` on UPDATE |
 
 Index: `quotation_line_items_qa_quotation_code_idx` on `(quotation_code)`. Audit: `quotation.line_items_qa.created` / `.updated` / `.deleted`.
+
+`052` dropped the sample/KCG/quality columns (`quality_assessment_result`, `quality_requirements`, `qa_note`, `burst_standard`, `compression_standard`, `weight_limit_standard`, `kcg_standard`, `kcg_qa_sx_proposal_1`…`3`, `edge_crush_standard`, `slip_angle_standard`, `waterproof_standard`, the 14 flat `face_…`/`bottom_…` paper columns), `run_quality_assessment_result`, `run_kcg_standard`, `run_waterproof_standard`, `run_kcg_qa_sx_proposal_1` and the 14 `run_face_…`…`run_bottom_…` paper columns. Old revision snapshots keep their old keys.
 
 ### 4.13.2.0.2 `quotation_line_items_rnd` — BM02 R&D expand read model (`037`, pallet `038`)
 
@@ -921,6 +919,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 49 | `049_drop_quotation_sales_header_fields.sql` | Drop `quotation_sales_data.sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements`: the customer removed the BM02 header from the software. Notes and delivery place stay per line. |
 | 50 | `050_quotation_header_snapshot_naming.sql` | Rename `quotation_customer_images` → `quotation_customer_snapshot`, `quotation_contact_images` → `quotation_contact_snapshot`, `quotation_source_images` → `quotation_source_snapshot` (constraints renamed with them); drop unused `quotation_customer_snapshots` and remove it from `audit.capture_row_change()`. Forward-only. |
 | 51 | `051_merge_qa_rnd_review_task.sql` | One shared task for QA and R&D: cycles with only `qa_review` keep it as the shared row; open quotations in `qa_rnd_review` get their shared task set `in_progress` (completed R&D tasks reopened); all `qa_review` rows deleted; enum value `rnd_review` renamed `qa_rnd_review`. `qa_review` stays as a dead enum value. Forward-only. |
+| 52 | `052_qa_form_logic.sql` | QUO-06: add `quotation_line_items_qa.run_moisture_resistance` (text) and `run_moisture_resistance_tc` (`numeric(18,2)`), no CHECK (app validates); drop 45 unused QA columns (sample/KCG/quality, flat and `run_*` flat paper layers). `run_paper_structures` is the only QA paper source. No data rewrite. Forward-only. |
 
 Next migration after `050` (when needed).
 

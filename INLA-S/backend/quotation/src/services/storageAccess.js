@@ -49,6 +49,8 @@ async function attachmentExists({ quotationCode, lineNumber, section, fileName }
 async function checkStorageAccess(input) {
   const parsed = parseInput(input);
   if (!parsed) return false;
+  // QUO-06: section `qa` không còn dùng; s3 trả 403 trước khi hỏi. Chặn thêm ở đây cho chắc.
+  if (parsed.section === "qa") return false;
 
   const event = { requestContext: input.requestContext, headers: input.headers || {} };
   if (requireQuotationModule(event)) return false;

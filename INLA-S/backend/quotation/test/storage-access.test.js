@@ -116,16 +116,25 @@ test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không p
 
 test("section khác sales: tạm theo quyền đọc (trừ ADMIN)", async () => {
   quotationRow.workflow_status = "qa_rnd_review";
-  assert.equal(await checkStorageAccess(input("put", "QA", { section: "qa" })), true);
+  assert.equal(await checkStorageAccess(input("put", "R&D", { section: "rnd" })), true);
   assert.equal(await checkStorageAccess(input("delete", "R&D", { section: "rnd" })), true);
+});
+
+test("section qa (QUO-06): không ai put/get/delete, kể cả file cũ", async () => {
+  quotationRow.workflow_status = "qa_rnd_review";
+  for (const role of ["QA", "R&D", "SALES", "EXECUTOR"]) {
+    for (const op of ["put", "get", "delete"]) {
+      assert.equal(await checkStorageAccess(input(op, role, { section: "qa" })), false, `${role} ${op}`);
+    }
+  }
 });
 
 test("đã chốt hoặc hủy: không ai put/delete; vẫn get được", async () => {
   for (const status of ["approved", "rejected", "cancelled"]) {
     quotationRow.workflow_status = status;
-    assert.equal(await checkStorageAccess(input("put", "QA", { section: "qa" })), false, status);
-    assert.equal(await checkStorageAccess(input("delete", "QA", { section: "qa" })), false, status);
-    assert.equal(await checkStorageAccess(input("get", "QA", { section: "qa" })), true, status);
+    assert.equal(await checkStorageAccess(input("put", "R&D", { section: "rnd" })), false, status);
+    assert.equal(await checkStorageAccess(input("delete", "R&D", { section: "rnd" })), false, status);
+    assert.equal(await checkStorageAccess(input("get", "R&D", { section: "rnd" })), true, status);
   }
 });
 

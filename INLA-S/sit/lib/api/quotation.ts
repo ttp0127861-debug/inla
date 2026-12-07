@@ -162,8 +162,10 @@ export interface paths {
         /**
          * Save QA data for one line (QA)
          * @description Updates one row on `quotation_line_items_qa` while the quotation is in `qa_rnd_review`, whatever the
-         *     status of the shared task `qa_rnd_review` (409 at any other workflow status). Body is a single `QuotationLineItemQa`
-         *     object (`lineNumber` must match the path). Preferred over deprecated `PUT /quotations/{code}/qa`.
+         *     status of the shared task `qa_rnd_review` (409 at any other workflow status). Only role **QA** (403 for R&D,
+         *     ADMIN and every other role; 401 without token). Body is a single `QuotationLineItemQa` object (`lineNumber` must
+         *     match the path). Every save runs the QA rules in `QaLineItemData` (400 VALIDATION_ERROR, nothing written).
+         *     Full replace of the row: omitted fields are stored as null. Preferred over deprecated `PUT /quotations/{code}/qa`.
          */
         put: operations["putQuotationLineItemQa"];
         post?: never;
@@ -393,8 +395,8 @@ export interface paths {
          *     R&D submit flow: it checks both QA and R&D data.
          *
          *     - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
-         *       entry (`lineNumber` = `line_number`). Per line: non-empty **QA-09…12** (`burstStandard`…`kcgStandard`),
-         *       **QA-13** (`kcgQaSxProposal1`), and **at least one** of **QA-14 / QA-15** (`kcgQaSxProposal2` or `kcgQaSxProposal3`).
+         *       entry (`lineNumber` = `line_number`) that passes the same rules as a QA save (`QaLineItemData`: Bục, Nén,
+         *       Chống thấm + TC, 1–5 paper structures of exactly N layers).
          *     - R&D: each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
          *       `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
          *
@@ -428,6 +430,7 @@ export interface paths {
          *     **Full replace** of `qaLineData` for the current cycle. Body must include `qaLineData` (array).
          *     Length and `lineNumber` set must match `lineItems` for the cycle (sorted `line_number`); use `[]` only when the cycle has no lines.
          *     Persisted on `quotation_line_items_qa` (one row per line), joined by `lineNumber`.
+         *     Each line must pass the QA rules in `QaLineItemData` (400 VALIDATION_ERROR, nothing written).
          */
         put: operations["updateQaData"];
         post?: never;
@@ -556,7 +559,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 only when a new file name would exceed 5 files per line and section. */
+        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 only when a new file name would exceed 5 files per line and section. Section `qa` is no longer used (QUO-06): 403 for every role; old `qa` rows stay in the DB. */
         post: operations["confirmAttachment"];
         delete?: never;
         options?: never;
@@ -1479,72 +1482,46 @@ export interface components {
             /** @default 20 */
             pageSize: number;
         };
-        /** @description Full per-line QA (`QaLineDataRow`) — sample standards, paper layers, technical run, and `runPaperStructures` jsonb. */
+        /**
+         * @description Per-line QA data on `quotation_line_items_qa` (QUO-06, migration `052`). N = `layerCount` of the Sales line
+         *     (2, 3, 5 or 7). Every save (`PUT .../line-items/{lineNumber}/qa`) and the complete of the shared task
+         *     `qa_rnd_review` run the same rules; a failure returns **400 VALIDATION_ERROR** naming line, field, set and layer
+         *     (e.g. «Dòng 2 — Kết cấu giấy 3, lớp 4: nhập loại giấy») and nothing is written:
+         *     - `runBurstStandard`, `runCompressionStandard` required (non-empty after trim).
+         *     - `runMoistureResistance` required, one of `Bm02MoistureResistance`. When it is not «Không chống thấm»,
+         *       `runMoistureResistanceTc` must be > 0; when it is «Không chống thấm», `runMoistureResistanceTc` must be null.
+         *     - `runPaperStructures`: 1–5 sets (missing, null, `[]` or 6+ → 400). In each set layers 1..N need both a paper type
+         *       and a basis weight (free text, non-empty after trim); layers N+1..7 must be empty. Arrays longer than 7 → 400.
+         *       The server stores each set padded to 7 cells.
+         *     Unknown or removed fields (old clients) are ignored, not rejected.
+         */
         QaLineItemData: {
             /** @description Must match `lineItems[].lineNumber` for the current cycle. */
             lineNumber: number;
-            qualityAssessmentResult?: string | null;
-            qualityRequirements?: string | null;
-            qaNote?: string | null;
-            /** @description QA-09 */
-            burstStandard?: string | null;
-            /** @description QA-10 */
-            compressionStandard?: string | null;
-            /** @description QA-11 */
-            weightLimitStandard?: string | null;
-            /** @description QA-12 */
-            kcgStandard?: string | null;
-            /** @description QA-13 */
-            kcgQaSxProposal1?: string | null;
-            /** @description QA-14 */
-            kcgQaSxProposal2?: string | null;
-            /** @description QA-15 */
-            kcgQaSxProposal3?: string | null;
-            edgeCrushStandard?: string | null;
-            slipAngleStandard?: string | null;
-            waterproofStandard?: string | null;
-            facePaperType?: string | null;
-            faceBasisWeight?: string | null;
-            flutePaperType?: string | null;
-            fluteBasisWeight?: string | null;
-            middlePaperType?: string | null;
-            middleBasisWeight?: string | null;
-            flute2PaperType?: string | null;
-            flute2BasisWeight?: string | null;
-            middle2PaperType?: string | null;
-            middle2BasisWeight?: string | null;
-            flute3PaperType?: string | null;
-            flute3BasisWeight?: string | null;
-            bottomPaperType?: string | null;
-            bottomBasisWeight?: string | null;
-            runQualityAssessmentResult?: string | null;
-            runQaNote?: string | null;
+            /** @description Bục (required on save). */
             runBurstStandard?: string | null;
+            /** @description Nén (required on save). */
             runCompressionStandard?: string | null;
+            /** @description Trọng lượng. */
             runWeightLimitStandard?: string | null;
-            runKcgStandard?: string | null;
+            /** @description Nén cạnh. */
             runEdgeCrushStandard?: string | null;
+            /** @description Góc trượt (độ). */
             runSlipAngleStandard?: string | null;
-            runWaterproofStandard?: string | null;
-            runKcgQaSxProposal1?: string | null;
-            runFacePaperType?: string | null;
-            runFaceBasisWeight?: string | null;
-            runFlutePaperType?: string | null;
-            runFluteBasisWeight?: string | null;
-            runMiddlePaperType?: string | null;
-            runMiddleBasisWeight?: string | null;
-            runFlute2PaperType?: string | null;
-            runFlute2BasisWeight?: string | null;
-            runMiddle2PaperType?: string | null;
-            runMiddle2BasisWeight?: string | null;
-            runFlute3PaperType?: string | null;
-            runFlute3BasisWeight?: string | null;
-            runBottomPaperType?: string | null;
-            runBottomBasisWeight?: string | null;
-            runPaperStructures?: {
-                paperTypes?: string[];
-                basisWeights?: string[];
-            }[] | null;
+            /** @description Chống thấm (required on save; same 4 values as Sales `moistureResistance`). */
+            runMoistureResistance?: components["schemas"]["Bm02MoistureResistance"] | null;
+            /** @description TC chống thấm, `numeric(18,2)`. Required (> 0) unless «Không chống thấm»; null then. */
+            runMoistureResistanceTc?: number | null;
+            /** @description Ghi chú. */
+            runQaNote?: string | null;
+            /** @description Kết cấu giấy 1..5 — the only source of QA paper structures. */
+            runPaperStructures?: components["schemas"]["QaPaperStructure"][] | null;
+        };
+        QaPaperStructure: {
+            /** @description Layers 1..7; 1..N required, N+1..7 empty. */
+            paperTypes?: string[];
+            /** @description Layers 1..7; 1..N required, N+1..7 empty. */
+            basisWeights?: string[];
         };
         /** @description Per quotation line — RND-01, RND-02, RND-11, RND-05. */
         RndLineItemData: {
@@ -1585,14 +1562,25 @@ export interface components {
          *       "qaLineData": [
          *         {
          *           "lineNumber": 1,
-         *           "qualityAssessmentResult": "Đạt",
-         *           "burstStandard": "≥ 800 kPa",
-         *           "compressionStandard": "≥ 4000 N",
-         *           "weightLimitStandard": "≤ 15 kg",
-         *           "kcgStandard": "Đạt Tiger spec",
-         *           "kcgQaSxProposal1": "Đề xuất 1",
-         *           "kcgQaSxProposal2": "Đề xuất 2",
-         *           "kcgQaSxProposal3": null
+         *           "runBurstStandard": "≥ 800 kPa",
+         *           "runCompressionStandard": "≥ 4000 N",
+         *           "runWeightLimitStandard": "≤ 15 kg",
+         *           "runMoistureResistance": "Chống thấm 2 mặt",
+         *           "runMoistureResistanceTc": 140,
+         *           "runPaperStructures": [
+         *             {
+         *               "paperTypes": [
+         *                 "K",
+         *                 "M",
+         *                 "K"
+         *               ],
+         *               "basisWeights": [
+         *                 "150",
+         *                 "110",
+         *                 "150"
+         *               ]
+         *             }
+         *           ]
          *         }
          *       ]
          *     }
@@ -1687,7 +1675,8 @@ export interface components {
             updatedAt?: string | null;
         };
         /**
-         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`.
+         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. `qa` stays in the enum for old rows only:
+         *     confirm and presign for `qa` return 403 for every role (QUO-06).
          * @enum {string}
          */
         AttachmentSection: "sales" | "qa" | "rnd" | "executor_intake" | "executor_consolidation";

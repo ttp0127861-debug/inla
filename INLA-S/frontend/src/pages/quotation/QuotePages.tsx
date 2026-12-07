@@ -48,6 +48,8 @@ import {
 import {
   clearQuotationLineQaCache,
   fetchQuotationLineQaCached,
+  peekQuotationLineQa,
+  primeQuotationLineQaCache,
   serverSupportsPerLineQaFetch,
   shouldAttemptPerLineQaFetch,
 } from "../../lib/quotationLineQaCache";
@@ -63,9 +65,15 @@ import {
   QA_BURST_COMPRESSION_UNIT,
   QA_COMPRESSION_UNIT,
   QA_EDGE_CRUSH_UNIT,
+  QA_MOISTURE_TC_UNIT,
+  QA_SLIP_ANGLE_UNIT,
   QA_WEIGHT_UNIT,
   QaMetricSalesField,
 } from "./QaMetricSalesField";
+import { QaSalesField } from "./qaRndFieldChrome";
+import { FieldSalesInfoButton } from "../../components/ui/FieldSalesInfoButton";
+import { MOISTURE_RESISTANCE_NONE, MOISTURE_RESISTANCE_OPTIONS } from "../../lib/bm02ProductionOptions";
+import { salesReferenceForPaperStructures } from "../../lib/qaSalesFieldReference";
 import { RndFluteKindField } from "./RndFluteKindField";
 import { PalletDiagramBlock } from "./PalletDiagramBlock";
 import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, qaRndNestedSectionToggleClass } from "./quoteQaShared";
@@ -94,10 +102,15 @@ import {
   emptyRunPaperStructure,
   buildQaLineState,
   buildQaLinePayloadForLine,
+  buildQaSavedSignatures,
+  composeQaLinePayload,
+  qaSavedLinePayload,
+  qaLineSignature,
+  qaLayerCount,
+  QA_MAX_PAPER_STRUCTURES,
   buildRndLineState,
   rndLineCostsByLine,
   qaLineItemNeedsSalesEnrichment,
-  mergeQaLinePayloadFromPerLineGet,
   mergeRndLinePayloadFromPerLineGet,
   qaDataFromLinePayloads,
   qaLinePayloadToApiRow,
@@ -352,12 +365,15 @@ function RoleActionBar({
   onSave,
   onComplete,
   canSave,
+  saveVisible = canSave,
   canComplete,
   pending,
 }: {
   onSave: () => void;
   onComplete: () => void;
   canSave: boolean;
+  /** Hiện nút Lưu (tắt khi `!canSave`). Mặc định chỉ hiện khi lưu được. */
+  saveVisible?: boolean;
   canComplete: boolean;
   pending: boolean;
 }) {
@@ -368,8 +384,8 @@ function RoleActionBar({
           Hoàn thành
         </Button>
       ) : null}
-      {canSave ? (
-        <Button disabled={pending} onClick={onSave}>
+      {saveVisible ? (
+        <Button disabled={pending || !canSave} onClick={onSave}>
           Lưu
         </Button>
       ) : null}
@@ -379,15 +395,24 @@ function RoleActionBar({
 
 function QaRunPaperStructures({
   sets,
+  layerCount,
+  salesReference,
   disabled,
   onChange,
 }: {
   sets: QaRunPaperStructure[];
+  /** N của dòng Sales; form hiện N cột lớp (mặc định 7 khi chưa có N hợp lệ). */
+  layerCount: number | null;
+  /** Kết cấu khách yêu cầu (`paperStructure1..N`), cùng nội dung cho mọi ⓘ. */
+  salesReference: string;
   disabled: boolean;
   onChange: (next: QaRunPaperStructure[]) => void;
 }) {
   const { user } = useAuth();
   const canAdd = canAddQaPaperStructure(user);
+  const layers = qaLayerCount(layerCount) ?? 7;
+  const atMax = sets.length >= QA_MAX_PAPER_STRUCTURES;
+  const gridStyle = { gridTemplateColumns: `repeat(${layers}, minmax(0, 1fr))` };
   const updateSet = (setIndex: number, patch: Partial<QaRunPaperStructure>) => {
     onChange(sets.map((item, index) => (index === setIndex ? { ...item, ...patch } : item)));
   };
@@ -396,7 +421,10 @@ function QaRunPaperStructures({
       {sets.map((set, setIndex) => (
         <div key={setIndex} className="form-stack">
           <div className="flex items-center justify-between gap-3">
-            <p className={`text-left ${qaRndFakeLinkLabelClass}`}>Kết cấu giấy {setIndex + 1}</p>
+            <p className={`inline-flex items-center gap-1 text-left ${qaRndFakeLinkLabelClass}`}>
+              Kết cấu giấy {setIndex + 1}
+              <FieldSalesInfoButton fieldLabel={`Kết cấu giấy ${setIndex + 1}`} salesValue={salesReference} />
+            </p>
             {!disabled && sets.length > 1 ? (
               <button
                 type="button"
@@ -408,8 +436,8 @@ function QaRunPaperStructures({
               </button>
             ) : null}
           </div>
-          <div className="form-grid form-grid--tight grid-cols-7 items-center">
-            {set.paperTypes.map((value, index) => (
+          <div className="form-grid form-grid--tight items-center" style={gridStyle}>
+            {set.paperTypes.slice(0, layers).map((value, index) => (
               <EditableOrViewField
                 key={`type-${index}`}
                 viewOnly={disabled}
@@ -417,12 +445,13 @@ function QaRunPaperStructures({
                 labelOnHover={false}
                 icon={qaIcons.paper}
                 value={value}
+                requiredInside
                 onChange={(next) => updateSet(setIndex, { paperTypes: set.paperTypes.map((item, layer) => (layer === index ? next : item)) })}
               />
             ))}
           </div>
-          <div className="form-grid form-grid--tight grid-cols-7 items-center">
-            {set.basisWeights.map((value, index) => (
+          <div className="form-grid form-grid--tight items-center" style={gridStyle}>
+            {set.basisWeights.slice(0, layers).map((value, index) => (
               <EditableOrViewField
                 key={`weight-${index}`}
                 viewOnly={disabled}
@@ -430,6 +459,7 @@ function QaRunPaperStructures({
                 labelOnHover={false}
                 icon={qaIcons.flute}
                 value={value}
+                requiredInside
                 onChange={(next) => updateSet(setIndex, { basisWeights: set.basisWeights.map((item, layer) => (layer === index ? next : item)) })}
               />
             ))}
@@ -437,12 +467,12 @@ function QaRunPaperStructures({
         </div>
       ))}
       {canAdd ? (
-        <HoverTooltip title="Thêm kết cấu giấy">
+        <HoverTooltip title={atMax ? `Tối đa ${QA_MAX_PAPER_STRUCTURES} kết cấu giấy` : "Thêm kết cấu giấy"}>
           <button
             type="button"
             className="print-hide inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Thêm kết cấu giấy"
-            disabled={disabled}
+            disabled={disabled || atMax}
             onClick={() => onChange([...sets, emptyRunPaperStructure()])}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden>
@@ -539,8 +569,81 @@ function QaLineFieldsBody({
                 value={row.runEdgeCrushStandard}
                 onChange={(v) => onPatch({ runEdgeCrushStandard: v })}
               />
+              <QaMetricSalesField
+                fieldKey="runEdgeCrushStandard"
+                salesInfo={false}
+                viewOnly={disabled}
+                label="Góc trượt"
+                icon={qaIcons.angle}
+                unitSuffix={QA_SLIP_ANGLE_UNIT}
+                value={row.runSlipAngleStandard}
+                onChange={(v) => onPatch({ runSlipAngleStandard: v })}
+              />
+              <QaSalesField
+                fieldKey="runMoistureResistance"
+                sales={sales}
+                line={line}
+                viewOnly={disabled}
+                label="Chống thấm"
+                icon={qaIcons.water}
+                as="select"
+                options={[...MOISTURE_RESISTANCE_OPTIONS]}
+                required
+                requiredInside
+                labelOnHover={false}
+                value={row.runMoistureResistance}
+                onChange={(v) =>
+                  onPatch(v === MOISTURE_RESISTANCE_NONE ? { runMoistureResistance: v, runMoistureResistanceTc: "" } : { runMoistureResistance: v })
+                }
+              />
+              {row.runMoistureResistance === MOISTURE_RESISTANCE_NONE ? (
+                <QaMetricSalesField
+                  fieldKey="runMoistureResistance"
+                  sales={sales}
+                  line={line}
+                  viewOnly
+                  label="TC chống thấm"
+                  icon={qaIcons.water}
+                  unitSuffix={QA_MOISTURE_TC_UNIT}
+                  salesUnitSuffix=""
+                  value=""
+                />
+              ) : (
+                <QaMetricSalesField
+                  fieldKey="runMoistureResistance"
+                  sales={sales}
+                  line={line}
+                  viewOnly={disabled}
+                  label="TC chống thấm"
+                  icon={qaIcons.water}
+                  required
+                  requiredInside
+                  unitSuffix={QA_MOISTURE_TC_UNIT}
+                  salesUnitSuffix=""
+                  value={row.runMoistureResistanceTc}
+                  onChange={(v) => onPatch({ runMoistureResistanceTc: v })}
+                />
+              )}
             </div>
-            <QaRunPaperStructures sets={row.runPaperStructures} disabled={disabled} onChange={(next) => onPatch({ runPaperStructures: next })} />
+            <QaSalesField
+              fieldKey="runQaNote"
+              sales={sales}
+              line={line}
+              viewOnly={disabled}
+              label="Ghi chú"
+              as="textarea"
+              rows={3}
+              icon={qaIcons.note}
+              value={row.runQaNote}
+              onChange={(v) => onPatch({ runQaNote: v })}
+            />
+            <QaRunPaperStructures
+              sets={row.runPaperStructures}
+              layerCount={row.layerCount}
+              salesReference={salesReferenceForPaperStructures(sales, row.layerCount ?? line?.layerCount)}
+              disabled={disabled}
+              onChange={(next) => onPatch({ runPaperStructures: next })}
+            />
           </div>
         ) : null}
       </div>
@@ -1125,14 +1228,19 @@ function QuoteQaPageBody() {
   const detail = useQuotationDetail();
   const { user } = useAuth();
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
-  const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() => buildQaLineState(detail));
+  const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() =>
+    buildQaLineState(detail, (n) => peekQuotationLineQa(code, n)),
+  );
+  // Chữ ký dữ liệu QA đã lưu theo dòng (chỉ dòng đã biết dữ liệu server). Dirty = form khác bản đã lưu.
+  const [qaSavedSignatures, setQaSavedSignatures] = useState<Record<number, string>>(() =>
+    buildQaSavedSignatures(detail, (n) => peekQuotationLineQa(code, n)),
+  );
   const [rndLineRows, setRndLineRows] = useState<RndLinePayload[]>(() => buildRndLineState(detail));
   // Biên bản nạp khi mở nội dung R&D (loadDevelopmentMinutes); lúc mount luôn là null.
   const [minutes, setMinutes] = useState<DevelopmentMinutes | null>(null);
   const [minutesReady, setMinutesReady] = useState(false);
   const [expandedLines, setExpandedLines] = useState<Set<number>>(() => new Set());
   const [salesByLine, setSalesByLine] = useState<Record<number, QuotationLineItemSales>>({});
-  const [dirtyQaLines, setDirtyQaLines] = useState<Set<number>>(() => new Set());
   const [dirtyRndLines, setDirtyRndLines] = useState<Set<number>>(() => new Set());
   const developmentMinutesLoadCodeRef = useRef<string | null>(null);
   const prevQuotationCodeRef = useRef<string | null>(null);
@@ -1146,7 +1254,7 @@ function QuoteQaPageBody() {
     setStateForCode(code);
     setExpandedLines(new Set());
     setSalesByLine({});
-    setDirtyQaLines(new Set());
+    setQaSavedSignatures({});
     setDirtyRndLines(new Set());
     setPrintLineNumber(null);
     setPrintKind(null);
@@ -1167,11 +1275,11 @@ function QuoteQaPageBody() {
 
   const applyQaRowFromDetail = useCallback(
     (lineNumber: number, lineForQa: import("../../api/quotations").LineItem) => {
-      const row = buildQaLinePayloadForLine(detail, lineNumber, lineForQa);
+      const row = buildQaLinePayloadForLine(detail, lineNumber, lineForQa, peekQuotationLineQa(code, lineNumber));
       if (!row) return;
       setQaLineRows((prev) => patchQaLine(prev, lineNumber, row));
     },
-    [detail],
+    [code, detail],
   );
 
   const ensureQaLineHydrated = useCallback(
@@ -1234,11 +1342,20 @@ function QuoteQaPageBody() {
       if (qaRow && shouldAttemptPerLineQaFetch()) {
         try {
           const api = await fetchQuotationLineQaCached(code, lineNumber);
-          setQaLineRows((prev) => {
-            const row = prev.find((r) => r.lineNumber === lineNumber);
-            if (!row) return prev;
-            return patchQaLine(prev, lineNumber, mergeQaLinePayloadFromPerLineGet(row, api));
-          });
+          const base = resolvedLineItems(detail).find((l) => l.lineNumber === lineNumber);
+          if (base) {
+            const sales = peekQuotationLineSales(code, lineNumber);
+            const lineForQa = sales ? mergeSalesDetailIntoLineItem(base, sales) : base;
+            setQaLineRows((prev) =>
+              prev.some((r) => r.lineNumber === lineNumber)
+                ? patchQaLine(prev, lineNumber, composeQaLinePayload(lineForQa, api))
+                : prev,
+            );
+            setQaSavedSignatures((prev) => ({
+              ...prev,
+              [lineNumber]: qaLineSignature(qaSavedLinePayload(lineForQa, api)),
+            }));
+          }
         } catch {
           /* bulk fallback */
         }
@@ -1256,7 +1373,7 @@ function QuoteQaPageBody() {
         }
       }
     },
-    [code, qaLineRows, rndLineRows],
+    [code, detail, qaLineRows, rndLineRows],
   );
 
   const hydrateLineOnExpand = useCallback(
@@ -1297,7 +1414,8 @@ function QuoteQaPageBody() {
   const [lineRowsForDetail, setLineRowsForDetail] = useState(detail);
   if (lineRowsForDetail !== detail) {
     setLineRowsForDetail(detail);
-    setQaLineRows(buildQaLineState(detail));
+    setQaLineRows(buildQaLineState(detail, (n) => peekQuotationLineQa(code, n)));
+    setQaSavedSignatures(buildQaSavedSignatures(detail, (n) => peekQuotationLineQa(code, n)));
     setRndLineRows(buildRndLineState(detail));
   }
 
@@ -1336,13 +1454,25 @@ function QuoteQaPageBody() {
       return kept;
     };
     setExpandedLines(prune);
-    setDirtyQaLines(prune);
     setDirtyRndLines(prune);
   }
 
   // Form QA hợp lệ: R&D cũng cần điều này để hoàn thành, kể cả khi form QA đang khóa với R&D.
   const qaFormValid = validateQaLines(qaLineRows).length === 0;
-  const canPersistQa = canEditQa && (qaPersistOk || serverSupportsPerLineQaFetch()) && qaFormValid;
+  // Dòng QA khác bản đã lưu (kể cả do prefill). Sửa về đúng giá trị cũ → hết dirty.
+  const dirtyQaLines = qaLineRows
+    .filter((row) => {
+      const saved = qaSavedSignatures[row.lineNumber];
+      return saved !== undefined && qaLineSignature(row) !== saved;
+    })
+    .map((row) => row.lineNumber);
+  const dirtyQaRows = qaLineRows.filter((row) => dirtyQaLines.includes(row.lineNumber));
+  // QA chỉ lưu khi có dòng khác bản đã lưu và mọi dòng đó qua luật QA (cùng luật backend).
+  const canPersistQa =
+    canEditQa &&
+    (qaPersistOk || serverSupportsPerLineQaFetch()) &&
+    dirtyQaLines.length > 0 &&
+    validateQaLines(dirtyQaRows).length === 0;
   const canPersistRnd =
     canEditRnd &&
     (rndPersistOk || serverSupportsPerLineRndFetch()) &&
@@ -1372,19 +1502,19 @@ function QuoteQaPageBody() {
   const persistQaAndRnd = async (): Promise<typeof detail> => {
     let next = detail;
     if (canPersistQa) {
-      if (serverSupportsPerLineQaFetch() && dirtyQaLines.size > 0) {
+      if (serverSupportsPerLineQaFetch()) {
         const targets = [...dirtyQaLines];
         for (let index = 0; index < targets.length; index += 4) {
           const batch = targets.slice(index, index + 4);
           await Promise.all(
-            batch.map((lineNumber) => {
+            batch.map(async (lineNumber) => {
               const row = qaLineRows.find((r) => r.lineNumber === lineNumber);
-              if (!row) return Promise.resolve();
-              return putQuotationLineItemQa(code, lineNumber, qaLinePayloadToApiRow(row));
+              if (!row) return;
+              const saved = await putQuotationLineItemQa(code, lineNumber, qaLinePayloadToApiRow(row));
+              primeQuotationLineQaCache(code, lineNumber, saved);
             }),
           );
         }
-        setDirtyQaLines(new Set());
         next = await getQuotation(code);
       } else {
         next = await updateQaData(code, qaDataFromLinePayloads(qaLineRows));
@@ -1536,10 +1666,7 @@ function QuoteQaPageBody() {
                       <QaLineFieldsBody
                         row={row}
                         disabled={!qaFormEditable}
-                        onPatch={(patch) => {
-                          setDirtyQaLines((prev) => new Set(prev).add(line.lineNumber));
-                          setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch));
-                        }}
+                        onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
                         showPrintTitle={qaShowPrintTitle}
                         forceOpen={qaForceOpen}
                         sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
@@ -1577,6 +1704,8 @@ function QuoteQaPageBody() {
         onSave={() => void save()}
         onComplete={() => void complete()}
         canSave={canPersistQa || canPersistRnd || canSaveMinutes}
+        // QA: nút Lưu luôn hiện khi được sửa, chỉ bật khi form khác bản đã lưu và hợp lệ.
+        saveVisible={canPersistQa || canPersistRnd || canSaveMinutes || (canEditQa && qaFormEditable)}
         canComplete={canCompleteRnd}
         pending={pending}
       />
@@ -1826,23 +1955,22 @@ function QuoteApprovalPageBody() {
   );
 }
 
-type UploadSection = "qa" | "rnd" | "executor_consolidation" | "sales";
+// QUO-06: QA không upload và không xem file; section `qa` cũ không hiển thị ở đâu cả (dữ liệu cũ vẫn giữ).
+type UploadSection = "rnd" | "executor_consolidation" | "sales";
 
 const UPLOAD_SECTION_OPTIONS: { value: UploadSection; label: string }[] = [
   { value: "sales", label: "Sales" },
-  { value: "qa", label: "QA" },
   { value: "rnd", label: "R&D" },
   { value: "executor_consolidation", label: "Tổng hợp" },
 ];
 
 function uploadSectionsForRole(role: string | undefined): { value: UploadSection; label: string }[] {
-  if (role === "QA") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "qa");
+  if (role === "QA") return [];
   if (role === "R&D") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "rnd");
   return UPLOAD_SECTION_OPTIONS;
 }
 
 function defaultUploadSection(role: string | undefined): UploadSection {
-  if (role === "QA") return "qa";
   if (role === "R&D") return "rnd";
   return "sales";
 }
@@ -1874,7 +2002,7 @@ function QuoteFilesPageBody() {
     [detail.lineItems],
   );
 
-  const canUpload = user && !isAdmin(user.groups);
+  const canUpload = user && !isAdmin(user.groups) && sectionOptions.length > 0;
 
   const reloadFiles = () => {
     setLoading(true);
@@ -1886,7 +2014,7 @@ function QuoteFilesPageBody() {
     }
     listAttachments(code, { cycleId })
       .then((result) => {
-        setAttachments(result.attachments.filter((a) => !a.deletedAt));
+        setAttachments(result.attachments.filter((a) => !a.deletedAt && a.section !== "qa"));
         setLoading(false);
       })
       .catch((loadError: unknown) => {

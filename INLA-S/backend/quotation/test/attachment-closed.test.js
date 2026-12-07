@@ -54,7 +54,6 @@ for (const status of ["approved", "rejected", "cancelled"]) {
 
 for (const [status, section, role] of [
   ["draft", "sales", "SALES"],
-  ["qa_rnd_review", "qa", "QA"],
   ["qa_rnd_review", "rnd", "R&D"],
 ]) {
   test(`confirmUpload: vẫn tạo mới khi ${status}, section ${section}, role ${role}`, async () => {
@@ -69,5 +68,15 @@ for (const [status, section, role] of [
     const res = await softDeleteAttachment(principal("u@x.vn", role), rowFor(status), `1:${section}:a.png`);
     assert.deepEqual(res, { ok: true });
     assert.equal(state.writes, 1);
+  });
+}
+
+// QUO-06: QA không còn upload file. Section `qa` → 403 với mọi role, không ghi.
+for (const role of ["QA", "R&D", "SALES", "EXECUTOR", "ADMIN"]) {
+  test(`confirmUpload: section qa → 403 cho ${role}`, async () => {
+    state.writes = 0;
+    const res = await confirmUpload(principal("u@x.vn", role), rowFor("qa_rnd_review"), bodyFor("qa"));
+    assert.equal(res.statusCode, 403);
+    assert.equal(state.writes, 0);
   });
 }

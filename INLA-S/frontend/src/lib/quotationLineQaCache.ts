@@ -53,6 +53,11 @@ export function fetchQuotationLineQaCached(quotationCode: string, lineNumber: nu
   return pending;
 }
 
+/** Sau PUT thành công: cache = dữ liệu server vừa trả, để form dựng lại đúng bản đã lưu. */
+export function primeQuotationLineQaCache(quotationCode: string, lineNumber: number, row: QaLineDataRow): void {
+  qaCache.set(cacheKey(quotationCode, lineNumber), row);
+}
+
 export function clearQuotationLineQaCache(quotationCode?: string): void {
   if (!quotationCode) {
     qaCache.clear();
