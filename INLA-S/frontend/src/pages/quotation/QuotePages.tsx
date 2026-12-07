@@ -1178,6 +1178,7 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
       <div className="print-hide">
         <AttachmentUploadWizard
           currentCount={files.length}
+          maxFiles={maxFiles}
           disabled={!canUpload || uploading}
           uploading={uploading}
           onFilesAccepted={(picked) => void uploadFiles(picked)}
@@ -1191,7 +1192,11 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
       {files.length > 0 ? (
         <ul className="mt-3 space-y-2">
           {files.map((file) => (
-            <li key={file.id} className="flex items-center justify-between rounded border px-3 py-2 text-sm">
+            <li
+              key={file.id}
+              className="flex items-center justify-between rounded border px-3 py-2 text-sm"
+              data-testid={`rnd-file-${lineNumber}`}
+            >
               <div>
                 <p className="font-semibold">{file.fileName}</p>
                 <p className="text-xs text-[var(--color-text-muted)]">
@@ -1199,7 +1204,12 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
                 </p>
               </div>
               {canUpload ? (
-                <button type="button" className="print-hide cursor-pointer text-[var(--color-action-primary)]" onClick={() => void onDelete(file.id)}>
+                <button
+                  type="button"
+                  className="print-hide cursor-pointer text-[var(--color-action-primary)]"
+                  data-testid={`rnd-file-delete-${lineNumber}`}
+                  onClick={() => void onDelete(file.id)}
+                >
                   Xóa
                 </button>
               ) : null}

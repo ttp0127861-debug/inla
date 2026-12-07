@@ -289,6 +289,10 @@ describe("form R&D (QUO-06/07)", () => {
     await openRnd();
     await waitFor(() => expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("ban-ve.pdf"));
     expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("(1/10)");
+    // Khung tải lên dùng giới hạn R&D 10 tệp, không phải 5 mặc định.
+    expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("Tối đa 10 files");
+    expect(screen.getAllByTestId("rnd-file-1")).toHaveLength(1);
+    expect(screen.getByTestId("rnd-file-delete-1")).toBeInTheDocument();
     expect(state.getRnd).toHaveBeenCalledTimes(1);
     expect(state.listAttachments).not.toHaveBeenCalled();
   });
