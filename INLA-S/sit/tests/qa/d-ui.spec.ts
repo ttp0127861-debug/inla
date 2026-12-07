@@ -30,12 +30,17 @@ async function openQaPage(page: Page, code: string): Promise<void> {
   await expect(page.getByTestId("qa-line-1")).toBeVisible({ timeout: 30_000 });
 }
 
-/** Mở dòng `n` và phần «Phân tích QA»; chờ form của dòng hiện. */
+/**
+ * Mở dòng `n` và phần «Phân tích QA»; chờ dữ liệu dòng tải xong (Sales + QA). Trong lúc tải body có `aria-busy`
+ * và chỉ có shimmer, không ô nhập — gõ trước khi tải xong là không thể, nên chờ `aria-busy` hết là đủ, không chờ giờ.
+ */
 async function openLine(page: Page, n: number): Promise<Locator> {
   await page.getByTestId(`qa-line-${n}`).getByRole("button", { name: `Mở rộng dòng ${n}` }).click();
   const body = page.getByTestId(`qa-line-body-${n}`);
   await expect(body).toBeVisible();
   await page.getByTestId(`qa-analysis-toggle-${n}`).click();
+  await expect(body, `dòng ${n} tải xong`).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+  await expect(page.getByTestId(`qa-line-error-${n}`), `dòng ${n} không lỗi tải`).toHaveCount(0);
   await expect(page.getByTestId(`qa-field-runBurstStandard-${n}`)).toBeVisible();
   return body;
 }
@@ -248,6 +253,47 @@ test.describe("QA-D. Form QA trên UI", () => {
       const api = await readQa(qa.page, code, 1);
       expect(api.runMoistureResistance).toBe(MOISTURE_NONE);
       expect(api.runMoistureResistanceTc ?? null).toBeNull();
+    } finally {
+      await qa.close();
+    }
+  });
+
+  test("QA-D10 dòng đang tải (giữ GET QA): shimmer, không ô nhập, ⓘ chưa bấm được; về xong mới sửa → Lưu bật", async ({ browser, tracked }) => {
+    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D10`, [3]);
+    const qa = await pageAs(browser, "qa");
+    try {
+      await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 3)]));
+      // Giữ GET QA của dòng 1 tới khi test thả: trạng thái «đang tải» kéo dài bao lâu cũng được, không phụ thuộc mạng.
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let held!: () => void;
+      const requested = new Promise<void>((resolve) => (held = resolve));
+      await qa.page.route(`**/quotations/${code}/line-items/1/qa`, async (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        held();
+        await gate;
+        await route.continue();
+      });
+      await openQaPage(qa.page, code);
+      await qa.page.getByTestId("qa-line-1").getByRole("button", { name: "Mở rộng dòng 1" }).click();
+      await requested;
+      const body = qa.page.getByTestId("qa-line-body-1");
+      await qa.page.getByTestId("qa-analysis-toggle-1").click();
+      await expect(body).toHaveAttribute("aria-busy", "true");
+      await expect(body.locator("input, select, textarea"), "đang tải: không ô nhập").toHaveCount(0);
+      await expect(qa.page.getByTestId("qa-paper-info-1-1"), "ⓘ hiện ngay").toBeVisible();
+      await expect(qa.page.getByTestId("qa-paper-info-1-1"), "ⓘ chưa bấm được").toBeDisabled();
+      await expect(qa.page.getByTestId("qa-save")).toBeDisabled();
+
+      release();
+      await expect(body).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+      await expect(input(qa.page, "runSlipAngleStandard", 1)).toHaveValue("Q góc 1");
+      await expect(qa.page.getByTestId("qa-paper-info-1-1")).toBeEnabled();
+      await input(qa.page, "runSlipAngleStandard", 1).fill("D10 góc");
+      await expect(qa.page.getByTestId("qa-save"), "sửa sau khi tải → dirty").toBeEnabled();
+      const sent = await saveAndWait(qa.page);
+      expect(lineFlags(sent)).toEqual([[1, true]]);
+      expect((await readQa(qa.page, code, 1)).runSlipAngleStandard).toBe("D10 góc");
     } finally {
       await qa.close();
     }
