@@ -2,7 +2,7 @@ name: SIT
 
 # SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy.
 # Chạy tay (workflow_dispatch) cho các case bị ảnh hưởng khi sửa; full suite chạy theo lịch mỗi tuần (schedule bên dưới).
-# Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit). Tick nhiều ô để chạy nhiều bộ.
+# Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit), QA (project qa). Mọi ô mặc định tắt: tick đúng bộ cần chạy, tick nhiều ô để chạy nhiều bộ.
 # Tài khoản (email) ở INLA-S/sit/env/dev/.accounts (đã commit). Cần secret SIT_USER_PWD: mật khẩu dùng chung của các tài khoản test.*.
 # Mỗi test tự xóa nháp nó tạo (Lưu nháp) hoặc ADMIN cancel báo giá đã gửi (sale-submit), nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
 # sale-submit để lại khoảng 40 báo giá cancelled mỗi lần chạy trên dev và cần tài khoản test.sales2 (nhóm SALES) cho các case Sales thứ hai.
@@ -16,7 +16,7 @@ on:
       suite_draft:
         description: 'Bộ test Lưu nháp (project draft)'
         type: boolean
-        default: true
+        default: false
       suite_sale_submit:
         description: 'Bộ test sale-submit: Sales gửi báo giá bằng nút Lưu & xử lý (project sale-submit)'
         type: boolean

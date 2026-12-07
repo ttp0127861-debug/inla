@@ -58,7 +58,7 @@ Project `ux` (`tests/ux/capture.spec.ts`) không kiểm đúng sai mà chụp c�
 
 ## Chạy trên GitHub Actions
 
-Workflow **SIT** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow). Chọn bộ test bằng ô tick `suite_draft` (mặc định bật) và `suite_sale_submit`; tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
+Workflow **SIT** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow). Chọn bộ test bằng ô tick `suite_draft`, `suite_sale_submit` và `suite_qa` (mọi ô mặc định tắt); tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
 
 - Secret `SIT_USER_PWD`: mật khẩu dùng chung của các tài khoản `test.*`.
 - Input: `base_url`, `grep` (regex tên test), `grep_invert` (vd. `@gap`), `customer_query`.
