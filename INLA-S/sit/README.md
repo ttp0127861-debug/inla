@@ -20,9 +20,10 @@ cd INLA-S/sit
 npm ci
 npx playwright install chromium
 export SIT_USER_PWD='<mật khẩu dùng chung>'   # PowerShell: $env:SIT_USER_PWD = '...'
-npx playwright test                 # tất cả các bộ (draft và sale-submit)
+npx playwright test                 # tất cả các bộ (draft, sale-submit, qa, ux)
 npx playwright test --project draft        # chỉ Lưu nháp
 npx playwright test --project sale-submit  # chỉ sale-submit
+npx playwright test --project qa           # chỉ QA lưu tiêu chuẩn kỹ thuật
 npx playwright test --grep "A2|F1"  # một số case
 npx playwright test --grep @role    # ma trận quyền theo role
 npx playwright test --grep-invert @gap  # bỏ case đang chờ sửa lệch rule/đặc tả
@@ -30,7 +31,7 @@ npx playwright show-report          # xem báo cáo HTML
 npm run ux                          # chụp màn hình cho Claude UX Scan, ra ux-shots/
 ```
 
-`npm test` chỉ chạy hai bộ SIT. `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
+`npm test` chạy ba bộ SIT (draft, sale-submit, qa). `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
 
 Biến môi trường (đều tùy chọn):
 
@@ -58,7 +59,7 @@ Project `ux` (`tests/ux/capture.spec.ts`) không kiểm đúng sai mà chụp c�
 
 ## Chạy trên GitHub Actions
 
-Workflow **SIT** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow). Chọn bộ test bằng ô tick `suite_draft`, `suite_sale_submit` và `suite_qa` (mọi ô mặc định tắt); tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
+Workflow **SIT** (`.github/workflows/sit.yml`) chạy theo lịch mỗi tuần (02:17 sáng thứ 6 giờ Việt Nam, cả ba bộ draft, sale-submit, qa, không bỏ `@gap`) hoặc chạy tay (Run workflow). Khi chạy tay, chọn bộ test bằng ô tick `suite_draft`, `suite_sale_submit` và `suite_qa` (mọi ô mặc định tắt); tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
 
 - Secret `SIT_USER_PWD`: mật khẩu dùng chung của các tài khoản `test.*`.
 - Input: `base_url`, `grep` (regex tên test), `grep_invert` (vd. `@gap`), `customer_query`.
@@ -172,3 +173,22 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 **Rule lưu nháp (quyết định 2026-12-05):** không rule nào chặn lưu nháp (độ đầy đủ, nghiệp vụ, khoảng giá trị, độ dài, cặp cờ, bắt có dòng). Ngoại lệ duy nhất: khách + liên hệ. Giữ vì là giới hạn bảo mật/hợp đồng: quyền Sales và quan hệ Sales–khách, hình dạng body, UUID, `lineNumber` duy nhất, file đính kèm, tối đa 200 dòng, sai kiểu JSON → 400. Mọi rule giá trị chỉ áp khi submit.
 
 Hiện không có case `@gap` nào (cả hai bộ). Các case từng chờ sửa (SS-G `resubmit/submit` trên nháp NEW, SS-H1, SS-H7, SS-E paper, flute-layer, colors-range, multi-invalid, pallet-both, A8, H3b của bộ Lưu nháp) đã pass trên dev ngày 2026-12-07. Case mới kỳ vọng theo quyết định mà code chưa đáp ứng thì gắn `@gap` vào tên test và liệt kê ở đây; sửa xong thì gỡ tag và xóa khỏi danh sách.
+
+## qa: QA lưu tiêu chuẩn kỹ thuật (QUO-06)
+
+QA lưu tiêu chuẩn kỹ thuật cho mọi dòng bằng một `PUT /quotations/{code}/qa` (`QaSaveRequest` trong `backend/quotation/openapi.yaml`). Kiểm kết quả qua API đọc (`GET …/line-items/{n}/qa`, audit `GET /quotations/{code}/history`), không truy vấn DB. Bộ này không có case R&D. Helper ở `lib/qa.ts`.
+
+**Điều kiện chạy**
+- Dùng khách SIT «SIT sale-submit» như bộ sale-submit (`useSitCustomer`).
+- **Dữ liệu:** mỗi case nhóm A, B, D dựng một báo giá đã gửi (`qa_rnd_review`) qua API, 1–4 dòng 2/3/5/7 lớp tùy case (QA-A4 dùng nháp). Nhóm C dùng chung một báo giá 2 dòng và chạy tuần tự. Cuối case ADMIN `cancel`: mỗi lần chạy để lại khoảng 28 báo giá `cancelled` trên dev và tốn chừng ấy mã trong quota 999.
+- **Chọn ô trên form QA:** theo `data-testid` do frontend gắn (`qa-…`), không theo nhãn. Trước khi gõ, test chờ dòng tải xong (`aria-busy` của thân dòng hết) và không có lỗi tải `qa-line-error-{n}`. Không chờ theo thời gian.
+- Mỗi case tối đa 2 phút.
+
+| Nhóm | Nội dung |
+|---|---|
+| QA-A | Quyền: QA lưu `qa_rnd_review` → 200; role khác (kể cả ADMIN) → 403; không token → 401; nháp → 404; đã cancel → 409; presign section `qa` → 403 mọi role; QA start/complete task chung → 403 |
+| QA-B | Dữ liệu: lưu đủ field theo N lớp (2, 3, 5, 7), audit chỉ dòng đổi, ghi đè bộ giấy, 5 bộ đúng thứ tự, Không chống thấm → TC null, payload tối thiểu, field đã bỏ bị bỏ qua, `includesQaDetail` false/vắng, response = dữ liệu đã lưu |
+| QA-C | Validation: 31 body sai → 400 và không ghi (Bục, Nén, Chống thấm, TC, kết cấu giấy, số lớp, `lineNumber`, `lineItems`, `includesQaDetail`, atomic nhiều dòng) |
+| QA-D | Form QA trên UI: đúng field, N cột lớp giấy, prefill từ Sales, dirty và một PUT, lỗi trước khi lưu, giới hạn 5 bộ, Chống thấm, ⓘ Sales (QA sửa, R&D xem), role khác chỉ xem, dòng đang tải (giữ GET QA: shimmer, chưa có ô nhập, ⓘ chưa bấm được) |
+
+Hiện không có case `@gap` nào trong bộ qa.
