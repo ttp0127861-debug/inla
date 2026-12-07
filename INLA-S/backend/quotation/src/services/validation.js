@@ -595,11 +595,11 @@ function parseDevelopmentMinutesPayload(body) {
   return { meetingPlace, meetingDate, payload };
 }
 
+/** `PUT /quotations/{code}/qa`: body `{ lineItems: [...] }` (mọi dòng của báo giá). Không nhận `qaLineData`. */
 function parseQaPayload(body) {
-  if (!body || typeof body !== "object") throw invalid("body");
-  if (body.qaLineData === undefined) throw invalid("qaLineData");
-  if (!Array.isArray(body.qaLineData)) throw invalid("qaLineData");
-  return { qaLineData: body.qaLineData };
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
+  if (!Array.isArray(body.lineItems)) throw invalid("lineItems");
+  return { lineItems: body.lineItems };
 }
 
 function parseRndPayload(body) {
@@ -607,12 +607,6 @@ function parseRndPayload(body) {
   if (body.rndLineData === undefined) throw invalid("rndLineData");
   if (!Array.isArray(body.rndLineData)) throw invalid("rndLineData");
   return { rndLineData: body.rndLineData };
-}
-
-function parseQaLineItemBody(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
-  if (body.lineNumber === undefined) throw invalid("lineNumber");
-  return body;
 }
 
 function parseRndLineItemBody(body) {
@@ -659,7 +653,6 @@ module.exports = {
   parseConfirmAttachment,
   parseQaPayload,
   parseRndPayload,
-  parseQaLineItemBody,
   parseRndLineItemBody,
   parseDevelopmentMinutesPayload,
   parseExecutorIntake,

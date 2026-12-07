@@ -7,34 +7,54 @@ const { fetchQuotationRow } = require("./access");
 const {
   fetchLineNumbersOrdered,
   fetchLineLayerCounts,
-  assertQaLineDataForPut,
+  fetchQaLinesForQuotation,
+  assertQaSaveLineItems,
+  qaLineCompareKey,
   assertRndLineDataForPut,
 } = require("./qaRndLinePayload");
+const { parseQaPayload } = require("./validation");
 const { qaLineUpdateAssignments, qaLineUpdateParams } = require("./qaLineColumns");
 const { rndLineUpdateAssignments, rndLineUpdateParams } = require("./rndLineColumns");
 const { quotationCode } = require("../lib/quotationKey");
 const { assertRolePayloadEditable } = require("./rolePayloadGate");
 
-async function updateQa(event, row, data) {
+/**
+ * `PUT /quotations/{code}/qa` — QA lưu mọi dòng trong một lần (khuôn chung của các node workflow).
+ * Thứ tự: cổng trạng thái (409) → body (400) → tập dòng + luật dòng `includesQaDetail: true` (400) → ghi.
+ * Chỉ UPDATE dòng `true` có dữ liệu khác DB, mọi UPDATE trong một transaction. Người lưu sau thắng.
+ * Trả `{ lineItems }`: dữ liệu QA đã lưu của các dòng gửi `includesQaDetail: true`.
+ */
+async function updateQa(event, row, body) {
   const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
   if (gate) return gate;
+  const { lineItems } = parseQaPayload(body);
   const qc = quotationCode(row);
   const layerCounts = await fetchLineLayerCounts(qc);
-  const check = assertQaLineDataForPut(data.qaLineData, [...layerCounts.keys()], layerCounts);
+  const check = assertQaSaveLineItems(lineItems, layerCounts);
   if (check.statusCode) return check;
-  const { setSql } = qaLineUpdateAssignments(3);
-  await runWithRequestContext(event, (txn) =>
-    check.normalized.map((line) =>
-      txn.query(
-        `UPDATE quotation_line_items_qa SET
-           ${setSql},
-           updated_at = now()
-         WHERE quotation_code = $1 AND line_number = $2`,
-        [qc, line.lineNumber, ...qaLineUpdateParams(line)]
-      )
-    )
+  if (check.detailLines.length === 0) return { lineItems: [] };
+
+  const current = new Map((await fetchQaLinesForQuotation(qc)).map((l) => [l.lineNumber, l]));
+  const changed = check.detailLines.filter(
+    (line) => qaLineCompareKey(line) !== qaLineCompareKey(current.get(line.lineNumber))
   );
-  return buildQuotationDetail(await fetchQuotationRow(qc));
+  const { setSql } = qaLineUpdateAssignments(3);
+  if (changed.length) {
+    await runWithRequestContext(event, (txn) =>
+      changed.map((line) =>
+        txn.query(
+          `UPDATE quotation_line_items_qa SET
+             ${setSql},
+             updated_at = now()
+           WHERE quotation_code = $1 AND line_number = $2`,
+          [qc, line.lineNumber, ...qaLineUpdateParams(line)]
+        )
+      )
+    );
+  }
+  const sent = new Set(check.detailLines.map((l) => l.lineNumber));
+  const saved = changed.length ? await fetchQaLinesForQuotation(qc) : [...current.values()];
+  return { lineItems: saved.filter((l) => sent.has(l.lineNumber)) };
 }
 
 async function updateRnd(event, row, data) {

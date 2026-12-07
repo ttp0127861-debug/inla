@@ -13,11 +13,6 @@ export function peekQuotationLineQa(quotationCode: string, lineNumber: number): 
   return qaCache.get(cacheKey(quotationCode, lineNumber));
 }
 
-/** GET per-line đã thành công ít nhất một lần (dùng cho PUT per-line). */
-export function serverSupportsPerLineQaFetch(): boolean {
-  return perLineEndpointAvailable === true;
-}
-
 /** Chưa bị 404 — vẫn thử GET khi expand (trạng thái ban đầu = thử). */
 export function shouldAttemptPerLineQaFetch(): boolean {
   return perLineEndpointAvailable !== false;
@@ -53,7 +48,7 @@ export function fetchQuotationLineQaCached(quotationCode: string, lineNumber: nu
   return pending;
 }
 
-/** Sau PUT thành công: cache = dữ liệu server vừa trả, để form dựng lại đúng bản đã lưu. */
+/** Sau `PUT /quotations/{code}/qa` thành công: cache = dữ liệu server vừa trả, để form dựng lại đúng bản đã lưu. */
 export function primeQuotationLineQaCache(quotationCode: string, lineNumber: number, row: QaLineDataRow): void {
   qaCache.set(cacheKey(quotationCode, lineNumber), row);
 }

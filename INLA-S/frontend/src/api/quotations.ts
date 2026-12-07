@@ -168,6 +168,15 @@ export type QaLineDataRow = {
   runPaperStructures?: QaRunPaperStructure[] | null;
 };
 
+/** Một phần tử body `PUT /quotations/{code}/qa` (openapi `QaLineItemInput`). `false` → server giữ dữ liệu dòng. */
+export type QaSaveLineItem = QaLineDataRow & { includesQaDetail: boolean };
+
+/** Body `PUT /quotations/{code}/qa`: mọi dòng của báo giá, mỗi dòng một lần (openapi `QaSaveRequest`). */
+export type QaSaveRequest = { lineItems: QaSaveLineItem[] };
+
+/** Response `PUT /quotations/{code}/qa`: dữ liệu đã lưu của các dòng gửi `includesQaDetail: true`. */
+export type QaSaveResponse = { lineItems: QaLineDataRow[] };
+
 export type QaData = {
   /** When present (incl. empty array), GET contract supports line-scoped QA. */
   qaLineData?: QaLineDataRow[];
@@ -833,17 +842,6 @@ export function getQuotationLineItemQa(code: string, lineNumber: number): Promis
   return request<QaLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/qa`);
 }
 
-export function putQuotationLineItemQa(
-  code: string,
-  lineNumber: number,
-  body: QaLineDataRow,
-): Promise<QaLineDataRow> {
-  return request(`${quotationPath(code)}/line-items/${lineNumber}/qa`, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  });
-}
-
 export function getQuotationLineItemRnd(code: string, lineNumber: number): Promise<RndLineDataRow> {
   return request<RndLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/rnd`);
 }
@@ -913,7 +911,8 @@ export function completeTask(code: string, taskType: TaskType): Promise<Quotatio
   return request(`${quotationPath(code)}/tasks/${encodeURIComponent(taskType)}/complete`, { method: "POST" });
 }
 
-export function updateQaData(code: string, body: QaData): Promise<QuotationDetailResponse> {
+/** QA lưu mọi dòng trong một lần (route ghi QA duy nhất). */
+export function saveQuotationQa(code: string, body: QaSaveRequest): Promise<QaSaveResponse> {
   return request(`${quotationPath(code)}/qa`, { method: "PUT", body: JSON.stringify(body) });
 }
 

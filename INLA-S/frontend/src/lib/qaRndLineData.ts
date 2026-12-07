@@ -1,8 +1,8 @@
 import type {
   LineItem,
   QuotationDetailResponse,
-  QaData,
   QaLineDataRow,
+  QaSaveRequest,
   QaRunPaperStructure,
   RndData,
   RndLineDataRow,
@@ -448,8 +448,21 @@ export function qaLineSignature(row: QaLinePayload): string {
   return JSON.stringify(qaLinePayloadToApiRow(row));
 }
 
-export function qaDataFromLinePayloads(lines: QaLinePayload[]): QaData {
-  return { qaLineData: lines.map(qaLinePayloadToApiRow) };
+/**
+ * Body `PUT /quotations/{code}/qa`: mọi dòng của form, theo thứ tự dòng. Dòng trong `detailLineNumbers` (dirty)
+ * gửi `includesQaDetail: true` kèm đủ field; dòng còn lại (kể cả chưa mở) chỉ `{ lineNumber, includesQaDetail: false }`.
+ */
+export function qaSaveBody(lines: QaLinePayload[], detailLineNumbers: Iterable<number>): QaSaveRequest {
+  const detail = new Set(detailLineNumbers);
+  return {
+    lineItems: [...lines]
+      .sort((a, b) => a.lineNumber - b.lineNumber)
+      .map((row) =>
+        detail.has(row.lineNumber)
+          ? { ...qaLinePayloadToApiRow(row), includesQaDetail: true }
+          : { lineNumber: row.lineNumber, includesQaDetail: false },
+      ),
+  };
 }
 
 export function rndLinePayloadToApiRow(row: RndLinePayload): RndLineDataRow {

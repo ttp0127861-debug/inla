@@ -40,7 +40,6 @@ locals {
     get_quotation              = "GET /quotations/{code}"
     get_line_item_sales        = "GET /quotations/{code}/line-items/{lineNumber}/sales"
     get_line_item_qa           = "GET /quotations/{code}/line-items/{lineNumber}/qa"
-    put_line_item_qa           = "PUT /quotations/{code}/line-items/{lineNumber}/qa"
     get_line_item_rnd          = "GET /quotations/{code}/line-items/{lineNumber}/rnd"
     put_line_item_rnd          = "PUT /quotations/{code}/line-items/{lineNumber}/rnd"
     create_quotation           = "POST /quotations"

@@ -5,7 +5,6 @@ const { loadQuotationForRead } = require("../services/access");
 const payloadService = require("../services/payloads");
 const {
   parseQuotationCodeParam,
-  parseQaPayload,
   parseRndPayload,
   parseExecutorIntake,
   parseExecutorConsolidation,
@@ -18,7 +17,7 @@ async function putQa(event) {
   const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
-  const result = await payloadService.updateQa(event, loaded.row, parseQaPayload(readBody(event)));
+  const result = await payloadService.updateQa(event, loaded.row, readBody(event));
   if (result.statusCode) return result;
   return json(200, result);
 }

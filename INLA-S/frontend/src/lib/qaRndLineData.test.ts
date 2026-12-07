@@ -7,6 +7,7 @@ import {
   qaLinePayloadToApiRow,
   qaLineSignature,
   qaPaperStructureSummary,
+  qaSaveBody,
   qaSavedLinePayload,
   validateQaLines,
   type QaLinePayload,
@@ -91,6 +92,26 @@ describe("validateQaLines (cùng luật backend qaLineRules.js)", () => {
         }),
       ),
     ).toBeNull();
+  });
+});
+
+describe("qaSaveBody (PUT /quotations/{code}/qa)", () => {
+  it("gửi mọi dòng theo thứ tự; dòng dirty true kèm field, dòng khác chỉ lineNumber + false", () => {
+    const rows = [validRow({ lineNumber: 3 }), validRow({ lineNumber: 1, runBurstStandard: "9" }), validRow({ lineNumber: 2 })];
+    const body = qaSaveBody(rows, [1]);
+    expect(body.lineItems.map((l) => [l.lineNumber, l.includesQaDetail])).toEqual([
+      [1, true],
+      [2, false],
+      [3, false],
+    ]);
+    expect(body.lineItems[0]).toEqual({ ...qaLinePayloadToApiRow(rows[1]), includesQaDetail: true });
+    expect(body.lineItems[1]).toEqual({ lineNumber: 2, includesQaDetail: false });
+    expect(body).not.toHaveProperty("qaLineData");
+  });
+
+  it("không có dòng dirty → mọi dòng false", () => {
+    const body = qaSaveBody([validRow({ lineNumber: 1 })], []);
+    expect(body.lineItems).toEqual([{ lineNumber: 1, includesQaDetail: false }]);
   });
 });
 

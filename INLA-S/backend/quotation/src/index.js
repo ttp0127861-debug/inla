@@ -29,7 +29,6 @@ async function route(event) {
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/sales")
       return lineItems.getSales(event);
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/qa") return lineItems.getQa(event);
-    if (key === "PUT /quotations/{code}/line-items/{lineNumber}/qa") return lineItems.putQa(event);
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/rnd") return lineItems.getRnd(event);
     if (key === "PUT /quotations/{code}/line-items/{lineNumber}/rnd") return lineItems.putRnd(event);
     if (key === "PUT /quotations/{code}") return quotations.updateDraft(event);

@@ -120,8 +120,8 @@ test.describe("G. Quyền theo role trên nháp", () => {
     admin: [],
     accounting: [],
     qa: [
-      ["PUT", "/line-items/1/qa", {}],
-      ["PUT", "/qa", {}],
+      // QA chỉ còn một route ghi (PUT /qa, mọi dòng); body hợp lệ để case kiểm đúng việc chặn trên nháp.
+      ["PUT", "/qa", { lineItems: [{ lineNumber: 1, includesQaDetail: false }] }],
       ["POST", "/tasks/qa_rnd_review/start", {}],
     ],
     rnd: [

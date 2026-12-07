@@ -15,7 +15,7 @@ import {
   updateExecutorConsolidation,
   getDevelopmentMinutes,
   updateDevelopmentMinutes,
-  updateQaData,
+  saveQuotationQa,
   updateRndData,
   uploadAttachmentFile,
   deleteAttachment,
@@ -50,7 +50,6 @@ import {
   fetchQuotationLineQaCached,
   peekQuotationLineQa,
   primeQuotationLineQaCache,
-  serverSupportsPerLineQaFetch,
   shouldAttemptPerLineQaFetch,
 } from "../../lib/quotationLineQaCache";
 import {
@@ -79,7 +78,6 @@ import { PalletDiagramBlock } from "./PalletDiagramBlock";
 import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, qaRndNestedSectionToggleClass } from "./quoteQaShared";
 import { patchQaLine, patchRndLine, PRINT_TITLES } from "./quoteQaHelpers";
 import {
-  putQuotationLineItemQa,
   putQuotationLineItemRnd,
   type QuotationLineItemSales,
 } from "../../api/quotations";
@@ -112,13 +110,11 @@ import {
   rndLineCostsByLine,
   qaLineItemNeedsSalesEnrichment,
   mergeRndLinePayloadFromPerLineGet,
-  qaDataFromLinePayloads,
-  qaLinePayloadToApiRow,
+  qaSaveBody,
   rndDataFromLinePayloads,
   rndLinePayloadToApiRow,
   qaLineFormEditable,
   rndLineFormEditable,
-  serverSupportsQaLinePersist,
   serverSupportsRndLinePersist,
   validateQaLines,
   validateRndLines,
@@ -1405,7 +1401,6 @@ function QuoteQaPageBody() {
 
   const canEditQa = canEditQaRndForm(detail, user, "QA");
   const canEditRnd = canEditQaRndForm(detail, user, "R&D");
-  const qaPersistOk = serverSupportsQaLinePersist(detail);
   const rndPersistOk = serverSupportsRndLinePersist(detail);
   const qaFormEditable = qaLineFormEditable(detail, canEditQa);
   const rndFormEditable = rndLineFormEditable(detail, canEditRnd);
@@ -1468,9 +1463,9 @@ function QuoteQaPageBody() {
     .map((row) => row.lineNumber);
   const dirtyQaRows = qaLineRows.filter((row) => dirtyQaLines.includes(row.lineNumber));
   // QA chỉ lưu khi có dòng khác bản đã lưu và mọi dòng đó qua luật QA (cùng luật backend).
+  // Dòng chỉ dirty khi đã biết bản đã lưu (GET theo dòng xong), nên không cần cờ hỗ trợ route.
   const canPersistQa =
     canEditQa &&
-    (qaPersistOk || serverSupportsPerLineQaFetch()) &&
     dirtyQaLines.length > 0 &&
     validateQaLines(dirtyQaRows).length === 0;
   const canPersistRnd =
@@ -1502,23 +1497,11 @@ function QuoteQaPageBody() {
   const persistQaAndRnd = async (): Promise<typeof detail> => {
     let next = detail;
     if (canPersistQa) {
-      if (serverSupportsPerLineQaFetch()) {
-        const targets = [...dirtyQaLines];
-        for (let index = 0; index < targets.length; index += 4) {
-          const batch = targets.slice(index, index + 4);
-          await Promise.all(
-            batch.map(async (lineNumber) => {
-              const row = qaLineRows.find((r) => r.lineNumber === lineNumber);
-              if (!row) return;
-              const saved = await putQuotationLineItemQa(code, lineNumber, qaLinePayloadToApiRow(row));
-              primeQuotationLineQaCache(code, lineNumber, saved);
-            }),
-          );
-        }
-        next = await getQuotation(code);
-      } else {
-        next = await updateQaData(code, qaDataFromLinePayloads(qaLineRows));
-      }
+      // Một lần PUT cho mọi dòng: dòng dirty gửi đủ field, dòng khác `includesQaDetail: false` (server giữ nguyên).
+      const saved = await saveQuotationQa(code, qaSaveBody(qaLineRows, dirtyQaLines));
+      for (const row of saved.lineItems) primeQuotationLineQaCache(code, row.lineNumber, row);
+      // Detail mới → form dựng lại từ cache vừa ghi, hết dirty (không GET lại từng dòng).
+      next = await getQuotation(code);
     }
     if (canPersistRnd) {
       if (serverSupportsPerLineRndFetch() && dirtyRndLines.size > 0) {

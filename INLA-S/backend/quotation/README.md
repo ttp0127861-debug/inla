@@ -84,9 +84,11 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 ## QA / R&D per line
 
 - Lazy expand: `GET /quotations/{code}/line-items/{lineNumber}/qa` and `…/rnd` (tables `quotation_line_items_qa` / `quotation_line_items_rnd`, migration **037**).
-- `PUT` the same paths while the quotation is in `qa_rnd_review`, whatever the status of the shared task `qa_rnd_review` (returns saved row).
+- **QA write:** one call `PUT /quotations/{code}/qa` with `{ lineItems: [{ lineNumber, includesQaDetail, ...QA fields }] }` covering every line (exact line set, atomic, `includesQaDetail: false` keeps a line as stored, unchanged lines not updated, last write wins). Response `{ lineItems }` = saved QA of the lines sent with `true`. No per-line QA PUT.
+- **R&D write:** `PUT /quotations/{code}/line-items/{lineNumber}/rnd` per line (to move to the same quotation-level shape later).
+- Writes are allowed while the quotation is in `qa_rnd_review`, whatever the status of the shared task `qa_rnd_review`.
 - One shared QA + R&D task `qa_rnd_review`, created `in_progress` at submit. Only R&D starts / completes it; completing it moves the quotation to `executor_consolidation` (migration **051**).
-- Bulk `PUT /quotations/{code}/qa` and `…/rnd` remain but are **deprecated** (full `qaLineData` / `rndLineData` arrays).
+- Bulk `PUT /quotations/{code}/rnd` remains but is **deprecated** (full `rndLineData` array).
 - `GET /quotations/{code}` no longer embeds `qaData` / `rndData` — use per-line GET.
 
 ## routeKey map (Terraform / HTTP API v2)
@@ -98,7 +100,6 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | GET | /quotations/{code} | `GET /quotations/{code}` |
 | GET | /quotations/{code}/line-items/{lineNumber}/sales | `GET /quotations/{code}/line-items/{lineNumber}/sales` |
 | GET | /quotations/{code}/line-items/{lineNumber}/qa | `GET /quotations/{code}/line-items/{lineNumber}/qa` |
-| PUT | /quotations/{code}/line-items/{lineNumber}/qa | `PUT /quotations/{code}/line-items/{lineNumber}/qa` |
 | GET | /quotations/{code}/line-items/{lineNumber}/rnd | `GET /quotations/{code}/line-items/{lineNumber}/rnd` |
 | PUT | /quotations/{code}/line-items/{lineNumber}/rnd | `PUT /quotations/{code}/line-items/{lineNumber}/rnd` |
 | POST | /quotations | `POST /quotations` |

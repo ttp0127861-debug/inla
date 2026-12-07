@@ -159,15 +159,7 @@ export interface paths {
          *     Read roles follow `GET /quotations/{code}` (SALES owner vs department-wide).
          */
         get: operations["getQuotationLineItemQa"];
-        /**
-         * Save QA data for one line (QA)
-         * @description Updates one row on `quotation_line_items_qa` while the quotation is in `qa_rnd_review`, whatever the
-         *     status of the shared task `qa_rnd_review` (409 at any other workflow status). Only role **QA** (403 for R&D,
-         *     ADMIN and every other role; 401 without token). Body is a single `QuotationLineItemQa` object (`lineNumber` must
-         *     match the path). Every save runs the QA rules in `QaLineItemData` (400 VALIDATION_ERROR, nothing written).
-         *     Full replace of the row: omitted fields are stored as null. Preferred over deprecated `PUT /quotations/{code}/qa`.
-         */
-        put: operations["putQuotationLineItemQa"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -423,16 +415,27 @@ export interface paths {
         };
         get?: never;
         /**
-         * Save QA payload (QA) — deprecated
-         * @deprecated
-         * @description **Deprecated:** use `PUT /quotations/{code}/line-items/{lineNumber}/qa` per line.
+         * Save QA data for every line in one call (QA)
+         * @description The only QA write route (one quotation-level PUT per workflow node, same shape as the Sales draft save
+         *     `PUT /quotations/{code}` with `includesSalesDetail`). Rows live on `quotation_line_items_qa`; read one line with
+         *     `GET /quotations/{code}/line-items/{lineNumber}/qa`. There is no per-line PUT.
          *
-         *     **Full replace** of `qaLineData` for the current cycle. Body must include `qaLineData` (array).
-         *     Length and `lineNumber` set must match `lineItems` for the cycle (sorted `line_number`); use `[]` only when the cycle has no lines.
-         *     Persisted on `quotation_line_items_qa` (one row per line), joined by `lineNumber`.
-         *     Each line must pass the QA rules in `QaLineItemData` (400 VALIDATION_ERROR, nothing written).
+         *     - **Who / when:** only role **QA** (403 for R&D, ADMIN and every other role; 401 without token), while the
+         *       quotation is in `qa_rnd_review`, whatever the status of the shared task (409 at any other workflow status,
+         *       checked before the body). Quotation not found or not readable → 404.
+         *     - **Line set:** `lineItems` must hold exactly the lines of the quotation, each `lineNumber` once. A missing line,
+         *       an unknown line, a duplicate `lineNumber` or a `lineNumber` that is not an integer ≥ 1 → 400 VALIDATION_ERROR.
+         *       QA never adds or removes lines.
+         *     - **`includesQaDetail`** (default `true`): `false` keeps the line's QA data as stored, skips the QA rules for that
+         *       line and ignores any other field sent with it. `true` replaces the whole QA part of the line (omitted fields →
+         *       null) and the line must pass the rules in `QaLineItemData`.
+         *     - **Atomic:** every line is checked first; one failing line → 400 VALIDATION_ERROR naming the line and field,
+         *       and nothing is written. Valid saves run in one transaction.
+         *     - **Unchanged lines** (`true` lines equal to the stored data after normalisation) are not updated, so the audit
+         *       only records lines that really changed.
+         *     - **Concurrency:** last write wins (no version check).
          */
-        put: operations["updateQaData"];
+        put: operations["saveQuotationQa"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1353,7 +1356,7 @@ export interface components {
             deliveryLocation?: string | null;
             salesLineNote?: string | null;
         };
-        /** @description Read/write expand model `quotation_line_items_qa` (migration 037). */
+        /** @description Expand model `quotation_line_items_qa` (migration 037), read per line by GET; written by `PUT /quotations/{code}/qa`. */
         QuotationLineItemQa: components["schemas"]["QaLineItemData"];
         /** @description Read/write expand model `quotation_line_items_rnd` (migration 037); print plates are not included. */
         QuotationLineItemRnd: components["schemas"]["RndLineItemData"];
@@ -1484,7 +1487,7 @@ export interface components {
         };
         /**
          * @description Per-line QA data on `quotation_line_items_qa` (QUO-06, migration `052`). N = `layerCount` of the Sales line
-         *     (2, 3, 5 or 7). Every save (`PUT .../line-items/{lineNumber}/qa`) and the complete of the shared task
+         *     (2, 3, 5 or 7). Every save of a line sent with `includesQaDetail: true` (`PUT /quotations/{code}/qa`) and the complete of the shared task
          *     `qa_rnd_review` run the same rules; a failure returns **400 VALIDATION_ERROR** naming line, field, set and layer
          *     (e.g. «Dòng 2 — Kết cấu giấy 3, lớp 4: nhập loại giấy») and nothing is written:
          *     - `runBurstStandard`, `runCompressionStandard` required (non-empty after trim).
@@ -1557,7 +1560,7 @@ export interface components {
             palletWrapRounds?: number | null;
         };
         /**
-         * @description Legacy envelope for bulk `PUT /quotations/{code}/qa`. Table `quotation_line_items_qa`.
+         * @description Legacy read envelope (one element per line). Not a request body; QA saves with `QaSaveRequest`. Table `quotation_line_items_qa`.
          * @example {
          *       "qaLineData": [
          *         {
@@ -1589,8 +1592,92 @@ export interface components {
             /** @description One element per current-cycle line; may be `[]` before fill or when there are no lines. */
             qaLineData: components["schemas"]["QaLineItemData"][];
         };
-        QaDataPut: {
-            qaLineData: components["schemas"]["QaLineItemData"][];
+        /**
+         * @description Body of `PUT /quotations/{code}/qa` — every line of the quotation, each exactly once.
+         * @example {
+         *       "lineItems": [
+         *         {
+         *           "lineNumber": 1,
+         *           "includesQaDetail": true,
+         *           "runBurstStandard": "≥ 800 kPa",
+         *           "runCompressionStandard": "≥ 4000 N",
+         *           "runMoistureResistance": "Chống thấm 2 mặt",
+         *           "runMoistureResistanceTc": 140,
+         *           "runPaperStructures": [
+         *             {
+         *               "paperTypes": [
+         *                 "K",
+         *                 "M",
+         *                 "K"
+         *               ],
+         *               "basisWeights": [
+         *                 "150",
+         *                 "110",
+         *                 "150"
+         *               ]
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "lineNumber": 2,
+         *           "includesQaDetail": false
+         *         }
+         *       ]
+         *     }
+         */
+        QaSaveRequest: {
+            lineItems: components["schemas"]["QaLineItemInput"][];
+        };
+        QaLineItemInput: components["schemas"]["QaLineItemData"] & {
+            /**
+             * @description `true` (default): replace the whole QA part of the line and run the QA rules. `false`: keep the stored QA
+             *     data of the line, skip the rules and ignore the other fields sent for it.
+             * @default true
+             */
+            includesQaDetail: boolean;
+        };
+        /**
+         * @example {
+         *       "lineItems": [
+         *         {
+         *           "lineNumber": 1,
+         *           "runBurstStandard": "≥ 800 kPa",
+         *           "runCompressionStandard": "≥ 4000 N",
+         *           "runWeightLimitStandard": null,
+         *           "runEdgeCrushStandard": null,
+         *           "runSlipAngleStandard": null,
+         *           "runMoistureResistance": "Chống thấm 2 mặt",
+         *           "runMoistureResistanceTc": 140,
+         *           "runQaNote": null,
+         *           "runPaperStructures": [
+         *             {
+         *               "paperTypes": [
+         *                 "K",
+         *                 "M",
+         *                 "K",
+         *                 "",
+         *                 "",
+         *                 "",
+         *                 ""
+         *               ],
+         *               "basisWeights": [
+         *                 "150",
+         *                 "110",
+         *                 "150",
+         *                 "",
+         *                 "",
+         *                 "",
+         *                 ""
+         *               ]
+         *             }
+         *           ]
+         *         }
+         *       ]
+         *     }
+         */
+        QaSaveResponse: {
+            /** @description Saved QA data (same shape as `GET …/line-items/{lineNumber}/qa`) of the lines sent with `includesQaDetail: true`, by `lineNumber`. */
+            lineItems: components["schemas"]["QuotationLineItemQa"][];
         };
         /**
          * @description Legacy envelope for bulk `PUT /quotations/{code}/rnd`. Table `quotation_line_items_rnd`.
@@ -2134,38 +2221,6 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    putQuotationLineItemQa: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-                lineNumber: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QuotationLineItemQa"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuotationLineItemQa"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-        };
-    };
     getQuotationLineItemRnd: {
         parameters: {
             query?: never;
@@ -2455,7 +2510,7 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    updateQaData: {
+    saveQuotationQa: {
         parameters: {
             query?: never;
             header?: never;
@@ -2466,16 +2521,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["QaDataPut"];
+                "application/json": components["schemas"]["QaSaveRequest"];
             };
         };
         responses: {
+            /** @description Saved QA data of the lines sent with `includesQaDetail: true` (unchanged ones included). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuotationDetailResponse"];
+                    "application/json": components["schemas"]["QaSaveResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

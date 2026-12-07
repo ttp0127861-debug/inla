@@ -1,6 +1,6 @@
 /**
  * Luật dữ liệu QA của một dòng (QUO-06), dùng chung cho:
- * - PUT `/quotations/{code}/line-items/{n}/qa` (mọi lần lưu),
+ * - PUT `/quotations/{code}/qa` (mọi lần lưu, mỗi dòng gửi `includesQaDetail: true`),
  * - `validateQaCompleteForQuotation` (complete task chung `qa_rnd_review`),
  * - seed dev (`backend/db/seeds/dev/seed-quotations-dev.js`) trước khi insert.
  *

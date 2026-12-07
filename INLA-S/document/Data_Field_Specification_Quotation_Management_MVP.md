@@ -462,7 +462,7 @@ System
 Hạn của task chung QA_RND_REVIEW: NEW 5h; RE_SUBMIT 2h theo config snapshot.
 
 QA không có bất kỳ trường chi phí hoặc giá trị tiền nào.
-QA chỉ Lưu (PUT theo dòng) khi báo giá ở QA_RND_REVIEW; QA không Hoàn thành, không Submit, không upload. Mỗi lần Lưu, frontend và backend kiểm cùng luật ở bảng trên; sai thì trả 400 VALIDATION_ERROR nêu dòng, field, kết cấu, lớp và không ghi gì. Nút Lưu chỉ bật khi form khác bản đã lưu (giá trị prefill cũng tính).
+QA chỉ Lưu khi báo giá ở QA_RND_REVIEW; QA không Hoàn thành, không Submit, không upload. Một lần Lưu gửi **mọi dòng** của báo giá trong một `PUT /quotations/{code}/qa` (body `lineItems`, mỗi dòng đúng một lần; thiếu, thừa hoặc trùng dòng → 400). Dòng gửi `includesQaDetail: true` (mặc định) thay toàn bộ phần QA của dòng và phải qua luật; dòng `false` giữ nguyên dữ liệu đã lưu, không kiểm luật. Frontend và backend kiểm cùng luật ở bảng trên; một dòng sai thì trả 400 VALIDATION_ERROR nêu dòng, field, kết cấu, lớp và không ghi dòng nào (atomic). Dòng không đổi thì không ghi lại. Nút Lưu chỉ bật khi form khác bản đã lưu (giá trị prefill cũng tính).
 Sau khi R&D Complete task chung, toàn bộ field QA chuyển read-only.
 5. Dữ liệu R&D nhập
 ID

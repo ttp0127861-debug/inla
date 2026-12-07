@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { QaLineDataRow, QuotationDetailResponse } from "../../api/quotations";
-import { clearQuotationLineQaCache } from "../../lib/quotationLineQaCache";
+import type { QaLineDataRow, QaSaveRequest, QuotationDetailResponse } from "../../api/quotations";
+import { clearQuotationLineQaCache, peekQuotationLineQa } from "../../lib/quotationLineQaCache";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import { clearQuotationLineRndCache } from "../../lib/quotationLineRndCache";
 
@@ -12,13 +12,15 @@ const state = vi.hoisted(() => ({
   groups: ["QA"] as string[],
   detail: {} as unknown,
   qaRow: {} as unknown,
-  putQa: vi.fn(),
+  saveQa: vi.fn(),
+  getQa: vi.fn(),
+  putLineQa: vi.fn(),
   getQuotation: vi.fn(),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
   ...(await original<typeof import("../../api/quotations")>()),
-  getQuotationLineItemQa: vi.fn(async () => state.qaRow),
+  getQuotationLineItemQa: state.getQa,
   getQuotationLineItemRnd: vi.fn(async () => ({ lineNumber: 1 })),
   getQuotationLineItemSales: vi.fn(async () => ({
     lineNumber: 1,
@@ -35,7 +37,9 @@ vi.mock("../../api/quotations", async (original) => ({
       { id: "1:rnd:rnd.pdf", fileName: "rnd.pdf", section: "rnd", lineNumber: 1, uploadedBy: "r@b.vn", uploadedAt: "2026-12-01T00:00:00Z" },
     ],
   })),
-  putQuotationLineItemQa: state.putQa,
+  saveQuotationQa: state.saveQa,
+  // Route ghi theo dòng đã bỏ: nếu code còn gọi, test bắt được.
+  putQuotationLineItemQa: state.putLineQa,
   getQuotation: state.getQuotation,
   getDevelopmentMinutes: vi.fn(async () => ({})),
 }));
@@ -94,6 +98,14 @@ async function openLine() {
 
 const saveButton = () => screen.getByRole("button", { name: /^lưu$/i });
 
+/** Dòng `n` trong body của lần PUT /qa đầu tiên. */
+function sentLine(n: number): QaLineDataRow {
+  const body = state.saveQa.mock.calls[0][1] as QaSaveRequest;
+  const line = body.lineItems.find((l) => l.lineNumber === n);
+  if (!line) throw new Error(`body thiếu dòng ${n}`);
+  return line;
+}
+
 describe("form QA (QUO-06)", () => {
   afterEach(cleanup);
 
@@ -104,8 +116,16 @@ describe("form QA (QUO-06)", () => {
     state.groups = ["QA"];
     state.detail = detail();
     state.qaRow = savedQa();
-    state.putQa.mockReset();
-    state.putQa.mockImplementation(async (_code: string, _n: number, body: QaLineDataRow) => body);
+    state.getQa.mockReset();
+    state.getQa.mockImplementation(async () => state.qaRow);
+    state.putLineQa.mockReset();
+    state.saveQa.mockReset();
+    // Server trả dữ liệu đã lưu của các dòng gửi `includesQaDetail: true`.
+    state.saveQa.mockImplementation(async (_code: string, body: QaSaveRequest) => ({
+      lineItems: body.lineItems
+        .filter((line) => line.includesQaDetail)
+        .map(({ includesQaDetail: _flag, ...row }) => row),
+    }));
     state.getQuotation.mockReset();
     state.getQuotation.mockResolvedValue(detail());
   });
@@ -123,8 +143,8 @@ describe("form QA (QUO-06)", () => {
     await openLine();
     fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(state.putQa).toHaveBeenCalledTimes(1));
-    const body = state.putQa.mock.calls[0][2] as QaLineDataRow;
+    await waitFor(() => expect(state.saveQa).toHaveBeenCalledTimes(1));
+    const body = sentLine(1);
     expect(body.runBurstStandard).toBe("9");
     expect(body.runMoistureResistance).toBe("Chống thấm 2 mặt");
     expect(body.runMoistureResistanceTc).toBe(140);
@@ -182,8 +202,40 @@ describe("form QA (QUO-06)", () => {
     fireEvent.change(screen.getByLabelText("Chống thấm"), { target: { value: "Không chống thấm" } });
     expect(screen.queryByLabelText("TC chống thấm")).toBeNull();
     fireEvent.click(saveButton());
-    await waitFor(() => expect(state.putQa).toHaveBeenCalledTimes(1));
-    expect((state.putQa.mock.calls[0][2] as QaLineDataRow).runMoistureResistanceTc).toBeNull();
+    await waitFor(() => expect(state.saveQa).toHaveBeenCalledTimes(1));
+    expect(sentLine(1).runMoistureResistanceTc).toBeNull();
+  });
+
+  it("một lần PUT /qa gửi mọi dòng: dòng dirty true kèm field, dòng chưa mở false; không gọi route theo dòng", async () => {
+    const twoLines = detail();
+    twoLines.lineItems = [
+      ...twoLines.lineItems,
+      { lineNumber: 2, itemName: "Thùng B", fluteType: "C", quantity: 50, layerCount: 5 },
+    ] as QuotationDetailResponse["lineItems"];
+    state.detail = twoLines;
+    await openLine();
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.saveQa).toHaveBeenCalledTimes(1));
+    const [code, body] = state.saveQa.mock.calls[0] as [string, QaSaveRequest];
+    expect(code).toBe(CODE);
+    expect(body.lineItems.map((l) => [l.lineNumber, l.includesQaDetail])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(body.lineItems[1]).toEqual({ lineNumber: 2, includesQaDetail: false });
+    expect(body.lineItems[0].runBurstStandard).toBe("9");
+    expect(state.putLineQa).not.toHaveBeenCalled();
+  });
+
+  it("Lưu xong: cache QA của dòng = response, không GET lại QA từng dòng", async () => {
+    await openLine();
+    const qaGets = state.getQa.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.getQuotation).toHaveBeenCalledTimes(1));
+    expect(peekQuotationLineQa(CODE, 1)?.runBurstStandard).toBe("9");
+    expect(state.getQa.mock.calls.length).toBe(qaGets);
   });
 });
 

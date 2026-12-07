@@ -2,7 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { mapLineItemQaRow, mapLineItemRndRow } = require("../src/services/mappers");
 const {
-  assertQaLineRowForPut,
   assertRndLineRowForPut,
   validateRndLineShape,
 } = require("../src/services/qaRndLinePayload");
@@ -107,11 +106,6 @@ test("validateRndLineShape forComplete: wrap 0 OK; missing cartons fails", () =>
   );
   assert.equal(bad?.statusCode, 400);
   assert.match(bad.body, /palletCartonsPerLayer/);
-});
-
-test("assertQaLineRowForPut: rejects lineNumber mismatch", () => {
-  const res = assertQaLineRowForPut({ lineNumber: 2, runBurstStandard: "x" }, 1, 3);
-  assert.equal(res.statusCode, 400);
 });
 
 test("assertRndLineRowForPut: accepts matching lineNumber", () => {
