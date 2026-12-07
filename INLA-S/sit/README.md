@@ -39,6 +39,14 @@ Biến môi trường (đều tùy chọn):
 | `SIT_CUSTOMER_QUERY` | trống = khách đầu tiên | Từ khóa tìm khách hàng cho nháp test |
 | `SIT_ACCOUNTS_FILE` | `env/dev/.accounts` | File tài khoản |
 
+### Type API sinh từ openapi
+
+Type response API trong `lib/api/` được sinh từ `backend/quotation/openapi.yaml` và `backend/customer/openapi.yaml` (`npm run gen:api`). Không sửa tay các file này. `npm run typecheck` sinh lại type rồi chạy `tsc`, nên assertion đọc field không có trong hợp đồng sẽ lỗi ngay khi typecheck, không đợi tới lúc chạy SIT. Nếu openapi đổi, `git diff lib/api/` sau typecheck cho thấy hợp đồng đã đổi ở đâu.
+
+Revision và sự kiện workflow (`/revisions`, `/history`) chưa có schema trong openapi. Type của chúng còn viết tay trong `lib/sale-submit.ts` (`RevisionRow`, `WorkflowEventRow`).
+
+Sửa helper dùng chung thì chạy thử 1–2 case đại diện trước (ví dụ `--grep "SS-C1"`), rồi mới chạy cả project.
+
 ## Chạy trên GitHub Actions
 
 Workflow **SIT** (`.github/workflows/sit.yml`), chỉ chạy tay (Run workflow). Chọn bộ test bằng ô tick `suite_draft` (mặc định bật) và `suite_sale_submit`; tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.

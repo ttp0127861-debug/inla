@@ -80,7 +80,9 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect(byType.rnd_review?.slaDurationHours).toBe(5);
     for (const t of tasks) {
       expect(t.taskStatus).toBe("pending");
-      const hours = (Date.parse(t.slaDeadlineAt) - Date.parse(t.slaStartedAt)) / 3_600_000;
+      expect(t.slaStartedAt, "có mốc bắt đầu SLA").toBeTruthy();
+      expect(t.slaDeadlineAt, "có hạn SLA").toBeTruthy();
+      const hours = (Date.parse(t.slaDeadlineAt!) - Date.parse(t.slaStartedAt!)) / 3_600_000;
       expect(hours).toBeCloseTo(t.slaDurationHours!, 2);
     }
     expect(tasks.map((t) => t.taskType)).not.toContain("executor_intake");
@@ -108,7 +110,7 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     const own = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} C6`)]);
     tracked.push(own);
     expect((await submitViaApi(page, own)).status).toBe(200);
-    const byType = (tasks: OpenTask[]) => JSON.stringify([...tasks].sort((a, b) => a.taskType.localeCompare(b.taskType)));
+    const byType = (tasks: OpenTask[]) => JSON.stringify([...tasks].sort((a, b) => (a.taskType ?? "").localeCompare(b.taskType ?? "")));
     const tasksBefore = await openTasksOf(page, own);
     expect(tasksBefore).toHaveLength(2);
     expect((await submitViaApi(page, own)).status).toBe(409);

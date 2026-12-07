@@ -9,11 +9,13 @@
   "scripts": {
     "test": "playwright test",
     "report": "playwright show-report",
-    "typecheck": "tsc --noEmit"
+    "gen:api": "openapi-typescript ../backend/quotation/openapi.yaml -o lib/api/quotation.ts && openapi-typescript ../backend/customer/openapi.yaml -o lib/api/customer.ts",
+    "typecheck": "npm run gen:api && tsc --noEmit"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
     "@types/node": "^22.0.0",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.6.0"
   }
 }
