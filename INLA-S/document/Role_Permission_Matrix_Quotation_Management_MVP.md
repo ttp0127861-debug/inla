@@ -574,16 +574,16 @@ EXECUTOR Intake - Start/Complete
 -
 -
 -
-Đã bỏ. Submit tạo task QA và R&D.
-QA Review - Start/Complete
--
--
-A Task
+Đã bỏ. Submit tạo một task chung QA_RND_REVIEW cho QA và R&D.
+QA Review - Start/Complete (đã bỏ: QA chỉ lưu dữ liệu QA khi QA_RND_REVIEW, không có task riêng)
 -
 -
 -
 -
-R&D Review - Start/Complete
+-
+-
+-
+QA/R&D Review (task chung QA_RND_REVIEW) - Start/Complete
 -
 -
 -
@@ -664,11 +664,11 @@ Khi submit cycle Re-submit.
 QA result/quality requirement/note
 QA
 RO
-Khi QA Complete.
+Khi báo giá rời QA_RND_REVIEW (R&D Complete task chung).
 R&D printing/die cost & dates/note
 R&D
 RO
-Khi R&D Complete.
+Khi R&D Complete task chung QA_RND_REVIEW.
 EXECUTOR unit price/production/delivery/note
 EXECUTOR
 RO
@@ -707,7 +707,7 @@ Quy tắc
 Upload trong phần của mình
 A Owner
 A Task
-A Task
+-
 A Task
 A Task
 -
@@ -768,7 +768,7 @@ A Owner
 -
 Không copy mặc định.
 
-QA, R&D và EXECUTOR tổng hợp bắt buộc có ít nhất một attachment do chính role/task cung cấp trước Complete.
+R&D (task chung QA_RND_REVIEW) và EXECUTOR tổng hợp bắt buộc có ít nhất một attachment do chính role/task cung cấp trước Complete. QA không upload file.
 Kế toán và Sales attachment tùy chọn. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
 Frontend và backend cùng validate; backend là lớp kiểm soát cuối.
 10. History, Dashboard và Reporting Permissions
@@ -883,13 +883,13 @@ Action có hợp lệ ở trạng thái hiện tại?
 Hủy chỉ Admin và mọi trạng thái trừ cancelled. Outcome chỉ APPROVED và đúng Sales Owner. Xóa chỉ Sales Owner và chỉ draft.
 Task assignment
 Task có active và thuộc role?
-QA chỉ complete QA task hiện tại.
+QA không complete task; chỉ R&D complete task chung QA_RND_REVIEW. Lưu dữ liệu QA/R&D chỉ cần trạng thái QA_RND_REVIEW.
 Field ownership
 Payload có sửa field của role khác?
 EXECUTOR không sửa chi phí R&D.
 Validation
 Field/attachment bắt buộc đã đủ?
-QA cần >=1 attachment riêng.
+R&D cần >=1 attachment riêng khi Complete task chung; QA không cần.
 Concurrency
 Resource version còn mới?
 Optimistic locking.
@@ -1053,7 +1053,7 @@ PM-07
 Sales khác cập nhật outcome
 Bị từ chối.
 PM-08
-QA Complete thiếu file của QA
+R&D Complete task chung thiếu file của R&D
 Bị từ chối dù có file Sales.
 PM-09
 Business role tạo/sửa Customer trong scope

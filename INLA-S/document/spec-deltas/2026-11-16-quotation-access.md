@@ -27,8 +27,8 @@ Dashboard, công việc, báo cáo và lịch sử chỉ gồm báo giá thuộc
 | Role | Được ghi | Không được |
 |---|---|---|
 | SALES | Sửa nháp mình sở hữu. Tạo, lưu nháp, gửi xử lý, clone, mở re-submit, cập nhật business outcome khi `approved`. | Sửa khi trạng thái khác `draft`. Xóa báo giá không phải nháp của mình. Hủy. |
-| QA | Form QA khi `workflow_status = qa_rnd_review` và task QA của vòng hiện tại còn mở. | Mọi form khác. Xóa. |
-| R&D | Form R&D khi `workflow_status = qa_rnd_review` và task R&D của vòng hiện tại còn mở. | Mọi form khác. Xóa. |
+| QA | Form QA khi `workflow_status = qa_rnd_review`, không xét trạng thái task chung `qa_rnd_review`. Không có task riêng, không hoàn thành task. | Mọi form khác. Xóa. |
+| R&D | Form R&D khi `workflow_status = qa_rnd_review`, không xét trạng thái task. Hoàn thành task chung `qa_rnd_review` để báo giá sang `executor_consolidation`. | Mọi form khác. Xóa. |
 | ACCOUNTING | Form Kế toán khi `workflow_status = accounting_review` và task kế toán còn mở. | Mọi form khác. Xóa. |
 | EXECUTOR | Form tổng hợp khi `workflow_status = executor_consolidation` và task tổng hợp còn mở. | Mọi form khác. Xóa. Không còn form tiếp nhận. |
 | DIRECTOR | Phê duyệt hoặc từ chối khi `workflow_status = director_review` và task giám đốc còn mở. | Mọi form khác. Xóa. |
@@ -59,9 +59,9 @@ Hủy ghi `workflow_status = cancelled`, `cancelled_at`, `cancelled_by`. Không 
 ```text
 draft
   → qa_rnd_review
-       ├─ QA
-       └─ R&D
-       [cả hai hoàn thành]
+       ├─ QA lưu dữ liệu QA
+       └─ R&D lưu dữ liệu R&D
+       [R&D hoàn thành task chung qa_rnd_review]
   → executor_consolidation
   → accounting_review
   → director_review
@@ -73,6 +73,6 @@ Sales gửi nháp hợp lệ thì trong cùng transaction báo giá sang `qa_rnd
 
 Re-submit vẫn về `draft` để Sales sửa, rồi gửi thì vào `qa_rnd_review` như trên. Không bắt đầu từ tiếp nhận.
 
-Báo giá đang `executor_intake` được chuyển sang `qa_rnd_review` và được tạo hai task QA, R&D nếu chưa có. Task `executor_intake` bị xóa trước khi bỏ giá trị enum. `attachment_section_enum` giữ `executor_intake` cho file cũ. Upload mới không dùng section đó.
+Báo giá đang `executor_intake` được chuyển sang `qa_rnd_review` và được tạo hai task QA, R&D nếu chưa có (migration `031`; migration `051` sau đó gộp thành một task chung `qa_rnd_review`). Task `executor_intake` bị xóa trước khi bỏ giá trị enum. `attachment_section_enum` giữ `executor_intake` cho file cũ. Upload mới không dùng section đó.
 
-SLA tiếp nhận bỏ. SLA QA, R&D, tổng hợp, kế toán, giám đốc giữ nguyên. QA và R&D bắt đầu khi Sales gửi, không chờ tiếp nhận.
+SLA tiếp nhận bỏ. SLA tổng hợp, kế toán, giám đốc giữ nguyên. SLA QA và R&D gộp thành SLA của task chung `qa_rnd_review` (`051`), bắt đầu khi Sales gửi, không chờ tiếp nhận.

@@ -70,11 +70,11 @@ EXECUTOR
 Task tiếp nhận/tổng hợp; warning/overdue; toàn bộ workflow.
 Mở công việc ưu tiên; Complete tổng hợp khi executor_consolidation.
 QA
-Task QA đang chờ/đang xử lý; warning/overdue.
-Mở QA task; nhập dữ liệu; upload; Complete.
+Task chung QA_RND_REVIEW đang xử lý; warning/overdue.
+Mở task chung; nhập và lưu dữ liệu QA (không upload, không Complete).
 R&D
-Task R&D đang chờ/đang xử lý; warning/overdue.
-Mở R&D task; nhập chi phí/ngày; upload; Complete.
+Task chung QA_RND_REVIEW đang xử lý; warning/overdue.
+Mở task chung; nhập chi phí/ngày; upload; Complete task chung.
 Kế toán
 Task Kế toán; warning/overdue.
 Mở task; nhập tài chính; Complete.
@@ -157,7 +157,7 @@ Confirmation dialog.
 7
 Xác nhận
 Xác nhận Submit.
-Tạo cycle NEW, task QA và task R&D, SLA của hai task bắt đầu lúc gửi; khóa dữ liệu Sales.
+Tạo cycle NEW và một task chung QA_RND_REVIEW (IN_PROGRESS), SLA bắt đầu lúc gửi; khóa dữ liệu Sales.
 Chi tiết read-only ở QA_RND_REVIEW.
 
 5.3 Quản lý Draft và Hủy
@@ -270,7 +270,7 @@ Lưu nháp/Submit.
 4
 Submit Re-submit
 Chọn “Gửi xử lý”.
-Validate, tạo task QA và R&D với SLA Re-submit; khóa dữ liệu.
+Validate, tạo task chung QA_RND_REVIEW với SLA Re-submit; khóa dữ liệu.
 Chi tiết workflow mới.
 
 6. UI Workflow - EXECUTOR
@@ -322,7 +322,7 @@ Phản hồi hệ thống
 Điểm kết thúc/tiếp theo
 1
 Dashboard
-Mở task QA ưu tiên theo SLA.
+Mở task chung QA_RND_REVIEW ưu tiên theo SLA.
 Hiển thị warning/overdue và deadline.
 Chi tiết QA.
 2
@@ -332,28 +332,28 @@ Chỉ section QA editable.
 Form QA.
 3
 Task panel
-Tùy chọn “Bắt đầu xử lý”.
-Task IN_PROGRESS; SLA không reset.
+QA không có “Bắt đầu xử lý” hay “Hoàn thành”.
+Task chung QA_RND_REVIEW đã IN_PROGRESS từ lúc Sales gửi.
 Nhập dữ liệu.
 4
 Form QA
 Nhập Kết quả đánh giá chất lượng và Yêu cầu chất lượng; ghi chú tùy chọn.
 Validation inline.
-Upload.
+Lưu.
 5
 Attachment QA
-Upload ít nhất 1 tệp, tối đa 10.
-Chỉ file QA hiện tại tính validation.
-Complete.
+Không upload.
+QA không có attachment bắt buộc.
+Lưu.
 6
-Task panel
-Chọn “Hoàn thành”.
-Validate field + file; lỗi inline nếu thiếu.
-QA task COMPLETED.
+Form QA
+Chọn “Lưu”.
+Validate field; lỗi inline nếu thiếu.
+Dữ liệu QA đã lưu.
 7
-Sau Complete
-Xem read-only.
-Nếu R&D chưa xong, workflow vẫn QA_RND_REVIEW; nếu đã xong, tạo task tổng hợp.
+Sau Lưu
+Sửa tiếp được khi báo giá còn QA_RND_REVIEW, không phụ thuộc trạng thái task.
+Workflow vẫn QA_RND_REVIEW đến khi R&D hoàn thành task chung.
 Kết thúc QA.
 
 8. UI Workflow - R&D
@@ -364,7 +364,7 @@ Phản hồi hệ thống
 Điểm kết thúc/tiếp theo
 1
 Dashboard
-Mở task R&D ưu tiên theo SLA.
+Mở task chung QA_RND_REVIEW ưu tiên theo SLA.
 Hiển thị deadline và alert.
 Chi tiết R&D.
 2
@@ -375,7 +375,7 @@ Form R&D.
 3
 Task panel
 Tùy chọn “Bắt đầu xử lý”.
-Task IN_PROGRESS; SLA không đổi.
+Task chung đã IN_PROGRESS từ lúc Sales gửi; SLA không đổi.
 Nhập dữ liệu.
 4
 Form R&D
@@ -389,14 +389,14 @@ Chỉ file R&D hiện tại tính validation.
 Complete.
 6
 Task panel
-Chọn “Hoàn thành”.
-Validate field/ngày/file.
-R&D task COMPLETED.
+Chọn “Hoàn thành” (bật khi form QA và R&D hợp lệ).
+Validate field/ngày/file R&D và dữ liệu QA (tạm thời).
+Task chung QA_RND_REVIEW COMPLETED.
 7
 Sau Complete
 Xem read-only.
-Nếu QA chưa xong, chờ; nếu đã xong, tạo task tổng hợp.
-Kết thúc R&D.
+Báo giá sang EXECUTOR_CONSOLIDATION; tạo task tổng hợp.
+Kết thúc QA/R&D.
 
 9. UI Workflow - Kế toán
 Bước
@@ -716,8 +716,8 @@ UI-T03
 EXECUTOR Complete Intake trực tiếp
 Không bắt buộc Start; tạo QA/R&D.
 UI-T04
-QA Complete thiếu file QA
-Bị chặn dù có file Sales.
+R&D Complete task chung thiếu file R&D
+Bị chặn dù có file Sales (QA không cần file).
 UI-T05
 R&D cost = 0
 Cho phép nếu đủ ngày/file.

@@ -50,16 +50,11 @@ Code đề xuất
 Báo giá mới
 Re-submit
 Actor
-QA xử lý
-QA_REVIEW
-4 giờ
+QA và R&D xử lý (task chung)
+QA_RND_REVIEW
+5 giờ
 2 giờ
-QA
-R&D xử lý
-RND_REVIEW
-4 giờ
-2 giờ
-R&D
+R&D hoàn thành (QA lưu dữ liệu QA)
 Trưởng phòng Kế hoạch tổng hợp
 EXECUTOR_CONSOLIDATION
 4 giờ
@@ -109,14 +104,11 @@ Tính 24/7.
 Task
 SLA bắt đầu
 SLA kết thúc
-QA_REVIEW
-Sales Submit thành công và task được tạo.
-QA bấm Hoàn thành.
-RND_REVIEW
-Sales Submit thành công và task được tạo.
+QA_RND_REVIEW (task chung QA + R&D)
+Sales Submit thành công và task được tạo (IN_PROGRESS).
 R&D bấm Hoàn thành.
 EXECUTOR_CONSOLIDATION
-Cả QA và R&D hoàn thành; task tổng hợp được tạo.
+R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp được tạo.
 EXECUTOR bấm Hoàn thành.
 ACCOUNTING_REVIEW
 EXECUTOR tổng hợp hoàn thành; task Kế toán được tạo.
@@ -158,9 +150,9 @@ Thay đổi cấu hình SLA không hồi tố active/completed task.
 MUST
 Chỉ task tạo sau hiệu lực.
 LIFE-008
-QA và R&D có SLA cycle độc lập nhưng bắt đầu cùng thời điểm logic.
+QA và R&D dùng chung một SLA cycle của task QA_RND_REVIEW.
 MUST
-Hai task song song.
+Một task chung; không có SLA riêng cho QA.
 
 5. Quy tắc tính thời gian và trạng thái alert
 deadlineAt = slaStartedAt + slaDurationHours
@@ -308,9 +300,9 @@ Không tính completed history.
 DASH-002
 Mỗi active task được đếm một lần.
 MUST
-QA/R&D là hai task độc lập.
+QA và R&D chung một task QA_RND_REVIEW.
 DASH-003
-Quotation ở QA_RND_REVIEW có thể đóng góp hai alert nếu cả QA và R&D đều warning/overdue.
+Quotation ở QA_RND_REVIEW đóng góp tối đa một alert (task chung QA_RND_REVIEW).
 MUST
 Count task, không count quotation.
 DASH-004
@@ -411,8 +403,8 @@ deadlineAt > startedAt
 Không tạo SLA.
 Task cùng loại không bị tạo trùng trong cycle
 Chặn duplicate/idempotent.
-QA/R&D tạo song song atomic
-Hoặc tạo đủ cả hai, hoặc rollback toàn bộ.
+Task chung QA_RND_REVIEW tạo atomic cùng Submit
+Hoặc tạo task và đổi trạng thái, hoặc rollback toàn bộ.
 
 9.2 Validation khi Start Task
 Actor đúng role và task đang PENDING.
@@ -520,7 +512,7 @@ Báo cáo lịch sử nhất quán.
 
 11. Tính nhất quán và xử lý đồng thời
 Task creation và SLA snapshot phải nằm trong cùng transaction nghiệp vụ.
-Parallel join QA/R&D phải atomic; chỉ tạo một EXECUTOR_CONSOLIDATION task và một SLA cycle.
+Complete task chung QA_RND_REVIEW phải atomic; chỉ tạo một EXECUTOR_CONSOLIDATION task và một SLA cycle.
 Complete/Approve/Reject phải có state check hoặc idempotency để tránh kết thúc SLA hai lần.
 Thời gian server là nguồn chính; không tin timestamp do frontend gửi.
 Optimistic locking hoặc cơ chế tương đương phải chặn stale update.
@@ -546,10 +538,10 @@ Admin sửa duration khi task đang chạy
 Task giữ duration/deadline snapshot cũ.
 Re-submit
 Tạo SLA cycle mới theo config Re-submit; history cũ giữ nguyên.
-QA complete, R&D overdue
-Quotation vẫn QA_RND_REVIEW; chỉ R&D task có alert active.
-Cả QA/R&D overdue
-Dashboard task count tăng 2; nếu list quotation phải chỉ rõ cả hai task.
+QA đã lưu dữ liệu, task chung overdue
+Quotation vẫn QA_RND_REVIEW; task chung QA_RND_REVIEW có alert active.
+Task chung QA_RND_REVIEW overdue
+Dashboard task count tăng 1; QA và R&D cùng thấy task đó.
 Clock/timezone UI khác backend
 Backend timestamp chuẩn; UI convert theo timezone cấu hình.
 Không có alert
@@ -621,14 +613,14 @@ ID
 Kịch bản
 Kết quả mong đợi
 SLA-T01
-Tạo NEW QA và R&D
-Hai SLA bắt đầu lúc Sales gửi. Duration 4 giờ.
+Tạo NEW task chung QA_RND_REVIEW
+Một SLA bắt đầu lúc Sales gửi. Duration 5 giờ.
 SLA-T02
-Tạo RE_SUBMIT QA và R&D
-Duration 2 giờ mỗi task. Không có SLA tiếp nhận.
+Tạo RE_SUBMIT task chung QA_RND_REVIEW
+Duration 2 giờ. Không có SLA tiếp nhận.
 SLA-T03
-QA/R&D được tạo cùng lúc
-Hai SLA độc lập, cùng start logic.
+Chỉ một task QA/R&D
+Đúng 1 task QA_RND_REVIEW và 1 SLA cho chu kỳ; không có task QA riêng.
 SLA-T04
 Qua 50% + 1 giây
 WARNING màu cam.
@@ -682,7 +674,7 @@ Dashboard cam/đỏ áp dụng đúng data scope và không hiển thị số 0.
 Task completed late vẫn được ghi nhận trong history.
 Admin sửa được cấu hình, nhưng không hồi tố task đang chạy.
 Frontend và backend cùng validate; backend quyết định cuối.
-Parallel QA/R&D không tạo trùng task hoặc SLA tiếp theo.
+Complete task chung QA_RND_REVIEW không tạo trùng task hoặc SLA tiếp theo.
 17. Chi tiết còn mở
 Open ID
 Nội dung

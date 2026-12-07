@@ -88,13 +88,13 @@ Admin xem toàn bộ nhưng không mặc nhiên được thao tác nghiệp vụ
 5. Workflow tổng thể
 Sales tạo Draft
   → Sales Submit
-  → QA và R&D xử lý song song
-  → Chờ cả QA và R&D hoàn thành
+  → QA và R&D xử lý trên một task chung QA_RND_REVIEW
+  → R&D hoàn thành task chung
   → EXECUTOR tổng hợp
   → Kế toán xử lý
   → Giám đốc phê duyệt hoặc từ chối
-QA và R&D được tạo task đồng thời.
-Chỉ chuyển sang EXECUTOR tổng hợp khi cả hai task đã COMPLETED.
+Submit tạo một task chung QA_RND_REVIEW (IN_PROGRESS). QA chỉ lưu dữ liệu QA; R&D lưu dữ liệu R&D và hoàn thành task.
+Chuyển sang EXECUTOR tổng hợp khi R&D hoàn thành task chung.
 MVP không cho trả về bước trước hoặc yêu cầu bổ sung thông tin.
 6. Mô hình trạng thái
 6.1 Workflow Status
@@ -106,7 +106,7 @@ Bản nháp
 Sales chuẩn bị quotation.
 QA_RND_REVIEW
 QA và R&D đang xử lý
-Hai task xử lý song song.
+Một task chung QA_RND_REVIEW; QA và R&D cùng lưu dữ liệu.
 EXECUTOR_CONSOLIDATION
 Trưởng phòng Kế hoạch tổng hợp
 EXECUTOR tổng hợp kết quả.
@@ -183,11 +183,8 @@ Mọi trạng thái trừ cancelled. Không xóa dòng.
 Công đoạn
 Báo giá mới
 Re-submit
-QA
-4 giờ
-2 giờ
-R&D
-4 giờ
+QA và R&D (task chung)
+5 giờ
 2 giờ
 EXECUTOR tổng hợp
 4 giờ
@@ -268,7 +265,7 @@ Một piece tương ứng một thùng carton. MVP không sử dụng quotation 
 13.1 EXECUTOR tiếp nhận
 Kiểm tra yêu cầu Sales; không có field chuyên môn bắt buộc.
 Action: Bắt đầu xử lý hoặc Hoàn thành trực tiếp.
-Khi hoàn thành, tạo đồng thời task QA/R&D và bắt đầu SLA của hai task.
+Khi hoàn thành, tạo đồng thời task QA/R&D và bắt đầu SLA của hai task. (Đã bỏ bước tiếp nhận; từ migration `051` Sales submit tạo trực tiếp một task chung QA_RND_REVIEW.)
 13.2 QA
 Trường
 Quy tắc
@@ -279,7 +276,7 @@ Bắt buộc, mặc định trống.
 Ghi chú
 Tùy chọn.
 Attachment
-Bắt buộc khi hoàn thành; ít nhất 1 tệp do QA upload.
+Không yêu cầu. QA không upload file và không hoàn thành task.
 
 QA không nhập thông tin tiền bạc.
 13.3 R&D
@@ -296,7 +293,7 @@ Bắt buộc, mặc định ngày hiện tại.
 Ghi chú
 Tùy chọn.
 Attachment
-Bắt buộc khi hoàn thành; ít nhất 1 tệp do R&D upload.
+Bắt buộc khi R&D hoàn thành task chung QA_RND_REVIEW; ít nhất 1 tệp do R&D upload.
 
 13.4 EXECUTOR tổng hợp
 Trường
@@ -446,7 +443,7 @@ Lịch sử có timeline dễ theo dõi.
 Carousel báo giá tương tự chỉ ở bước EXECUTOR tổng hợp.
 23. Tiêu chí thành công của MVP
 Sales tạo Customer/Người liên hệ và quotation Draft.
-Submit qua EXECUTOR; QA/R&D xử lý song song với validation attachment.
+Submit; QA và R&D xử lý trên task chung QA_RND_REVIEW, R&D hoàn thành với validation attachment R&D.
 EXECUTOR tổng hợp, tham khảo báo giá tương tự và nhập đơn giá.
 Kế toán nhập giá trị cuối cùng; Giám đốc approve/reject.
 Sales cập nhật Sent/Won/Lost và re-submit Rejected/Lost.

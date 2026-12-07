@@ -376,18 +376,18 @@ QA-04
 Tệp đính kèm QA
 qaAttachments
 Upload
-Có
+Không
 0 tệp
-QA
-Ít nhất 1, tối đa 10 tệp do QA upload trong đúng task/cycle.
+-
+Đã bỏ: QA không upload file (task chung QA_RND_REVIEW, `051`).
 QA-05
-Trạng thái task
+Trạng thái task chung
 qaTaskStatus
 Badge/RO
 Có
-PENDING
+IN_PROGRESS
 System
-PENDING/IN_PROGRESS/COMPLETED.
+Trạng thái task chung QA_RND_REVIEW (QA và R&D thấy cùng một task); IN_PROGRESS ngay khi Sales submit.
 QA-06
 Bắt đầu xử lý lúc
 qaStartedAt
@@ -395,7 +395,7 @@ DateTime/RO
 Không
 Trống
 System
-Có khi QA bấm Bắt đầu xử lý.
+Bằng thời điểm Sales submit (task chung tạo ở IN_PROGRESS). QA không có Bắt đầu xử lý.
 QA-07
 Hoàn thành lúc
 qaCompletedAt
@@ -403,7 +403,7 @@ DateTime/RO
 Điều kiện
 Trống
 System
-Ghi khi Complete thành công.
+Ghi khi R&D Complete task chung; QA không Complete.
 QA-08
 Thời hạn QA
 qaDeadlineAt
@@ -411,7 +411,7 @@ DateTime/RO
 Có
 System
 System
-NEW 4h; RE_SUBMIT 2h theo config snapshot.
+Hạn của task chung QA_RND_REVIEW: NEW 5h; RE_SUBMIT 2h theo config snapshot.
 
 QA không có bất kỳ trường chi phí hoặc giá trị tiền nào.
 QA có thể Hoàn thành trực tiếp từ PENDING nếu các field và attachment hợp lệ.
@@ -474,13 +474,13 @@ Có
 R&D
 Ít nhất 1, tối đa 10 tệp do R&D upload trong đúng task/cycle.
 RND-07
-Trạng thái task
+Trạng thái task chung
 rndTaskStatus
 Badge/RO
 Có
-PENDING
+IN_PROGRESS
 System
-PENDING/IN_PROGRESS/COMPLETED.
+Trạng thái task chung QA_RND_REVIEW; IN_PROGRESS ngay khi Sales submit.
 RND-08
 Bắt đầu xử lý lúc
 rndStartedAt
@@ -488,7 +488,7 @@ DateTime/RO
 Không
 Trống
 System
-Có khi bấm Bắt đầu xử lý.
+Bằng thời điểm Sales submit (task chung tạo ở IN_PROGRESS).
 RND-09
 Hoàn thành lúc
 rndCompletedAt
@@ -496,7 +496,7 @@ DateTime/RO
 Điều kiện
 Trống
 System
-Ghi khi Complete.
+Ghi khi R&D Complete task chung QA_RND_REVIEW.
 RND-10
 Thời hạn R&D
 rndDeadlineAt
@@ -504,7 +504,7 @@ DateTime/RO
 Có
 System
 System
-NEW 4h; RE_SUBMIT 2h theo config snapshot.
+Hạn của task chung QA_RND_REVIEW: NEW 5h; RE_SUBMIT 2h theo config snapshot.
 
 R&D không nhập Đặc tính kỹ thuật đề xuất, Vật liệu/cấu trúc đề xuất, Chi phí kỹ thuật/sản xuất hoặc Thời gian sản xuất dự kiến.
 Chi phí 0 VNĐ vẫn là giá trị hợp lệ.
@@ -1200,12 +1200,12 @@ RO
 RO; mở lại trong Re-submit Draft nếu hợp lệ
 QA fields
 Chưa có/RO
-QA sửa task QA
+QA sửa khi QA_RND_REVIEW (không xét task)
 RO
 RO
 R&D fields
 Chưa có/RO
-R&D sửa task R&D
+R&D sửa khi QA_RND_REVIEW (không xét task)
 RO
 RO
 EXECUTOR intake

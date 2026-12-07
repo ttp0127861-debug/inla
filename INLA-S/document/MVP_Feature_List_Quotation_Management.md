@@ -291,7 +291,7 @@ Sales Owner
 MUST
 QUO-06
 Submit quotation
-Validate dữ liệu bắt buộc, tạo workflow cycle New, chuyển qa_rnd_review, tạo task QA và R&D.
+Validate dữ liệu bắt buộc, tạo workflow cycle New, chuyển qa_rnd_review, tạo một task chung qa_rnd_review (in_progress) cho QA và R&D.
 Sales Owner
 MUST
 QUO-07
@@ -352,23 +352,23 @@ EXECUTOR xem yêu cầu và chọn Bắt đầu xử lý hoặc Hoàn thành tr�
 EXECUTOR
 MUST
 WF-03
-Khởi tạo song song QA/R&D
-Khi EXECUTOR tiếp nhận hoàn thành, tạo đồng thời hai task và SLA.
+Khởi tạo task chung QA/R&D
+Khi Sales submit, tạo một task chung qa_rnd_review và một SLA (bước tiếp nhận đã bỏ).
 Hệ thống
 MUST
 WF-04
-Task QA
-Nhập kết quả đánh giá, yêu cầu chất lượng, ghi chú; attachment riêng bắt buộc khi Complete.
+Dữ liệu QA
+Nhập kết quả đánh giá, yêu cầu chất lượng, ghi chú khi qa_rnd_review; chỉ lưu, không upload, không Complete task.
 QA
 MUST
 WF-05
-Task R&D
-Nhập chi phí bản in/khuôn, ngày đặt dự kiến, ghi chú; attachment riêng bắt buộc khi Complete.
+Task chung QA/R&D (R&D)
+Nhập chi phí bản in/khuôn, ngày đặt dự kiến, ghi chú; attachment R&D bắt buộc khi Complete task chung.
 R&D
 MUST
 WF-06
-Join QA/R&D
-Chỉ tạo task EXECUTOR tổng hợp khi cả QA và R&D COMPLETED.
+Chuyển sang tổng hợp
+Tạo task EXECUTOR tổng hợp khi R&D Complete task chung qa_rnd_review.
 Hệ thống
 MUST
 WF-07
@@ -901,11 +901,11 @@ EXECUTOR
 Tổng hợp khi executor_consolidation; upload; xem báo giá tương tự; xem history trừ draft.
 Mọi quotation trừ draft; Customer toàn bộ.
 QA
-Xử lý task QA khi qa_rnd_review; nhập dữ liệu; upload; complete.
-Mọi quotation trừ draft; chỉ sửa task QA hiện tại.
+Lưu dữ liệu QA khi qa_rnd_review (không upload, không complete).
+Mọi quotation trừ draft; chỉ sửa dữ liệu QA khi qa_rnd_review.
 R&D
-Xử lý task R&D khi qa_rnd_review; nhập chi phí/ngày; upload; complete.
-Mọi quotation trừ draft; chỉ sửa task R&D hiện tại.
+Xử lý task chung qa_rnd_review; nhập chi phí/ngày; upload; complete.
+Mọi quotation trừ draft; chỉ sửa dữ liệu R&D khi qa_rnd_review.
 Kế toán
 Nhập tài chính khi accounting_review; complete.
 Mọi quotation trừ draft; chỉ sửa task Kế toán hiện tại.
@@ -948,8 +948,8 @@ Reporting, SLA configuration, UX states và demo polish.
 19. Kịch bản demo bắt buộc
 Sales tạo Customer doanh nghiệp, Người liên hệ và liên kết Customer với Sales.
 Sales tạo quotation Draft, nhập thông tin carton, upload file và submit.
-EXECUTOR hoàn thành tiếp nhận trực tiếp; hệ thống tạo task QA và R&D song song.
-QA và R&D hoàn thành với dữ liệu và attachment riêng; workflow chờ đủ hai task.
+Hệ thống tạo một task chung qa_rnd_review cho QA và R&D ngay khi Sales submit.
+QA lưu dữ liệu QA; R&D lưu dữ liệu R&D, upload file R&D và hoàn thành task chung.
 EXECUTOR xem báo giá tương tự, nhập đơn giá, upload file và hoàn thành tổng hợp.
 Kế toán nhập VAT/giá trị cuối cùng và hoàn thành.
 Giám đốc approve; Sales cập nhật trực tiếp Won hoặc đi qua Sent to Customer.

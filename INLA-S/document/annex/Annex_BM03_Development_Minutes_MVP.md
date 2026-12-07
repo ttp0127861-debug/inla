@@ -50,7 +50,7 @@ Số hóa **biên bản họp phát triển sản phẩm mới** (việc B), tá
 | BM03-R27 | Khác | otherNotes | textarea | Không | |
 | BM03-R28 | Kết thúc cuộc họp | meetingConclusion | textarea | Không | |
 
-Complete task R&D **không** phụ thuộc hoàn thành form BM03 trong MVP (có thể siết rule sau).
+Complete task chung `qa_rnd_review` (R&D) **không** phụ thuộc hoàn thành form BM03 trong MVP (có thể siết rule sau).
 
 ## 5. Field — Tiêu chuẩn chất lượng (QA, việc A — hiển thị trên BM03)
 

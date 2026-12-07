@@ -20,7 +20,7 @@ Tài liệu làm việc tạm thời
 
 1. Mục đích và phạm vi
 Tài liệu định nghĩa workflow chính thức của MVP: các lớp trạng thái, thứ tự xử lý, actor, transition, điều kiện chuyển bước, validation, SLA và Cảnh báo SLA. Đây là contract nghiệp vụ dùng chung cho Figma, frontend, backend, kiểm thử và demo.
-Nguyên tắc cốt lõi: workflow tuyến tính; QA và R&D xử lý song song; không trả lại bước trước; task có thể hoàn thành trực tiếp mà không cần Bắt đầu xử lý; mọi transition quan trọng phải được kiểm tra ở backend và lưu audit history.
+Nguyên tắc cốt lõi: workflow tuyến tính; QA và R&D cùng xử lý trên một task chung QA_RND_REVIEW (QA lưu dữ liệu QA, R&D lưu dữ liệu R&D và hoàn thành task); không trả lại bước trước; task có thể hoàn thành trực tiếp mà không cần Bắt đầu xử lý; mọi transition quan trọng phải được kiểm tra ở backend và lưu audit history.
 
 2. Thuật ngữ và mô hình trạng thái
 Thuật ngữ
@@ -58,9 +58,9 @@ Task Status mô tả tiến độ của từng phòng ban, không thay thế Wor
 3. Workflow tổng thể
 DRAFT
   → QA_RND_REVIEW
-       ├─ QA task
-       └─ R&D task
-       [chờ cả hai COMPLETED]
+       ├─ QA lưu dữ liệu QA
+       └─ R&D lưu dữ liệu R&D
+       [R&D Complete task chung QA_RND_REVIEW]
   → EXECUTOR_CONSOLIDATION
   → ACCOUNTING_REVIEW
   → DIRECTOR_REVIEW
@@ -93,12 +93,12 @@ Sales Owner
 Submit. Chỉ Admin hủy.
 QA_RND_REVIEW
 QA và R&D đang xử lý
-Sales submit hợp lệ; tạo 2 task song song.
-QA/R&D: phần của role
-Cả hai Complete → EXECUTOR_CONSOLIDATION.
+Sales submit hợp lệ; tạo 1 task chung QA_RND_REVIEW (IN_PROGRESS ngay lúc submit).
+QA/R&D: phần của role, không phụ thuộc trạng thái task
+R&D Complete task chung → EXECUTOR_CONSOLIDATION.
 EXECUTOR_CONSOLIDATION
 Trưởng phòng Kế hoạch tổng hợp
-QA và R&D đều hoàn thành.
+R&D hoàn thành task chung QA_RND_REVIEW.
 EXECUTOR: phạm vi task
 Complete → ACCOUNTING_REVIEW.
 ACCOUNTING_REVIEW
@@ -198,21 +198,21 @@ Pass field validation; nếu RE_SUBMIT phải có lý do.
 QA_RND_REVIEW
 TR-07
 QA_RND_REVIEW
-QA hoàn thành
+QA lưu dữ liệu QA
 QA
-QA fields + >=1 attachment riêng.
-Giữ QA_RND_REVIEW nếu R&D chưa xong
+Lưu được khi workflow ở QA_RND_REVIEW, không phụ thuộc task. QA không upload file, không Complete task.
+Giữ QA_RND_REVIEW
 TR-08
 QA_RND_REVIEW
-R&D hoàn thành
+R&D hoàn thành task chung QA_RND_REVIEW
 R&D
-R&D fields + >=1 attachment riêng.
-Giữ QA_RND_REVIEW nếu QA chưa xong
+R&D fields + >=1 attachment R&D; dữ liệu QA đầy đủ (tạm thời, đến khi có luồng R&D submit).
+EXECUTOR_CONSOLIDATION
 TR-09
 QA_RND_REVIEW
-Parallel join
+Chuyển bước
 Hệ thống
-QA=COMPLETED và R&D=COMPLETED.
+Task chung QA_RND_REVIEW = COMPLETED (cùng transaction với TR-08).
 EXECUTOR_CONSOLIDATION
 TR-10
 EXECUTOR_CONSOLIDATION
@@ -279,8 +279,8 @@ Các trường carton bắt buộc phải hợp lệ.
 Cycle RE_SUBMIT bắt buộc có lý do re-submit.
 Backend tái kiểm tra toàn bộ điều kiện và chống submit lặp.
 7.2 Bỏ tiếp nhận
-Không có bước EXECUTOR tiếp nhận. Submit tạo đồng thời task QA và R&D, mỗi task có SLA cycle riêng bắt đầu cùng thời điểm gửi.
-7.3 QA Complete
+Không có bước EXECUTOR tiếp nhận. Submit tạo một task chung QA_RND_REVIEW cho QA và R&D, ở IN_PROGRESS, SLA bắt đầu lúc gửi.
+7.3 Dữ liệu QA (kiểm khi R&D Complete task chung, tạm thời)
 Validation
 Quy tắc
 Kết quả đánh giá chất lượng
@@ -290,9 +290,9 @@ Bắt buộc, không để trống.
 Ghi chú
 Tùy chọn.
 Attachment
-Ít nhất 1 file do QA upload trong đúng task/cycle; file role trước không được tính.
+Không yêu cầu. QA không upload file.
 
-7.4 R&D Complete
+7.4 R&D Complete task chung QA_RND_REVIEW
 Validation
 Quy tắc
 Chi phí bản in
@@ -421,7 +421,7 @@ Sales chọn Re-submit từ REJECTED hoặc LOST.
 Hệ thống tạo cycle mới loại RE_SUBMIT ở DRAFT và liên kết cycle trước.
 Sales nhập lý do bắt buộc và có thể sửa dữ liệu đầu vào.
 Sales submit; backend validate và khóa dữ liệu Sales trong khi workflow chạy.
-Hệ thống tạo task QA và R&D cùng SLA Re-submit.
+Hệ thống tạo task chung QA_RND_REVIEW cùng SLA Re-submit.
 Toàn bộ workflow chạy lại; lịch sử hiển thị theo cycle.
 10. SLA Specification
 Công đoạn/Task
@@ -429,20 +429,15 @@ NEW
 RE_SUBMIT
 Bắt đầu
 Kết thúc
-QA_REVIEW
-4 giờ
+QA_RND_REVIEW (task chung QA + R&D)
+5 giờ
 2 giờ
 Sales submit và task được tạo.
-QA Complete.
-RND_REVIEW
-4 giờ
-2 giờ
-Sales submit và task được tạo.
-R&D Complete.
+R&D Complete task chung.
 EXECUTOR_CONSOLIDATION
 4 giờ
 2 giờ
-QA và R&D đều Complete; task được tạo.
+R&D Complete task chung QA_RND_REVIEW; task được tạo.
 EXECUTOR Complete.
 ACCOUNTING_REVIEW
 4 giờ
@@ -487,24 +482,20 @@ Nền nhạt ở hàng danh sách và thanh/viền trạng thái ở trang chi t
 Không đổi toàn bộ text thành cam/đỏ.
 Màu phải đi kèm text/badge/icon để đáp ứng accessibility.
 Dashboard chỉ hiển thị số cam/đỏ nếu count lớn hơn 0.
-11. Quy tắc tạo task và parallel join
+11. Quy tắc tạo task
 Event
 Task được tạo
 Task active song song
 Workflow Status
 Sales Submit
-QA_REVIEW và RND_REVIEW
-Có, 2 task
+QA_RND_REVIEW (task chung, IN_PROGRESS)
+Không, 1 task
 QA_RND_REVIEW
-QA Complete, R&D chưa Complete
+QA lưu dữ liệu QA
 Không tạo task mới
-R&D còn active
+Task chung còn active
 QA_RND_REVIEW
-R&D Complete, QA chưa Complete
-Không tạo task mới
-QA còn active
-QA_RND_REVIEW
-QA và R&D đều Complete
+R&D Complete task chung QA_RND_REVIEW
 EXECUTOR_CONSOLIDATION
 Không
 EXECUTOR_CONSOLIDATION
@@ -521,7 +512,7 @@ Không
 Không
 APPROVED/REJECTED
 
-Parallel join phải được xử lý atomic ở backend để tránh việc QA và R&D hoàn thành gần như cùng lúc tạo trùng task EXECUTOR_CONSOLIDATION.
+Complete task chung QA_RND_REVIEW và chuyển sang EXECUTOR_CONSOLIDATION phải atomic ở backend; Complete lặp không tạo trùng task EXECUTOR_CONSOLIDATION.
 
 12. Quyền transition theo role
 Action
@@ -556,15 +547,15 @@ Không
 Không
 Không
 Không
-Start/Complete QA
-Không
-Không
-Có
+Start/Complete QA (đã bỏ: QA chỉ lưu dữ liệu QA)
 Không
 Không
 Không
 Không
-Start/Complete R&D
+Không
+Không
+Không
+Start/Complete task chung QA_RND_REVIEW
 Không
 Không
 Không
@@ -625,8 +616,8 @@ Sales Cancel sau Submit
 Chặn.
 QA hoặc R&D Reject
 Chặn; chỉ Giám đốc được Reject.
-QA Complete thiếu attachment riêng
-Chặn và trả lỗi validation rõ ràng.
+QA gọi Complete task chung
+Chặn (403); chỉ R&D Complete task chung QA_RND_REVIEW.
 R&D Complete thiếu field/ngày/attachment
 Chặn.
 EXECUTOR tổng hợp Complete thiếu đơn giá/attachment
@@ -663,7 +654,7 @@ DRAFT
 Sales Owner: Lưu nháp, Submit, Xóa. Admin: Hủy. Nếu clone/re-submit hiển thị nguồn/lý do.
 Form Sales có thể sửa khi đúng owner.
 QA_RND_REVIEW
-Action riêng cho QA hoặc R&D; hiển thị tiến độ cả hai task.
+QA: Lưu. R&D: Lưu, Hoàn thành (khi form QA và R&D hợp lệ). Một task chung.
 Hai section/tabs; role chỉ sửa section của mình.
 EXECUTOR_CONSOLIDATION
 Bắt đầu xử lý, Hoàn thành; carousel tương tự.
@@ -689,7 +680,7 @@ Backend là nguồn quyết định state transition; frontend chỉ hỗ trợ 
 Mỗi command phải kiểm tra current status, role và data scope tại thời điểm xử lý.
 Header báo giá không có cột `version`. Hai lần lưu nháp ghi đè theo lệnh tới sau. Mọi lệnh đổi trạng thái vẫn kiểm tra `workflow_status` hiện tại. Task không dùng cột `version` của header.
 Complete/Approve/Reject cần idempotency hoặc kiểm tra trạng thái để tránh tạo task tiếp theo hai lần.
-Parallel join QA/R&D phải atomic và chỉ tạo một task EXECUTOR tổng hợp.
+Complete task chung QA_RND_REVIEW phải atomic và chỉ tạo một task EXECUTOR tổng hợp.
 SLA duration được snapshot khi task tạo để lịch sử không đổi khi Admin sửa cấu hình.
 Mọi lỗi transition trả mã lỗi nghiệp vụ và message tiếng Việt đủ rõ cho UI.
 17. Kịch bản kiểm thử State Machine tối thiểu
@@ -709,22 +700,22 @@ SM-04
 Lost và re-submit
 APPROVED→LOST→cycle RE_SUBMIT DRAFT→full workflow.
 SM-05
-QA xong trước R&D
-Workflow giữ QA_RND_REVIEW đến khi R&D Complete.
+QA lưu dữ liệu QA
+Workflow giữ QA_RND_REVIEW; task chung không đổi trạng thái.
 SM-06
-R&D xong trước QA
-Workflow giữ QA_RND_REVIEW đến khi QA Complete.
+R&D Complete khi dữ liệu QA chưa đủ
+Bị chặn (tạm thời); workflow giữ QA_RND_REVIEW.
 SM-07
 Complete trực tiếp
 PENDING→COMPLETED hợp lệ mà không qua IN_PROGRESS.
 SM-08
 Thiếu attachment
-QA/R&D/EXECUTOR tổng hợp bị chặn Complete.
+R&D/EXECUTOR tổng hợp bị chặn Complete (QA không có attachment bắt buộc).
 SM-09
 SLA warning/overdue
 Task chuyển NORMAL→WARNING→OVERDUE theo thời gian.
 SM-10
-Race QA/R&D
+Complete lặp task chung
 Hai Complete gần đồng thời chỉ tạo một task tổng hợp.
 SM-11
 Sai role/data scope
@@ -741,7 +732,7 @@ Không xem hoặc thao tác quotation của Sales Owner khác.
 
 18. Baseline và chi tiết còn mở
 18.1 Đã chốt
-Workflow tuyến tính và parallel join QA/R&D.
+Workflow tuyến tính; một task chung QA_RND_REVIEW cho QA và R&D (R&D Complete).
 Status, actor, action, validation, outcome và điều kiện re-submit.
 SLA từng công đoạn cho New/Re-submit; 24/7; alert cam/đỏ.
 Không Return/Reopen/Pause; Complete trực tiếp được phép.

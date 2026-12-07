@@ -139,15 +139,15 @@ DASH-03
 Dashboard QA
 Page
 QA
-Task QA chờ/đang xử lý và SLA.
-Mở QA task.
+Task chung QA_RND_REVIEW đang xử lý và SLA.
+Mở task chung (tab QA).
 MUST
 DASH-04
 Dashboard R&D
 Page
 R&D
-Task R&D chờ/đang xử lý và SLA.
-Mở R&D task.
+Task chung QA_RND_REVIEW đang xử lý và SLA.
+Mở task chung (tab QA/R&D).
 MUST
 DASH-05
 Dashboard Kế toán
@@ -317,18 +317,18 @@ Bước tiếp nhận đã bỏ.
 -
 -
 TASK-02
-Task QA
+Form QA (task chung QA_RND_REVIEW)
 Panel/Page
 QA
-Nhập hai trường chất lượng và file bắt buộc.
-Start; Upload; Complete.
+Nhập hai trường chất lượng; không upload file.
+Lưu.
 MUST
 TASK-03
-Task R&D
+Task chung QA_RND_REVIEW (R&D)
 Panel/Page
 R&D
 Nhập hai chi phí, hai ngày và file bắt buộc.
-Start; Upload; Complete.
+Lưu; Upload; Complete task chung.
 MUST
 TASK-04
 Task EXECUTOR Tổng hợp

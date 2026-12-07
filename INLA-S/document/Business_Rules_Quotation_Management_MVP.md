@@ -268,7 +268,7 @@ Frontend + backend.
 QUO-019
 Submit lần đầu tạo workflow cycle loại NEW và chuyển thẳng sang QA_RND_REVIEW.
 MUST
-Tạo đồng thời task QA và R&D. Không tạo task tiếp nhận.
+Tạo một task chung QA_RND_REVIEW (IN_PROGRESS) cho QA và R&D. Không tạo task tiếp nhận.
 QUO-020
 Sau Submit, dữ liệu đầu vào Sales bị khóa trong cycle đang chạy.
 MUST
@@ -411,11 +411,11 @@ Attachment của role/task trước không thỏa validation bắt buộc của 
 MUST
 Ownership theo task.
 ATT-009
-QA phải có ít nhất một tệp do chính QA upload trước Complete.
+Đã bỏ: QA không upload file và không có task riêng để Complete (task chung QA_RND_REVIEW, `051`).
 MUST
 Frontend + backend.
 ATT-010
-R&D phải có ít nhất một tệp do chính R&D upload trước Complete.
+R&D phải có ít nhất một tệp do chính R&D upload trước khi Complete task chung QA_RND_REVIEW.
 MUST
 Frontend + backend.
 ATT-011
@@ -865,8 +865,8 @@ BR-T05
 Lưu Draft thiếu field
 Được phép; Submit bị chặn.
 BR-T06
-QA Complete với file Sales
-Bị chặn; cần file do QA upload.
+R&D Complete task chung khi chưa có file R&D
+Bị chặn; cần file do R&D upload (QA không cần file).
 BR-T07
 R&D nhập chi phí 0
 Được phép nếu các field và attachment khác hợp lệ.

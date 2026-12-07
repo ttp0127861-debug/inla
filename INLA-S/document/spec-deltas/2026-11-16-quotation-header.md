@@ -48,7 +48,7 @@ Gửi xử lý, trong cùng transaction, trước khi đổi trạng thái:
 
 1. Chụp một dòng `quotation_customer_snapshot` từ khách đang chọn và một dòng `quotation_contact_snapshot` từ contact đang chọn.
 2. Ghi hai id snapshot vào báo giá, rồi đặt `customer_id` và `contact_id` thành `NULL`.
-3. Đưa `workflow_status` sang `qa_rnd_review` và tạo task QA cùng task R&D.
+3. Đưa `workflow_status` sang `qa_rnd_review` và tạo một task chung QA + R&D `qa_rnd_review` (`in_progress`).
 
 Nếu không xóa hai id sống, nháp cũ vẫn chặn xóa khách sau khi đã gửi.
 

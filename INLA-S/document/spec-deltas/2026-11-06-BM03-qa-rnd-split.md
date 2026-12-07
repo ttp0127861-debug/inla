@@ -74,7 +74,7 @@
 
 ## 5. UI_Workflow_Quotation_Management_MVP.md
 
-- Luồng QA/R&D song song: mỗi role **Lưu task** và (R&D) **Lưu biên bản** trên tab riêng.
+- Luồng QA/R&D trên task chung `qa_rnd_review` (cập nhật 2026-12-07): mỗi role **Lưu** dữ liệu của mình và (R&D) **Lưu biên bản** trên tab riêng; chỉ R&D hoàn thành task.
 - Mirror: sau Lưu QA, section tiêu chuẩn trên tab BM03 cập nhật read-only.
 
 ---
