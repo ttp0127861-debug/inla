@@ -2,14 +2,15 @@ name: SIT
 
 # SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy.
 # Chạy tay (workflow_dispatch) cho các case bị ảnh hưởng khi sửa; full suite chạy theo lịch mỗi tuần (schedule bên dưới).
-# Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit), QA (project qa). Mọi ô mặc định tắt: tick đúng bộ cần chạy, tick nhiều ô để chạy nhiều bộ.
+# Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit), QA (project qa), R&D (project rnd). Mọi ô mặc định tắt: tick đúng bộ cần chạy, tick nhiều ô để chạy nhiều bộ.
 # Tài khoản (email) ở INLA-S/sit/env/dev/.accounts (đã commit). Cần secret SIT_USER_PWD: mật khẩu dùng chung của các tài khoản test.*.
 # Mỗi test tự xóa nháp nó tạo (Lưu nháp) hoặc ADMIN cancel báo giá đã gửi (sale-submit), nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
 # sale-submit để lại khoảng 40 báo giá cancelled mỗi lần chạy trên dev và cần tài khoản test.sales2 (nhóm SALES) cho các case Sales thứ hai.
 # qa để lại khoảng 28 báo giá cancelled mỗi lần chạy trên dev (mỗi case nhóm A, B, D một báo giá đã gửi, nhóm C dùng chung một; ADMIN cancel khi dọn).
+# rnd để lại khoảng 60 báo giá cancelled mỗi lần chạy trên dev (mỗi case nhóm A, B, D, E một báo giá; nhóm C dùng chung một; RND-B11 một báo giá 200 dòng).
 on:
   # Full suite hằng tuần: 19:17 UTC thứ 5 = 02:17 sáng thứ 6 giờ Việt Nam (UTC+7). Phút lẻ để tránh giờ chẵn GitHub hay dồn lịch.
-  # Lần chạy theo lịch không có inputs: bật ba bộ draft, sale-submit, qa, base_url mặc định, grep và grep_invert trống (không bỏ @gap).
+  # Lần chạy theo lịch không có inputs: bật bốn bộ draft, sale-submit, qa, rnd, base_url mặc định, grep và grep_invert trống (không bỏ @gap).
   schedule:
     - cron: '17 19 * * 4'
   workflow_dispatch:
@@ -24,6 +25,10 @@ on:
         default: false
       suite_qa:
         description: 'Bộ test QA: QA lưu tiêu chuẩn kỹ thuật theo dòng (project qa, QUO-06)'
+        type: boolean
+        default: false
+      suite_rnd:
+        description: 'Bộ test R&D: R&D lưu dữ liệu theo SKU, tệp R&D, Hoàn thành (project rnd, QUO-07)'
         type: boolean
         default: false
       base_url:
@@ -54,7 +59,7 @@ concurrency:
 jobs:
   sit:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: INLA-S/sit
@@ -81,6 +86,7 @@ jobs:
           SUITE_DRAFT: ${{ github.event_name == 'schedule' || inputs.suite_draft }}
           SUITE_SALE_SUBMIT: ${{ github.event_name == 'schedule' || inputs.suite_sale_submit }}
           SUITE_QA: ${{ github.event_name == 'schedule' || inputs.suite_qa }}
+          SUITE_RND: ${{ github.event_name == 'schedule' || inputs.suite_rnd }}
           SIT_BASE_URL: ${{ inputs.base_url || 'https://d2i3ye055vm13o.cloudfront.net' }}
           SIT_GREP: ${{ inputs.grep }}
           SIT_GREP_INVERT: ${{ inputs.grep_invert }}
@@ -93,6 +99,7 @@ jobs:
           if [ "$SUITE_DRAFT" = true ]; then args+=(--project draft); fi
           if [ "$SUITE_SALE_SUBMIT" = true ]; then args+=(--project sale-submit); fi
           if [ "$SUITE_QA" = true ]; then args+=(--project qa); fi
+          if [ "$SUITE_RND" = true ]; then args+=(--project rnd); fi
           if [ "${#args[@]}" -eq 0 ]; then echo "::error::Chưa chọn bộ test nào (tick ít nhất một ô suite_*)"; exit 1; fi
           if [ -n "$SIT_GREP" ]; then args+=(--grep "$SIT_GREP"); fi
           if [ -n "$SIT_GREP_INVERT" ]; then args+=(--grep-invert "$SIT_GREP_INVERT"); fi

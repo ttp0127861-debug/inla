@@ -31,6 +31,13 @@ export type QaSaveRequest = QS["QaSaveRequest"];
  */
 export type QaLineItemInput = QS["QaLineItemData"] & { includesQaDetail?: boolean };
 export type QaSaveResponse = QS["QaSaveResponse"];
+/** `GET …/line-items/{n}/rnd` và từng phần tử response của `PUT /quotations/{code}/rnd`. */
+export type QuotationLineItemRnd = QS["QuotationLineItemRnd"];
+export type RndPrintPlate = QS["RndPrintPlate"];
+/** Một dòng của `RndSaveRequest`; `includesRndDetail` tùy chọn (vắng = true), như `QaLineItemInput`. */
+export type RndLineItemInput = QS["RndLineItemData"] & { includesRndDetail?: boolean };
+export type RndSaveResponse = QS["RndSaveResponse"];
+export type Attachment = QS["Attachment"];
 
 export type Customer = CS["Customer"];
 export type Contact = CS["Contact"];

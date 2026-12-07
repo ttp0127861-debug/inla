@@ -561,6 +561,10 @@ export interface paths {
             header?: never;
             path: {
                 code: components["parameters"]["QuotationCode"];
+                /**
+                 * @description Composite id `{lineNumber}:{section}:{fileName}`, lấy từ `Attachment.id`. `fileName` có thể chứa `:`. Client phải URL-encode khi gọi.
+                 * @example 1:qa:bao-gia.pdf
+                 */
                 attachmentId: string;
             };
             cookie?: never;
@@ -647,6 +651,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** Latest 5 other non-draft quotations having a line with the same boxCategory as any line of this quotation (empty when no line has a boxCategory) */
         get: operations["similarByProduct"];
         put?: never;
         post?: never;
@@ -1343,8 +1348,14 @@ export interface components {
         };
         /** @description Expand model `quotation_line_items_qa` (migration 037), read per line by GET; written by `PUT /quotations/{code}/qa`. */
         QuotationLineItemQa: components["schemas"]["QaLineItemData"];
-        /** @description R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`). */
-        QuotationLineItemRnd: components["schemas"]["RndLineItemData"];
+        /** @description R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`) and its living `rnd` files. */
+        QuotationLineItemRnd: components["schemas"]["RndLineItemData"] & {
+            /**
+             * @description Files of section `rnd` for this line, not soft-deleted, sorted by `uploadedAt` descending.
+             *     Read from the database only (no S3 call). Not paginated (max 10).
+             */
+            attachments: components["schemas"]["Attachment"][];
+        };
         QuotationDetailResponse: {
             quotation?: components["schemas"]["Quotation"];
             currentCycle?: components["schemas"]["WorkflowCycle"] | null;
@@ -1542,6 +1553,11 @@ export interface components {
             palletLayers?: number | null;
             /** @description Số vòng quấn màng pallet; `0` = Không quấn (hợp lệ khi complete task). */
             palletWrapRounds?: number | null;
+            /**
+             * @description In ấn P1–P7 (`quotation_line_items_rnd_print_plates`). Request: at most 7 entries, `plateNo` 1..7 unique,
+             *     plates not sent are stored empty. Response: always 7 entries ordered by `plateNo`.
+             */
+            printPlates?: components["schemas"]["RndPrintPlate"][] | null;
         };
         /**
          * @description Legacy read envelope (one element per line). Not a request body; QA saves with `QaSaveRequest`. Table `quotation_line_items_qa`.
@@ -1774,7 +1790,10 @@ export interface components {
             storageKey: string;
         };
         Attachment: {
-            /** @description Composite key `{lineNumber}:{section}:{fileName}` (DB PK after migration 032). */
+            /**
+             * @description Composite key `{lineNumber}:{section}:{fileName}` (DB PK after migration 032).
+             * @example 1:qa:bao-gia.pdf
+             */
             id?: string;
             /** @description Quotation code (`quotation_code` natural key). */
             quotationId?: string;
@@ -2651,6 +2670,10 @@ export interface operations {
             header?: never;
             path: {
                 code: components["parameters"]["QuotationCode"];
+                /**
+                 * @description Composite id `{lineNumber}:{section}:{fileName}`, lấy từ `Attachment.id`. `fileName` có thể chứa `:`. Client phải URL-encode khi gọi.
+                 * @example 1:qa:bao-gia.pdf
+                 */
                 attachmentId: string;
             };
             cookie?: never;
@@ -2667,6 +2690,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

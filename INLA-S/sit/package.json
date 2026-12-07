@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "playwright test --project draft --project sale-submit --project qa",
+    "test": "playwright test --project draft --project sale-submit --project qa --project rnd",
     "report": "playwright show-report",
     "gen:api": "openapi-typescript ../backend/quotation/openapi.yaml -o lib/api/quotation.ts && openapi-typescript ../backend/customer/openapi.yaml -o lib/api/customer.ts",
     "typecheck": "npm run gen:api && tsc --noEmit",
