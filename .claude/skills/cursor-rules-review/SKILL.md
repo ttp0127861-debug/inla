@@ -40,7 +40,7 @@ Mục tiêu: tìm lỗi khiến **Cursor agent làm sai trên code** — không 
 - [ ] Không tự mâu thuẫn (vd. «không ghi ngoài scope» nhưng lại «xóa SYNC block trong `../../contracts`»).
 
 ### B. Giữa các agent
-- [ ] **Mọi đường dẫn cần ghi đều có chủ**: `contracts/`, `document/` = **user làm tay** (agent nào ghi/xóa SYNC block hoặc ghi `document/` là lỗi); `scripts/`, `dev-setup/`. (`backend/api-spec.yaml` đã bỏ — mỗi module sở hữu `openapi.yaml`; rule nào còn dựa vào file gộp là lỗi.) Không có chủ → ghi rõ «user làm tay» ở một chỗ.
+- [ ] **Mọi đường dẫn cần ghi đều có chủ**: `contracts/`, `document/` = **user làm tay** (agent nào ghi/xóa SYNC block hoặc ghi `document/` là lỗi); `scripts/`, `dev-setup/`. (Mỗi module sở hữu `openapi.yaml` = hợp đồng duy nhất; rule nào dựa vào spec gộp là lỗi.) Không có chủ → ghi rõ «user làm tay» ở một chỗ.
 - [ ] **Bảng route đủ module**: `orchestrator.mdc`, `orchestrator/references/inla-s-map.md`, `orchestrator/specialist-prompts`, `backend.mdc`, `backend-specialist-prompts`, `backend-structure`, `terraform.mdc`.
 - [ ] Hai agent không cùng nhận một việc, và không có việc nào bị cả hai đẩy cho nhau.
 - [ ] Mô tả ranh giới giữa module nhất quán (vd. presign ở `s3` hay `quotation`).

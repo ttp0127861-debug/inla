@@ -131,7 +131,7 @@ const bytes = (text) => Buffer.byteLength(text);
 /** Source worth scanning: no tests, migrations or build output. */
 export const isSource = (path) =>
   /\.(ts|tsx|js|mjs|cjs|sql|yaml|tf)$/.test(path) &&
-  !/(^|\/)(node_modules|dist|migrations|test|tests)\/|\.(test|spec)\.|INLA-S\/backend\/api-spec\.yaml$/.test(path);
+  !/(^|\/)(node_modules|dist|migrations|test|tests)\/|\.(test|spec)\./.test(path);
 
 /** A file with line numbers, so the model can cite them. */
 export function fileText(path, root = '.') {

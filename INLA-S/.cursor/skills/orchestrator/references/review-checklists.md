@@ -15,7 +15,7 @@
 
 ## backend/ (parent)
 
-- [ ] Each sub-module owns its `openapi.yaml`; no reliance on legacy `api-spec.yaml` / `api-spec:merge`
+- [ ] Each sub-module owns its `openapi.yaml` — the only API contract for that module
 - [ ] Cross-module change minimized and documented
 
 ## backend/db/

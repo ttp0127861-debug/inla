@@ -9,8 +9,6 @@ description: Backend layout, modules and Node/Lambda/Neon stack. Use for onboard
 
 | Item | Purpose |
 |------|---------|
-| `package.json` | Workspace tooling |
-| `api-spec.yaml`, `scripts/merge-api-spec.mjs` (if present) | **Legacy** aggregate — not maintained; do not read, run, or recommend |
 | `users/`, `customer/`, `quotation/`, `s3/`, `db/` | Deployable modules (each has `.cursor/rules/` + skills) |
 
 Node **≥ 20**, **CommonJS** in Lambdas. No TypeScript in current modules.

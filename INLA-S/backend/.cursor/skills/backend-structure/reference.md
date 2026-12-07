@@ -16,7 +16,7 @@ Users module: no `services/` SQL; Cognito in `src/services/cognito.js`.
 
 ## OpenAPI
 
-One spec per module: `users/`, `customer/`, `quotation/`, `s3/` each own `openapi.yaml`. No aggregated spec (legacy `api-spec.yaml` / `merge-api-spec.mjs` are not maintained).
+One spec per module: `users/`, `customer/`, `quotation/`, `s3/` each own `openapi.yaml`, the only contract of that module.
 
 ## Commands (run in specialist or user shell — not orchestrator edits)
 

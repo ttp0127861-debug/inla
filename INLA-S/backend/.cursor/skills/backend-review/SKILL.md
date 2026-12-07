@@ -18,7 +18,7 @@ description: Review INLA-S backend code and specs for correctness, boundaries an
 - [ ] Module `openapi.yaml` matches handlers and status codes; each `event.routeKey` in `src/index.js` matches a path/method
 - [ ] Field renamed/removed/added or validation changed → likely affected frontend code is named
 - [ ] Error shape `{ error: { code, message } }` where module uses `lib/http.js`
-- [ ] No reliance on legacy `api-spec.yaml` / `api-spec:merge` — module `openapi.yaml` is the only contract
+- [ ] Module `openapi.yaml` is the only contract — changes land there, not elsewhere
 
 ### Data & audit
 

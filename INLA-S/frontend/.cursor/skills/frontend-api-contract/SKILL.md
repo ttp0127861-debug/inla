@@ -7,7 +7,7 @@ description: Match API calls, types and field validation to the owning module op
 
 ## Source of truth
 
-- Each backend module owns its spec: **`../backend/<module>/openapi.yaml`** (relative to `frontend/`). There is **no** aggregated backend spec — do not read or rely on `../backend/api-spec.yaml` (legacy, not maintained).
+- Each backend module owns its spec: **`../backend/<module>/openapi.yaml`** (relative to `frontend/`). It is the only contract for that module.
 - Reading the relevant module spec is **pre-approved, read-only** (see `00-frontend-scope.mdc`). Never edit any backend file.
 
 ## When to run (mandatory)

@@ -18,7 +18,7 @@ Một thay đổi đúng trong một module vẫn có thể làm module khác sa
 | Hạ tầng | `INLA-S/terraform/` (route API Gateway, biến môi trường Lambda) | |
 | Đặc tả | `INLA-S/document/` (`spec-deltas/` mới hơn thay phần cũ, `document/ui/{MODULE}/{NN}/` cho màn hình) | |
 
-`INLA-S/backend/api-spec.yaml` là legacy: không dùng làm chuẩn.
+Mỗi module chỉ có `openapi.yaml` của nó làm chuẩn; không có spec gộp.
 
 ## Quy trình
 

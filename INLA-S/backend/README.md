@@ -2,8 +2,6 @@
 
 This folder groups **users**, **customer**, **quotation**, **s3** and **db** Lambdas (each subfolder has its own `package.json`). Each module owns its **`openapi.yaml`**, the only API contract for that module (`users/`, `customer/`, `quotation/`, `s3/`). The frontend reads the owning module's spec directly.
 
-There is no aggregated spec in the repo: `api-spec.yaml` was removed (2026-12-07) and will be rebuilt by hand later. `scripts/merge-api-spec.mjs` (`npm run api-spec:merge`) is legacy and not maintained.
-
 ## Contracts / infra sync
 
 If the repo uses Terraform outputs in `contracts/`, from the **INLA-S** root run:

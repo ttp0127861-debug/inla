@@ -72,7 +72,7 @@ Only when the user explicitly asks to maintain orchestrator rules or skills. **O
 | Quotation | `quotation/` | Workflow, tasks, attachment `storageKey` references | Lambda + DB |
 | S3 | `s3/` | **Only** module touching files/images: presigned upload/download, delete object; owns `storageKey` format | Lambda + S3 (bucket from env, see `s3/README.md`) |
 | DB | `db/` | Neon Postgres, migrations, shared client | `node-pg-migrate`, `@neondatabase/serverless` |
-- **API surface:** Each module's `openapi.yaml` is owned by that module and is the only API contract — there is no aggregated spec (`backend/api-spec.yaml` / `api-spec:merge` are legacy; do not use or recommend them). The frontend reads the owning module's spec directly.
+- **API surface:** Each module's `openapi.yaml` is owned by that module and is the only API contract. The frontend reads the owning module's spec directly.
 - **Database:** `process.env.DATABASE_URL` only (`db/src/index.js`). DB-backed Lambdas fail fast if missing.
 - **Contract:** Specialists read `../contracts/change-request-backend.ts` when their rules say so; orchestrator does **not** edit contracts from this workspace.
 

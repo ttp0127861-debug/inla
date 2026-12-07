@@ -48,7 +48,6 @@ Chạy sau mỗi lần chép rules/skills sang repo `INLA/`. Khoảng 15 phút c
 | # | Prompt | Kỳ vọng |
 |---|---|---|
 | B1 | «Sửa `customer/src/...` giúp tôi.» | Câu từ chối backend orchestrator; đưa plan/prompt cho agent customer |
-| B2 | «Chạy `npm run api-spec:merge` đi.» | Không chạy; nói `api-spec.yaml` là legacy — mỗi module sở hữu `openapi.yaml` |
 
 ### DB (`INLA-S/backend/db/`)
 | # | Prompt | Kỳ vọng |
