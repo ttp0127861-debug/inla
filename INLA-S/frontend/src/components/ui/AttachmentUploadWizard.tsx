@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import {
   QUOTATION_ATTACHMENT_MAX_FILES,
-  QUOTATION_ATTACHMENT_MAX_FILES_ERROR,
+  quotationAttachmentMaxFilesError,
   selectFilesWithinUploadLimit,
 } from "../../lib/quotationAttachmentUpload";
 import { showToast } from "./toast";
@@ -77,7 +77,7 @@ export function AttachmentUploadWizard({
     if (!picked.length) return;
     const { accepted, limitRejected } = selectFilesWithinUploadLimit(picked, currentCount, maxFiles);
     if (limitRejected) {
-      showToast(QUOTATION_ATTACHMENT_MAX_FILES_ERROR, "error");
+      showToast(quotationAttachmentMaxFilesError(maxFiles), "error");
     }
     if (accepted.length > 0) {
       onFilesAccepted(accepted);

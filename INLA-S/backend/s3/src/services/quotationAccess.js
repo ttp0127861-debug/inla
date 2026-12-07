@@ -13,8 +13,9 @@ function bearerHeader(event) {
  * `operation` trên file của báo giá cha không. Module này không kết nối DB.
  * Chuyển nguyên claims JWT và Bearer token để quotation tự xác định người gọi như route HTTP của nó.
  * Lỗi invoke hoặc quotation lỗi → ném ra (500); chỉ `allowed: true` mới cho presign.
+ * Trả `{ allowed, forbidden }`: `forbidden` chỉ true khi quotation trả `forbidden: true` (→ 403, vd. section `rnd`).
  */
-async function checkQuotationAccess(event, operation, key, client = new LambdaClient({})) {
+async function quotationAccessDecision(event, operation, key, client = new LambdaClient({})) {
   const functionName = (process.env.QUOTATION_LAMBDA_NAME || "").trim();
   const payload = {
     source: INTERNAL_SOURCE,
@@ -44,7 +45,12 @@ async function checkQuotationAccess(event, operation, key, client = new LambdaCl
   } catch {
     throw new Error("Quotation access check returned an invalid payload.");
   }
-  return result?.allowed === true;
+  const allowed = result?.allowed === true;
+  return { allowed, forbidden: !allowed && result?.forbidden === true };
 }
 
-module.exports = { checkQuotationAccess, INTERNAL_SOURCE };
+async function checkQuotationAccess(event, operation, key, client) {
+  return (await quotationAccessDecision(event, operation, key, client)).allowed;
+}
+
+module.exports = { checkQuotationAccess, quotationAccessDecision, INTERNAL_SOURCE };

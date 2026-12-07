@@ -12,6 +12,8 @@ import {
 } from "../../lib/palletDiagram";
 
 type PalletDiagramBlockProps = {
+  /** Dòng báo giá, chỉ dùng cho `data-testid` (SIT): `rnd-field-{key}-{n}`. */
+  lineNumber?: number;
   cartonsPerLayer: number | null;
   palletLayers: number | null;
   palletWrapRounds: number;
@@ -28,6 +30,7 @@ function formatSelectValue(n: number | null): string {
 }
 
 export function PalletDiagramBlock({
+  lineNumber,
   cartonsPerLayer,
   palletLayers,
   palletWrapRounds,
@@ -40,6 +43,7 @@ export function PalletDiagramBlock({
   const imgError = failedImgKey === imgKey;
   const showDiagram = palletDiagramVisible(cartonsPerLayer, palletLayers);
   const wrapCaption = palletWrapCaption(palletWrapRounds);
+  const tid = (key: string) => (lineNumber != null ? `rnd-field-${key}-${lineNumber}` : undefined);
 
   return (
     <div className="form-stack border-t border-[var(--color-border)] pt-4 mt-2">
@@ -48,21 +52,24 @@ export function PalletDiagramBlock({
         <div className="form-grid form-grid--tight md:grid-cols-3">
           <p className="text-sm text-[var(--color-text-body)]">
             <span className="text-[var(--color-text-muted)]">Số thùng/lớp: </span>
-            {cartonsPerLayer != null ? `${cartonsPerLayer} thùng/lớp` : "—"}
+            <span data-testid={tid("palletCartonsPerLayer")}>
+              {cartonsPerLayer != null ? `${cartonsPerLayer} thùng/lớp` : "—"}
+            </span>
           </p>
           <p className="text-sm text-[var(--color-text-body)]">
             <span className="text-[var(--color-text-muted)]">Số lớp: </span>
-            {palletLayers != null ? `${palletLayers} lớp` : "—"}
+            <span data-testid={tid("palletLayers")}>{palletLayers != null ? `${palletLayers} lớp` : "—"}</span>
           </p>
           <p className="text-sm text-[var(--color-text-body)]">
             <span className="text-[var(--color-text-muted)]">Số vòng màng phim: </span>
-            {palletWrapRounds}
+            <span data-testid={tid("palletWrapRounds")}>{palletWrapRounds}</span>
           </p>
         </div>
       ) : (
         <div className="form-grid form-grid--tight md:grid-cols-3">
           <Field
             label="Số thùng/lớp"
+            testId={tid("palletCartonsPerLayer")}
             required
             requiredInside
             as="select"
@@ -75,6 +82,7 @@ export function PalletDiagramBlock({
           />
           <Field
             label="Số lớp"
+            testId={tid("palletLayers")}
             required
             requiredInside
             as="select"
@@ -85,6 +93,7 @@ export function PalletDiagramBlock({
           />
           <Field
             label="Số vòng màng phim"
+            testId={tid("palletWrapRounds")}
             as="select"
             value={String(palletWrapRounds)}
             options={PALLET_WRAP_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}

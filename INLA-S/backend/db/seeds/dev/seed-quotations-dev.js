@@ -555,10 +555,6 @@ async function resolveCustomer(customerName, salesUsername) {
 function emptyPayloadStatements(txn, cycleId, quotationCode) {
   return [
     txn.query(
-      `INSERT INTO quotation_development_minutes (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
-      [cycleId, quotationCode]
-    ),
-    txn.query(
       `INSERT INTO quotation_executor_intake (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
       [cycleId, quotationCode]
     ),
@@ -1015,6 +1011,9 @@ const SEED_RND_LINE_JSON = JSON.stringify([
     filmLamination: "Cán màng matt",
     bundlingMethod: "Bó 25 chiếc / kiện",
     palletNotes: "Pallet gỗ 1.2x1m, stretch film",
+    palletCartonsPerLayer: 12,
+    palletLayers: 5,
+    palletWrapRounds: 2,
   },
   {
     lineNumber: 2,
@@ -1034,6 +1033,9 @@ const SEED_RND_LINE_JSON = JSON.stringify([
     filmLamination: "Không cán",
     bundlingMethod: "Bó 20 chiếc",
     palletNotes: "Pallet nhựa tái sử dụng",
+    palletCartonsPerLayer: 10,
+    palletLayers: 4,
+    palletWrapRounds: 0,
   },
   {
     lineNumber: 3,
@@ -1047,6 +1049,9 @@ const SEED_RND_LINE_JSON = JSON.stringify([
     sheetSize: "1100 x 720 mm",
     finishStaple: "Ghim đáy 2 điểm",
     bundlingMethod: "Xếp chồng không bó",
+    palletCartonsPerLayer: 16,
+    palletLayers: 7,
+    palletWrapRounds: 10,
   },
 ]);
 
@@ -1057,47 +1062,13 @@ const SEED_PRINT_PLATES_JSON = JSON.stringify(
     colorSystem: plateNo <= 4 ? `PMS ${180 + plateNo}C` : "Mực phủ (spot)",
     formulaComposition: `Công thức P${plateNo} — cyan/magenta blend seed`,
     quota: `${1.2 + plateNo * 0.05} g/m²`,
-    trame: plateNo % 2 === 0 ? "150 LPI" : "133 LPI",
+    // Trame hợp lệ theo QUO-07: 50, 55, …, 100; Anilox chỉ chữ số, tối đa 4 ký tự.
+    trame: String(50 + plateNo * 5),
     anilox: String(800 + plateNo * 100),
   }))
 );
 
-function seedDevelopmentMinutesPayload() {
-  const printPlates = [1, 2, 3, 4, 5, 6, 7].map((plateNo) => ({
-    plateNo,
-    colorSystem: `BM3-P${plateNo}`,
-    formulaComposition: `BM03 plate ${plateNo}`,
-    quota: "1.0 g/m²",
-    trame: "133",
-    anilox: "900",
-  }));
-  return {
-    participants: [
-      { seq: 1, fullName: "Nguyễn R&D Seed", department: "PTDSP" },
-      { seq: 2, fullName: "Trần QA Seed", department: "QA" },
-      { seq: 3, fullName: "Lê Sales Seed", department: "Sales" },
-    ],
-    printPlates,
-    designNotes: "Layout thùng mẫu seed — đồng bộ FE minutesToApi",
-    sampleBoxNotes: "Mẫu thùng #1: BC 1200x800, tải 12.5kg",
-    finishDieCut: "Bế tự động",
-    finishGlue: "Dán keo nóng đáy",
-    finishStaple: "Không ghim",
-    uvCoating: "UV partial logo",
-    bundlingMethod: "Bó 25 chiếc / kiện",
-    palletNotes: "Pallet gỗ 1.2x1m",
-    shippingNotes: "Giao tại kho KH TP.HCM",
-    otherNotes: "Ghi chú in khác — seed",
-    meetingConclusion: "Đồng ý triển khai MVP — đủ field BM03",
-    fluteKind: "BC",
-    creasing: "Cán lằn 3 đường",
-    sheetSize: "1200 x 800 mm",
-    fluteOther: "Sóng BC",
-    filmLamination: "Cán màng matt",
-  };
-}
-
-/** Order: 0 QA, 1 minutes, 2 RND, 3 print plates, 4 unit prices, 5 consolidation */
+/** Order: 0 QA, 1 RND, 2 print plates, 3 unit prices, 4 consolidation */
 function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
   return [
     txn.query(
@@ -1119,18 +1090,6 @@ function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
       [quotationCode, seedQaLineJson(scenarioOrdinal)]
     ),
     txn.query(
-      `UPDATE quotation_development_minutes SET meeting_place = $3, meeting_date = $4::date,
-         payload = $5::jsonb
-       WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
-      [
-        cycleId,
-        quotationCode,
-        "Phòng họp PTDSP (seed)",
-        "2026-01-15",
-        JSON.stringify(seedDevelopmentMinutesPayload()),
-      ]
-    ),
-    txn.query(
       `UPDATE quotation_line_items_rnd rnd SET
          printing_plate_cost = COALESCE((elem->>'printingPlateCost')::numeric, 0),
          die_cost = COALESCE((elem->>'dieCost')::numeric, 0),
@@ -1150,7 +1109,10 @@ function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
          finish_die_cut = elem->>'finishDieCut',
          film_lamination = elem->>'filmLamination',
          bundling_method = elem->>'bundlingMethod',
-         pallet_notes = elem->>'palletNotes'
+         pallet_notes = elem->>'palletNotes',
+         pallet_cartons_per_layer = (elem->>'palletCartonsPerLayer')::int,
+         pallet_layers = (elem->>'palletLayers')::int,
+         pallet_wrap_rounds = COALESCE((elem->>'palletWrapRounds')::int, 0)
        FROM quotation_line_items li
        JOIN jsonb_array_elements($2::jsonb) elem
          ON (elem->>'lineNumber')::int = li.line_number
@@ -1213,6 +1175,49 @@ function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
   ];
 }
 
+const SEED_RND_UPLOADER = "test.rnd@inla.vn";
+
+/**
+ * Mỗi SKU một file R&D (`ban-ve-rnd.pdf`), chụp version ngay (không đợi trigger deferred lúc commit) rồi ghi
+ * version đang sống vào `quotation_cycle_attachments` của chu kỳ, như app làm khi R&D hoàn thành.
+ */
+function rndAttachmentStatements(txn, quotationCode, cycleId) {
+  return [
+    txn.query(
+      `INSERT INTO quotation_attachments (
+         quotation_code, line_number, section, attachment, object_key, mime_type, file_size_bytes, uploaded_by
+       )
+       SELECT li.quotation_code, li.line_number, 'rnd'::attachment_section_enum, 'ban-ve-rnd.pdf',
+         'quotations/' || li.quotation_code || '/' || li.line_number || '/rnd/ban-ve-rnd.pdf',
+         'application/pdf', 20480, $2
+       FROM quotation_line_items li
+       WHERE li.quotation_code = $1
+       ON CONFLICT (quotation_code, line_number, section, attachment) DO NOTHING`,
+      [quotationCode, SEED_RND_UPLOADER]
+    ),
+    txn.query(
+      `SELECT public.quotation_attachments_snapshot_capture(a.quotation_code, a.line_number, a.section, a.attachment)
+       FROM quotation_attachments a
+       WHERE a.quotation_code = $1 AND a.section = 'rnd'::attachment_section_enum`,
+      [quotationCode]
+    ),
+    txn.query(
+      `INSERT INTO quotation_cycle_attachments (
+         cycle_id, quotation_code, line_number, section, attachment, version, captured_by
+       )
+       SELECT $2, a.quotation_code, a.line_number, a.section, a.attachment,
+         (SELECT max(s.version) FROM quotation_attachments_snapshot s
+          WHERE s.quotation_code = a.quotation_code AND s.line_number = a.line_number
+            AND s.section = a.section AND s.attachment = a.attachment),
+         $3
+       FROM quotation_attachments a
+       WHERE a.quotation_code = $1 AND a.section = 'rnd'::attachment_section_enum AND a.deleted_at IS NULL
+       ON CONFLICT DO NOTHING`,
+      [quotationCode, cycleId, CREATED_BY]
+    ),
+  ];
+}
+
 function advanceToTarget(txn, ids, row) {
   const { quotationCode, cycleId, scenarioOrdinal } = ids;
   const target = row.workflowStatus;
@@ -1229,7 +1234,9 @@ function advanceToTarget(txn, ids, row) {
     return stmts;
   }
 
-  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(0, 2));
+  // R&D hoàn thành: dữ liệu QA + R&D + bảng in, mỗi SKU 1 file R&D, version file ghi cho chu kỳ (053).
+  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(0, 3));
+  stmts.push(...rndAttachmentStatements(txn, quotationCode, cycleId));
   stmts.push(setTaskStatus(txn, cycleId, "qa_rnd_review", "completed"));
   stmts.push(...setWorkflow(txn, quotationCode, cycleId, "qa_rnd_review", "executor_consolidation"));
 
@@ -1238,7 +1245,7 @@ function advanceToTarget(txn, ids, row) {
     return stmts;
   }
 
-  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(2, 6));
+  stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(3, 5));
   stmts.push(setTaskStatus(txn, cycleId, "executor_consolidation", "completed"));
   stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "director_review"));
 
@@ -1724,6 +1731,10 @@ async function removeSeed() {
     txn.query(
       `ALTER TABLE public.quotation_revisions DISABLE TRIGGER quotation_revisions_reject_mutation`
     ),
+    txn.query(
+      `ALTER TABLE public.quotation_cycle_attachments DISABLE TRIGGER quotation_cycle_attachments_reject_mutation`
+    ),
+    txn.query(`DELETE FROM quotation_cycle_attachments WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_workflow_events WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_revisions WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(
@@ -1742,9 +1753,6 @@ async function removeSeed() {
     txn.query(`DELETE FROM quotation_line_items_sales WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_line_items WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_sales_data WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
-    txn.query(`DELETE FROM quotation_development_minutes WHERE quotation_code IN (${codeSubquery})`, [
-      CREATED_BY,
-    ]),
     txn.query(`DELETE FROM quotation_executor_intake WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_executor_consolidation WHERE quotation_code IN (${codeSubquery})`, [
       CREATED_BY,
@@ -1784,6 +1792,9 @@ async function removeSeed() {
     ),
     txn.query(
       `ALTER TABLE public.quotation_revisions ENABLE TRIGGER quotation_revisions_reject_mutation`
+    ),
+    txn.query(
+      `ALTER TABLE public.quotation_cycle_attachments ENABLE TRIGGER quotation_cycle_attachments_reject_mutation`
     ),
     txn.query(SYNC_QUOTATION_CODE_DAILY),
   ]);

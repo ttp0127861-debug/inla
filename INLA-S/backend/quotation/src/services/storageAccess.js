@@ -43,29 +43,46 @@ async function attachmentExists({ quotationCode, lineNumber, section, fileName }
  *   và có dòng `quotation_attachments` khớp code, line, section, tên file (kể cả đã xóa mềm).
  * - put/delete: role đọc được báo giá, không phải ADMIN, báo giá chưa chốt/hủy.
  *   Section `sales`: chỉ SALES chủ khi báo giá còn là nháp.
+ *   Section `rnd`: chỉ R&D khi báo giá ở `qa_rnd_review` (QUO-07); role khác hoặc trạng thái khác → 403 (forbidden).
  *   Section khác: tạm theo quyền đọc; điều kiện «task của role đang mở» làm cùng tính năng xử lý báo giá.
  *   Không đòi dòng attachment: PUT chạy trước/song song lúc lưu, DELETE chạy sau khi DB đã xóa dòng.
  */
 async function checkStorageAccess(input) {
+  return (await storageAccessDecision(input)).allowed;
+}
+
+/**
+ * Như `checkStorageAccess` nhưng nói rõ lý do: `{ allowed: false, forbidden: true }` khi người gọi đọc được báo giá
+ * nhưng không được thêm/xóa file section `rnd` (không phải R&D hoặc báo giá không ở `qa_rnd_review`) → s3 trả 403.
+ * Mọi trường hợp từ chối khác chỉ `{ allowed: false }` → s3 trả 404.
+ */
+async function storageAccessDecision(input) {
   const parsed = parseInput(input);
-  if (!parsed) return false;
+  if (!parsed) return { allowed: false };
   // QUO-06: section `qa` không còn dùng; s3 trả 403 trước khi hỏi. Chặn thêm ở đây cho chắc.
-  if (parsed.section === "qa") return false;
+  if (parsed.section === "qa") return { allowed: false };
 
   const event = { requestContext: input.requestContext, headers: input.headers || {} };
-  if (requireQuotationModule(event)) return false;
+  if (requireQuotationModule(event)) return { allowed: false };
   await enrichPrincipal(event);
   const { role } = getPrincipal(event);
 
   const row = await findQuotationHeaderByCode(parsed.quotationCode);
-  if (!row || !canReadQuotation(event, row)) return false;
+  if (!row || !canReadQuotation(event, row)) return { allowed: false };
+  if (parsed.operation === "get") return { allowed: await attachmentExists(parsed) };
 
-  if (parsed.operation === "get") return attachmentExists(parsed);
+  if (parsed.section === "rnd") {
+    const ok = role === "R&D" && row.workflow_status === "qa_rnd_review";
+    return ok ? { allowed: true } : { allowed: false, forbidden: true };
+  }
+  return { allowed: writeAllowed(parsed, role, row) };
+}
 
+function writeAllowed(parsed, role, row) {
   if (role === "ADMIN") return false;
   if (CLOSED_STATUSES.has(row.workflow_status)) return false;
   if (parsed.section === "sales") return role === "SALES" && row.workflow_status === "draft";
   return true;
 }
 
-module.exports = { checkStorageAccess, parseInput, SECTIONS, CLOSED_STATUSES };
+module.exports = { checkStorageAccess, storageAccessDecision, parseInput, SECTIONS, CLOSED_STATUSES };

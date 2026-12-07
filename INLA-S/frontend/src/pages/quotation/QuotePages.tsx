@@ -13,15 +13,11 @@ import {
   listRevisions,
   quotationsErrorMessage,
   updateExecutorConsolidation,
-  getDevelopmentMinutes,
-  updateDevelopmentMinutes,
   saveQuotationQa,
-  updateRndData,
+  saveQuotationRnd,
   uploadAttachmentFile,
   deleteAttachment,
-  type DevelopmentMinutes,
   type QaRunPaperStructure,
-  type DevelopmentMinutesPrintPlate,
   type BusinessOutcome,
   type CycleType,
   type QuotationAttachment,
@@ -54,7 +50,8 @@ import {
 import {
   clearQuotationLineRndCache,
   fetchQuotationLineRndCached,
-  serverSupportsPerLineRndFetch,
+  peekQuotationLineRnd,
+  primeQuotationLineRndCache,
   shouldAttemptPerLineRndFetch,
 } from "../../lib/quotationLineRndCache";
 import { QaLineItemsTable } from "./QaLineItemsTable";
@@ -77,15 +74,12 @@ import { RndFluteKindField } from "./RndFluteKindField";
 import { PalletDiagramBlock } from "./PalletDiagramBlock";
 import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, qaRndNestedSectionToggleClass } from "./quoteQaShared";
 import { patchQaLine, patchRndLine, PRINT_TITLES } from "./quoteQaHelpers";
-import {
-  putQuotationLineItemRnd,
-  type QuotationLineItemSales,
-} from "../../api/quotations";
+import type { QuotationLineItemSales } from "../../api/quotations";
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
-import { QUOTATION_ATTACHMENT_MAX_FILES } from "../../lib/quotationAttachmentUpload";
+import { quotationAttachmentMaxFiles } from "../../lib/quotationAttachmentUpload";
 import { Field } from "../../components/ui/Field";
 import { EditableOrViewField, ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
-import { qaIcons } from "../../components/ui/fieldIcons";
+import { fieldIcons, qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { businessOutcomeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
 import {
@@ -97,6 +91,7 @@ import {
 import {
   type QaLinePayload,
   type RndLinePayload,
+  type RndPlateField,
   emptyRunPaperStructure,
   buildQaLineState,
   buildQaSavedSignatures,
@@ -106,14 +101,15 @@ import {
   qaLayerCount,
   QA_MAX_PAPER_STRUCTURES,
   buildRndLineState,
+  buildRndSavedSignatures,
   rndLineCostsByLine,
-  mergeRndLinePayloadFromPerLineGet,
   qaSaveBody,
-  rndDataFromLinePayloads,
-  rndLinePayloadToApiRow,
+  rndSaveBody,
+  rndSavedLinePayload,
+  rndLineSignature,
+  RND_TRAME_VALUES,
   qaLineFormEditable,
   rndLineFormEditable,
-  serverSupportsRndLinePersist,
   validateQaLines,
   validateRndLines,
 } from "../../lib/qaRndLineData";
@@ -130,7 +126,6 @@ import {
   canEditConsolidationForm,
   canEditQaRndForm,
   canAddQaPaperStructure,
-  canUploadRndFiles,
   viewerIsAdmin,
   viewerIsSales,
 } from "../../lib/quotationAccess";
@@ -367,6 +362,7 @@ function RoleActionBar({
   canComplete,
   pending,
   saveTestId,
+  completeTestId,
 }: {
   onSave: () => void;
   onComplete: () => void;
@@ -377,11 +373,13 @@ function RoleActionBar({
   pending: boolean;
   /** `data-testid` của nút Lưu (SIT). */
   saveTestId?: string;
+  /** `data-testid` của nút Hoàn thành (SIT). */
+  completeTestId?: string;
 }) {
   return (
     <div className="print-hide mt-6 flex justify-end gap-3">
       {canComplete ? (
-        <Button variant="secondary" disabled={pending} onClick={onComplete}>
+        <Button variant="secondary" disabled={pending} onClick={onComplete} testId={completeTestId}>
           Hoàn thành
         </Button>
       ) : null}
@@ -782,10 +780,13 @@ function FormulaTextarea({
   value,
   disabled,
   onChange,
+  testId,
 }: {
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
+  /** `data-testid` (SIT). */
+  testId?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -807,7 +808,7 @@ function FormulaTextarea({
   }, [value]);
   if (disabled) {
     return (
-      <span className="block whitespace-pre-wrap break-words px-2 py-1.5 text-sm leading-5 text-[#111827]">
+      <span className="block whitespace-pre-wrap break-words px-2 py-1.5 text-sm leading-5 text-[#111827]" data-testid={testId}>
         {value.trim() || "—"}
       </span>
     );
@@ -816,6 +817,7 @@ function FormulaTextarea({
     <textarea
       ref={ref}
       rows={1}
+      data-testid={testId}
       value={value}
       className="box-border block min-h-9 w-full resize-none overflow-hidden rounded border border-[#d1d5db] px-2 py-1.5 text-sm leading-5 break-words whitespace-pre-wrap"
       onChange={(event) => onChange(event.target.value)}
@@ -823,75 +825,18 @@ function FormulaTextarea({
   );
 }
 
-function emptyPrintPlates(): DevelopmentMinutesPrintPlate[] {
-  return Array.from({ length: 7 }, (_, index) => ({
-    plateNo: index + 1,
-    colorSystem: "",
-    formulaComposition: "",
-    quota: "",
-    trame: "",
-    anilox: "",
-  }));
-}
-
-function platesOf(minutes: DevelopmentMinutes | null): DevelopmentMinutesPrintPlate[] {
-  const byNo = new Map((minutes?.printPlates ?? []).map((plate) => [plate.plateNo, plate]));
-  return emptyPrintPlates().map((plate) => ({ ...plate, ...byNo.get(plate.plateNo) }));
-}
-
-function flattenMinutes(raw: DevelopmentMinutes | null | undefined): DevelopmentMinutes {
-  if (!raw) return {};
-  const nested = raw.payload && typeof raw.payload === "object" ? raw.payload : {};
-  const { payload: _payload, updatedAt: _updatedAt, ...top } = raw;
-  const merged: DevelopmentMinutes = { ...nested };
-  for (const [key, value] of Object.entries(top)) {
-    if (value !== undefined && value !== null) (merged as Record<string, unknown>)[key] = value;
-  }
-  delete merged.payload;
-  delete merged.updatedAt;
-  return merged;
-}
-
-function minutesToApi(minutes: DevelopmentMinutes): DevelopmentMinutes {
-  return {
-    meetingPlace: minutes.meetingPlace ?? null,
-    meetingDate: minutes.meetingDate ?? null,
-    payload: {
-      participants: minutes.participants,
-      printPlates: platesOf(minutes),
-      designNotes: minutes.designNotes ?? null,
-      sampleBoxNotes: minutes.sampleBoxNotes ?? null,
-      finishDieCut: minutes.finishDieCut ?? null,
-      finishGlue: minutes.finishGlue ?? null,
-      finishStaple: minutes.finishStaple ?? null,
-      uvCoating: minutes.uvCoating ?? null,
-      bundlingMethod: minutes.bundlingMethod ?? null,
-      palletNotes: minutes.palletNotes ?? null,
-      shippingNotes: minutes.shippingNotes ?? null,
-      otherNotes: minutes.otherNotes ?? null,
-      meetingConclusion: minutes.meetingConclusion ?? null,
-      fluteKind: minutes.fluteKind ?? null,
-      creasing: minutes.creasing ?? null,
-      sheetSize: minutes.sheetSize ?? null,
-      fluteOther: minutes.fluteOther ?? null,
-      filmLamination: minutes.filmLamination ?? null,
-    },
-  };
-}
-
-function RndMinutesFields({
-  minutes,
+/** Sóng, In ấn P1–P7, Thành phẩm của một SKU (cột `quotation_line_items_rnd` + bảng in P1–P7). */
+function RndTechnicalFields({
+  row,
   disabled,
   onPatch,
-  onPlate,
   forceOpen = false,
   sales,
   line,
 }: {
-  minutes: DevelopmentMinutes | null;
+  row: RndLinePayload;
   disabled: boolean;
-  onPatch: (patch: Partial<DevelopmentMinutes>) => void;
-  onPlate: (plateNo: number, field: keyof DevelopmentMinutesPrintPlate, value: string) => void;
+  onPatch: (patch: Partial<RndLinePayload>) => void;
   forceOpen?: boolean;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
@@ -902,13 +847,20 @@ function RndMinutesFields({
   const fluteShown = forceOpen || fluteOpen;
   const platesShown = forceOpen || platesOpen;
   const finishedShown = forceOpen || finishedOpen;
-  const trameOptions = Array.from({ length: 11 }, (_, index) => String(50 + index * 5));
+  const n = row.lineNumber;
+  const tid = (key: string) => `rnd-field-${key}-${n}`;
+  const onPlate = (plateNo: number, field: RndPlateField, value: string) =>
+    onPatch({
+      printPlates: row.printPlates.map((plate) => (plate.plateNo === plateNo ? { ...plate, [field]: value } : plate)),
+    });
+  const plateTid = (plateNo: number, field: RndPlateField) => `rnd-plate-${n}-${plateNo}-${field}`;
   return (
     <div className="form-stack">
       <div>
         <button
           type="button"
           className={qaRndNestedSectionToggleClass}
+          data-testid={`rnd-flute-toggle-${n}`}
           onClick={() => setFluteOpen((value) => !value)}
           aria-expanded={fluteShown}
         >
@@ -921,13 +873,14 @@ function RndMinutesFields({
               <RndFluteKindField
                 viewOnly={disabled}
                 icon={qaIcons.flute}
-                value={minutes?.fluteKind ?? ""}
+                value={row.fluteKind}
+                testId={tid("fluteKind")}
                 sales={sales}
                 line={line}
                 onChange={(v) => onPatch({ fluteKind: v })}
               />
-              <EditableOrViewField viewOnly={disabled} label="Cán lằn" icon={qaIcons.crease} value={minutes?.creasing ?? ""} onChange={(v) => onPatch({ creasing: v })} />
-              <EditableOrViewField viewOnly={disabled} label="Kích thước tấm" icon={qaIcons.sheet} value={minutes?.sheetSize ?? ""} onChange={(v) => onPatch({ sheetSize: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Cán lằn" icon={qaIcons.crease} value={row.creasing} testId={tid("creasing")} onChange={(v) => onPatch({ creasing: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Kích thước tấm" icon={qaIcons.sheet} value={row.sheetSize} testId={tid("sheetSize")} onChange={(v) => onPatch({ sheetSize: v })} />
             </div>
             <EditableOrViewField
               viewOnly={disabled}
@@ -935,7 +888,8 @@ function RndMinutesFields({
               icon={qaIcons.note}
               as="textarea"
               rows={2}
-              value={minutes?.fluteOther ?? ""}
+              value={row.fluteOther}
+              testId={tid("fluteOther")}
               onChange={(v) => onPatch({ fluteOther: v })}
             />
           </div>
@@ -945,6 +899,7 @@ function RndMinutesFields({
         <button
           type="button"
           className={qaRndNestedSectionToggleClass}
+          data-testid={`rnd-plates-toggle-${n}`}
           onClick={() => setPlatesOpen((value) => !value)}
           aria-expanded={platesShown}
         >
@@ -974,47 +929,58 @@ function RndMinutesFields({
                   </tr>
                 </thead>
                 <tbody>
-                  {platesOf(minutes).map((plate) => {
-                    const trameValue = plate.trame ?? "";
-                    const trameChoices = trameOptions.includes(trameValue) || trameValue === "" ? trameOptions : [trameValue, ...trameOptions];
+                  {row.printPlates.map((plate) => {
+                    const trameValue = plate.trame;
+                    const trameChoices =
+                      RND_TRAME_VALUES.includes(trameValue) || trameValue === "" ? RND_TRAME_VALUES : [trameValue, ...RND_TRAME_VALUES];
                     return (
-                      <tr key={plate.plateNo}>
+                      <tr key={plate.plateNo} data-testid={`rnd-plate-${n}-${plate.plateNo}`}>
                         <td className="border border-[var(--color-border)] px-2 py-2 font-medium">P{plate.plateNo}</td>
                         <td className="border border-[var(--color-border)] p-1">
                           {disabled ? (
-                            <span className="block px-2 py-1 text-sm">{plate.colorSystem?.trim() || "—"}</span>
+                            <span className="block px-2 py-1 text-sm" data-testid={plateTid(plate.plateNo, "colorSystem")}>
+                              {plate.colorSystem.trim() || "—"}
+                            </span>
                           ) : (
                             <input
                               className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm"
-                              value={plate.colorSystem ?? ""}
+                              data-testid={plateTid(plate.plateNo, "colorSystem")}
+                              value={plate.colorSystem}
                               onChange={(e) => onPlate(plate.plateNo, "colorSystem", e.target.value)}
                             />
                           )}
                         </td>
                         <td className="border border-[var(--color-border)] p-1 align-top">
                           <FormulaTextarea
-                            value={plate.formulaComposition ?? ""}
+                            testId={plateTid(plate.plateNo, "formulaComposition")}
+                            value={plate.formulaComposition}
                             disabled={disabled}
                             onChange={(value) => onPlate(plate.plateNo, "formulaComposition", value)}
                           />
                         </td>
                         <td className="border border-[var(--color-border)] p-1">
                           {disabled ? (
-                            <span className="block px-2 py-1 text-sm">{plate.quota?.trim() || "—"}</span>
+                            <span className="block px-2 py-1 text-sm" data-testid={plateTid(plate.plateNo, "quota")}>
+                              {plate.quota.trim() || "—"}
+                            </span>
                           ) : (
                             <input
                               className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm"
-                              value={plate.quota ?? ""}
+                              data-testid={plateTid(plate.plateNo, "quota")}
+                              value={plate.quota}
                               onChange={(e) => onPlate(plate.plateNo, "quota", e.target.value)}
                             />
                           )}
                         </td>
                         <td className="border border-[var(--color-border)] p-1">
                           {disabled ? (
-                            <span className="block px-2 py-1 text-sm">{trameValue.trim() || "—"}</span>
+                            <span className="block px-2 py-1 text-sm" data-testid={plateTid(plate.plateNo, "trame")}>
+                              {trameValue.trim() || "—"}
+                            </span>
                           ) : (
                           <select
                             className="h-9 w-full rounded border border-[#d1d5db] px-1 text-sm"
+                            data-testid={plateTid(plate.plateNo, "trame")}
                             value={trameValue}
                             onChange={(e) => onPlate(plate.plateNo, "trame", e.target.value)}
                           >
@@ -1029,13 +995,16 @@ function RndMinutesFields({
                         </td>
                         <td className="border border-[var(--color-border)] p-1">
                           {disabled ? (
-                            <span className="block px-2 py-1 text-sm">{plate.anilox?.trim() || "—"}</span>
+                            <span className="block px-2 py-1 text-sm" data-testid={plateTid(plate.plateNo, "anilox")}>
+                              {plate.anilox.trim() || "—"}
+                            </span>
                           ) : (
                             <input
                               className="h-9 w-full rounded border border-[#d1d5db] px-2 text-sm"
                               inputMode="numeric"
                               maxLength={4}
-                              value={plate.anilox ?? ""}
+                              data-testid={plateTid(plate.plateNo, "anilox")}
+                              value={plate.anilox}
                               onChange={(e) => onPlate(plate.plateNo, "anilox", e.target.value.replace(/\D/g, "").slice(0, 4))}
                             />
                           )}
@@ -1052,8 +1021,9 @@ function RndMinutesFields({
               icon={qaIcons.note}
               as="textarea"
               rows={2}
-              value={minutes?.otherNotes ?? ""}
-              onChange={(v) => onPatch({ otherNotes: v })}
+              value={row.printOtherNotes}
+              testId={tid("printOtherNotes")}
+              onChange={(v) => onPatch({ printOtherNotes: v })}
             />
           </div>
         ) : null}
@@ -1062,6 +1032,7 @@ function RndMinutesFields({
         <button
           type="button"
           className={qaRndNestedSectionToggleClass}
+          data-testid={`rnd-finish-toggle-${n}`}
           onClick={() => setFinishedOpen((value) => !value)}
           aria-expanded={finishedShown}
         >
@@ -1071,12 +1042,12 @@ function RndMinutesFields({
         {finishedShown ? (
           <div className="form-stack">
             <div className="form-grid form-grid--2 form-grid--tight items-center">
-              <EditableOrViewField viewOnly={disabled} label="Dán" icon={qaIcons.glue} value={minutes?.finishGlue ?? ""} onChange={(v) => onPatch({ finishGlue: v })} />
-              <EditableOrViewField viewOnly={disabled} label="Ghim" icon={qaIcons.staple} value={minutes?.finishStaple ?? ""} onChange={(v) => onPatch({ finishStaple: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Dán" icon={qaIcons.glue} value={row.finishGlue} testId={tid("finishGlue")} onChange={(v) => onPatch({ finishGlue: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Ghim" icon={qaIcons.staple} value={row.finishStaple} testId={tid("finishStaple")} onChange={(v) => onPatch({ finishStaple: v })} />
             </div>
             <div className="form-grid form-grid--2 form-grid--tight items-center">
-              <EditableOrViewField viewOnly={disabled} label="Bế" icon={qaIcons.box} value={minutes?.finishDieCut ?? ""} onChange={(v) => onPatch({ finishDieCut: v })} />
-              <EditableOrViewField viewOnly={disabled} label="Cán màng" icon={qaIcons.film} value={minutes?.filmLamination ?? ""} onChange={(v) => onPatch({ filmLamination: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Bế" icon={qaIcons.box} value={row.finishDieCut} testId={tid("finishDieCut")} onChange={(v) => onPatch({ finishDieCut: v })} />
+              <EditableOrViewField viewOnly={disabled} label="Cán màng" icon={qaIcons.film} value={row.filmLamination} testId={tid("filmLamination")} onChange={(v) => onPatch({ filmLamination: v })} />
             </div>
             <div className="form-grid form-grid--2 form-grid--tight items-center">
               <EditableOrViewField
@@ -1085,7 +1056,8 @@ function RndMinutesFields({
                 icon={qaIcons.bundle}
                 as="textarea"
                 rows={2}
-                value={minutes?.bundlingMethod ?? ""}
+                value={row.bundlingMethod}
+                testId={tid("bundlingMethod")}
                 onChange={(v) => onPatch({ bundlingMethod: v })}
               />
               <EditableOrViewField
@@ -1094,7 +1066,8 @@ function RndMinutesFields({
                 icon={qaIcons.pallet}
                 as="textarea"
                 rows={2}
-                value={minutes?.palletNotes ?? ""}
+                value={row.palletNotes}
+                testId={tid("palletNotes")}
                 onChange={(v) => onPatch({ palletNotes: v })}
               />
             </div>
@@ -1112,7 +1085,8 @@ function RndAttachmentBlock({ lineNumber }: { lineNumber: number }) {
   const [files, setFiles] = useState<QuotationAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canUpload = canUploadRndFiles(user);
+  // Chỉ R&D, và chỉ khi báo giá ở `qa_rnd_review` (backend trả 403 / 409 ngoài phạm vi này).
+  const canUpload = canEditQaRndForm(detail, user, "R&D");
 
   const reload = () => {
     const cycleId = detail.quotation.currentCycleId;
@@ -1154,12 +1128,13 @@ function RndAttachmentBlock({ lineNumber }: { lineNumber: number }) {
     }
   };
 
-  const full = files.length >= QUOTATION_ATTACHMENT_MAX_FILES;
+  const maxFiles = quotationAttachmentMaxFiles("rnd");
+  const full = files.length >= maxFiles;
 
   return (
-    <div>
+    <div data-testid={`rnd-attachments-${lineNumber}`}>
       <p className={`mb-2 ${qaRndFakeLinkLabelClass}`}>
-        Tệp đính kèm R&D ({files.length}/{QUOTATION_ATTACHMENT_MAX_FILES})
+        Tệp đính kèm R&D ({files.length}/{maxFiles})
       </p>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="print-hide">
@@ -1172,7 +1147,7 @@ function RndAttachmentBlock({ lineNumber }: { lineNumber: number }) {
       </div>
       {full ? (
         <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-          Đã đủ {QUOTATION_ATTACHMENT_MAX_FILES} files. Xóa bớt để tải thêm.
+          Đã đủ {maxFiles} files. Xóa bớt để tải thêm.
         </p>
       ) : null}
       {files.length > 0 ? (
@@ -1202,43 +1177,32 @@ function RndLineFieldsBody({
   row,
   disabled,
   onPatch,
-  minutes,
-  minutesDisabled,
-  onMinutesPatch,
-  onPlate,
   showPrintTitle,
   forceOpen,
-  onContentMount,
   sales,
   line,
 }: {
   row: RndLinePayload;
   disabled: boolean;
   onPatch: (patch: Partial<RndLinePayload>) => void;
-  minutes: DevelopmentMinutes | null;
-  minutesDisabled: boolean;
-  onMinutesPatch: (patch: Partial<DevelopmentMinutes>) => void;
-  onPlate: (plateNo: number, field: keyof DevelopmentMinutesPrintPlate, value: string) => void;
   showPrintTitle: boolean;
   forceOpen: boolean;
-  onContentMount?: () => void;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
 }) {
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const analysisShown = forceOpen || analysisOpen;
-
-  useEffect(() => {
-    if (analysisShown) onContentMount?.();
-  }, [analysisShown, onContentMount]);
+  const n = row.lineNumber;
+  const tid = (key: string) => `rnd-field-${key}-${n}`;
 
   return (
-    <div className="form-stack">
+    <div className="form-stack" data-testid={`rnd-line-body-${n}`}>
       {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.rnd}</h1> : null}
       <div>
         <button
           type="button"
           className={qaRndAnalysisToggleClass}
+          data-testid={`rnd-analysis-toggle-${n}`}
           onClick={() => setAnalysisOpen((value) => !value)}
           aria-expanded={analysisShown}
         >
@@ -1258,6 +1222,7 @@ function RndLineFieldsBody({
             icon={qaIcons.plate}
             alignWithControl
             value={row.layoutCode}
+            testId={tid("layoutCode")}
             onChange={(v) => onPatch({ layoutCode: v })}
           />
         </div>
@@ -1268,6 +1233,7 @@ function RndLineFieldsBody({
             icon={qaIcons.die}
             alignWithControl
             value={row.dieCode}
+            testId={tid("dieCode")}
             onChange={(v) => onPatch({ dieCode: v })}
           />
         </div>
@@ -1278,6 +1244,7 @@ function RndLineFieldsBody({
             icon={qaIcons.note}
             alignWithControl
             value={row.layoutQuoteCode}
+            testId={tid("layoutQuoteCode")}
             onChange={(v) => onPatch({ layoutQuoteCode: v })}
           />
         </div>
@@ -1288,7 +1255,34 @@ function RndLineFieldsBody({
             icon={qaIcons.note}
             alignWithControl
             value={row.dieQuoteCode}
+            testId={tid("dieQuoteCode")}
             onChange={(v) => onPatch({ dieQuoteCode: v })}
+          />
+        </div>
+        <div className="flex items-center md:col-start-1 md:row-start-4">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Chi phí bản in"
+            required
+            requiredInside
+            icon={fieldIcons.money}
+            alignWithControl
+            value={row.printingPlateCost}
+            testId={tid("printingPlateCost")}
+            onChange={(v) => onPatch({ printingPlateCost: v })}
+          />
+        </div>
+        <div className="flex items-center md:col-start-2 md:row-start-4">
+          <EditableOrViewField
+            viewOnly={disabled}
+            label="Chi phí khuôn bế"
+            required
+            requiredInside
+            icon={fieldIcons.money}
+            alignWithControl
+            value={row.dieCost}
+            testId={tid("dieCost")}
+            onChange={(v) => onPatch({ dieCost: v })}
           />
         </div>
         <div className="flex min-h-0 flex-col self-stretch md:col-start-3 md:row-start-2 md:row-span-2">
@@ -1302,6 +1296,7 @@ function RndLineFieldsBody({
             as="textarea"
             rows={2}
             value={row.productionPlan}
+            testId={tid("productionPlan")}
             onChange={(v) => onPatch({ productionPlan: v })}
           />
         </div>
@@ -1314,22 +1309,23 @@ function RndLineFieldsBody({
             as="textarea"
             rows={2}
             value={row.rndNote}
+            testId={tid("rndNote")}
             onChange={(v) => onPatch({ rndNote: v })}
           />
         </div>
       </div>
       <PalletDiagramBlock
+        lineNumber={n}
         cartonsPerLayer={row.palletCartonsPerLayer}
         palletLayers={row.palletLayers}
         palletWrapRounds={row.palletWrapRounds}
         disabled={disabled}
         onPatch={onPatch}
       />
-      <RndMinutesFields
-        minutes={minutes}
-        disabled={minutesDisabled}
-        onPatch={onMinutesPatch}
-        onPlate={onPlate}
+      <RndTechnicalFields
+        row={row}
+        disabled={disabled}
+        onPatch={onPatch}
         forceOpen={forceOpen}
         sales={sales}
         line={line}
@@ -1362,14 +1358,15 @@ function QuoteQaPageBody() {
   const [qaSavedSignatures, setQaSavedSignatures] = useState<Record<number, string>>(() =>
     buildQaSavedSignatures(detail, (n) => peekQuotationLineQa(code, n)),
   );
-  const [rndLineRows, setRndLineRows] = useState<RndLinePayload[]>(() => buildRndLineState(detail));
-  // Biên bản nạp khi mở nội dung R&D (loadDevelopmentMinutes); lúc mount luôn là null.
-  const [minutes, setMinutes] = useState<DevelopmentMinutes | null>(null);
-  const [minutesReady, setMinutesReady] = useState(false);
+  const [rndLineRows, setRndLineRows] = useState<RndLinePayload[]>(() =>
+    buildRndLineState(detail, (n) => peekQuotationLineRnd(code, n)),
+  );
+  // Chữ ký dữ liệu R&D đã lưu theo dòng (chỉ dòng đã biết dữ liệu server). Dirty = form khác bản đã lưu.
+  const [rndSavedSignatures, setRndSavedSignatures] = useState<Record<number, string>>(() =>
+    buildRndSavedSignatures(detail, (n) => peekQuotationLineRnd(code, n)),
+  );
   const [expandedLines, setExpandedLines] = useState<Set<number>>(() => new Set());
   const [salesByLine, setSalesByLine] = useState<Record<number, QuotationLineItemSales>>({});
-  const [dirtyRndLines, setDirtyRndLines] = useState<Set<number>>(() => new Set());
-  const developmentMinutesLoadCodeRef = useRef<string | null>(null);
   const prevQuotationCodeRef = useRef<string | null>(null);
   // Promise tải dòng QA theo số dòng (của mã báo giá hiện tại): mở dòng và bấm Lưu dùng chung, không tải hai lần.
   const qaLineLoadsRef = useRef<Map<number, Promise<{ row: QaLinePayload; saved: string }>>>(new Map());
@@ -1385,11 +1382,9 @@ function QuoteQaPageBody() {
     setSalesByLine({});
     setQaSavedSignatures({});
     setQaLineLoad({});
-    setDirtyRndLines(new Set());
+    setRndSavedSignatures({});
     setPrintLineNumber(null);
     setPrintKind(null);
-    setMinutesReady(false);
-    setMinutes(null);
   }
 
   useEffect(() => {
@@ -1483,20 +1478,23 @@ function QuoteQaPageBody() {
   const loadPerLineRnd = useCallback(
     async (lineNumber: number) => {
       const rndRow = rndLineRows.find((r) => r.lineNumber === lineNumber);
-      if (rndRow && shouldAttemptPerLineRndFetch()) {
+      // Dòng R&D đang sửa dở (khác bản đã lưu) thì giữ nguyên khi mở lại.
+      const rndKnown = rndSavedSignatures[lineNumber];
+      const rndEdited = rndRow != null && rndKnown !== undefined && rndLineSignature(rndRow) !== rndKnown;
+      if (rndRow && !rndEdited && shouldAttemptPerLineRndFetch()) {
         try {
           const api = await fetchQuotationLineRndCached(code, lineNumber);
-          setRndLineRows((prev) => {
-            const row = prev.find((r) => r.lineNumber === lineNumber);
-            if (!row) return prev;
-            return patchRndLine(prev, lineNumber, mergeRndLinePayloadFromPerLineGet(row, api));
-          });
+          const saved = rndSavedLinePayload(lineNumber, api);
+          setRndLineRows((prev) =>
+            prev.some((r) => r.lineNumber === lineNumber) ? patchRndLine(prev, lineNumber, saved) : prev,
+          );
+          setRndSavedSignatures((prev) => ({ ...prev, [lineNumber]: rndLineSignature(saved) }));
         } catch {
           /* bulk fallback */
         }
       }
     },
-    [code, rndLineRows],
+    [code, rndLineRows, rndSavedSignatures],
   );
 
   const hydrateLineOnExpand = useCallback(
@@ -1529,7 +1527,6 @@ function QuoteQaPageBody() {
 
   const canEditQa = canEditQaRndForm(detail, user, "QA");
   const canEditRnd = canEditQaRndForm(detail, user, "R&D");
-  const rndPersistOk = serverSupportsRndLinePersist(detail);
   const qaFormEditable = qaLineFormEditable(detail, canEditQa);
   const rndFormEditable = rndLineFormEditable(detail, canEditRnd);
 
@@ -1539,32 +1536,9 @@ function QuoteQaPageBody() {
     setLineRowsForDetail(detail);
     setQaLineRows(buildQaLineState(detail, (n) => peekQuotationLineQa(code, n)));
     setQaSavedSignatures(buildQaSavedSignatures(detail, (n) => peekQuotationLineQa(code, n)));
-    setRndLineRows(buildRndLineState(detail));
+    setRndLineRows(buildRndLineState(detail, (n) => peekQuotationLineRnd(code, n)));
+    setRndSavedSignatures(buildRndSavedSignatures(detail, (n) => peekQuotationLineRnd(code, n)));
   }
-
-  useEffect(() => {
-    developmentMinutesLoadCodeRef.current = null;
-  }, [code]);
-
-  const loadDevelopmentMinutes = useCallback(() => {
-    if (developmentMinutesLoadCodeRef.current === code) return;
-    developmentMinutesLoadCodeRef.current = code;
-    if (detail.developmentMinutes) {
-      setMinutes(flattenMinutes(detail.developmentMinutes));
-      setMinutesReady(true);
-      return;
-    }
-    setMinutesReady(false);
-    void getDevelopmentMinutes(code)
-      .then((result) => {
-        setMinutes(flattenMinutes(result));
-        setMinutesReady(true);
-      })
-      .catch(() => {
-        developmentMinutesLoadCodeRef.current = null;
-        setMinutesReady(false);
-      });
-  }, [code, detail.developmentMinutes]);
 
   // Danh sách dòng đổi → bỏ số dòng không còn, ngay trong render.
   const [prunedForLines, setPrunedForLines] = useState(lines);
@@ -1577,11 +1551,8 @@ function QuoteQaPageBody() {
       return kept;
     };
     setExpandedLines(prune);
-    setDirtyRndLines(prune);
   }
 
-  // Form QA hợp lệ: R&D cũng cần điều này để hoàn thành, kể cả khi form QA đang khóa với R&D.
-  const qaFormValid = validateQaLines(qaLineRows).length === 0;
   // Dòng QA khác bản đã lưu (kể cả do prefill). Sửa về đúng giá trị cũ → hết dirty.
   const dirtyQaLines = qaLineRows
     .filter((row) => {
@@ -1589,34 +1560,21 @@ function QuoteQaPageBody() {
       return saved !== undefined && qaLineSignature(row) !== saved;
     })
     .map((row) => row.lineNumber);
-  // Lưu QA bật khi có dòng khác bản đã lưu. Luật QA kiểm lúc bấm Lưu trên MỌI dòng (`prepareQaSave`).
-  // Dòng chỉ dirty khi đã biết bản đã lưu (GET theo dòng xong), nên không cần cờ hỗ trợ route.
+  // Dòng R&D khác bản đã lưu (chỉ dòng đã biết bản đã lưu).
+  const dirtyRndLines = rndLineRows
+    .filter((row) => {
+      const saved = rndSavedSignatures[row.lineNumber];
+      return saved !== undefined && rndLineSignature(row) !== saved;
+    })
+    .map((row) => row.lineNumber);
+  // Lưu bật khi có dòng khác bản đã lưu. Luật QA / R&D kiểm lúc bấm Lưu trên MỌI dòng (`prepareQaSave` / `prepareRndSave`).
   const canPersistQa = canEditQa && dirtyQaLines.length > 0;
-  const canPersistRnd =
-    canEditRnd &&
-    (rndPersistOk || serverSupportsPerLineRndFetch()) &&
-    validateRndLines(rndLineRows).length === 0;
-  const canSaveMinutes = canEditRnd && minutesReady && minutes != null;
-  // Một task chung QA + R&D: chỉ R&D hoàn thành. Bật khi báo giá ở qa_rnd_review (trong canEditRnd)
-  // và form QA + R&D hợp lệ; không xét trạng thái task.
-  const canCompleteRnd = canPersistRnd && qaFormValid;
-
-  const patchMinutes = (patch: Partial<DevelopmentMinutes>) => setMinutes((prev) => ({ ...(prev ?? {}), ...patch }));
-
-  const patchPlate = (plateNo: number, field: keyof DevelopmentMinutesPrintPlate, value: string) => {
-    setMinutes((prev) => ({
-      ...(prev ?? {}),
-      printPlates: platesOf(prev).map((plate) => (plate.plateNo === plateNo ? { ...plate, [field]: value } : plate)),
-    }));
-  };
-
-  const persistMinutes = async () => {
-    if (!canSaveMinutes || !minutes) return null;
-    await updateDevelopmentMinutes(code, minutesToApi(minutes));
-    const fresh = flattenMinutes(await getDevelopmentMinutes(code));
-    setMinutes(fresh);
-    return fresh;
-  };
+  const canPersistRnd = canEditRnd && rndFormEditable && dirtyRndLines.length > 0;
+  // Một task chung QA + R&D: chỉ R&D hoàn thành, khi báo giá ở qa_rnd_review (trong canEditRnd).
+  // Backend kiểm QA hợp lệ mọi dòng, R&D đủ luật mọi dòng và mỗi SKU có ít nhất 1 tệp R&D.
+  const canCompleteRnd = canEditRnd && rndFormEditable;
+  // testid SIT: form R&D khi người dùng chỉ sửa R&D, còn lại giữ testid QA.
+  const rndOnly = canEditRnd && !canEditQa;
 
   /**
    * Trước khi lưu QA: tải mọi dòng chưa mở, rồi kiểm luật QA trên MỌI dòng (giá trị prefill tính là dữ liệu thật).
@@ -1662,65 +1620,106 @@ function QuoteQaPageBody() {
     return { rows, dirty };
   };
 
-  const persistQaAndRnd = async (qa?: { rows: QaLinePayload[]; dirty: number[] }): Promise<typeof detail> => {
-    let next = detail;
-    if (canPersistQa && qa && qa.dirty.length > 0) {
-      // Một lần PUT cho mọi dòng: dòng dirty gửi đủ field, dòng khác `includesQaDetail: false` (server giữ nguyên).
-      const saved = await saveQuotationQa(code, qaSaveBody(qa.rows, qa.dirty));
-      for (const row of saved.lineItems) primeQuotationLineQaCache(code, row.lineNumber, row);
-      // Bản đã lưu = response: hết dirty ngay, kể cả khi detail mới chưa dựng lại form.
-      const savedRows = saved.lineItems.flatMap((row) => {
-        const base = lines.find((l) => l.lineNumber === row.lineNumber);
-        return base ? [qaSavedLinePayload(base, row)] : [];
-      });
-      setQaLineRows((prev) => savedRows.reduce((acc, row) => patchQaLine(acc, row.lineNumber, row), prev));
-      setQaSavedSignatures((prev) => {
-        const out = { ...prev };
-        for (const row of savedRows) out[row.lineNumber] = qaLineSignature(row);
-        return out;
-      });
-      // Detail mới → form dựng lại từ cache vừa ghi, hết dirty (không GET lại từng dòng).
-      next = await getQuotation(code);
-    }
-    if (canPersistRnd) {
-      if (serverSupportsPerLineRndFetch() && dirtyRndLines.size > 0) {
-        const targets = [...dirtyRndLines];
-        for (let index = 0; index < targets.length; index += 4) {
-          const batch = targets.slice(index, index + 4);
-          await Promise.all(
-            batch.map((lineNumber) => {
-              const row = rndLineRows.find((r) => r.lineNumber === lineNumber);
-              if (!row) return Promise.resolve();
-              return putQuotationLineItemRnd(code, lineNumber, rndLinePayloadToApiRow(row));
-            }),
-          );
+  /**
+   * Trước khi lưu / hoàn thành R&D: tải dòng chưa mở (GET theo dòng), rồi kiểm luật R&D trên MỌI dòng.
+   * Trả về dòng + danh sách dòng dirty để PUT, hoặc `errors` (không PUT).
+   */
+  const prepareRndSave = async (): Promise<
+    { rows: RndLinePayload[]; dirty: number[]; errors?: undefined } | { errors: string[] }
+  > => {
+    let rows = rndLineRows;
+    const savedSigs = { ...rndSavedSignatures };
+    const missing = rows.filter((row) => savedSigs[row.lineNumber] === undefined).map((row) => row.lineNumber);
+    for (let index = 0; index < missing.length; index += 4) {
+      const batch = missing.slice(index, index + 4);
+      const loaded = await Promise.all(
+        batch.map(async (lineNumber) => {
+          try {
+            return { ok: true as const, lineNumber, api: await fetchQuotationLineRndCached(code, lineNumber) };
+          } catch (loadError: unknown) {
+            return {
+              ok: false as const,
+              lineNumber,
+              loadError: `Không tải được dữ liệu R&D dòng ${lineNumber}: ${quotationsErrorMessage(loadError)}`,
+            };
+          }
+        }),
+      );
+      const loadErrors: string[] = [];
+      for (const item of loaded) {
+        if (!item.ok) {
+          loadErrors.push(item.loadError);
+          continue;
         }
-        setDirtyRndLines(new Set());
-        next = await getQuotation(code);
-      } else {
-        next = await updateRndData(code, rndDataFromLinePayloads(rndLineRows));
+        const saved = rndSavedLinePayload(item.lineNumber, item.api);
+        rows = patchRndLine(rows, item.lineNumber, saved);
+        savedSigs[item.lineNumber] = rndLineSignature(saved);
       }
+      if (loadErrors.length > 0) return { errors: loadErrors };
     }
-    return next;
+    if (missing.length > 0) {
+      setRndLineRows(rows);
+      setRndSavedSignatures(savedSigs);
+    }
+    const errors = validateRndLines(rows);
+    if (errors.length > 0) return { errors };
+    const dirty = rows
+      .filter((row) => savedSigs[row.lineNumber] !== undefined && rndLineSignature(row) !== savedSigs[row.lineNumber])
+      .map((row) => row.lineNumber);
+    return { rows, dirty };
+  };
+
+  /** Một lần PUT cho mọi dòng: dòng dirty gửi đủ field, dòng khác `includesQaDetail: false` (server giữ nguyên). */
+  const persistQa = async (qa: { rows: QaLinePayload[]; dirty: number[] }): Promise<boolean> => {
+    if (qa.dirty.length === 0) return false;
+    const saved = await saveQuotationQa(code, qaSaveBody(qa.rows, qa.dirty));
+    for (const row of saved.lineItems) primeQuotationLineQaCache(code, row.lineNumber, row);
+    // Bản đã lưu = response: hết dirty ngay, kể cả khi detail mới chưa dựng lại form.
+    const savedRows = saved.lineItems.flatMap((row) => {
+      const base = lines.find((l) => l.lineNumber === row.lineNumber);
+      return base ? [qaSavedLinePayload(base, row)] : [];
+    });
+    setQaLineRows((prev) => savedRows.reduce((acc, row) => patchQaLine(acc, row.lineNumber, row), prev));
+    setQaSavedSignatures((prev) => {
+      const out = { ...prev };
+      for (const row of savedRows) out[row.lineNumber] = qaLineSignature(row);
+      return out;
+    });
+    return true;
+  };
+
+  /** Một lần `PUT /quotations/{code}/rnd`: dòng dirty gửi đủ field, dòng khác `includesRndDetail: false`. */
+  const persistRnd = async (rnd: { rows: RndLinePayload[]; dirty: number[] }): Promise<boolean> => {
+    if (rnd.dirty.length === 0) return false;
+    const saved = await saveQuotationRnd(code, rndSaveBody(rnd.rows, rnd.dirty));
+    for (const row of saved.lineItems) primeQuotationLineRndCache(code, row.lineNumber, row);
+    const savedRows = saved.lineItems.map((row) => rndSavedLinePayload(row.lineNumber, row));
+    setRndLineRows((prev) => savedRows.reduce((acc, row) => patchRndLine(acc, row.lineNumber, row), prev));
+    setRndSavedSignatures((prev) => {
+      const out = { ...prev };
+      for (const row of savedRows) out[row.lineNumber] = rndLineSignature(row);
+      return out;
+    });
+    return true;
   };
 
   const save = async () => {
-    if (!canPersistQa && !canPersistRnd && !canSaveMinutes) return;
+    if (!canPersistQa && !canPersistRnd) return;
     setPending(true);
     setError(null);
     try {
-      let qa: { rows: QaLinePayload[]; dirty: number[] } | undefined;
-      if (canPersistQa) {
-        const prepared = await prepareQaSave();
-        if (prepared.errors) {
-          setError(prepared.errors.join("\n"));
-          return;
-        }
-        qa = prepared;
+      const preparedQa = canPersistQa ? await prepareQaSave() : undefined;
+      const preparedRnd = canPersistRnd ? await prepareRndSave() : undefined;
+      const errors = [...(preparedQa?.errors ?? []), ...(preparedRnd?.errors ?? [])];
+      if (errors.length > 0) {
+        setError(errors.join("\n"));
+        return;
       }
-      let next = await persistQaAndRnd(qa);
-      const savedMinutes = await persistMinutes();
-      applyDetail(savedMinutes ? { ...next, developmentMinutes: savedMinutes } : next);
+      let changed = false;
+      if (preparedQa && !preparedQa.errors) changed = (await persistQa(preparedQa)) || changed;
+      if (preparedRnd && !preparedRnd.errors) changed = (await persistRnd(preparedRnd)) || changed;
+      // Detail mới → form dựng lại từ cache vừa ghi, hết dirty (không GET lại từng dòng).
+      if (changed) applyDetail(await getQuotation(code));
     } catch (saveError: unknown) {
       setError(quotationsErrorMessage(saveError));
     } finally {
@@ -1728,16 +1727,19 @@ function QuoteQaPageBody() {
     }
   };
 
+  /** R&D hoàn thành task chung: kiểm + lưu R&D (nếu có thay đổi), rồi `complete`; backend kiểm lại QA, R&D, tệp. */
   const complete = async () => {
     if (!canCompleteRnd) return;
     setPending(true);
     setError(null);
     try {
-      await persistQaAndRnd();
-      const savedMinutes = await persistMinutes();
-      let next = await completeTask(code, "qa_rnd_review");
-      if (savedMinutes) next = { ...next, developmentMinutes: savedMinutes };
-      applyDetail(next);
+      const prepared = await prepareRndSave();
+      if (prepared.errors) {
+        setError(prepared.errors.join("\n"));
+        return;
+      }
+      await persistRnd(prepared);
+      applyDetail(await completeTask(code, "qa_rnd_review"));
     } catch (completeError: unknown) {
       setError(quotationsErrorMessage(completeError));
     } finally {
@@ -1753,13 +1755,16 @@ function QuoteQaPageBody() {
   const startLinePrint = useCallback(
     (kind: "qa" | "rnd", lineNumber: number | null) => {
       if (lineNumber != null) hydrateLineOnExpand(lineNumber);
-      // In mọi dòng: dòng QA chưa tải thì tải (form của dòng chưa tải là shimmer).
-      else for (const line of lines) ensureQaLineLoaded(line.lineNumber).catch(() => undefined);
+      // In mọi dòng: dòng QA chưa tải thì tải (form của dòng chưa tải là shimmer); in R&D thì tải cả R&D các dòng.
+      else
+        for (const line of lines) {
+          ensureQaLineLoaded(line.lineNumber).catch(() => undefined);
+          if (kind === "rnd") void loadPerLineRnd(line.lineNumber);
+        }
       setPrintLineNumber(lineNumber);
       setPrintKind(kind);
-      if (kind === "rnd") loadDevelopmentMinutes();
     },
-    [ensureQaLineLoaded, hydrateLineOnExpand, lines, loadDevelopmentMinutes],
+    [ensureQaLineLoaded, hydrateLineOnExpand, lines, loadPerLineRnd],
   );
 
   const rowPrintMenu = useCallback(
@@ -1808,7 +1813,11 @@ function QuoteQaPageBody() {
         </div>
       ) : null}
 
-      {error ? <Notice tone="error" testId="qa-error-banner">{error}</Notice> : null}
+      {error ? (
+        <Notice tone="error" testId={rndOnly ? "rnd-error-banner" : "qa-error-banner"}>
+          {error}
+        </Notice>
+      ) : null}
 
       <div className="form-stack">
         <section className="form-stack">
@@ -1852,17 +1861,9 @@ function QuoteQaPageBody() {
                       <RndLineFieldsBody
                         row={rndRow}
                         disabled={!rndFormEditable}
-                        onPatch={(patch) => {
-                          setDirtyRndLines((prev) => new Set(prev).add(line.lineNumber));
-                          setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch));
-                        }}
-                        minutes={minutes}
-                        minutesDisabled={!canEditRnd || !minutesReady}
-                        onMinutesPatch={patchMinutes}
-                        onPlate={patchPlate}
+                        onPatch={(patch) => setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch))}
                         showPrintTitle={rndShowPrintTitle}
                         forceOpen={rndForceOpen}
-                        onContentMount={loadDevelopmentMinutes}
                         sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
                         line={line}
                       />
@@ -1878,11 +1879,12 @@ function QuoteQaPageBody() {
       <RoleActionBar
         onSave={() => void save()}
         onComplete={() => void complete()}
-        canSave={canPersistQa || canPersistRnd || canSaveMinutes}
-        saveTestId="qa-save"
-        // QA: nút Lưu luôn hiện khi được sửa, chỉ bật khi form khác bản đã lưu và hợp lệ.
-        saveVisible={canPersistQa || canPersistRnd || canSaveMinutes || (canEditQa && qaFormEditable)}
+        canSave={canPersistQa || canPersistRnd}
+        saveTestId={rndOnly ? "rnd-save" : "qa-save"}
+        // Nút Lưu luôn hiện khi được sửa, chỉ bật khi form khác bản đã lưu; luật kiểm lúc bấm Lưu.
+        saveVisible={canPersistQa || canPersistRnd || (canEditQa && qaFormEditable) || (canEditRnd && rndFormEditable)}
         canComplete={canCompleteRnd}
+        completeTestId="rnd-complete"
         pending={pending}
       />
     </Card>
@@ -2143,7 +2145,8 @@ const UPLOAD_SECTION_OPTIONS: { value: UploadSection; label: string }[] = [
 function uploadSectionsForRole(role: string | undefined): { value: UploadSection; label: string }[] {
   if (role === "QA") return [];
   if (role === "R&D") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "rnd");
-  return UPLOAD_SECTION_OPTIONS;
+  // Tệp R&D chỉ R&D tải / xóa (backend trả 403 với role khác).
+  return UPLOAD_SECTION_OPTIONS.filter((option) => option.value !== "rnd");
 }
 
 function defaultUploadSection(role: string | undefined): UploadSection {
@@ -2258,6 +2261,7 @@ function QuoteFilesPageBody() {
       {error ? <Notice tone="error">{error}</Notice> : null}
       <AttachmentUploadWizard
         currentCount={sectionAttachments.length}
+        maxFiles={quotationAttachmentMaxFiles(section)}
         disabled={!canUpload || uploading || lineNumber == null}
         uploading={uploading}
         onFilesAccepted={(picked) => void uploadFiles(picked)}
@@ -2265,9 +2269,9 @@ function QuoteFilesPageBody() {
       {lineNumber == null ? (
         <p className="mt-2 text-xs text-[var(--color-text-muted)]">Chọn dòng SKU trước khi tải tệp lên.</p>
       ) : null}
-      {sectionAttachments.length >= QUOTATION_ATTACHMENT_MAX_FILES ? (
+      {sectionAttachments.length >= quotationAttachmentMaxFiles(section) ? (
         <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-          Đã đủ {QUOTATION_ATTACHMENT_MAX_FILES} files cho phân vùng «
+          Đã đủ {quotationAttachmentMaxFiles(section)} files cho phân vùng «
           {sectionOptions.find((o) => o.value === section)?.label ?? section}». Xóa bớt để tải thêm.
         </p>
       ) : null}

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { QuotationAttachment } from "../api/quotations";
 import {
   QUOTATION_ATTACHMENT_MAX_FILES_ERROR,
+  quotationAttachmentMaxFiles,
+  quotationAttachmentMaxFilesError,
   SALES_ATTACHMENT_NAME_INVALID_ERROR,
   draftAttachmentOps,
   hasPendingAttachments,
@@ -183,5 +185,15 @@ describe("hasPendingAttachments", () => {
     expect(hasPendingAttachments([{ lineNumber: 1, attachments: staged }], [])).toBe(true);
     expect(hasPendingAttachments([{ lineNumber: 1, attachments: state({ removedStorageKeys: ["k"] }) }], [])).toBe(true);
     expect(hasPendingAttachments([], [{ lineNumber: 1, attachments: state({ existing: [saved("a.png")] }) }])).toBe(true);
+  });
+});
+
+describe("số tệp tối đa theo phân vùng (như backend maxFilesFor)", () => {
+  it("R&D 10 tệp mỗi dòng, phân vùng khác 5", () => {
+    expect(quotationAttachmentMaxFiles("rnd")).toBe(10);
+    expect(quotationAttachmentMaxFiles("sales")).toBe(5);
+    expect(quotationAttachmentMaxFiles(null)).toBe(5);
+    expect(quotationAttachmentMaxFilesError(10)).toBe("Chỉ được upload tối đa 10 files!");
+    expect(quotationAttachmentMaxFilesError()).toBe(QUOTATION_ATTACHMENT_MAX_FILES_ERROR);
   });
 });

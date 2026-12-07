@@ -39,8 +39,36 @@ const RND_INTEGER_RULES = {
   palletWrapRounds: { min: 0, max: 10, allowNull: false, putDefault: 0 },
 };
 
-/** @deprecated alias — money fields only */
-const RND_NUMERIC_KEYS = RND_MONEY_KEYS;
+/** Bảng in P1–P7: 7 dòng mỗi SKU trên `quotation_line_items_rnd_print_plates`. */
+const RND_PLATE_COUNT = 7;
+const RND_PLATE_COLUMN_MAP = [
+  ["colorSystem", "color_system"],
+  ["formulaComposition", "formula_composition"],
+  ["quota", "quota"],
+  ["trame", "trame"],
+  ["anilox", "anilox"],
+];
+/** Trame hợp lệ (giống UI): 50, 55, …, 100. */
+const RND_TRAME_VALUES = Array.from({ length: 11 }, (_, i) => String(50 + i * 5));
+
+/** Bảng in đã chuẩn hóa: đủ 7 phần tử theo `plateNo` 1..7, ô trống là null. */
+function emptyPrintPlates() {
+  return Array.from({ length: RND_PLATE_COUNT }, (_, i) => {
+    const plate = { plateNo: i + 1 };
+    for (const [apiKey] of RND_PLATE_COLUMN_MAP) plate[apiKey] = null;
+    return plate;
+  });
+}
+
+function mapPrintPlatesFromDb(rows) {
+  const plates = emptyPrintPlates();
+  for (const row of rows || []) {
+    const plate = plates[Number(row.plate_no) - 1];
+    if (!plate) continue;
+    for (const [apiKey, col] of RND_PLATE_COLUMN_MAP) plate[apiKey] = row[col] ?? null;
+  }
+  return plates;
+}
 
 const RND_LINE_SQL_SELECT = RND_LINE_COLUMN_MAP.map(([, col]) => `rnd.${col}`).join(",\n       ");
 
@@ -101,7 +129,11 @@ module.exports = {
   RND_MONEY_KEYS,
   RND_INTEGER_KEYS,
   RND_INTEGER_RULES,
-  RND_NUMERIC_KEYS,
+  RND_PLATE_COUNT,
+  RND_PLATE_COLUMN_MAP,
+  RND_TRAME_VALUES,
+  emptyPrintPlates,
+  mapPrintPlatesFromDb,
   mapRndLineRowFromDb,
   rndLineUpdateAssignments,
   rndLineUpdateParams,

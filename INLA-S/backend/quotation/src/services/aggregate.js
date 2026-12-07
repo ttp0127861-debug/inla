@@ -3,7 +3,6 @@ const {
   mapQuotation,
   mapCycle,
   mapSalesData,
-  mapDevelopmentMinutes,
   mapExecutorIntake,
   mapExecutorConsolidation,
   mapDirectorData,
@@ -26,16 +25,14 @@ const DIRECTOR_LINE_SELECT = `
   ORDER BY d.line_number`;
 
 async function loadCyclePayloads(cycleId, qc) {
-  const [sales, minutes, intake, consolidation, directorLines] = await Promise.all([
+  const [sales, intake, consolidation, directorLines] = await Promise.all([
       query(`SELECT * FROM quotation_sales_data WHERE workflow_cycle_id = $1`, [cycleId]),
-      query(`SELECT * FROM quotation_development_minutes WHERE workflow_cycle_id = $1`, [cycleId]),
       query(`SELECT * FROM quotation_executor_intake WHERE workflow_cycle_id = $1`, [cycleId]),
       query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [cycleId]),
       query(DIRECTOR_LINE_SELECT, [qc]),
     ]);
   return {
     salesData: mapSalesData(sales.rows[0]),
-    developmentMinutes: mapDevelopmentMinutes(minutes.rows[0]),
     executorIntake: mapExecutorIntake(intake.rows[0]),
     executorConsolidation: mapExecutorConsolidation(consolidation.rows[0]),
     directorData: mapDirectorData(directorLines.rows),

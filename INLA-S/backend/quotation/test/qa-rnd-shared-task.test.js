@@ -3,9 +3,19 @@ const assert = require("node:assert/strict");
 const Module = require("module");
 
 // One shared QA + R&D task `qa_rnd_review` (migration 051).
-const state = { taskStatus: "in_progress", statements: [], qaErr: null, rndErr: null, calls: [] };
+const state = {
+  taskStatus: "in_progress",
+  statements: [],
+  qaErr: null,
+  rndErr: null,
+  calls: [],
+  linesWithoutRnd: [],
+};
 const inlaDb = {
   async query(sql) {
+    if (/NOT EXISTS[\s\S]*'rnd'::attachment_section_enum/.test(sql)) {
+      return { rows: state.linesWithoutRnd.map((line_number) => ({ line_number })) };
+    }
     if (/FROM quotation_tasks/.test(sql)) {
       return { rows: [{ id: "t1", task_status: state.taskStatus, sla_started_at: null, sla_deadline_at: null }] };
     }
@@ -103,6 +113,25 @@ test("completing the shared task checks QA and R&D data and moves to consolidati
   assert.match(move.sql, /workflow_status = 'executor_consolidation'::workflow_status_enum/);
   assert.doesNotMatch(move.sql, /NOT EXISTS/);
   assert.match(move.sql, /'executor_consolidation'::task_type_enum/);
+  // QUO-07: version file R&D đang sống được ghi cho chu kỳ trong cùng transaction.
+  const capture = state.statements.find((s) => /INSERT INTO quotation_cycle_attachments/.test(s.sql));
+  assert.ok(capture, "có INSERT quotation_cycle_attachments");
+  assert.deepEqual(capture.params, ["QUO-261201-963-001", "c1", "R&D@example.com"]);
+  assert.match(capture.sql, /section = 'rnd'::attachment_section_enum AND a\.deleted_at IS NULL/);
+  assert.match(capture.sql, /max\(version\)[\s\S]*quotation_attachments_snapshot/);
+});
+
+test("mỗi SKU cần ít nhất 1 file R&D đang sống, kể cả khi ATTACHMENTS_ENABLED tắt", async () => {
+  delete process.env.ATTACHMENTS_ENABLED;
+  state.taskStatus = "in_progress";
+  state.statements = [];
+  state.linesWithoutRnd = [2, 3];
+  const res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+  state.linesWithoutRnd = [];
+  assert.equal(res.statusCode, 400);
+  assert.match(res.body, /Dòng 2 — Cần ít nhất 1 tệp đính kèm R&D/);
+  assert.match(res.body, /Dòng 3 — Cần ít nhất 1 tệp đính kèm R&D/);
+  assert.deepEqual(state.statements, [], "không ghi gì");
 });
 
 test("missing QA data blocks completing the shared task", async () => {

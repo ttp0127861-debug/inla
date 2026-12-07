@@ -128,7 +128,7 @@ erDiagram
   quotation_line_items ||--|| quotation_line_items_rnd : rnd
   quotation_line_items ||--o{ quotation_line_items_rnd_print_plates : print_plates
   quotation_line_items ||--|| quotation_line_director : director
-  workflow_cycles ||--|| quotation_development_minutes : bm03
+  workflow_cycles ||--o{ quotation_cycle_attachments : files_used
   workflow_cycles ||--|| quotation_executor_intake : intake
   workflow_cycles ||--|| quotation_executor_consolidation : consolidation
   workflow_cycles ||--|| quotation_accounting_data : accounting
@@ -450,20 +450,9 @@ Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business
 
 **API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `runBurstStandard`, `runCompressionStandard`, `runWeightLimitStandard`, `runEdgeCrushStandard`, `runSlipAngleStandard`, `runMoistureResistance`, `runMoistureResistanceTc`, `runQaNote`, `runPaperStructures` (§4.13.2.0.1, `052`); R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
 
-### 4.13.1 `quotation_development_minutes` (BM03 việc B)
+### 4.13.1 ~~`quotation_development_minutes`~~ (dropped in `053`)
 
-One row per `workflow_cycle_id` (1:1 with the cycle). Payload does not change. BM03 meeting content stays here. The BM03 quality-standard mirror reads **`quotation_line_qa`**, not a cycle-level QA row.
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `workflow_cycle_id` | `uuid` | PK/FK → `workflow_cycles` RESTRICT |
-| `quotation_code` | `text` | NOT NULL, denormalized |
-| `meeting_place` | `text` | BM03-M01 |
-| `meeting_date` | `date` | BM03-M02 |
-| `payload` | `jsonb` | NOT NULL default `{}` — meeting-only keys: `participants`, `designNotes`, `sampleBoxNotes`, `uvCoating`, `shippingNotes`, `meetingConclusion` (per `document/annex/Annex_BM03_Development_Minutes_MVP.md`). Per-line R&D technical fields and print plates live on **`quotation_line_rnd`** / **`quotation_line_rnd_print_plates`** (`018`). |
-| `created_at`, `updated_at` | `timestamptz` | `touch_updated_at` on UPDATE |
-
-Index: `quotation_development_minutes_quotation_code_idx`. Insert empty row when cycle payload rows are created (seed/app pattern).
+Biên bản phát triển (BM03) is not stored: BM03 is only a customer reference document and the software keeps no meeting content. All R&D form data is per SKU on **`quotation_line_items_rnd`** and **`quotation_line_items_rnd_print_plates`**.
 
 ### 4.13.2 `quotation_line_items` (line header — after `025`, keys in `032`, summary `033`)
 
@@ -556,7 +545,7 @@ Index: `quotation_line_items_qa_quotation_code_idx` on `(quotation_code)`. Audit
 
 ### 4.13.2.0.2 `quotation_line_items_rnd` — BM02 R&D expand read model (`037`, pallet `038`)
 
-Same keys and timestamps as §4.13.2.0.1. Replaces **`quotation_line_rnd`** (dropped in `037`). Replaces `quotation_rnd_data` (scalars and `rnd_line_data`). `expected_plate_order_date` / `expected_die_order_date` stay removed (RND-03/04). Technical inputs from the R&D SKU card (`018`) are stored here, not in `quotation_development_minutes.payload`.
+Same keys and timestamps as §4.13.2.0.1. Replaces **`quotation_line_rnd`** (dropped in `037`). Replaces `quotation_rnd_data` (scalars and `rnd_line_data`). `expected_plate_order_date` / `expected_die_order_date` stay removed (RND-03/04). Every R&D form field is stored here per SKU (technical inputs, costs, pallet); print plates P1–P7 on §4.13.2.0.3. Written only by `PUT /quotations/{code}/rnd` (QUO-07).
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -650,7 +639,7 @@ PK constraint name: `quotation_line_number_attachment_pkey`.
 
 **Soft-delete vs PK:** row keeps PK while soft-deleted; **re-upload same basename** → INSERT conflicts — app must UPDATE (undelete + metadata), hard DELETE, or use a new filename.
 
-Indexes: `(quotation_code)`; `(quotation_code, line_number, section)` WHERE `deleted_at IS NULL` (list active; quota 5/section is app-only).
+Indexes: `(quotation_code)`; `(quotation_code, line_number, section)` WHERE `deleted_at IS NULL` (list active; quota per line and section is app-only: 10 for `rnd`, 5 for other sections).
 
 #### 4.15.1 `quotation_attachments_snapshot` (`045`)
 
@@ -673,6 +662,21 @@ PK `(quotation_code, line_number, section, attachment, version)`. `version` is `
 **Deferred triggers:** AFTER INSERT; AFTER UPDATE OF the five compared columns. DELETE does not append a version.
 
 Index: `(quotation_code, line_number, section, attachment, version DESC)`.
+
+---
+
+#### 4.15.2 `quotation_cycle_attachments` (`053`, INSERT-only)
+
+Which file version a workflow cycle used. The app writes it when R&D completes the shared task `qa_rnd_review`, in the same transaction: one row per living `rnd` file (`deleted_at IS NULL`) with its latest `quotation_attachments_snapshot.version`. Rows stay even when the living file is later soft-deleted or replaced. A trigger blocks UPDATE and DELETE; no audit trigger.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `cycle_id` | `uuid` | PK part; FK → `workflow_cycles(id)` RESTRICT |
+| `quotation_code`, `line_number`, `section`, `attachment`, `version` | | PK part; FK → `quotation_attachments_snapshot` PK, RESTRICT |
+| `captured_at` | `timestamptz` | NOT NULL default `now()` |
+| `captured_by` | `text` | app username |
+
+Index: `(quotation_code, cycle_id)`.
 
 ---
 
@@ -740,7 +744,6 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `quotations`
 - `workflow_cycles`
 - `quotation_sales_data`
-- `quotation_development_minutes`
 - `quotation_line_items`
 - `quotation_line_items_sales`
 - `quotation_line_execution`
@@ -765,7 +768,7 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `customer_contacts`, `customer_sales_relations` → `customer_id` from row
 - Any quotation-domain row with `quotation_code` column → set `audit_events.quotation_code`
 - `quotations` → `entity_id = quotation_code`; also set `customer_id` from row when draft
-- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_development_minutes`, `quotation_executor_intake`, `quotation_executor_consolidation`, `quotation_accounting_data`) use `workflow_cycle_id::text` as `entity_id`
+- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_executor_intake`, `quotation_executor_consolidation`, `quotation_accounting_data`) use `workflow_cycle_id::text` as `entity_id`
 - Line header and line children → `entity_id = quotation_code || ':' || line_number` (`quotation_line_items_rnd_print_plates` appends `:` || `plate_no`)
 - `quotation_attachments` → `entity_id = quotation_code:line_number:section:attachment`
 - Child rows without `customer_id` → resolve `customer_id` from `quotations` via `quotation_code` when non-draft snapshot path does not apply
@@ -804,8 +807,6 @@ SELECT set_config('audit.request_id', :request_id, true);
 | workflow_cycles INSERT | `quotation.cycle.created` |
 | workflow_cycles UPDATE | `quotation.cycle.updated` |
 | quotation_sales_data UPDATE | `quotation.sales.updated` |
-| quotation_development_minutes INSERT/UPDATE | `quotation.development_minutes.updated` |
-| quotation_development_minutes DELETE | `quotation.development_minutes.deleted` |
 | quotation_line_items INSERT | `quotation.line_item.created` |
 | quotation_line_items UPDATE | `quotation.line_item.updated` |
 | quotation_line_items DELETE | `quotation.line_item.deleted` |
@@ -921,7 +922,9 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 51 | `051_merge_qa_rnd_review_task.sql` | One shared task for QA and R&D: cycles with only `qa_review` keep it as the shared row; open quotations in `qa_rnd_review` get their shared task set `in_progress` (completed R&D tasks reopened); all `qa_review` rows deleted; enum value `rnd_review` renamed `qa_rnd_review`. `qa_review` stays as a dead enum value. Forward-only. |
 | 52 | `052_qa_form_logic.sql` | QUO-06: add `quotation_line_items_qa.run_moisture_resistance` (text) and `run_moisture_resistance_tc` (`numeric(18,2)`), no CHECK (app validates); drop 45 unused QA columns (sample/KCG/quality, flat and `run_*` flat paper layers). `run_paper_structures` is the only QA paper source. No data rewrite. Forward-only. |
 
-Next migration after `050` (when needed).
+| 53 | `053_rnd_form_logic.sql` | QUO-07: drop `quotation_development_minutes` (no meeting content in the software) and remove it from `audit.capture_row_change()`; add INSERT-only `quotation_cycle_attachments` (file versions a cycle used, written at R&D complete). Forward-only. |
+
+Next migration: `054` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 

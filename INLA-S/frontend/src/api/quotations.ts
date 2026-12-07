@@ -182,21 +182,52 @@ export type QaData = {
   qaLineData?: QaLineDataRow[];
 };
 
-/** Per-line R&D row — align OpenAPI when backend ships `rndLineData`. */
+/** Bảng in P1–P7 của một dòng (openapi `RndPrintPlate`). */
+export type RndPrintPlate = {
+  plateNo: number;
+  colorSystem?: string | null;
+  formulaComposition?: string | null;
+  quota?: string | null;
+  trame?: string | null;
+  anilox?: string | null;
+};
+
+/** Dữ liệu R&D một dòng (openapi `RndLineItemData` / `QuotationLineItemRnd`). */
 export type RndLineDataRow = {
   lineNumber: number;
-  printingPlateCost?: number;
-  dieCost?: number;
+  printingPlateCost?: number | null;
+  dieCost?: number | null;
   layoutCode?: string | null;
   layoutQuoteCode?: string | null;
   dieCode?: string | null;
   dieQuoteCode?: string | null;
   productionPlan?: string | null;
   rndNote?: string | null;
+  fluteKind?: string | null;
+  creasing?: string | null;
+  sheetSize?: string | null;
+  fluteOther?: string | null;
+  printOtherNotes?: string | null;
+  finishGlue?: string | null;
+  finishStaple?: string | null;
+  finishDieCut?: string | null;
+  filmLamination?: string | null;
+  bundlingMethod?: string | null;
+  palletNotes?: string | null;
   palletCartonsPerLayer?: number | null;
   palletLayers?: number | null;
   palletWrapRounds?: number | null;
+  printPlates?: RndPrintPlate[] | null;
 };
+
+/** Một phần tử body `PUT /quotations/{code}/rnd` (openapi `RndLineItemInput`). `false` → server giữ dữ liệu dòng. */
+export type RndSaveLineItem = RndLineDataRow & { includesRndDetail: boolean };
+
+/** Body `PUT /quotations/{code}/rnd`: mọi dòng của báo giá, mỗi dòng một lần (openapi `RndSaveRequest`). */
+export type RndSaveRequest = { lineItems: RndSaveLineItem[] };
+
+/** Response `PUT /quotations/{code}/rnd`: dữ liệu đã lưu của các dòng gửi `includesRndDetail: true`. */
+export type RndSaveResponse = { lineItems: RndLineDataRow[] };
 
 export type RndData = {
   printingPlateCost?: number;
@@ -211,48 +242,6 @@ export type RndData = {
   palletLayers?: number | null;
   palletWrapRounds?: number | null;
   rndLineData?: RndLineDataRow[];
-};
-
-export type DevelopmentMinutesParticipant = {
-  seq: number;
-  fullName: string;
-  department: string;
-  jobTitle?: string | null;
-};
-
-export type DevelopmentMinutesPrintPlate = {
-  plateNo: number;
-  colorSystem?: string | null;
-  formulaComposition?: string | null;
-  quota?: string | null;
-  trame?: string | null;
-  anilox?: string | null;
-};
-
-export type DevelopmentMinutes = {
-  meetingPlace?: string | null;
-  meetingDate?: string | null;
-  participants?: DevelopmentMinutesParticipant[];
-  designNotes?: string | null;
-  sampleBoxNotes?: string | null;
-  printPlates?: DevelopmentMinutesPrintPlate[];
-  finishDieCut?: string | null;
-  finishGlue?: string | null;
-  finishStaple?: string | null;
-  uvCoating?: string | null;
-  bundlingMethod?: string | null;
-  palletNotes?: string | null;
-  shippingNotes?: string | null;
-  otherNotes?: string | null;
-  meetingConclusion?: string | null;
-  /** Production notes edited on the technical R&D sub-form. The API drops unknown payload keys until the contract includes them. */
-  fluteKind?: string | null;
-  creasing?: string | null;
-  sheetSize?: string | null;
-  fluteOther?: string | null;
-  filmLamination?: string | null;
-  payload?: DevelopmentMinutes | null;
-  updatedAt?: string | null;
 };
 
 export type ExecutorIntakeData = { intakeNote?: string | null };
@@ -584,7 +573,6 @@ export type QuotationDetailResponse = {
   executorConsolidation: ExecutorConsolidationData | null;
   directorData: DirectorData | null;
   customerSnapshot: CustomerSnapshot | null;
-  developmentMinutes?: DevelopmentMinutes | null;
   lineItems?: QuotationDetailLineItem[];
   tasks: QuotationTask[];
 };
@@ -846,17 +834,6 @@ export function getQuotationLineItemRnd(code: string, lineNumber: number): Promi
   return request<RndLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/rnd`);
 }
 
-export function putQuotationLineItemRnd(
-  code: string,
-  lineNumber: number,
-  body: RndLineDataRow,
-): Promise<RndLineDataRow> {
-  return request(`${quotationPath(code)}/line-items/${lineNumber}/rnd`, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  });
-}
-
 export function updateQuotationDraft(
   code: string,
   body: UpdateQuotationDraftBody,
@@ -916,16 +893,9 @@ export function saveQuotationQa(code: string, body: QaSaveRequest): Promise<QaSa
   return request(`${quotationPath(code)}/qa`, { method: "PUT", body: JSON.stringify(body) });
 }
 
-export function updateRndData(code: string, body: RndData): Promise<QuotationDetailResponse> {
+/** R&D lưu mọi dòng trong một lần (route ghi R&D duy nhất, QUO-07). */
+export function saveQuotationRnd(code: string, body: RndSaveRequest): Promise<RndSaveResponse> {
   return request(`${quotationPath(code)}/rnd`, { method: "PUT", body: JSON.stringify(body) });
-}
-
-export function getDevelopmentMinutes(code: string): Promise<DevelopmentMinutes> {
-  return request(`${quotationPath(code)}/development-minutes`);
-}
-
-export function updateDevelopmentMinutes(code: string, body: DevelopmentMinutes): Promise<DevelopmentMinutes> {
-  return request(`${quotationPath(code)}/development-minutes`, { method: "PUT", body: JSON.stringify(body) });
 }
 
 export function updateExecutorIntake(code: string, body: ExecutorIntakeData): Promise<QuotationDetailResponse> {

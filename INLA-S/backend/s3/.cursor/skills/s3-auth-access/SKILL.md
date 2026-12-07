@@ -55,7 +55,7 @@ The client derives `storageKey`, so the key alone proves nothing. Before signing
    }
    ```
    Forward the caller's JWT claims and Bearer token unchanged; quotation resolves the principal exactly as for its HTTP routes. Quotation answers `{ "allowed": true | false }` (`backend/quotation/src/handlers/internal.js` → `src/services/storageAccess.js`).
-3. Only `allowed: true` → sign. Anything else → **404** `NOT_FOUND` (same as quotation for non-owner SALES). Never 403 for "exists but not yours" (the only 403 is the fixed `qa` rule in step 1). Invoke error or `FunctionError` → **500** (never turn an outage into 404).
+3. Only `allowed: true` → sign. `forbidden: true` (quotation says the caller can read the quotation but may not change this section, e.g. `rnd` for non-R&D, QUO-07) → **403** `FORBIDDEN`. Anything else → **404** `NOT_FOUND` (same as quotation for non-owner SALES). s3 never decides 403 itself except the fixed `qa` rule in step 1. Invoke error or `FunctionError` → **500** (never turn an outage into 404).
 4. **Permission matrix (decided by the user, enforced in quotation):** whoever may edit a section's data may upload/delete that section's files, at that stage only.
 
    | Operation | Allowed |

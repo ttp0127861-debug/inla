@@ -1,16 +1,12 @@
 const { json, fail } = require("../lib/http");
-const { readBody, pathParam } = require("../lib/request");
-const { requireRole } = require("../middleware/auth");
+const { pathParam } = require("../lib/request");
 const { loadQuotationForRead } = require("../services/access");
 const { loadLineItemSales, loadLineItemSalesAttachments, lineItemExists } = require("../services/lineItemSales");
 const { loadLineItemQa } = require("../services/lineItemQa");
-const { loadLineItemRnd, updateLineItemRnd } = require("../services/lineItemRnd");
-const { assertRolePayloadEditable } = require("../services/rolePayloadGate");
-const { assertRndLineRowForPut } = require("../services/qaRndLinePayload");
+const { loadLineItemRnd } = require("../services/lineItemRnd");
 const {
   parseQuotationCodeParam,
   parseLineNumberPathParam,
-  parseRndLineItemBody,
 } = require("../services/validation");
 
 function parseLineNumber(event) {
@@ -79,41 +75,4 @@ async function getRnd(event) {
   return json(200, await loadLineItemRnd(code, lineNumber));
 }
 
-async function putRnd(event) {
-  const denied = requireRole(event, "R&D");
-  if (denied) return denied;
-
-  const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const lineNumberParsed = parseLineNumber(event);
-  if (lineNumberParsed.error) return lineNumberParsed.error;
-  const lineNumber = lineNumberParsed;
-
-  const loaded = await loadQuotationForRead(event, code);
-  if (loaded.response) return loaded.response;
-
-  const gate = await assertRolePayloadEditable(loaded.row, "qa_rnd_review");
-  if (gate) return gate;
-
-  const exists = await lineItemExists(code, lineNumber);
-  if (!exists) {
-    return fail(404, "NOT_FOUND", "Line item not found.");
-  }
-
-  let body;
-  try {
-    body = parseRndLineItemBody(readBody(event));
-  } catch (e) {
-    if (e.name === "ValidationError") {
-      return fail(400, "VALIDATION_ERROR", e.message);
-    }
-    throw e;
-  }
-
-  const check = assertRndLineRowForPut(body, lineNumber);
-  if (check.statusCode) return check;
-
-  await updateLineItemRnd(event, code, lineNumber, check.normalized);
-  return json(200, await loadLineItemRnd(code, lineNumber));
-}
-
-module.exports = { getSales, getQa, getRnd, putRnd };
+module.exports = { getSales, getQa, getRnd };

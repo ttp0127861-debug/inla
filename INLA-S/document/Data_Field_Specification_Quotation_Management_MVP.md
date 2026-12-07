@@ -478,17 +478,17 @@ Chi phí bản in
 printingPlateCost
 Currency VND
 Có
-0 VNĐ
+Trống
 R&D
-Số >= 0; bắt buộc khi Complete.
+Theo từng SKU. Số >= 0 (0 hợp lệ); bắt buộc mỗi lần Lưu dòng và khi Complete.
 RND-02
 Chi phí khuôn
 dieCost
 Currency VND
 Có
-0 VNĐ
+Trống
 R&D
-Số >= 0; bắt buộc khi Complete.
+Theo từng SKU. Số >= 0 (0 hợp lệ); bắt buộc mỗi lần Lưu dòng và khi Complete.
 RND-03
 Thời gian đặt bản in dự kiến
 expectedPlateOrderDate
@@ -520,7 +520,7 @@ Upload
 Có
 0 tệp
 R&D
-Ít nhất 1, tối đa 10 tệp do R&D upload trong đúng task/cycle.
+Theo từng SKU: ít nhất 1 (kiểm khi Complete), tối đa 10 tệp; chỉ R&D upload/xóa, khi báo giá ở QA_RND_REVIEW. Tệp chu kỳ trước còn sống vẫn tính; Complete ghi snapshot phiên bản tệp vào chu kỳ.
 RND-07
 Trạng thái task chung
 rndTaskStatus
@@ -556,6 +556,7 @@ Hạn của task chung QA_RND_REVIEW: NEW 5h; RE_SUBMIT 2h theo config snapshot.
 
 R&D không nhập Đặc tính kỹ thuật đề xuất, Vật liệu/cấu trúc đề xuất, Chi phí kỹ thuật/sản xuất hoặc Thời gian sản xuất dự kiến.
 Chi phí 0 VNĐ vẫn là giá trị hợp lệ.
+Dữ liệu R&D (chi phí, phương án sản xuất, pallet, Sóng, In ấn P1–P7, Thành phẩm) lưu theo từng SKU; không có biên bản phát triển trong phần mềm (BM03 chỉ là tài liệu tham khảo). Chi tiết field và luật: document/ui/QUO/06/validations.md.
 Sau Complete, field R&D chuyển read-only; EXECUTOR chỉ xem chi phí này.
 6. Dữ liệu EXECUTOR nhập
 6.1 Bước Tiếp nhận đã bỏ

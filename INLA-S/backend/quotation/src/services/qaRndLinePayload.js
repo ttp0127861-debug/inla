@@ -8,12 +8,12 @@ const {
   RND_LINE_COLUMN_MAP,
   RND_MONEY_KEYS,
   RND_INTEGER_KEYS,
-  RND_INTEGER_RULES,
+  RND_PLATE_COUNT,
+  RND_PLATE_COLUMN_MAP,
+  emptyPrintPlates,
+  mapPrintPlatesFromDb,
 } = require("./rndLineColumns");
-
-function nonEmptyText(value) {
-  return typeof value === "string" && value.trim().length > 0;
-}
+const { rndLineRuleError } = require("./rndLineRules");
 
 async function fetchLineNumbersOrdered(quotationCode) {
   const result = await query(
@@ -45,15 +45,32 @@ async function fetchQaLinesForQuotation(quotationCode) {
 }
 
 async function fetchRndLinesForQuotation(quotationCode) {
-  const result = await query(
-    `SELECT rnd.line_number,
+  const [lines, plates] = await Promise.all([
+    query(
+      `SELECT rnd.line_number,
        ${RND_LINE_SQL_SELECT}
      FROM quotation_line_items_rnd rnd
      WHERE rnd.quotation_code = $1
      ORDER BY rnd.line_number`,
-    [quotationCode]
-  );
-  return result.rows.map(mapRndLineRow);
+      [quotationCode]
+    ),
+    query(
+      `SELECT line_number, plate_no, color_system, formula_composition, quota, trame, anilox
+     FROM quotation_line_items_rnd_print_plates
+     WHERE quotation_code = $1
+     ORDER BY line_number, plate_no`,
+      [quotationCode]
+    ),
+  ]);
+  const platesByLine = new Map();
+  for (const row of plates.rows) {
+    if (!platesByLine.has(row.line_number)) platesByLine.set(row.line_number, []);
+    platesByLine.get(row.line_number).push(row);
+  }
+  return lines.rows.map((row) => ({
+    ...mapRndLineRow(row),
+    printPlates: mapPrintPlatesFromDb(platesByLine.get(row.line_number)),
+  }));
 }
 
 function optionalQaText(item, key) {
@@ -207,176 +224,135 @@ function assertQaSaveLineItems(lineItems, layerCounts) {
   return { detailLines };
 }
 
+/* ------------------------------------------------------------------ R&D (QUO-07) */
+
+function invalidRnd(index, key) {
+  return new Error(`INVALID:lineItems[${index}]${key ? `.${key}` : ""}`);
+}
+
 function parseRndMoney(item, key, index) {
   const val = item[key];
-  if (val === undefined) return undefined;
-  if (val === null) return null;
+  if (val === undefined || val === null || (typeof val === "string" && val.trim() === "")) return null;
   const n = Number(val);
-  if (!Number.isFinite(n) || n < 0) {
-    throw new Error(`INVALID:rndLineData[${index}].${key}`);
-  }
+  if (typeof val === "boolean" || !Number.isFinite(n) || n >= 1e16) throw invalidRnd(index, key);
   return n;
 }
 
-function parseRndIntegerField(item, key, index) {
-  const rule = RND_INTEGER_RULES[key];
+function parseRndInteger(item, key, index) {
   const val = item[key];
-  if (val === undefined) return undefined;
-  if (val === null) {
-    if (!rule.allowNull) {
-      throw new Error(`INVALID:rndLineData[${index}].${key}`);
-    }
-    return null;
-  }
+  if (val === undefined || val === null || (typeof val === "string" && val.trim() === "")) return null;
   const n = Number(val);
-  if (!Number.isInteger(n) || n < rule.min || n > rule.max) {
-    throw new Error(`INVALID:rndLineData[${index}].${key}`);
-  }
+  if (typeof val === "boolean" || !Number.isInteger(n)) throw invalidRnd(index, key);
   return n;
 }
 
-function optionalRndText(item, key) {
-  if (item[key] === undefined) return undefined;
-  if (item[key] === null) return null;
-  const text = String(item[key]).trim();
+function parseRndText(value, index, key) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" && typeof value !== "number") throw invalidRnd(index, key);
+  const text = String(value).trim();
   return text || null;
 }
 
-function parseRndLineItemRaw(item, index) {
-  if (!item || typeof item !== "object" || Array.isArray(item)) {
-    throw new Error(`INVALID:rndLineData[${index}]`);
-  }
-  const lineNumber = Number(item.lineNumber);
-  if (!Number.isInteger(lineNumber) || lineNumber < 1) {
-    throw new Error(`INVALID:rndLineData[${index}].lineNumber`);
-  }
-  const row = { lineNumber };
-  for (const [apiKey] of RND_LINE_COLUMN_MAP) {
-    if (RND_MONEY_KEYS.has(apiKey)) {
-      row[apiKey] = parseRndMoney(item, apiKey, index);
-    } else if (RND_INTEGER_KEYS.has(apiKey)) {
-      const parsed = parseRndIntegerField(item, apiKey, index);
-      if (parsed === undefined) {
-        const rule = RND_INTEGER_RULES[apiKey];
-        row[apiKey] = rule.allowNull ? null : (rule.putDefault ?? null);
-      } else {
-        row[apiKey] = parsed;
-      }
-    } else {
-      const val = optionalRndText(item, apiKey);
-      row[apiKey] = val === undefined ? null : val;
+/** `printPlates`: tối đa 7 phần tử, `plateNo` 1..7 không trùng; trả đủ 7 bảng in (bảng không gửi = trống). */
+function parseRndPrintPlates(value, index) {
+  const plates = emptyPrintPlates();
+  if (value === undefined || value === null) return plates;
+  if (!Array.isArray(value) || value.length > RND_PLATE_COUNT) throw invalidRnd(index, "printPlates");
+  const seen = new Set();
+  value.forEach((entry, pi) => {
+    const key = `printPlates[${pi}]`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalidRnd(index, key);
+    const plateNo = entry.plateNo;
+    if (typeof plateNo !== "number" || !Number.isInteger(plateNo) || plateNo < 1 || plateNo > RND_PLATE_COUNT) {
+      throw invalidRnd(index, `${key}.plateNo`);
     }
+    if (seen.has(plateNo)) throw invalidRnd(index, `${key}.plateNo`);
+    seen.add(plateNo);
+    for (const [apiKey] of RND_PLATE_COLUMN_MAP) {
+      plates[plateNo - 1][apiKey] = parseRndText(entry[apiKey], index, `${key}.${apiKey}`);
+    }
+  });
+  return plates;
+}
+
+/** Dòng R&D gửi `includesRndDetail: true`: thay toàn bộ phần R&D (field vắng → null). Chỉ kiểm kiểu ở đây. */
+function parseRndLineItemRaw(item, index) {
+  const row = { lineNumber: item.lineNumber };
+  for (const [apiKey] of RND_LINE_COLUMN_MAP) {
+    if (RND_MONEY_KEYS.has(apiKey)) row[apiKey] = parseRndMoney(item, apiKey, index);
+    else if (RND_INTEGER_KEYS.has(apiKey)) row[apiKey] = parseRndInteger(item, apiKey, index);
+    else row[apiKey] = parseRndText(item[apiKey], index, apiKey);
   }
+  row.printPlates = parseRndPrintPlates(item.printPlates, index);
   return row;
 }
 
-function rndPalletIntInRange(value, key) {
-  if (value == null) return false;
-  const rule = RND_INTEGER_RULES[key];
-  const n = Number(value);
-  return Number.isInteger(n) && n >= rule.min && n <= rule.max;
+/** Chữ ký so sánh một dòng R&D (đã chuẩn hóa hoặc đọc từ DB): bằng nhau ⇔ không cần UPDATE. */
+function rndLineCompareKey(line) {
+  if (!line) return JSON.stringify(null);
+  const scalars = RND_LINE_COLUMN_MAP.map(([apiKey]) => {
+    const val = line[apiKey];
+    if (RND_MONEY_KEYS.has(apiKey) || RND_INTEGER_KEYS.has(apiKey)) return val == null ? null : Number(val);
+    return val == null ? null : String(val).trim() || null;
+  });
+  const plates = (line.printPlates || emptyPrintPlates()).map((plate) =>
+    RND_PLATE_COLUMN_MAP.map(([apiKey]) => (plate[apiKey] == null ? null : String(plate[apiKey]).trim() || null))
+  );
+  return JSON.stringify([scalars, plates]);
 }
 
-function assertRndLineRowForPut(item, expectedLineNumber) {
-  try {
-    const raw = parseRndLineItemRaw(item, 0);
-    if (raw.lineNumber !== expectedLineNumber) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        `lineNumber ${raw.lineNumber} does not match path lineNumber ${expectedLineNumber}.`
-      );
-    }
-    return { normalized: raw };
-  } catch (e) {
-    if (e.message.startsWith("INVALID:")) {
-      return fail(400, "VALIDATION_ERROR", `Invalid ${e.message.slice(8).replace(/:/g, ".")}.`);
-    }
-    throw e;
+/**
+ * `PUT /quotations/{code}/rnd`: `lineItems` phải đúng tập dòng của báo giá (mỗi `lineNumber` một lần).
+ * `includesRndDetail` (mặc định `true`): `true` → dòng thay toàn bộ phần R&D và phải qua `rndLineRuleError`;
+ * `false` → giữ dữ liệu DB, không kiểm luật, bỏ qua field gửi kèm. Lỗi → 400, không ghi dòng nào.
+ * Trả `{ detailLines }`: các dòng `true` đã chuẩn hóa, theo `lineNumber` tăng dần.
+ */
+function assertRndSaveLineItems(lineItems, lineNumbers) {
+  if (!Array.isArray(lineItems)) {
+    return fail(400, "VALIDATION_ERROR", "lineItems must be an array.");
   }
-}
-
-function validateRndLineShape(line, { forComplete = false } = {}) {
-  if (forComplete) {
-    if (line.printingPlateCost == null || Number(line.printingPlateCost) < 0) {
-      return fail(400, "VALIDATION_ERROR", `printingPlateCost is required for line ${line.lineNumber}.`);
-    }
-    if (line.dieCost == null || Number(line.dieCost) < 0) {
-      return fail(400, "VALIDATION_ERROR", `dieCost is required for line ${line.lineNumber}.`);
-    }
-    if (!nonEmptyText(line.productionPlan)) {
-      return fail(400, "VALIDATION_ERROR", `productionPlan is required for line ${line.lineNumber}.`);
-    }
-    if (!rndPalletIntInRange(line.palletCartonsPerLayer, "palletCartonsPerLayer")) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        `palletCartonsPerLayer (10–16) is required for line ${line.lineNumber}.`
-      );
-    }
-    if (!rndPalletIntInRange(line.palletLayers, "palletLayers")) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        `palletLayers (4–7) is required for line ${line.lineNumber}.`
-      );
-    }
-    if (!rndPalletIntInRange(line.palletWrapRounds, "palletWrapRounds")) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        `palletWrapRounds (0–10) is required for line ${line.lineNumber}.`
-      );
-    }
-  }
-  return null;
-}
-
-function assertRndLineDataForPut(rndLineData, lineNumbers) {
-  if (!Array.isArray(rndLineData)) {
-    return fail(400, "VALIDATION_ERROR", "rndLineData must be an array.");
-  }
-  if (lineNumbers.length === 0) {
-    if (rndLineData.length !== 0) {
-      return fail(400, "VALIDATION_ERROR", "rndLineData must be empty when the cycle has no line items.");
-    }
-    return { normalized: [] };
-  }
-  if (rndLineData.length !== lineNumbers.length) {
-    return fail(
-      400,
-      "VALIDATION_ERROR",
-      "rndLineData length must match quotation line items for this cycle."
-    );
-  }
-  const need = new Set(lineNumbers);
-  const parsed = [];
+  const known = new Set(lineNumbers);
   const seen = new Set();
+  const detailLines = [];
   try {
-    for (let i = 0; i < rndLineData.length; i++) {
-      const raw = parseRndLineItemRaw(rndLineData[i], i);
-      if (!need.has(raw.lineNumber)) {
-        return fail(400, "VALIDATION_ERROR", `rndLineData references unknown lineNumber ${raw.lineNumber}.`);
+    for (let i = 0; i < lineItems.length; i++) {
+      const item = lineItems[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) throw invalidRnd(i);
+      const lineNumber = item.lineNumber;
+      if (typeof lineNumber !== "number" || !Number.isInteger(lineNumber) || lineNumber < 1) {
+        throw invalidRnd(i, "lineNumber");
       }
-      if (seen.has(raw.lineNumber)) {
-        return fail(400, "VALIDATION_ERROR", `Duplicate lineNumber ${raw.lineNumber} in rndLineData.`);
+      const flag = item.includesRndDetail;
+      if (flag !== undefined && typeof flag !== "boolean") throw invalidRnd(i, "includesRndDetail");
+      if (!known.has(lineNumber)) {
+        return fail(400, "VALIDATION_ERROR", `lineItems references unknown lineNumber ${lineNumber}.`);
       }
-      seen.add(raw.lineNumber);
-      parsed.push(raw);
+      if (seen.has(lineNumber)) {
+        return fail(400, "VALIDATION_ERROR", `Duplicate lineNumber ${lineNumber} in lineItems.`);
+      }
+      seen.add(lineNumber);
+      if (flag !== false) detailLines.push(parseRndLineItemRaw(item, i));
     }
   } catch (e) {
-    if (e.message.startsWith("INVALID:")) {
-      return fail(400, "VALIDATION_ERROR", `Invalid ${e.message.slice(8).replace(/:/g, ".")}.`);
-    }
-    throw e;
+    return invalidQaResponse(e);
   }
-  for (const n of need) {
+  for (const n of known) {
     if (!seen.has(n)) {
-      return fail(400, "VALIDATION_ERROR", `rndLineData is missing lineNumber ${n}.`);
+      return fail(400, "VALIDATION_ERROR", `lineItems is missing lineNumber ${n}.`);
     }
   }
-  parsed.sort((a, b) => a.lineNumber - b.lineNumber);
-  return { normalized: parsed };
+  detailLines.sort((a, b) => a.lineNumber - b.lineNumber);
+  for (const line of detailLines) {
+    const err = validateRndLineShape(line);
+    if (err) return err;
+  }
+  return { detailLines };
+}
+
+/** Luật R&D (`rndLineRules.js`) → 400 VALIDATION_ERROR, hoặc `null` khi hợp lệ. */
+function validateRndLineShape(line) {
+  const message = rndLineRuleError(line);
+  return message ? fail(400, "VALIDATION_ERROR", message) : null;
 }
 
 async function validateQaCompleteForQuotation(quotationCode) {
@@ -401,18 +377,12 @@ async function validateQaCompleteForQuotation(quotationCode) {
 
 async function validateRndCompleteForQuotation(quotationCode) {
   const lineNumbers = await fetchLineNumbersOrdered(quotationCode);
-  const lines = await fetchRndLinesForQuotation(quotationCode);
   if (lineNumbers.length === 0) return null;
-  if (lines.length !== lineNumbers.length) {
-    return fail(400, "VALIDATION_ERROR", "R&D line data must cover every line item before complete.");
-  }
-  const byLine = new Map(lines.map((l) => [l.lineNumber, l]));
+  const byLine = new Map((await fetchRndLinesForQuotation(quotationCode)).map((l) => [l.lineNumber, l]));
   for (const n of lineNumbers) {
     const line = byLine.get(n);
-    if (!line) {
-      return fail(400, "VALIDATION_ERROR", `R&D data missing for line ${n}.`);
-    }
-    const err = validateRndLineShape(line, { forComplete: true });
+    if (!line) return fail(400, "VALIDATION_ERROR", `Dòng ${n} — Chưa có dữ liệu R&D`);
+    const err = validateRndLineShape(line);
     if (err) return err;
   }
   return null;
@@ -425,8 +395,8 @@ module.exports = {
   fetchRndLinesForQuotation,
   assertQaSaveLineItems,
   qaLineCompareKey,
-  assertRndLineDataForPut,
-  assertRndLineRowForPut,
+  assertRndSaveLineItems,
+  rndLineCompareKey,
   validateQaLineShape,
   validateRndLineShape,
   validateQaCompleteForQuotation,

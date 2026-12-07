@@ -47,3 +47,52 @@ test("đủ 5 file khác tên → 409", async () => {
   const r = await confirmUpload(event, row, body);
   assert.equal(r.statusCode, 409);
 });
+
+const rndEvent = (role) => ({ __principal: { username: `${role}@x.vn`, role, groups: [role] } });
+const rndBody = { ...body, storageKey: "quotations/QUO-1/1/rnd/a.png", section: "rnd" };
+const rndRow = (workflow_status) => ({ ...row, workflow_status });
+
+test("rnd (QUO-07): tối đa 10 file mỗi SKU — 9 file khác tên → được, 10 → 409", async () => {
+  liveCount = 9;
+  const ok = await confirmUpload(rndEvent("R&D"), rndRow("qa_rnd_review"), rndBody);
+  assert.ok(ok.attachment);
+  liveCount = 10;
+  const full = await confirmUpload(rndEvent("R&D"), rndRow("qa_rnd_review"), rndBody);
+  assert.equal(full.statusCode, 409);
+  assert.match(full.body, /Maximum 10 attachments/);
+});
+
+test("rnd: role khác R&D confirm → 403", async () => {
+  liveCount = 0;
+  for (const role of ["QA", "SALES", "EXECUTOR", "ADMIN", "DIRECTOR"]) {
+    const r = await confirmUpload(rndEvent(role), rndRow("qa_rnd_review"), rndBody);
+    assert.equal(r.statusCode, 403, role);
+  }
+});
+
+test("rnd: R&D confirm ngoài qa_rnd_review → 409", async () => {
+  liveCount = 0;
+  for (const status of ["executor_consolidation", "director_review"]) {
+    const r = await confirmUpload(rndEvent("R&D"), rndRow(status), rndBody);
+    assert.equal(r.statusCode, 409, status);
+  }
+});
+
+test("sales vẫn tối đa 5 file", async () => {
+  liveCount = 5;
+  const r = await confirmUpload(event, row, body);
+  assert.equal(r.statusCode, 409);
+  assert.match(r.body, /Maximum 5 attachments/);
+});
+
+const { softDeleteAttachment } = require("../src/services/attachments");
+
+test("rnd: xóa file R&D — role khác R&D → 403, R&D ngoài qa_rnd_review → 409", async () => {
+  const id = "1:rnd:a.png";
+  for (const role of ["QA", "SALES", "EXECUTOR"]) {
+    const r = await softDeleteAttachment(rndEvent(role), rndRow("qa_rnd_review"), id);
+    assert.equal(r.statusCode, 403, role);
+  }
+  const closed = await softDeleteAttachment(rndEvent("R&D"), rndRow("executor_consolidation"), id);
+  assert.equal(closed.statusCode, 409);
+});

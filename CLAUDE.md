@@ -31,7 +31,7 @@ Claude Code không tự nạp rule Cursor. **Trước khi sửa, đọc rule c�
 
 - **Áp dụng:** stack, pattern, quy ước, điều cấm kỹ thuật, quyền sở hữu hợp đồng, cổng plan, regression gate.
 - **Không áp dụng:** vai trò và ranh giới workspace của agent Cursor (câu từ chối, «chỉ sửa trong module X», orchestrator cấm sửa code). Claude Code làm được việc xuyên frontend/backend/db trong phạm vi user giao.
-- `INLA-S/document/` (gồm `document/ui`): chỉ sửa khi user yêu cầu. `contracts/`: user làm tay.
+- `INLA-S/document/` (gồm `document/ui`): tự cập nhật khi việc đang làm đổi nghiệp vụ, field, luật hoặc hành vi màn hình, để tài liệu khớp code; nêu file tài liệu đã sửa khi báo xong. Không viết lại hay đổi nghiệp vụ trong tài liệu ngoài phạm vi việc được giao. `contracts/`: user làm tay.
 - Đổi field/validation API: sửa `openapi.yaml`, handler và frontend trong cùng việc.
 - Rule và code lệch nhau → báo user, không tự chọn bên nào.
 

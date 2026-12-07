@@ -25,5 +25,5 @@
 ## Quy ước
 
 - **Việc A (task workflow):** QA theo Data Field Spec §4 (QA-03, QA-05…11, QA-16…20; QA-01, 02, 04, 12…15 đã bỏ ở `052`); RND-01, RND-02, **RND-11** (phương án sản xuất), RND-05, RND-06 (+ system RND-07…10).
-- **Việc B (biên bản):** payload `development_minutes` theo Annex — **không** lưu trong `quotation_rnd_data`.
+- **Việc B (biên bản):** đã bỏ khỏi phần mềm (`053`) — mẫu này chỉ là tài liệu tham khảo; dữ liệu R&D lưu theo SKU (`quotation_line_items_rnd`, bảng in P1–P7), xem [`../../ui/QUO/06/validations.md`](../../ui/QUO/06/validations.md).
 - **Đã bỏ:** RND-03, RND-04 (ngày đặt bản in / khuôn) — không có trên task R&D và không chuyển sang BM03 trừ khi spec Annex bổ sung sau.

@@ -16,9 +16,8 @@ const STATUS_FOR_TASK = {
   director_review: "director_review",
 };
 
+/** Executor consolidation: file minimum only when `ATTACHMENTS_ENABLED=true`. R&D files are always checked. */
 const ATT_SECTION_BY_TASK = {
-  // QA does not upload files: only the R&D section is required on the shared task.
-  qa_rnd_review: { section: "rnd", role: "R&D" },
   executor_consolidation: { section: "executor_consolidation", role: "EXECUTOR" },
 };
 
@@ -36,6 +35,45 @@ async function loadTask(cycleId, taskType) {
     [cycleId, taskType]
   );
   return result.rows[0] || null;
+}
+
+/** Dòng chưa có file `rnd` đang sống (QUO-07: mỗi SKU ít nhất 1 file R&D trước khi hoàn thành). */
+async function linesWithoutRndAttachment(code) {
+  const result = await query(
+    `SELECT li.line_number
+     FROM quotation_line_items li
+     WHERE li.quotation_code = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM quotation_attachments a
+         WHERE a.quotation_code = li.quotation_code AND a.line_number = li.line_number
+           AND a.section = 'rnd'::attachment_section_enum AND a.deleted_at IS NULL
+       )
+     ORDER BY li.line_number`,
+    [code]
+  );
+  return result.rows.map((r) => r.line_number);
+}
+
+/**
+ * Ghi version file `rnd` đang sống cho chu kỳ hiện tại (`quotation_cycle_attachments`, `053`), trong transaction
+ * hoàn thành task chung: version mới nhất của mỗi file trong `quotation_attachments_snapshot` (`045`).
+ */
+function captureCycleRndAttachments(txn, code, cycleId, username) {
+  return txn.query(
+    `INSERT INTO quotation_cycle_attachments (
+       cycle_id, quotation_code, line_number, section, attachment, version, captured_by
+     )
+     SELECT $2, a.quotation_code, a.line_number, a.section, a.attachment, s.version, $3
+     FROM quotation_attachments a
+     JOIN LATERAL (
+       SELECT max(version) AS version FROM quotation_attachments_snapshot s
+       WHERE s.quotation_code = a.quotation_code AND s.line_number = a.line_number
+         AND s.section = a.section AND s.attachment = a.attachment
+     ) s ON s.version IS NOT NULL
+     WHERE a.quotation_code = $1 AND a.section = 'rnd'::attachment_section_enum AND a.deleted_at IS NULL
+     ON CONFLICT DO NOTHING`,
+    [code, cycleId, username]
+  );
 }
 
 async function countAttachments(code, section, role) {
@@ -89,13 +127,21 @@ async function validateComplete(row, taskType) {
     }
   }
 
-  // TEMPORARY until the R&D submit flow: completing the shared task checks QA data (no QA
-  // attachment) and R&D data, so consolidation still starts with both filled in.
+  // Shared task: only R&D completes it. QA data (every line, QA rules), R&D data (every line, R&D rules)
+  // and at least one living R&D file per line (always, not behind ATTACHMENTS_ENABLED).
   if (taskType === "qa_rnd_review") {
     const qaErr = await validateQaCompleteForQuotation(quotationCode(row));
     if (qaErr) return qaErr;
     const rndErr = await validateRndCompleteForQuotation(quotationCode(row));
     if (rndErr) return rndErr;
+    const missing = await linesWithoutRndAttachment(quotationCode(row));
+    if (missing.length) {
+      return fail(
+        400,
+        "VALIDATION_ERROR",
+        missing.map((n) => `Dòng ${n} — Cần ít nhất 1 tệp đính kèm R&D`).join("\n")
+      );
+    }
   }
 
   if (taskType === "executor_consolidation") {
@@ -178,6 +224,7 @@ async function completeTask(event, row, taskType) {
     ];
 
     if (taskType === "qa_rnd_review") {
+      stmts.push(captureCycleRndAttachments(txn, quotationCode(row), row.current_cycle_id, username));
       stmts.push(
         txn.query(
           `WITH moved AS (

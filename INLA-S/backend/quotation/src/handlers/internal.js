@@ -1,4 +1,4 @@
-const { checkStorageAccess } = require("../services/storageAccess");
+const { storageAccessDecision } = require("../services/storageAccess");
 
 /** Nguồn của event nội bộ do Lambda s3 gọi qua Lambda Invoke (không qua API Gateway). */
 const INTERNAL_SOURCE = "inla.s3";
@@ -8,13 +8,13 @@ function isInternalEvent(event) {
   return Boolean(event) && !event.routeKey && event.source === INTERNAL_SOURCE;
 }
 
-/** Trả `{ allowed }` cho Lambda s3. Lỗi DB ném ra để s3 nhận FunctionError và trả 500, không thành 404. */
+/** Trả `{ allowed }` (kèm `forbidden: true` khi s3 phải trả 403) cho Lambda s3. Lỗi DB ném ra để s3 nhận FunctionError và trả 500, không thành 404. */
 async function handle(event) {
   if (event.action !== "checkStorageAccess") {
     console.error(JSON.stringify({ msg: "unknown internal action", action: event.action }));
     return { allowed: false, error: "UNKNOWN_ACTION" };
   }
-  return { allowed: await checkStorageAccess(event) };
+  return storageAccessDecision(event);
 }
 
 module.exports = { handle, isInternalEvent, INTERNAL_SOURCE };

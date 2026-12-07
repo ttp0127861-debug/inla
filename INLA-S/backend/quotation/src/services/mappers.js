@@ -248,24 +248,6 @@ function mapDirectorData(rows) {
   return { directorLineData: rows.map(mapDirectorLineRow) };
 }
 
-function formatIsoDate(value) {
-  if (value == null) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  const text = String(value).trim();
-  return text.length >= 10 ? text.slice(0, 10) : text;
-}
-
-function mapDevelopmentMinutes(row) {
-  if (!row) return null;
-  const stored = row.payload && typeof row.payload === "object" ? row.payload : {};
-  const flat = { ...stored };
-  if (row.meeting_place != null) flat.meetingPlace = row.meeting_place;
-  if (row.meeting_date != null) flat.meetingDate = formatIsoDate(row.meeting_date);
-  delete flat.payload;
-  delete flat.updatedAt;
-  return flat;
-}
-
 function mapExecutorIntake(row) {
   if (!row) return null;
   return { intakeNote: row.intake_note };
@@ -413,7 +395,6 @@ module.exports = {
   mapSalesData,
   mapQaData,
   mapRndData,
-  mapDevelopmentMinutes,
   mapExecutorIntake,
   mapExecutorConsolidation,
   mapLineItem,

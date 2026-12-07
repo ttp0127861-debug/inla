@@ -125,8 +125,8 @@ test.describe("G. Quyền theo role trên nháp", () => {
       ["POST", "/tasks/qa_rnd_review/start", {}],
     ],
     rnd: [
-      ["PUT", "/line-items/1/rnd", {}],
-      ["PUT", "/rnd", {}],
+      // R&D chỉ còn một route ghi (PUT /rnd, mọi dòng; route theo dòng đã bỏ ở 053).
+      ["PUT", "/rnd", { lineItems: [{ lineNumber: 1, includesRndDetail: false }] }],
       ["POST", "/tasks/qa_rnd_review/start", {}],
     ],
     director: [

@@ -1,10 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { mapLineItemQaRow, mapLineItemRndRow } = require("../src/services/mappers");
-const {
-  assertRndLineRowForPut,
-  validateRndLineShape,
-} = require("../src/services/qaRndLinePayload");
+const { validateRndLineShape } = require("../src/services/qaRndLinePayload");
+const { rndLineRuleError } = require("../src/services/rndLineRules");
 
 test("mapLineItemQaRow: missing row — null fields, lineNumber kept", () => {
   const mapped = mapLineItemQaRow(null, 2);
@@ -69,47 +67,39 @@ test("mapLineItemRndRow: maps DB columns to camelCase", () => {
   assert.equal(mapped.palletWrapRounds, 0);
 });
 
-test("parseRndLineItemRaw: rejects palletCartonsPerLayer out of range", () => {
-  const res = assertRndLineRowForPut(
-    { lineNumber: 1, palletCartonsPerLayer: 9, palletLayers: 5, palletWrapRounds: 0 },
-    1
-  );
-  assert.equal(res.statusCode, 400);
+const validRnd = (overrides = {}) => ({
+  lineNumber: 1,
+  printingPlateCost: 1,
+  dieCost: 0,
+  productionPlan: "step",
+  palletCartonsPerLayer: 10,
+  palletLayers: 4,
+  palletWrapRounds: 0,
+  ...overrides,
 });
 
-test("validateRndLineShape forComplete: wrap 0 OK; missing cartons fails", () => {
-  const ok = validateRndLineShape(
-    {
-      lineNumber: 1,
-      printingPlateCost: 1,
-      dieCost: 0,
-      productionPlan: "step",
-      palletCartonsPerLayer: 10,
-      palletLayers: 4,
-      palletWrapRounds: 0,
-    },
-    { forComplete: true }
-  );
-  assert.equal(ok, null);
-
-  const bad = validateRndLineShape(
-    {
-      lineNumber: 1,
-      printingPlateCost: 1,
-      dieCost: 0,
-      productionPlan: "step",
-      palletCartonsPerLayer: null,
-      palletLayers: 5,
-      palletWrapRounds: 0,
-    },
-    { forComplete: true }
-  );
+test("validateRndLineShape: chi phí 0 và màng 0 hợp lệ; thiếu số thùng/lớp → 400", () => {
+  assert.equal(validateRndLineShape(validRnd()), null);
+  const bad = validateRndLineShape(validRnd({ palletCartonsPerLayer: null }));
   assert.equal(bad?.statusCode, 400);
-  assert.match(bad.body, /palletCartonsPerLayer/);
+  assert.match(bad.body, /số thùng\/lớp pallet/);
 });
 
-test("assertRndLineRowForPut: accepts matching lineNumber", () => {
-  const res = assertRndLineRowForPut({ lineNumber: 1, productionPlan: " steps " }, 1);
-  assert.equal(res.normalized.lineNumber, 1);
-  assert.equal(res.normalized.productionPlan, "steps");
+test("rndLineRuleError: từng luật bắt buộc và khoảng", () => {
+  const cases = [
+    [{ printingPlateCost: null }, /Chi phí bản in/],
+    [{ printingPlateCost: -1 }, /Chi phí bản in/],
+    [{ dieCost: undefined }, /Chi phí khuôn bế/],
+    [{ productionPlan: "  " }, /Phương án sản xuất/],
+    [{ palletCartonsPerLayer: 17 }, /10–16/],
+    [{ palletLayers: 3 }, /4–7/],
+    [{ palletWrapRounds: 11 }, /0–10/],
+    [{ palletWrapRounds: null }, /0–10/],
+    [{ printPlates: [{ plateNo: 2, anilox: "12345" }] }, /P2: Anilox/],
+    [{ printPlates: [{ plateNo: 3, anilox: "9a" }] }, /P3: Anilox/],
+    [{ printPlates: [{ plateNo: 1, trame: "150 LPI" }] }, /P1: Trame/],
+    [{ printPlates: [{ plateNo: 1, trame: "52" }] }, /P1: Trame/],
+  ];
+  for (const [patch, re] of cases) assert.match(rndLineRuleError(validRnd(patch)) ?? "", re, JSON.stringify(patch));
+  assert.equal(rndLineRuleError(validRnd({ printPlates: [{ plateNo: 1, trame: "100", anilox: "1200" }] })), null);
 });

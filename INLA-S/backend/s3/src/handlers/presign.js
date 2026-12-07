@@ -2,7 +2,7 @@ const { json, fail } = require("../lib/http");
 const { readBody } = require("../lib/request");
 const { parsePresignRequest } = require("../services/validation");
 const { parseQuotationKey } = require("../services/storageKey");
-const { checkQuotationAccess } = require("../services/quotationAccess");
+const { quotationAccessDecision } = require("../services/quotationAccess");
 const { createPresignedUrl } = require("../services/presign");
 
 async function handle(event) {
@@ -13,8 +13,10 @@ async function handle(event) {
   // không hỏi quotation. File cũ vẫn nằm trong bucket.
   if (key.section === "qa") return fail(403, "FORBIDDEN", "QA attachments are no longer supported.");
   // Key do client tạo nên không chứng minh được gì: hỏi quotation quyền với báo giá cha trước khi ký.
-  const allowed = await checkQuotationAccess(event, input.action, key);
-  if (!allowed) return fail(404, "NOT_FOUND", "Quotation not found.");
+  const access = await quotationAccessDecision(event, input.action, key);
+  // quotation nói rõ «đọc được nhưng không được ghi» (vd. file `rnd` của role khác R&D) → 403; từ chối khác → 404.
+  if (access.forbidden) return fail(403, "FORBIDDEN", "Not allowed to change files of this section.");
+  if (!access.allowed) return fail(404, "NOT_FOUND", "Quotation not found.");
   const result = await createPresignedUrl(input);
   return json(200, result);
 }

@@ -33,11 +33,11 @@ describe("PriceFormatGrid chi phí theo dòng", () => {
     expect(rows[2][6]).toBe("—");
   });
 
-  it("chỉ có header: mọi dòng hiện số header", () => {
+  it("chi phí chỉ theo SKU: field cấp báo giá cũ bị bỏ qua, dòng không có dữ liệu hiện —", () => {
     const rows = renderGrid(detail({ printingPlateCost: 300, dieCost: 400 }));
     for (const r of rows) {
-      expect(r[5]).toBe("300");
-      expect(r[6]).toBe("400");
+      expect(r[5]).toBe("—");
+      expect(r[6]).toBe("—");
     }
   });
 });

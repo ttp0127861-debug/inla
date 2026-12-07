@@ -51,6 +51,11 @@ export function fetchQuotationLineRndCached(quotationCode: string, lineNumber: n
   return pending;
 }
 
+/** Sau `PUT /quotations/{code}/rnd` thành công: cache = dữ liệu server vừa trả, để form dựng lại đúng bản đã lưu. */
+export function primeQuotationLineRndCache(quotationCode: string, lineNumber: number, row: RndLineDataRow): void {
+  rndCache.set(cacheKey(quotationCode, lineNumber), row);
+}
+
 export function clearQuotationLineRndCache(quotationCode?: string): void {
   if (!quotationCode) {
     rndCache.clear();

@@ -88,6 +88,22 @@ for (const action of ["get", "put", "delete"]) {
   });
 }
 
+for (const action of ["put", "delete"]) {
+  test(`quotation trả forbidden (vd. file rnd của role khác R&D, QUO-07) → ${action} 403 FORBIDDEN`, async () => {
+    reply = () => payload({ allowed: false, forbidden: true });
+    const body = action === "put" ? { action, contentType: "application/pdf", contentLength: 10 } : { action };
+    const res = await handler(presignEvent(body));
+    assert.equal(res.statusCode, 403);
+    assert.equal(JSON.parse(res.body).error.code, "FORBIDDEN");
+  });
+}
+
+test("allowed: true kèm forbidden (dữ liệu lạ) → vẫn chỉ xét allowed", async () => {
+  reply = () => payload({ allowed: true, forbidden: true });
+  const res = await handler(presignEvent({ action: "get" }));
+  assert.equal(res.statusCode, 200);
+});
+
 test("put được phép → 200, method PUT", async () => {
   const res = await handler(presignEvent({ action: "put", contentType: "application/pdf", contentLength: 10 }));
   assert.equal(res.statusCode, 200);

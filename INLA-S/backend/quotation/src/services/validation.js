@@ -503,98 +503,6 @@ function validateAttachmentFile(fileName, mimeType, sizeBytes) {
   }
 }
 
-function isIsoDate(value) {
-  if (value == null) return false;
-  const text = String(value).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  return Number.isFinite(Date.parse(text));
-}
-
-function cleanOptionalIsoDate(value) {
-  if (value === undefined) return undefined;
-  if (value === null || value === "") return null;
-  if (!isIsoDate(value)) throw invalid("meetingDate");
-  return String(value).trim();
-}
-
-function parseDevelopmentMinutesPayload(body) {
-  const meetingPlace = cleanOptionalText(body.meetingPlace, 500);
-  const meetingDate = cleanOptionalIsoDate(body.meetingDate);
-  if (body.payload === undefined) {
-    return { meetingPlace, meetingDate, payload: undefined };
-  }
-  if (body.payload === null || typeof body.payload !== "object" || Array.isArray(body.payload)) {
-    throw invalid("payload");
-  }
-  const p = body.payload;
-  const payload = {};
-
-  if (p.participants !== undefined) {
-    if (!Array.isArray(p.participants)) throw invalid("participants");
-    payload.participants = p.participants.map((item, index) => {
-      if (!item || typeof item !== "object") throw invalid(`participants[${index}]`);
-      const seq = cleanInt(item.seq, 1);
-      const fullName = cleanText(item.fullName, 200);
-      const department = cleanText(item.department, 200);
-      if (!seq) throw invalid(`participants[${index}].seq`);
-      if (!fullName) throw invalid(`participants[${index}].fullName`);
-      if (!department) throw invalid(`participants[${index}].department`);
-      return {
-        seq,
-        fullName,
-        department,
-        jobTitle: cleanOptionalText(item.jobTitle, 200),
-      };
-    });
-  }
-
-  if (p.printPlates !== undefined) {
-    if (!Array.isArray(p.printPlates)) throw invalid("printPlates");
-    payload.printPlates = p.printPlates.map((item, index) => {
-      if (!item || typeof item !== "object") throw invalid(`printPlates[${index}]`);
-      const plateNo = cleanInt(item.plateNo, 1);
-      if (!plateNo || plateNo > 7) throw invalid(`printPlates[${index}].plateNo`);
-      return {
-        plateNo,
-        colorSystem: cleanOptionalText(item.colorSystem, 200),
-        formulaComposition: cleanOptionalText(item.formulaComposition, 500),
-        quota: cleanOptionalText(item.quota, 200),
-        trame: cleanOptionalText(item.trame, 200),
-        anilox: cleanOptionalText(item.anilox, 200),
-      };
-    });
-  }
-
-  const textFields = [
-    ["designNotes", 4000],
-    ["sampleBoxNotes", 4000],
-    ["finishDieCut", 500],
-    ["finishGlue", 500],
-    ["finishStaple", 500],
-    ["uvCoating", 500],
-    ["bundlingMethod", 4000],
-    ["palletNotes", 4000],
-    ["shippingNotes", 4000],
-    ["otherNotes", 4000],
-    ["meetingConclusion", 4000],
-    ["fluteKind", 200],
-    ["creasing", 200],
-    ["sheetSize", 500],
-    ["fluteOther", 500],
-    ["filmLamination", 500],
-  ];
-  for (const [key, maxLen] of textFields) {
-    if (p[key] !== undefined) payload[key] = cleanOptionalText(p[key], maxLen);
-  }
-
-  const topLevelPayloadKeys = ["fluteKind", "creasing", "sheetSize", "fluteOther", "filmLamination"];
-  for (const key of topLevelPayloadKeys) {
-    if (body[key] !== undefined) payload[key] = cleanOptionalText(body[key], 500);
-  }
-
-  return { meetingPlace, meetingDate, payload };
-}
-
 /** `PUT /quotations/{code}/qa`: body `{ lineItems: [...] }` (mọi dòng của báo giá). Không nhận `qaLineData`. */
 function parseQaPayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
@@ -602,17 +510,11 @@ function parseQaPayload(body) {
   return { lineItems: body.lineItems };
 }
 
-function parseRndPayload(body) {
-  if (!body || typeof body !== "object") throw invalid("body");
-  if (body.rndLineData === undefined) throw invalid("rndLineData");
-  if (!Array.isArray(body.rndLineData)) throw invalid("rndLineData");
-  return { rndLineData: body.rndLineData };
-}
-
-function parseRndLineItemBody(body) {
+/** `PUT /quotations/{code}/rnd`: body `{ lineItems: [...] }` (mọi dòng của báo giá). Không nhận `rndLineData`. */
+function parseRndSavePayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("body");
-  if (body.lineNumber === undefined) throw invalid("lineNumber");
-  return body;
+  if (!Array.isArray(body.lineItems)) throw invalid("lineItems");
+  return { lineItems: body.lineItems };
 }
 
 function parseExecutorIntake(body) {
@@ -652,9 +554,7 @@ module.exports = {
   parseAttachmentUploadFields,
   parseConfirmAttachment,
   parseQaPayload,
-  parseRndPayload,
-  parseRndLineItemBody,
-  parseDevelopmentMinutesPayload,
+  parseRndSavePayload,
   parseExecutorIntake,
   parseExecutorConsolidation,
   TASK_TYPES,

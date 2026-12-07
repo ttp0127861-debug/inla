@@ -10,9 +10,11 @@ const {
   fetchQaLinesForQuotation,
   assertQaSaveLineItems,
   qaLineCompareKey,
-  assertRndLineDataForPut,
+  fetchRndLinesForQuotation,
+  assertRndSaveLineItems,
+  rndLineCompareKey,
 } = require("./qaRndLinePayload");
-const { parseQaPayload } = require("./validation");
+const { parseQaPayload, parseRndSavePayload } = require("./validation");
 const { qaLineUpdateAssignments, qaLineUpdateParams } = require("./qaLineColumns");
 const { rndLineUpdateAssignments, rndLineUpdateParams } = require("./rndLineColumns");
 const { quotationCode } = require("../lib/quotationKey");
@@ -57,26 +59,69 @@ async function updateQa(event, row, body) {
   return { lineItems: saved.filter((l) => sent.has(l.lineNumber)) };
 }
 
-async function updateRnd(event, row, data) {
+/**
+ * `PUT /quotations/{code}/rnd` — R&D lưu mọi dòng trong một lần (QUO-07, cùng khuôn với QA).
+ * Thứ tự: cổng trạng thái (409) → body (400) → tập dòng + luật dòng `includesRndDetail: true` (400) → ghi.
+ * Chỉ ghi dòng `true` có dữ liệu khác DB: UPDATE `quotation_line_items_rnd` + 7 dòng bảng in, một transaction.
+ * Trả `{ lineItems }`: dữ liệu R&D đã lưu của các dòng gửi `includesRndDetail: true`.
+ */
+async function updateRnd(event, row, body) {
   const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
   if (gate) return gate;
+  const { lineItems } = parseRndSavePayload(body);
   const qc = quotationCode(row);
-  const lineNumbers = await fetchLineNumbersOrdered(qc);
-  const check = assertRndLineDataForPut(data.rndLineData, lineNumbers);
+  const check = assertRndSaveLineItems(lineItems, await fetchLineNumbersOrdered(qc));
   if (check.statusCode) return check;
-  const { setSql: rndSetSql } = rndLineUpdateAssignments(3);
-  await runWithRequestContext(event, (txn) =>
-    check.normalized.map((line) =>
-      txn.query(
-        `UPDATE quotation_line_items_rnd SET
-           ${rndSetSql},
-           updated_at = now()
-         WHERE quotation_code = $1 AND line_number = $2`,
-        [qc, line.lineNumber, ...rndLineUpdateParams(line)]
-      )
-    )
+  if (check.detailLines.length === 0) return { lineItems: [] };
+
+  const current = new Map((await fetchRndLinesForQuotation(qc)).map((l) => [l.lineNumber, l]));
+  const changed = check.detailLines.filter(
+    (line) => rndLineCompareKey(line) !== rndLineCompareKey(current.get(line.lineNumber))
   );
-  return buildQuotationDetail(await fetchQuotationRow(qc));
+  if (changed.length) {
+    const { setSql } = rndLineUpdateAssignments(3);
+    await runWithRequestContext(event, (txn) =>
+      changed.flatMap((line) => [
+        txn.query(
+          `UPDATE quotation_line_items_rnd SET
+             ${setSql},
+             updated_at = now()
+           WHERE quotation_code = $1 AND line_number = $2`,
+          [qc, line.lineNumber, ...rndLineUpdateParams(line)]
+        ),
+        txn.query(
+          `UPDATE quotation_line_items_rnd_print_plates p SET
+             color_system = v.color_system,
+             formula_composition = v.formula_composition,
+             quota = v.quota,
+             trame = v.trame,
+             anilox = v.anilox,
+             updated_at = now()
+           FROM jsonb_to_recordset($3::jsonb) AS v(
+             plate_no int, color_system text, formula_composition text, quota text, trame text, anilox text
+           )
+           WHERE p.quotation_code = $1 AND p.line_number = $2 AND p.plate_no = v.plate_no
+             AND (p.color_system, p.formula_composition, p.quota, p.trame, p.anilox)
+               IS DISTINCT FROM (v.color_system, v.formula_composition, v.quota, v.trame, v.anilox)`,
+          [qc, line.lineNumber, JSON.stringify(printPlatesToDb(line.printPlates))]
+        ),
+      ])
+    );
+  }
+  const sent = new Set(check.detailLines.map((l) => l.lineNumber));
+  const saved = changed.length ? await fetchRndLinesForQuotation(qc) : [...current.values()];
+  return { lineItems: saved.filter((l) => sent.has(l.lineNumber)) };
+}
+
+function printPlatesToDb(plates) {
+  return plates.map((plate) => ({
+    plate_no: plate.plateNo,
+    color_system: plate.colorSystem,
+    formula_composition: plate.formulaComposition,
+    quota: plate.quota,
+    trame: plate.trame,
+    anilox: plate.anilox,
+  }));
 }
 
 async function updateExecutorIntake() {
@@ -119,38 +164,6 @@ async function updateExecutorConsolidation(event, row, data) {
   if (results && results.slice(1).some((r) => r.rowCount === 0)) {
     return fail(400, "VALIDATION_ERROR", "One or more consolidation lineItems do not match this quotation.");
   }
-  return buildQuotationDetail(await fetchQuotationRow(qc));
-}
-
-async function getDevelopmentMinutesRow(cycleId) {
-  const result = await query(
-    `SELECT * FROM quotation_development_minutes WHERE workflow_cycle_id = $1`,
-    [cycleId]
-  );
-  return result.rows[0] || null;
-}
-
-async function updateDevelopmentMinutes(event, row, data) {
-  const gate = await assertRolePayloadEditable(row, "qa_rnd_review");
-  if (gate) return gate;
-  const qc = quotationCode(row);
-  const payloadJson = data.payload === undefined ? null : JSON.stringify(data.payload);
-  await runWithRequestContext(event, (txn) => [
-    txn.query(
-      `INSERT INTO quotation_development_minutes (
-         workflow_cycle_id, quotation_code, meeting_place, meeting_date, payload
-       ) VALUES ($1, $2, $3, $4::date, COALESCE($5::jsonb, '{}'::jsonb))
-       ON CONFLICT (workflow_cycle_id) DO UPDATE SET
-         meeting_place = COALESCE($3, quotation_development_minutes.meeting_place),
-         meeting_date = COALESCE($4::date, quotation_development_minutes.meeting_date),
-         payload = CASE
-           WHEN $5::jsonb IS NULL THEN quotation_development_minutes.payload
-           ELSE COALESCE(quotation_development_minutes.payload, '{}'::jsonb) || $5::jsonb
-         END,
-         updated_at = now()`,
-      [row.current_cycle_id, qc, data.meetingPlace, data.meetingDate, payloadJson]
-    ),
-  ]);
   return buildQuotationDetail(await fetchQuotationRow(qc));
 }
 
@@ -253,8 +266,6 @@ async function directorDecision(event, row, { lines }) {
 module.exports = {
   updateQa,
   updateRnd,
-  getDevelopmentMinutesRow,
-  updateDevelopmentMinutes,
   updateExecutorIntake,
   updateExecutorConsolidation,
   directorDecision,

@@ -36,7 +36,6 @@ vi.mock("../../api/quotations", async (original) => ({
   // Route ghi theo dòng đã bỏ: nếu code còn gọi, test bắt được.
   putQuotationLineItemQa: state.putLineQa,
   getQuotation: state.getQuotation,
-  getDevelopmentMinutes: vi.fn(async () => ({})),
 }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({

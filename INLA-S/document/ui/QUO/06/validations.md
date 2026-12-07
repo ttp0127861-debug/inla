@@ -17,11 +17,11 @@ Role sửa form: `canEditForm` (`routeAccess.ts`), gọi qua `quotationAccess.ts
 | Sửa QA/R&D form | `canEditQaRndForm`: đúng role và `workflowStatus === "qa_rnd_review"`; không xét task chung `qa_rnd_review` (`pending` / `in_progress` / `completed` đều sửa được); **ADMIN không edit** |
 | Field enable | `qaLineFormEditable` / `rndLineFormEditable` (server hỗ trợ persist hoặc per-line GET) |
 | Lưu QA | `canPersistQa`: role QA + có dòng **dirty** (form khác bản đã lưu, prefill cũng tính; sửa về giá trị cũ → hết dirty; Lưu xong → hết dirty). Nút Lưu luôn hiện với QA, bật khi có dòng dirty; kiểm hợp lệ chạy lúc bấm. Bấm Lưu: (1) dòng chưa mở được tự tải (GET Sales nếu cần, rồi GET QA từng dòng, 4 dòng một đợt); ô API trống được prefill như khi mở dòng; tải lỗi → báo «Không tải được dữ liệu QA dòng n: …», không lưu. (2) `validateQaLines` chạy trên **mọi dòng** (giá trị sau prefill là dữ liệu thật); có lỗi → hiện mọi lỗi trong Notice đỏ, không gọi PUT. (3) Hợp lệ → một lần `PUT /quotations/{code}/qa` gửi **mọi dòng**: dòng dirty `includesQaDetail: true` kèm đủ field, dòng khác `{ lineNumber, includesQaDetail: false }` (server giữ nguyên, không kiểm luật; backend chỉ kiểm dữ liệu frontend gửi). Atomic: một dòng sai → 400, không ghi dòng nào. Lưu xong cập nhật bản đã lưu từ response, không GET lại từng dòng |
-| Lưu R&D | `canPersistRnd`: role + API support + `validateRndLines` (pallet, phương án SX, …) |
-| Hoàn thành task | Chỉ R&D (`canCompleteRnd`): `canPersistRnd` (gồm `workflowStatus === "qa_rnd_review"`) **và** form QA hợp lệ (`validateQaLines`), kể cả khi form QA đang khóa với R&D; không xét task. Gọi complete task chung `qa_rnd_review` → `executor_consolidation`; có thể kèm development minutes. QA không có nút Hoàn thành |
+| Lưu R&D | `canPersistRnd`: role R&D + có dòng **dirty** (như QA). Bấm Lưu: (1) dòng chưa mở được tự tải (`GET .../line-items/{n}/rnd`, 4 dòng một đợt); tải lỗi → «Không tải được dữ liệu R&D dòng n: …», không lưu. (2) `validateRndLines` chạy trên **mọi dòng**; có lỗi → Notice đỏ, không PUT. (3) Một lần `PUT /quotations/{code}/rnd` gửi **mọi dòng**: dòng dirty `includesRndDetail: true` kèm đủ field (gồm `printPlates` P1–P7), dòng khác `{ lineNumber, includesRndDetail: false }`. Atomic: một dòng sai → 400, không ghi dòng nào. Không còn route ghi theo dòng (`PUT .../line-items/{n}/rnd` đã bỏ) |
+| Hoàn thành task | Chỉ R&D (`canCompleteRnd`): role R&D + `workflowStatus === "qa_rnd_review"`; không xét task. Bấm: tải + kiểm R&D mọi dòng như Lưu, lưu dòng dirty, rồi complete task chung `qa_rnd_review` → `executor_consolidation`. **Backend** kiểm lại (400 VALIDATION_ERROR, nhiều lỗi xuống dòng): QA hợp lệ mọi dòng (`qaLineRules.js`), R&D đủ luật mọi dòng (`rndLineRules.js`), mỗi SKU có ít nhất 1 tệp R&D đang sống («Dòng n — Cần ít nhất 1 tệp đính kèm R&D»; tệp của chu kỳ trước còn sống vẫn tính). Hoàn thành ghi phiên bản mới nhất của mọi tệp R&D đang sống vào `quotation_cycle_attachments` (snapshot theo chu kỳ, `053`). QA không có nút Hoàn thành |
 | Thêm kết cấu giấy QA | Trong file: `canAdd` = QA, **không ADMIN**; đủ 5 kết cấu → nút tắt, tooltip «Tối đa 5 kết cấu giấy». Kết cấu cuối không có nút Xóa |
 | File QA | QA không upload, không xem file. Tab Files bỏ phân vùng «QA», không liệt kê file section `qa` (kể cả file cũ). Backend: presign / confirm section `qa` → 403 mọi role |
-| Upload R&D (block QA tab) | `RndAttachmentBlock`: R&D, **không ADMIN** |
+| Upload R&D (block QA tab) | `RndAttachmentBlock`: chỉ R&D (`canEditQaRndForm` R&D: không ADMIN, báo giá ở `qa_rnd_review`); tối đa **10 tệp mỗi SKU** (phân vùng khác 5). Tab Files: chỉ R&D thấy phân vùng «R&D». Backend: presign / confirm / xóa tệp `rnd` của role khác → **403**; ngoài `qa_rnd_review` → 409 |
 | Cache dòng | Đổi `code` quotation → clear sales/QA/RND cache; prune expand/dirty theo danh sách line |
 
 ## Form QA theo dòng (`QaLineFieldsBody`)
@@ -45,3 +45,26 @@ Luật giống backend (`backend/quotation/src/services/qaLineRules.js`), fronte
 - Mỗi kết cấu hiện N cột; payload chỉ gửi lớp 1..N.
 - Message lỗi: «Dòng n — Nhập Bục», «Dòng n — Chọn Chống thấm», «Dòng n — Nhập TC chống thấm (lớn hơn 0)», «Dòng n — Kết cấu giấy s, lớp l: nhập loại giấy / nhập định lượng / phải để trống (dòng có N lớp)», «Dòng n — Tối đa 5 kết cấu giấy».
 - Đã bỏ khỏi form (`052`): nút Hoàn thành của QA, upload và danh sách file QA, Kết quả đánh giá chất lượng, Yêu cầu chất lượng, KCG.
+
+## Form R&D theo dòng (`RndLineFieldsBody`, QUO-07)
+
+Dữ liệu R&D lưu **theo SKU** ở `quotation_line_items_rnd` và `quotation_line_items_rnd_print_plates` (P1–P7). Không có biên bản phát triển trong phần mềm (bảng `quotation_development_minutes` và API `development-minutes` đã bỏ ở `053`); biểu mẫu BM03 chỉ là tài liệu tham khảo của khách.
+
+Luật giống backend (`backend/quotation/src/services/rndLineRules.js`), frontend `rndLineError` / `validateRndLines` (`lib/qaRndLineData.ts`). Chạy ở mọi lần Lưu trên mọi dòng và khi R&D Hoàn thành.
+
+| Nhóm | Field | API | Luật |
+|------|-------|-----|------|
+| Phân tích R&D | Bảng in, Khuôn bế, Mã báo giá bảng in / khuôn bế | `layoutCode`, `dieCode`, `layoutQuoteCode`, `dieQuoteCode` | |
+| | Chi phí bản in ★ | `printingPlateCost` | số ≥ 0 (0 hợp lệ; dấu phẩy thập phân ok) |
+| | Chi phí khuôn bế ★ | `dieCost` | số ≥ 0 |
+| | Phương án sản xuất ★ | `productionPlan` | không rỗng |
+| | Ghi chú kỹ thuật | `rndNote` | |
+| Xếp pallet | Số thùng/lớp ★, Số lớp ★, Số vòng màng phim ★ | `palletCartonsPerLayer`, `palletLayers`, `palletWrapRounds` | 10–16; 4–7; 0–10 |
+| Sóng | Loại sóng (ⓘ Sales), Cán lằn, Kích thước tấm, Khác | `fluteKind`, `creasing`, `sheetSize`, `fluteOther` | |
+| In ấn P1–P7 | Mã mực, Thành phần công thức, Định mức, Trame, Anilox | `printPlates[]` (`plateNo` 1..7, `colorSystem`, `formulaComposition`, `quota`, `trame`, `anilox`) | Anilox: chỉ chữ số, tối đa 4 ký tự; Trame: trống hoặc 50, 55, …, 100 |
+| | Khác | `printOtherNotes` | |
+| Thành phẩm | Dán, Ghim, Bế, Cán màng, Cách bó cột, Đóng pallet | `finishGlue`, `finishStaple`, `finishDieCut`, `filmLamination`, `bundlingMethod`, `palletNotes` | |
+| Tệp | Tệp đính kèm R&D (0/10) | `section = rnd`, theo dòng | Hoàn thành cần ≥ 1 tệp mỗi SKU |
+
+- Message lỗi: «Dòng n — Nhập Chi phí bản in (số ≥ 0)», «Dòng n — Nhập Chi phí khuôn bế (số ≥ 0)», «Dòng n — Nhập Phương án sản xuất», «Dòng n — Chọn số thùng/lớp pallet (10–16)», «Dòng n — Chọn số lớp pallet (4–7)», «Dòng n — Số vòng màng phim không hợp lệ (0–10)», «Dòng n — Bảng in Pk: Anilox chỉ gồm chữ số, tối đa 4 ký tự», «Dòng n — Bảng in Pk: Trame phải là 50, 55, …, 100».
+- `data-testid` (SIT): `rnd-line-body-{n}`, `rnd-analysis-toggle-{n}`, `rnd-field-{apiKey}-{n}` (gồm chi phí, pallet, Sóng, Khác in ấn, Thành phẩm), `rnd-flute-toggle-{n}`, `rnd-plates-toggle-{n}`, `rnd-finish-toggle-{n}`, `rnd-plate-{n}-{k}` và `rnd-plate-{n}-{k}-{field}`, `rnd-attachments-{n}`, `rnd-save`, `rnd-complete`, `rnd-error-banner`.

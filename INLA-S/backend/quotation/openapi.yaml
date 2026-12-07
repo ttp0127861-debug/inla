@@ -266,7 +266,8 @@ paths:
       tags: [Quotations]
       summary: BM02 R&D expand read model for one line (migration 037)
       description: |
-        Scalar fields from `quotation_line_items_rnd` only (print plates `P1…P7` — separate endpoint, TBD).
+        R&D data of one line (QUO-07): every column of `quotation_line_items_rnd` plus `printPlates` (always 7 entries,
+        `plateNo` 1–7, from `quotation_line_items_rnd_print_plates`). Write with `PUT /quotations/{code}/rnd` (no per-line PUT).
         **404** when the line is missing; **200** with nulls when expand row missing.
       responses:
         "200":
@@ -277,32 +278,6 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "500": { $ref: "#/components/responses/InternalError" }
-    put:
-      operationId: putQuotationLineItemRnd
-      tags: [RoleData]
-      summary: Save R&D scalars for one line (R&D)
-      description: |
-        Updates `quotation_line_items_rnd` while the quotation is in `qa_rnd_review`, whatever the status of the
-        shared task `qa_rnd_review` (409 at any other workflow status). Does not update print plates.
-        Preferred over deprecated `PUT /quotations/{code}/rnd`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/QuotationLineItemRnd"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuotationLineItemRnd"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/cancel:
     parameters:
@@ -501,18 +476,19 @@ paths:
       description: |
         **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
 
-        **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). Temporary rule until the
-        R&D submit flow: it checks both QA and R&D data.
+        **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). It checks, in order:
 
         - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
           entry (`lineNumber` = `line_number`) that passes the same rules as a QA save (`QaLineItemData`: Bục, Nén,
           Chống thấm + TC, 1–5 paper structures of exactly N layers).
-        - R&D: each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
-          `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
+        - R&D: each line must pass the same rules as an R&D save (`RndLineItemData`): costs ≥ 0, `productionPlan`,
+          pallet 10–16 / 4–7 / 0–10, print plates Trame / Anilox.
+        - Files: each line needs at least one living `rnd` attachment (always, not behind `ATTACHMENTS_ENABLED`).
+          On success the latest version of every living `rnd` file is recorded for the cycle in
+          `quotation_cycle_attachments` (same transaction).
 
         Consolidation: **unitPrice on every line item** (LIN-07) and `finalQuotationValue`; completing it moves to `director_review`.
-        Attachment minimums apply when `ATTACHMENTS_ENABLED=true`: R&D (`rnd` section) on `qa_rnd_review`, none for QA;
-        EXECUTOR on consolidation.
+        Executor file minimum on consolidation applies when `ATTACHMENTS_ENABLED=true`; QA has no files.
         Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event).
       responses:
         "200":
@@ -575,66 +551,37 @@ paths:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
     put:
-      operationId: updateRndData
-      deprecated: true
+      operationId: saveQuotationRnd
       tags: [RoleData]
-      summary: Save R&D payload (R&D) — deprecated
+      summary: Save R&D data for every line in one call (R&D)
       description: |
-        **Deprecated:** use `PUT /quotations/{code}/line-items/{lineNumber}/rnd` per line.
+        The only R&D write route (QUO-07, same shape as the QA save `PUT /quotations/{code}/qa`). Rows live on
+        `quotation_line_items_rnd` and `quotation_line_items_rnd_print_plates`; read one line with
+        `GET /quotations/{code}/line-items/{lineNumber}/rnd`. There is no per-line PUT and no `rndLineData` body.
 
-        **Full replace** of `rndLineData` for the current cycle. Body must include `rndLineData` (array).
-        Same line-count / `lineNumber` rules as QA. Persisted on `quotation_line_items_rnd`.
+        - **Who / when:** only role **R&D** (403 for QA, ADMIN and every other role; 401 without token), while the
+          quotation is in `qa_rnd_review`, whatever the status of the shared task (409 at any other workflow status,
+          checked before the body). Quotation not found or not readable → 404.
+        - **Line set:** `lineItems` must hold exactly the lines of the quotation, each `lineNumber` once (missing,
+          unknown, duplicate or non-integer `lineNumber` → 400 VALIDATION_ERROR).
+        - **`includesRndDetail`** (default `true`): `false` keeps the line's R&D data as stored, skips the rules and
+          ignores the other fields. `true` replaces the whole R&D part of the line (omitted fields → null; omitted
+          print plates → empty) and the line must pass the rules in `RndLineItemData`.
+        - **Atomic:** one failing line → 400 VALIDATION_ERROR naming the line and field, nothing written. Valid saves
+          run in one transaction. Unchanged `true` lines are not updated (clean audit). Last write wins.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RndDataPut"
+              $ref: "#/components/schemas/RndSaveRequest"
       responses:
         "200":
+          description: "Saved R&D data of the lines sent with `includesRndDetail: true` (unchanged ones included)."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "500": { $ref: "#/components/responses/InternalError" }
-  /quotations/{code}/development-minutes:
-    parameters:
-      - $ref: "#/components/parameters/QuotationCode"
-    get:
-      operationId: getDevelopmentMinutes
-      tags: [RoleData]
-      summary: BM03 development minutes for current cycle (quotation read scope)
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DevelopmentMinutes"
-                nullable: true
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "500": { $ref: "#/components/responses/InternalError" }
-    put:
-      operationId: updateDevelopmentMinutes
-      tags: [RoleData]
-      summary: Save BM03 development minutes (R&D only; ADMIN read-only)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/DevelopmentMinutesInput"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                $ref: "#/components/schemas/RndSaveResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -714,9 +661,12 @@ paths:
       tags: [Attachments]
       description: >
         Same file name on the same line and section overwrites the existing row
-        (a soft-deleted row is restored); returns 201. 409 only when a new file
-        name would exceed 5 files per line and section. Section `qa` is no longer
-        used (QUO-06): 403 for every role; old `qa` rows stay in the DB.
+        (a soft-deleted row is restored); returns 201. 409 when a new file
+        name would exceed the per-line limit: 10 files for `rnd`, 5 for other sections.
+        Section must match the caller role (403). Section `rnd` (QUO-07): only R&D, only
+        while the quotation is in `qa_rnd_review` (409 otherwise); the same rule applies to
+        deleting an `rnd` file. Section `qa` is no longer used (QUO-06): 403 for every role;
+        old `qa` rows stay in the DB.
       requestBody:
         required: true
         content:
@@ -2151,7 +2101,7 @@ components:
     QuotationLineItemRnd:
       allOf:
         - $ref: "#/components/schemas/RndLineItemData"
-      description: Read/write expand model `quotation_line_items_rnd` (migration 037); print plates are not included.
+      description: R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`).
     QuotationDetailResponse:
       type: object
       properties:
@@ -2167,10 +2117,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuotationLineItem"
-        developmentMinutes:
-          allOf:
-            - $ref: "#/components/schemas/DevelopmentMinutes"
-          nullable: true
         executorIntake:
           type: object
         executorConsolidation:
@@ -2613,28 +2559,89 @@ components:
     RndData:
       type: object
       required: [rndLineData]
-      description: Legacy envelope for bulk `PUT /quotations/{code}/rnd`. Table `quotation_line_items_rnd`.
+      description: Legacy read envelope (one element per line). Not a request body; R&D saves with `RndSaveRequest`.
       properties:
         rndLineData:
           type: array
           items:
             $ref: "#/components/schemas/RndLineItemData"
-          description: One element per current-cycle line.
-      example:
-        rndLineData:
-          - lineNumber: 1
-            printingPlateCost: 1500000
-            dieCost: 800000
-            productionPlan: in cuộn > sóng > bế > đóng pallet
-            rndNote: null
-    RndDataPut:
+    RndSaveRequest:
       type: object
-      required: [rndLineData]
+      required: [lineItems]
+      description: Body of `PUT /quotations/{code}/rnd` — every line of the quotation, each exactly once.
       properties:
-        rndLineData:
+        lineItems:
           type: array
           items:
-            $ref: "#/components/schemas/RndLineItemData"
+            $ref: "#/components/schemas/RndLineItemInput"
+      example:
+        lineItems:
+          - lineNumber: 1
+            includesRndDetail: true
+            printingPlateCost: 1500000
+            dieCost: 0
+            productionPlan: in cuộn > sóng > bế > đóng pallet
+            palletCartonsPerLayer: 12
+            palletLayers: 5
+            palletWrapRounds: 0
+            printPlates:
+              - plateNo: 1
+                colorSystem: PMS 186C
+                trame: "60"
+                anilox: "800"
+          - lineNumber: 2
+            includesRndDetail: false
+    RndLineItemInput:
+      allOf:
+        - $ref: "#/components/schemas/RndLineItemData"
+        - type: object
+          properties:
+            includesRndDetail:
+              type: boolean
+              default: true
+              description: |
+                `true` (default): replace the whole R&D part of the line and run the R&D rules. `false`: keep the stored
+                R&D data of the line, skip the rules and ignore the other fields sent for it.
+    RndSaveResponse:
+      type: object
+      required: [lineItems]
+      properties:
+        lineItems:
+          type: array
+          description: "Saved R&D data (same shape as `GET …/line-items/{lineNumber}/rnd`) of the lines sent with `includesRndDetail: true`."
+          items:
+            $ref: "#/components/schemas/QuotationLineItemRnd"
+    RndPrintPlate:
+      type: object
+      required: [plateNo]
+      description: One print plate P1–P7 of a line (`quotation_line_items_rnd_print_plates`).
+      properties:
+        plateNo:
+          type: integer
+          minimum: 1
+          maximum: 7
+        colorSystem:
+          type: string
+          nullable: true
+          description: Mã mực
+        formulaComposition:
+          type: string
+          nullable: true
+          description: Thành phần công thức
+        quota:
+          type: string
+          nullable: true
+          description: Định mức
+        trame:
+          type: string
+          nullable: true
+          enum: ["50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100", null]
+          description: Empty/null or one of 50, 55, …, 100.
+        anilox:
+          type: string
+          nullable: true
+          pattern: "^[0-9]{1,4}$"
+          description: Digits only, at most 4.
     DirectorLineDecision:
       type: object
       required: [lineNumber, decision]
@@ -2691,102 +2698,6 @@ components:
           items:
             $ref: "#/components/schemas/DirectorLineData"
           description: One row per line (`quotation_line_director`); decisions null until director submits.
-    DevelopmentMinutesParticipant:
-      type: object
-      required: [seq, fullName, department]
-      properties:
-        seq:
-          type: integer
-          minimum: 1
-        fullName:
-          type: string
-        department:
-          type: string
-        jobTitle:
-          type: string
-          nullable: true
-    DevelopmentMinutesPrintPlate:
-      type: object
-      required: [plateNo]
-      properties:
-        plateNo:
-          type: integer
-          minimum: 1
-          maximum: 7
-        colorSystem:
-          type: string
-          nullable: true
-        trame:
-          type: string
-          nullable: true
-        anilox:
-          type: string
-          nullable: true
-    DevelopmentMinutesPayload:
-      type: object
-      properties:
-        participants:
-          type: array
-          items:
-            $ref: "#/components/schemas/DevelopmentMinutesParticipant"
-        printPlates:
-          type: array
-          items:
-            $ref: "#/components/schemas/DevelopmentMinutesPrintPlate"
-        designNotes:
-          type: string
-          nullable: true
-        sampleBoxNotes:
-          type: string
-          nullable: true
-        finishDieCut:
-          type: string
-          nullable: true
-        finishGlue:
-          type: string
-          nullable: true
-        finishStaple:
-          type: string
-          nullable: true
-        uvCoating:
-          type: string
-          nullable: true
-        bundlingMethod:
-          type: string
-          nullable: true
-        palletNotes:
-          type: string
-          nullable: true
-        shippingNotes:
-          type: string
-          nullable: true
-        otherNotes:
-          type: string
-          nullable: true
-        meetingConclusion:
-          type: string
-          nullable: true
-    DevelopmentMinutesInput:
-      type: object
-      properties:
-        meetingPlace:
-          type: string
-          nullable: true
-        meetingDate:
-          type: string
-          format: date
-          nullable: true
-        payload:
-          $ref: "#/components/schemas/DevelopmentMinutesPayload"
-    DevelopmentMinutes:
-      allOf:
-        - $ref: "#/components/schemas/DevelopmentMinutesInput"
-        - type: object
-          properties:
-            updatedAt:
-              type: string
-              format: date-time
-              nullable: true
     AttachmentSection:
       type: string
       enum:

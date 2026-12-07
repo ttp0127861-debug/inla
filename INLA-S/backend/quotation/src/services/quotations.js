@@ -270,7 +270,6 @@ async function insertDraftQuotation(event, data, username, clientRequestId) {
       ),
     ];
     for (const table of [
-      "quotation_development_minutes",
       "quotation_executor_intake",
       "quotation_executor_consolidation",
     ]) {
@@ -375,10 +374,6 @@ async function prepareResubmit(event, row) {
        ),
        ${resubmitCopyLineItemsSql().trim()},
        ${lineChildInsertCtes()},
-       ins_minutes AS (
-         INSERT INTO quotation_development_minutes (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, quotation_code FROM upd
-       ),
        ins_intake AS (
          INSERT INTO quotation_executor_intake (workflow_cycle_id, quotation_code)
          SELECT cycle_id, quotation_code FROM upd
@@ -471,10 +466,6 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
        ),
        ${copyLineItemsInsertSql(1).trim()},
        ${lineChildInsertCtes()},
-       ins_minutes AS (
-         INSERT INTO quotation_development_minutes (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, new_code FROM link
-       ),
        ins_intake AS (
          INSERT INTO quotation_executor_intake (workflow_cycle_id, quotation_code)
          SELECT cycle_id, new_code FROM link

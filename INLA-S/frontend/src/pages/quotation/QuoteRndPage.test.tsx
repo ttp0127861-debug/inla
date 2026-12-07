@@ -1,0 +1,209 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QuotationsApiError, type QuotationDetailResponse, type RndLineDataRow, type RndSaveRequest } from "../../api/quotations";
+import { clearQuotationLineQaCache } from "../../lib/quotationLineQaCache";
+import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
+import { clearQuotationLineRndCache, peekQuotationLineRnd } from "../../lib/quotationLineRndCache";
+
+const CODE = "QUO-261207-002-01";
+
+const state = vi.hoisted(() => ({
+  groups: ["R&D"] as string[],
+  detail: {} as unknown,
+  rndByLine: {} as Record<number, unknown>,
+  saveRnd: vi.fn(),
+  getRnd: vi.fn(),
+  completeTask: vi.fn(),
+  getQuotation: vi.fn(),
+  applyDetail: vi.fn(),
+}));
+
+vi.mock("../../api/quotations", async (original) => ({
+  ...(await original<typeof import("../../api/quotations")>()),
+  getQuotationLineItemQa: vi.fn(async (_code: string, n: number) => ({ lineNumber: n })),
+  getQuotationLineItemRnd: state.getRnd,
+  getQuotationLineItemSales: vi.fn(async (_code: string, n: number) => ({ lineNumber: n, attachments: [] })),
+  listAttachments: vi.fn(async () => ({ attachments: [] })),
+  saveQuotationRnd: state.saveRnd,
+  completeTask: state.completeTask,
+  getQuotation: state.getQuotation,
+}));
+vi.mock("../../auth/AuthContext", () => ({
+  useAuth: () => ({
+    status: "authenticated",
+    user: { email: "r@b.vn", username: "r@b.vn", name: "R", initials: "R", groups: state.groups, role: state.groups[0], level: "" },
+  }),
+}));
+vi.mock("./quotationContext", async (original) => ({
+  ...(await original<typeof import("./quotationContext")>()),
+  useQuotationContext: () => ({ code: CODE, applyDetail: state.applyDetail, reload: async () => undefined }),
+  useQuotationDetail: () => state.detail,
+  useQuotationDetailWhenReady: () => state.detail,
+}));
+
+import { QuoteQaPage } from "./QuotePages";
+
+function detail(lines = 1): QuotationDetailResponse {
+  return {
+    quotation: {
+      code: CODE,
+      workflowStatus: "qa_rnd_review",
+      salesOwnerUsername: "s@b.vn",
+      businessOutcome: "not_updated",
+      createdAt: "2026-12-01T00:00:00Z",
+      currentCycleId: "c1",
+    },
+    lineItems: Array.from({ length: lines }, (_, i) => ({
+      lineNumber: i + 1,
+      itemName: `Thùng ${i + 1}`,
+      fluteType: "B",
+      quantity: 100,
+      layerCount: 3,
+    })),
+    tasks: [],
+  } as unknown as QuotationDetailResponse;
+}
+
+function savedRnd(lineNumber = 1, overrides: Partial<RndLineDataRow> = {}): RndLineDataRow {
+  return {
+    lineNumber,
+    printingPlateCost: 0,
+    dieCost: 1500000,
+    productionPlan: "In flexo",
+    palletCartonsPerLayer: 12,
+    palletLayers: 5,
+    palletWrapRounds: 2,
+    fluteKind: "B",
+    printPlates: [{ plateNo: 1, colorSystem: "Đỏ", trame: "60", anilox: "400" }],
+    ...overrides,
+  };
+}
+
+async function openRnd() {
+  render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+  });
+  fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
+  await waitFor(() => expect(state.getRnd).toHaveBeenCalled());
+}
+
+const sentBody = () => state.saveRnd.mock.calls[0][1] as RndSaveRequest;
+
+describe("form R&D (QUO-06/07)", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    clearQuotationLineQaCache();
+    clearQuotationLineSalesCache();
+    clearQuotationLineRndCache();
+    state.groups = ["R&D"];
+    state.detail = detail();
+    state.rndByLine = { 1: savedRnd() };
+    state.getRnd.mockReset();
+    state.getRnd.mockImplementation(async (_code: string, n: number) => state.rndByLine[n] ?? { lineNumber: n });
+    state.saveRnd.mockReset();
+    state.saveRnd.mockImplementation(async (_code: string, body: RndSaveRequest) => ({
+      lineItems: body.lineItems.filter((l) => l.includesRndDetail).map(({ includesRndDetail: _flag, ...row }) => row),
+    }));
+    state.completeTask.mockReset();
+    state.completeTask.mockResolvedValue(detail());
+    state.getQuotation.mockReset();
+    state.getQuotation.mockResolvedValue(detail());
+    state.applyDetail.mockReset();
+  });
+
+  it("testid SIT: dòng, field theo SKU (gồm chi phí, pallet), bảng in, nút Lưu/Hoàn thành, tệp", async () => {
+    await openRnd();
+    expect(screen.getByTestId("rnd-line-body-1")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-dieCost-1")).toHaveValue("1500000"));
+    expect(screen.getByTestId("rnd-field-printingPlateCost-1")).toHaveValue("0");
+    for (const key of ["layoutCode", "layoutQuoteCode", "dieCode", "dieQuoteCode", "productionPlan", "rndNote"]) {
+      expect(screen.getByTestId(`rnd-field-${key}-1`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("rnd-field-palletCartonsPerLayer-1")).toHaveValue("12");
+    expect(screen.getByTestId("rnd-field-palletLayers-1")).toHaveValue("5");
+    expect(screen.getByTestId("rnd-field-palletWrapRounds-1")).toHaveValue("2");
+    fireEvent.click(screen.getByTestId("rnd-flute-toggle-1"));
+    expect(screen.getByTestId("rnd-field-fluteKind-1")).toHaveValue("B");
+    fireEvent.click(screen.getByTestId("rnd-plates-toggle-1"));
+    expect(screen.getByTestId("rnd-plate-1-1-colorSystem")).toHaveValue("Đỏ");
+    expect(screen.getByTestId("rnd-plate-1-1-trame")).toHaveValue("60");
+    expect(screen.getByTestId("rnd-plate-1-7-anilox")).toHaveValue("");
+    expect(screen.getByTestId("rnd-field-printOtherNotes-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("rnd-finish-toggle-1"));
+    for (const key of ["finishGlue", "finishStaple", "finishDieCut", "filmLamination", "bundlingMethod", "palletNotes"]) {
+      expect(screen.getByTestId(`rnd-field-${key}-1`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("rnd-attachments-1")).toBeInTheDocument();
+    expect(screen.getByTestId("rnd-save")).toBeDisabled();
+    expect(screen.getByTestId("rnd-complete")).toBeEnabled();
+  });
+
+  it("một lần PUT /rnd cho mọi dòng: dòng chưa mở được GET trước, dòng dirty true, dòng khác false", async () => {
+    state.detail = detail(2);
+    state.rndByLine = { 1: savedRnd(), 2: savedRnd(2) };
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.change(screen.getByTestId("rnd-field-dieCost-1"), { target: { value: "0" } });
+    fireEvent.click(screen.getByTestId("rnd-plates-toggle-1"));
+    fireEvent.change(screen.getByTestId("rnd-plate-1-2-trame"), { target: { value: "75" } });
+    fireEvent.click(screen.getByTestId("rnd-save"));
+    await waitFor(() => expect(state.saveRnd).toHaveBeenCalledTimes(1));
+    expect(state.getRnd.mock.calls.map((c) => c[1])).toContain(2);
+    const body = sentBody();
+    expect(body.lineItems.map((l) => [l.lineNumber, l.includesRndDetail])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(body.lineItems[1]).toEqual({ lineNumber: 2, includesRndDetail: false });
+    expect(body.lineItems[0].dieCost).toBe(0);
+    expect(body.lineItems[0].printPlates?.[1]).toMatchObject({ plateNo: 2, trame: "75" });
+    await waitFor(() => expect(state.applyDetail).toHaveBeenCalledTimes(1));
+    expect(peekQuotationLineRnd(CODE, 1)?.dieCost).toBe(0);
+  });
+
+  it("luật R&D kiểm trên mọi dòng lúc Lưu: dòng chưa mở thiếu dữ liệu → banner lỗi, không PUT", async () => {
+    state.detail = detail(2);
+    state.rndByLine = { 1: savedRnd(), 2: { lineNumber: 2 } };
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.change(screen.getByTestId("rnd-field-rndNote-1"), { target: { value: "ghi chú" } });
+    fireEvent.click(screen.getByTestId("rnd-save"));
+    await waitFor(() => expect(screen.getByTestId("rnd-error-banner")).toHaveTextContent("Dòng 2 — Nhập Chi phí bản in (số ≥ 0)"));
+    expect(state.saveRnd).not.toHaveBeenCalled();
+  });
+
+  it("Hoàn thành: lưu dòng thay đổi rồi gọi complete; lỗi backend hiện ở banner", async () => {
+    state.completeTask.mockRejectedValueOnce(
+      new QuotationsApiError(400, "VALIDATION_ERROR", "Dòng 1 — Cần ít nhất 1 tệp đính kèm R&D"),
+    );
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.change(screen.getByTestId("rnd-field-productionPlan-1"), { target: { value: "PA mới" } });
+    fireEvent.click(screen.getByTestId("rnd-complete"));
+    await waitFor(() => expect(state.completeTask).toHaveBeenCalledWith(CODE, "qa_rnd_review"));
+    expect(state.saveRnd).toHaveBeenCalledTimes(1);
+    expect(state.saveRnd.mock.invocationCallOrder[0]).toBeLessThan(state.completeTask.mock.invocationCallOrder[0]);
+    await waitFor(() => expect(screen.getByTestId("rnd-error-banner")).toHaveTextContent("Cần ít nhất 1 tệp đính kèm R&D"));
+  });
+
+  it("Hoàn thành không gọi complete khi luật R&D sai", async () => {
+    state.rndByLine = { 1: savedRnd(1, { productionPlan: null }) };
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-dieCost-1")).toHaveValue("1500000"));
+    fireEvent.click(screen.getByTestId("rnd-complete"));
+    await waitFor(() => expect(screen.getByTestId("rnd-error-banner")).toHaveTextContent("Dòng 1 — Nhập Phương án sản xuất"));
+    expect(state.completeTask).not.toHaveBeenCalled();
+  });
+
+  it("QA xem form R&D chỉ đọc: không có ô nhập R&D, không có Hoàn thành", async () => {
+    state.groups = ["QA"];
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-dieCost-1")).toHaveTextContent("1500000"));
+    expect(screen.getByTestId("rnd-field-dieCost-1").tagName).not.toBe("INPUT");
+    expect(screen.queryByTestId("rnd-complete")).toBeNull();
+    expect(screen.queryByTestId("rnd-save")).toBeNull();
+  });
+});

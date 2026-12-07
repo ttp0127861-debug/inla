@@ -20,22 +20,6 @@ function LoadingStack({ className, children }: { className?: string; children: R
   return <div className={className}>{children}</div>;
 }
 
-function LoadingFieldGrid({
-  fields,
-  className,
-}: {
-  fields: ("note" | "customer" | "quantity" | "money" | "number" | "product" | "address")[];
-  className?: string;
-}) {
-  return (
-    <div className={`form-grid form-grid--tight ${className ?? ""}`.trim()}>
-      {fields.map((iconKind, index) => (
-        <ViewOnlyFieldValueLoading key={index} label="…" iconKind={iconKind} />
-      ))}
-    </div>
-  );
-}
-
 /** Shimmer tab QA: chỉ SKU đóng — khớp UI sau load, không skeleton form QA mở sẵn. */
 export function QuoteQaTabLoading() {
   return (
@@ -107,18 +91,6 @@ export function QuoteFilesTabLoading() {
         <SkeletonBar preset="barWide" className="h-12" />
         <SkeletonBar preset="barWide" className="h-12" />
       </LoadingStack>
-    </Card>
-  );
-}
-
-export function QuoteDevelopmentMinutesTabLoading() {
-  return (
-    <Card aria-busy aria-label="Đang tải biên bản PTDSP">
-      <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Việc B — nội dung họp phát triển sản phẩm. Tiêu chuẩn QA và phương án R&D mirror theo từng dòng từ tab QA / R&D.
-      </p>
-      <LoadingFieldGrid fields={["note", "note", "note", "note"]} className="md:grid-cols-2" />
-      <QuotationRoleActionBarLoading />
     </Card>
   );
 }

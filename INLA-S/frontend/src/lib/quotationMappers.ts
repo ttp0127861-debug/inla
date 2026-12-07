@@ -2,7 +2,6 @@ import type {
   BusinessOutcome,
   CustomerSnapshot,
   CycleType,
-  DevelopmentMinutes,
   DirectorData,
   ExecutorConsolidationData,
   ExecutorIntakeData,
@@ -352,9 +351,6 @@ export function mapQuotationDetailResponse(raw: unknown): QuotationDetailRespons
       null,
     directorData: (r.directorData as DirectorData | null) ?? (r.director_data as DirectorData | null) ?? null,
     customerSnapshot: mapCustomerSnapshotFromApi(r.customerSnapshot ?? r.customer_snapshot),
-    developmentMinutes:
-      (r.developmentMinutes as DevelopmentMinutes | null | undefined) ??
-      (r.development_minutes as DevelopmentMinutes | null | undefined),
     lineItems,
     tasks,
   };

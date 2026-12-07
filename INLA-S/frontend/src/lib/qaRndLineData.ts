@@ -4,8 +4,9 @@ import type {
   QaLineDataRow,
   QaSaveRequest,
   QaRunPaperStructure,
-  RndData,
   RndLineDataRow,
+  RndPrintPlate,
+  RndSaveRequest,
 } from "../api/quotations";
 import { isPalletCartonsPerLayer, isPalletLayerCount, isPalletWrapRounds } from "./palletDiagram";
 import { resolvedLineItems } from "./lineItems";
@@ -104,20 +105,68 @@ function applySalesBm02QaPrefill(row: QaLinePayload, line: LineItem): QaLinePayl
   return next;
 }
 
-export type RndLinePayload = {
-  lineNumber: number;
-  printingPlateCost: string;
-  dieCost: string;
-  layoutCode: string;
-  layoutQuoteCode: string;
-  dieCode: string;
-  dieQuoteCode: string;
-  productionPlan: string;
-  rndNote: string;
-  palletCartonsPerLayer: number | null;
-  palletLayers: number | null;
-  palletWrapRounds: number;
+/** Số bảng in cố định mỗi SKU (P1–P7). */
+export const RND_PLATE_COUNT = 7;
+/** Trame hợp lệ: 50, 55, …, 100 (khớp backend `RND_TRAME_VALUES`). */
+export const RND_TRAME_VALUES = Array.from({ length: 11 }, (_, i) => String(50 + i * 5));
+const RND_ANILOX_RE = /^\d{1,4}$/;
+
+/** Một bảng in trên form: mọi ô là chuỗi (rỗng = chưa nhập). */
+export type RndPlatePayload = {
+  plateNo: number;
+  colorSystem: string;
+  formulaComposition: string;
+  quota: string;
+  trame: string;
+  anilox: string;
 };
+
+export const RND_PLATE_FIELDS = ["colorSystem", "formulaComposition", "quota", "trame", "anilox"] as const;
+export type RndPlateField = (typeof RND_PLATE_FIELDS)[number];
+
+/** Field chữ R&D của một SKU (cột `quotation_line_items_rnd`). */
+export const RND_TEXT_FIELDS = [
+  "layoutCode",
+  "layoutQuoteCode",
+  "dieCode",
+  "dieQuoteCode",
+  "productionPlan",
+  "rndNote",
+  "fluteKind",
+  "creasing",
+  "sheetSize",
+  "fluteOther",
+  "printOtherNotes",
+  "finishGlue",
+  "finishStaple",
+  "finishDieCut",
+  "filmLamination",
+  "bundlingMethod",
+  "palletNotes",
+] as const;
+export type RndTextField = (typeof RND_TEXT_FIELDS)[number];
+
+/** Một dòng R&D trên form (QUO-06/07): toàn bộ dữ liệu R&D theo SKU, gồm Sóng, In ấn P1–P7, Thành phẩm. */
+export type RndLinePayload = { lineNumber: number; printingPlateCost: string; dieCost: string } & Record<
+  RndTextField,
+  string
+> & {
+    palletCartonsPerLayer: number | null;
+    palletLayers: number | null;
+    palletWrapRounds: number;
+    printPlates: RndPlatePayload[];
+  };
+
+export function emptyRndPrintPlates(): RndPlatePayload[] {
+  return Array.from({ length: RND_PLATE_COUNT }, (_, i) => ({
+    plateNo: i + 1,
+    colorSystem: "",
+    formulaComposition: "",
+    quota: "",
+    trame: "",
+    anilox: "",
+  }));
+}
 
 export function emptyQaLinePayload(lineNumber: number, layerCount: number | null = null): QaLinePayload {
   return {
@@ -136,19 +185,16 @@ export function emptyQaLinePayload(lineNumber: number, layerCount: number | null
 }
 
 export function emptyRndLinePayload(lineNumber: number): RndLinePayload {
+  const texts = Object.fromEntries(RND_TEXT_FIELDS.map((key) => [key, ""])) as Record<RndTextField, string>;
   return {
     lineNumber,
     printingPlateCost: "",
     dieCost: "",
-    layoutCode: "",
-    layoutQuoteCode: "",
-    dieCode: "",
-    dieQuoteCode: "",
-    productionPlan: "",
-    rndNote: "",
+    ...texts,
     palletCartonsPerLayer: null,
     palletLayers: null,
     palletWrapRounds: 0,
+    printPlates: emptyRndPrintPlates(),
   };
 }
 
@@ -261,54 +307,65 @@ export function qaLineItemNeedsSalesEnrichment(line: LineItem): boolean {
   return !(hasPaper || hasBurst || hasCompression || hasWeight || hasMoisture);
 }
 
-function legacyRndFields(rnd: RndData | null | undefined): Omit<RndLinePayload, "lineNumber"> {
-  return {
-    printingPlateCost: rnd?.printingPlateCost != null ? String(rnd.printingPlateCost) : "",
-    dieCost: rnd?.dieCost != null ? String(rnd.dieCost) : "",
-    layoutCode: rnd?.layoutCode ?? "",
-    layoutQuoteCode: rnd?.layoutQuoteCode ?? "",
-    dieCode: rnd?.dieCode ?? "",
-    dieQuoteCode: rnd?.dieQuoteCode ?? "",
-    productionPlan: rnd?.productionPlan ?? "",
-    rndNote: rnd?.rndNote ?? "",
-    palletCartonsPerLayer: rnd?.palletCartonsPerLayer ?? null,
-    palletLayers: rnd?.palletLayers ?? null,
-    palletWrapRounds: rnd?.palletWrapRounds ?? 0,
-  };
+const cellText = (value: unknown): string => (value == null ? "" : String(value));
+
+function platesFromApi(plates: RndPrintPlate[] | null | undefined): RndPlatePayload[] {
+  const out = emptyRndPrintPlates();
+  for (const plate of plates ?? []) {
+    const index = Number(plate?.plateNo) - 1;
+    if (!Number.isInteger(index) || index < 0 || index >= RND_PLATE_COUNT) continue;
+    for (const field of RND_PLATE_FIELDS) out[index][field] = cellText(plate[field]);
+  }
+  return out;
 }
 
-function rndRowFromApi(row: RndLineDataRow): Partial<RndLinePayload> {
+function rndRowFromApi(row: RndLineDataRow): Omit<RndLinePayload, "lineNumber"> {
+  const texts = Object.fromEntries(RND_TEXT_FIELDS.map((key) => [key, cellText(row[key])])) as Record<
+    RndTextField,
+    string
+  >;
   return {
-    printingPlateCost: row.printingPlateCost != null ? String(row.printingPlateCost) : "",
-    dieCost: row.dieCost != null ? String(row.dieCost) : "",
-    layoutCode: row.layoutCode ?? "",
-    layoutQuoteCode: row.layoutQuoteCode ?? "",
-    dieCode: row.dieCode ?? "",
-    dieQuoteCode: row.dieQuoteCode ?? "",
-    productionPlan: row.productionPlan ?? "",
-    rndNote: row.rndNote ?? "",
+    printingPlateCost: row.printingPlateCost != null ? String(Number(row.printingPlateCost)) : "",
+    dieCost: row.dieCost != null ? String(Number(row.dieCost)) : "",
+    ...texts,
     palletCartonsPerLayer: row.palletCartonsPerLayer ?? null,
     palletLayers: row.palletLayers ?? null,
     palletWrapRounds: row.palletWrapRounds ?? 0,
+    printPlates: platesFromApi(row.printPlates),
   };
 }
 
-export function buildRndLineState(detail: QuotationDetailResponse): RndLinePayload[] {
-  const lines = resolvedLineItems(detail);
-  const rnd = detail.rndData;
-  const legacy = rnd ? legacyRndFields(rnd) : ({} as Omit<RndLinePayload, "lineNumber">);
-  const perLine = new Map((rnd?.rndLineData ?? []).map((row) => [row.lineNumber, row]));
+function savedRndApiRow(detail: QuotationDetailResponse, lineNumber: number): RndLineDataRow | undefined {
+  return (detail.rndData?.rndLineData ?? []).find((row) => row.lineNumber === lineNumber);
+}
 
-  return lines.map((li) => {
-    const n = li.lineNumber;
-    const fromApi = perLine.get(n);
-    return {
-      ...emptyRndLinePayload(n),
-      ...legacy,
-      ...(fromApi ? rndRowFromApi(fromApi) : {}),
-      lineNumber: n,
-    };
-  });
+/** Dòng R&D như đã lưu (API hoặc rỗng). */
+export function rndSavedLinePayload(lineNumber: number, api?: RndLineDataRow | null): RndLinePayload {
+  return api ? { ...rndRowFromApi(api), lineNumber } : emptyRndLinePayload(lineNumber);
+}
+
+/** One R&D editor row per line; `rndApiByLine` = dữ liệu R&D đã lưu theo dòng (cache GET per-line), nếu có. */
+export function buildRndLineState(
+  detail: QuotationDetailResponse,
+  rndApiByLine?: (lineNumber: number) => RndLineDataRow | undefined,
+): RndLinePayload[] {
+  return resolvedLineItems(detail).map((li) =>
+    rndSavedLinePayload(li.lineNumber, rndApiByLine?.(li.lineNumber) ?? savedRndApiRow(detail, li.lineNumber)),
+  );
+}
+
+/** Chữ ký đã lưu theo dòng, cho các dòng đã biết dữ liệu server (bulk `rndData.rndLineData` hoặc cache per-line). */
+export function buildRndSavedSignatures(
+  detail: QuotationDetailResponse,
+  rndApiByLine?: (lineNumber: number) => RndLineDataRow | undefined,
+): Record<number, string> {
+  const out: Record<number, string> = {};
+  const bulk = serverSupportsRndLinePersist(detail);
+  for (const li of resolvedLineItems(detail)) {
+    const api = rndApiByLine?.(li.lineNumber) ?? savedRndApiRow(detail, li.lineNumber);
+    if (api || bulk) out[li.lineNumber] = rndLineSignature(rndSavedLinePayload(li.lineNumber, api));
+  }
+  return out;
 }
 
 export type RndLineCosts = Record<number, { printingPlateCost: number | null; dieCost: number | null }>;
@@ -364,22 +421,39 @@ export function validateQaLines(rows: QaLinePayload[]): string[] {
   return rows.map(qaLineError).filter((error): error is string => error != null);
 }
 
-export function validateRndLines(rows: RndLinePayload[]): string[] {
-  const errors: string[] = [];
-  for (const row of rows) {
-    const n = row.lineNumber;
-    if (!row.productionPlan.trim()) errors.push(`Dòng ${n} — Phương án sản xuất (RND-11)`);
-    if (!isPalletCartonsPerLayer(row.palletCartonsPerLayer)) {
-      errors.push(`Dòng ${n} — Chọn số thùng/lớp pallet (10–16)`);
-    }
-    if (!isPalletLayerCount(row.palletLayers)) {
-      errors.push(`Dòng ${n} — Chọn số lớp pallet (4–7)`);
-    }
-    if (!isPalletWrapRounds(row.palletWrapRounds)) {
-      errors.push(`Dòng ${n} — Số vòng màng phim không hợp lệ (0–10)`);
-    }
+/** Chi phí: số ≥ 0 (chấp nhận dấu phẩy thập phân như ô Sales); rỗng → null. */
+function rndCostValue(text: string): number | null {
+  if (!text.trim()) return null;
+  const n = strictDecimal(text);
+  return n == null ? Number.NaN : n;
+}
+
+const validCost = (text: string): boolean => {
+  const n = rndCostValue(text);
+  return n != null && Number.isFinite(n) && n >= 0;
+};
+
+/** Lỗi đầu tiên của một dòng R&D, cùng luật và câu chữ với backend (`rndLineRules.js`), hoặc `null`. */
+export function rndLineError(row: RndLinePayload): string | null {
+  const n = row.lineNumber;
+  if (!validCost(row.printingPlateCost)) return `Dòng ${n} — Nhập Chi phí bản in (số ≥ 0)`;
+  if (!validCost(row.dieCost)) return `Dòng ${n} — Nhập Chi phí khuôn bế (số ≥ 0)`;
+  if (!row.productionPlan.trim()) return `Dòng ${n} — Nhập Phương án sản xuất`;
+  if (!isPalletCartonsPerLayer(row.palletCartonsPerLayer)) return `Dòng ${n} — Chọn số thùng/lớp pallet (10–16)`;
+  if (!isPalletLayerCount(row.palletLayers)) return `Dòng ${n} — Chọn số lớp pallet (4–7)`;
+  if (!isPalletWrapRounds(row.palletWrapRounds)) return `Dòng ${n} — Số vòng màng phim không hợp lệ (0–10)`;
+  for (const plate of row.printPlates) {
+    const label = `Dòng ${n} — Bảng in P${plate.plateNo}`;
+    const anilox = plate.anilox.trim();
+    if (anilox && !RND_ANILOX_RE.test(anilox)) return `${label}: Anilox chỉ gồm chữ số, tối đa 4 ký tự`;
+    const trame = plate.trame.trim();
+    if (trame && !RND_TRAME_VALUES.includes(trame)) return `${label}: Trame phải là 50, 55, …, 100`;
   }
-  return errors;
+  return null;
+}
+
+export function validateRndLines(rows: RndLinePayload[]): string[] {
+  return rows.map(rndLineError).filter((error): error is string => error != null);
 }
 
 /** GET detail exposes `qaLineData` key — required before PUT line-array matches backend. */
@@ -403,11 +477,6 @@ export function qaLineFormEditable(detail: QuotationDetailResponse, canEditRole:
 export function rndLineFormEditable(detail: QuotationDetailResponse, canEditRole: boolean): boolean {
   if (!canEditRole) return false;
   return serverSupportsRndLinePersist(detail) || shouldAttemptPerLineRndFetch();
-}
-
-
-export function mergeRndLinePayloadFromPerLineGet(row: RndLinePayload, api: RndLineDataRow): RndLinePayload {
-  return { ...row, ...rndRowFromApi(api), lineNumber: row.lineNumber };
 }
 
 /** Payload PUT: chỉ lớp 1..N của mỗi kết cấu; TC là số, `null` khi «Không chống thấm» hoặc trống. */
@@ -465,23 +534,53 @@ export function qaSaveBody(lines: QaLinePayload[], detailLineNumbers: Iterable<n
   };
 }
 
+/** Payload PUT một dòng R&D: chữ rỗng → null, chi phí là số (rỗng → null), đủ 7 bảng in. */
 export function rndLinePayloadToApiRow(row: RndLinePayload): RndLineDataRow {
+  const texts = Object.fromEntries(RND_TEXT_FIELDS.map((key) => [key, row[key].trim() || null])) as Record<
+    RndTextField,
+    string | null
+  >;
+  const cost = (text: string) => {
+    const n = rndCostValue(text);
+    return n != null && Number.isFinite(n) ? n : null;
+  };
   return {
     lineNumber: row.lineNumber,
-    printingPlateCost: row.printingPlateCost === "" ? 0 : Number(row.printingPlateCost),
-    dieCost: row.dieCost === "" ? 0 : Number(row.dieCost),
-    layoutCode: row.layoutCode.trim() || undefined,
-    layoutQuoteCode: row.layoutQuoteCode.trim() || undefined,
-    dieCode: row.dieCode.trim() || undefined,
-    dieQuoteCode: row.dieQuoteCode.trim() || undefined,
-    productionPlan: row.productionPlan.trim() || undefined,
-    rndNote: row.rndNote.trim() || undefined,
-    palletCartonsPerLayer: row.palletCartonsPerLayer ?? undefined,
-    palletLayers: row.palletLayers ?? undefined,
+    printingPlateCost: cost(row.printingPlateCost),
+    dieCost: cost(row.dieCost),
+    ...texts,
+    palletCartonsPerLayer: row.palletCartonsPerLayer,
+    palletLayers: row.palletLayers,
     palletWrapRounds: row.palletWrapRounds,
+    printPlates: row.printPlates.map((plate) => ({
+      plateNo: plate.plateNo,
+      colorSystem: plate.colorSystem.trim() || null,
+      formulaComposition: plate.formulaComposition.trim() || null,
+      quota: plate.quota.trim() || null,
+      trame: plate.trame.trim() || null,
+      anilox: plate.anilox.trim() || null,
+    })),
   };
 }
 
-export function rndDataFromLinePayloads(lines: RndLinePayload[]): RndData {
-  return { rndLineData: lines.map(rndLinePayloadToApiRow) };
+/** Chữ ký so sánh dirty R&D: form đang nhập vs dữ liệu đã lưu, theo đúng payload sẽ gửi. */
+export function rndLineSignature(row: RndLinePayload): string {
+  return JSON.stringify(rndLinePayloadToApiRow(row));
+}
+
+/**
+ * Body `PUT /quotations/{code}/rnd`: mọi dòng, theo thứ tự dòng. Dòng trong `detailLineNumbers` (dirty) gửi
+ * `includesRndDetail: true` kèm đủ field; dòng còn lại chỉ `{ lineNumber, includesRndDetail: false }`.
+ */
+export function rndSaveBody(lines: RndLinePayload[], detailLineNumbers: Iterable<number>): RndSaveRequest {
+  const detail = new Set(detailLineNumbers);
+  return {
+    lineItems: [...lines]
+      .sort((a, b) => a.lineNumber - b.lineNumber)
+      .map((row) =>
+        detail.has(row.lineNumber)
+          ? { ...rndLinePayloadToApiRow(row), includesRndDetail: true }
+          : { lineNumber: row.lineNumber, includesRndDetail: false },
+      ),
+  };
 }

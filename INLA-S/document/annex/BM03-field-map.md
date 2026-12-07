@@ -1,5 +1,7 @@
 # BM03-QT02-LTM — Field map (Excel → INLA-S)
 
+> **Đã bỏ khỏi phần mềm (2026-12-07, migration `053`):** không còn biên bản họp PTDSP trong INLA-S (bảng `quotation_development_minutes`, API `development-minutes` và nội dung họp đã xóa). BM03-QT02-LTM chỉ là tài liệu tham khảo khách hàng đưa. Dữ liệu R&D (Sóng, In ấn P1–P7, Thành phẩm, chi phí, phương án sản xuất, pallet) lưu **theo SKU** ở `quotation_line_items_rnd` + `quotation_line_items_rnd_print_plates`; field và luật: [`../ui/QUO/06/validations.md`](../ui/QUO/06/validations.md). Phần dưới giữ làm lịch sử.
+
 **Mã mẫu:** BM03-QT02-LTM v1.0 (2026-11-06)  
 **Template:** `document/templates/BM03-QT02-LTM/BM03-QT02-LTM_Bien_ban_hop_PTDSP.xlsx`
 

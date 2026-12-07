@@ -6,6 +6,20 @@ const { quotationCode } = require("../lib/quotationKey");
 const { CLOSED_STATUSES } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
+/** Tối đa file mỗi dòng theo section: R&D 10 (RND-06, QUO-07), section khác 5. */
+const MAX_FILES_BY_SECTION = { rnd: 10 };
+
+function maxFilesFor(section) {
+  return MAX_FILES_BY_SECTION[section] ?? MAX_FILES_PER_SCOPE;
+}
+
+/** File R&D chỉ thêm/xóa khi báo giá ở `qa_rnd_review` (QUO-07); trạng thái khác → 409. */
+function assertRndSectionOpen(section, row) {
+  if (section === "rnd" && row.workflow_status !== "qa_rnd_review") {
+    return fail(409, "CONFLICT", "R&D attachments can only change while the quotation is in qa_rnd_review.");
+  }
+  return null;
+}
 
 /** ATT-007/008: section must match caller role. Section `qa` không còn dùng (QUO-06): mọi role → 403. */
 const SECTION_ROLE = {
@@ -70,6 +84,8 @@ async function confirmUpload(event, row, body) {
   const { username, role } = getPrincipal(event);
   const roleDenied = assertSectionRole(body.section, role);
   if (roleDenied) return roleDenied;
+  const rndClosed = assertRndSectionOpen(body.section, row);
+  if (rndClosed) return rndClosed;
 
   if (!row.current_cycle_id) {
     return fail(409, "CONFLICT", "No workflow cycle.");
@@ -85,8 +101,9 @@ async function confirmUpload(event, row, body) {
        AND deleted_at IS NULL AND attachment <> $4`,
     [code, body.lineNumber, body.section, body.fileName]
   );
-  if (count.rows[0].n >= MAX_FILES_PER_SCOPE) {
-    return fail(409, "CONFLICT", "Maximum 5 attachments per line and section.");
+  const maxFiles = maxFilesFor(body.section);
+  if (count.rows[0].n >= maxFiles) {
+    return fail(409, "CONFLICT", `Maximum ${maxFiles} attachments per line and section.`);
   }
 
   const results = await runWithRequestContext(event, (txn) => [
@@ -121,6 +138,12 @@ async function softDeleteAttachment(event, row, attachmentId) {
   const parsed = parseAttachmentId(attachmentId);
   if (!parsed) {
     return fail(400, "VALIDATION_ERROR", "Invalid attachment id.");
+  }
+  if (parsed.section === "rnd") {
+    const roleDenied = assertSectionRole("rnd", getPrincipal(event).role);
+    if (roleDenied) return roleDenied;
+    const rndClosed = assertRndSectionOpen("rnd", row);
+    if (rndClosed) return rndClosed;
   }
   const existing = await query(
     `SELECT * FROM quotation_attachments
@@ -208,4 +231,6 @@ module.exports = {
   parseAttachmentId,
   attachmentCompositeId,
   MAX_FILES_PER_SCOPE,
+  MAX_FILES_BY_SECTION,
+  maxFilesFor,
 };

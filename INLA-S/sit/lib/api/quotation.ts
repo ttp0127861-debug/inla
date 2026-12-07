@@ -179,17 +179,12 @@ export interface paths {
         };
         /**
          * BM02 R&D expand read model for one line (migration 037)
-         * @description Scalar fields from `quotation_line_items_rnd` only (print plates `P1…P7` — separate endpoint, TBD).
+         * @description R&D data of one line (QUO-07): every column of `quotation_line_items_rnd` plus `printPlates` (always 7 entries,
+         *     `plateNo` 1–7, from `quotation_line_items_rnd_print_plates`). Write with `PUT /quotations/{code}/rnd` (no per-line PUT).
          *     **404** when the line is missing; **200** with nulls when expand row missing.
          */
         get: operations["getQuotationLineItemRnd"];
-        /**
-         * Save R&D scalars for one line (R&D)
-         * @description Updates `quotation_line_items_rnd` while the quotation is in `qa_rnd_review`, whatever the status of the
-         *     shared task `qa_rnd_review` (409 at any other workflow status). Does not update print plates.
-         *     Preferred over deprecated `PUT /quotations/{code}/rnd`.
-         */
-        put: operations["putQuotationLineItemRnd"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -383,18 +378,19 @@ export interface paths {
          * Complete workflow task (matching role)
          * @description **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
          *
-         *     **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). Temporary rule until the
-         *     R&D submit flow: it checks both QA and R&D data.
+         *     **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). It checks, in order:
          *
          *     - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
          *       entry (`lineNumber` = `line_number`) that passes the same rules as a QA save (`QaLineItemData`: Bục, Nén,
          *       Chống thấm + TC, 1–5 paper structures of exactly N layers).
-         *     - R&D: each line must have R&D expand data (`GET …/line-items/{lineNumber}/rnd`). Per line:
-         *       `printingPlateCost` and `dieCost` ≥ 0 (required for complete), non-whitespace `productionPlan` (RND-11).
+         *     - R&D: each line must pass the same rules as an R&D save (`RndLineItemData`): costs ≥ 0, `productionPlan`,
+         *       pallet 10–16 / 4–7 / 0–10, print plates Trame / Anilox.
+         *     - Files: each line needs at least one living `rnd` attachment (always, not behind `ATTACHMENTS_ENABLED`).
+         *       On success the latest version of every living `rnd` file is recorded for the cycle in
+         *       `quotation_cycle_attachments` (same transaction).
          *
          *     Consolidation: **unitPrice on every line item** (LIN-07) and `finalQuotationValue`; completing it moves to `director_review`.
-         *     Attachment minimums apply when `ATTACHMENTS_ENABLED=true`: R&D (`rnd` section) on `qa_rnd_review`, none for QA;
-         *     EXECUTOR on consolidation.
+         *     Executor file minimum on consolidation applies when `ATTACHMENTS_ENABLED=true`; QA has no files.
          *     Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event).
          */
         post: operations["completeTask"];
@@ -454,34 +450,23 @@ export interface paths {
         };
         get?: never;
         /**
-         * Save R&D payload (R&D) — deprecated
-         * @deprecated
-         * @description **Deprecated:** use `PUT /quotations/{code}/line-items/{lineNumber}/rnd` per line.
+         * Save R&D data for every line in one call (R&D)
+         * @description The only R&D write route (QUO-07, same shape as the QA save `PUT /quotations/{code}/qa`). Rows live on
+         *     `quotation_line_items_rnd` and `quotation_line_items_rnd_print_plates`; read one line with
+         *     `GET /quotations/{code}/line-items/{lineNumber}/rnd`. There is no per-line PUT and no `rndLineData` body.
          *
-         *     **Full replace** of `rndLineData` for the current cycle. Body must include `rndLineData` (array).
-         *     Same line-count / `lineNumber` rules as QA. Persisted on `quotation_line_items_rnd`.
+         *     - **Who / when:** only role **R&D** (403 for QA, ADMIN and every other role; 401 without token), while the
+         *       quotation is in `qa_rnd_review`, whatever the status of the shared task (409 at any other workflow status,
+         *       checked before the body). Quotation not found or not readable → 404.
+         *     - **Line set:** `lineItems` must hold exactly the lines of the quotation, each `lineNumber` once (missing,
+         *       unknown, duplicate or non-integer `lineNumber` → 400 VALIDATION_ERROR).
+         *     - **`includesRndDetail`** (default `true`): `false` keeps the line's R&D data as stored, skips the rules and
+         *       ignores the other fields. `true` replaces the whole R&D part of the line (omitted fields → null; omitted
+         *       print plates → empty) and the line must pass the rules in `RndLineItemData`.
+         *     - **Atomic:** one failing line → 400 VALIDATION_ERROR naming the line and field, nothing written. Valid saves
+         *       run in one transaction. Unchanged `true` lines are not updated (clean audit). Last write wins.
          */
-        put: operations["updateRndData"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quotations/{code}/development-minutes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-            };
-            cookie?: never;
-        };
-        /** BM03 development minutes for current cycle (quotation read scope) */
-        get: operations["getDevelopmentMinutes"];
-        /** Save BM03 development minutes (R&D only; ADMIN read-only) */
-        put: operations["updateDevelopmentMinutes"];
+        put: operations["saveQuotationRnd"];
         post?: never;
         delete?: never;
         options?: never;
@@ -562,7 +547,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 only when a new file name would exceed 5 files per line and section. Section `qa` is no longer used (QUO-06): 403 for every role; old `qa` rows stay in the DB. */
+        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 5 for other sections. Section must match the caller role (403). Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise); the same rule applies to deleting an `rnd` file. Section `qa` is no longer used (QUO-06): 403 for every role; old `qa` rows stay in the DB. */
         post: operations["confirmAttachment"];
         delete?: never;
         options?: never;
@@ -1358,14 +1343,13 @@ export interface components {
         };
         /** @description Expand model `quotation_line_items_qa` (migration 037), read per line by GET; written by `PUT /quotations/{code}/qa`. */
         QuotationLineItemQa: components["schemas"]["QaLineItemData"];
-        /** @description Read/write expand model `quotation_line_items_rnd` (migration 037); print plates are not included. */
+        /** @description R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`). */
         QuotationLineItemRnd: components["schemas"]["RndLineItemData"];
         QuotationDetailResponse: {
             quotation?: components["schemas"]["Quotation"];
             currentCycle?: components["schemas"]["WorkflowCycle"] | null;
             salesData?: components["schemas"]["SalesData"];
             lineItems?: components["schemas"]["QuotationLineItem"][];
-            developmentMinutes?: components["schemas"]["DevelopmentMinutes"] | null;
             executorIntake?: Record<string, never>;
             executorConsolidation?: components["schemas"]["ExecutorConsolidationData"];
             directorData?: components["schemas"]["DirectorData"];
@@ -1679,26 +1663,70 @@ export interface components {
             /** @description Saved QA data (same shape as `GET …/line-items/{lineNumber}/qa`) of the lines sent with `includesQaDetail: true`, by `lineNumber`. */
             lineItems: components["schemas"]["QuotationLineItemQa"][];
         };
+        /** @description Legacy read envelope (one element per line). Not a request body; R&D saves with `RndSaveRequest`. */
+        RndData: {
+            rndLineData: components["schemas"]["RndLineItemData"][];
+        };
         /**
-         * @description Legacy envelope for bulk `PUT /quotations/{code}/rnd`. Table `quotation_line_items_rnd`.
+         * @description Body of `PUT /quotations/{code}/rnd` — every line of the quotation, each exactly once.
          * @example {
-         *       "rndLineData": [
+         *       "lineItems": [
          *         {
          *           "lineNumber": 1,
+         *           "includesRndDetail": true,
          *           "printingPlateCost": 1500000,
-         *           "dieCost": 800000,
+         *           "dieCost": 0,
          *           "productionPlan": "in cuộn > sóng > bế > đóng pallet",
-         *           "rndNote": null
+         *           "palletCartonsPerLayer": 12,
+         *           "palletLayers": 5,
+         *           "palletWrapRounds": 0,
+         *           "printPlates": [
+         *             {
+         *               "plateNo": 1,
+         *               "colorSystem": "PMS 186C",
+         *               "trame": "60",
+         *               "anilox": "800"
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "lineNumber": 2,
+         *           "includesRndDetail": false
          *         }
          *       ]
          *     }
          */
-        RndData: {
-            /** @description One element per current-cycle line. */
-            rndLineData: components["schemas"]["RndLineItemData"][];
+        RndSaveRequest: {
+            lineItems: components["schemas"]["RndLineItemInput"][];
         };
-        RndDataPut: {
-            rndLineData: components["schemas"]["RndLineItemData"][];
+        RndLineItemInput: components["schemas"]["RndLineItemData"] & {
+            /**
+             * @description `true` (default): replace the whole R&D part of the line and run the R&D rules. `false`: keep the stored
+             *     R&D data of the line, skip the rules and ignore the other fields sent for it.
+             * @default true
+             */
+            includesRndDetail: boolean;
+        };
+        RndSaveResponse: {
+            /** @description Saved R&D data (same shape as `GET …/line-items/{lineNumber}/rnd`) of the lines sent with `includesRndDetail: true`. */
+            lineItems: components["schemas"]["QuotationLineItemRnd"][];
+        };
+        /** @description One print plate P1–P7 of a line (`quotation_line_items_rnd_print_plates`). */
+        RndPrintPlate: {
+            plateNo: number;
+            /** @description Mã mực */
+            colorSystem?: string | null;
+            /** @description Thành phần công thức */
+            formulaComposition?: string | null;
+            /** @description Định mức */
+            quota?: string | null;
+            /**
+             * @description Empty/null or one of 50, 55, …, 100.
+             * @enum {string|null}
+             */
+            trame?: "50" | "55" | "60" | "65" | "70" | "75" | "80" | "85" | "90" | "95" | "100" | null;
+            /** @description Digits only, at most 4. */
+            anilox?: string | null;
         };
         DirectorLineDecision: {
             lineNumber: number;
@@ -1723,43 +1751,6 @@ export interface components {
         DirectorData: {
             /** @description One row per line (`quotation_line_director`); decisions null until director submits. */
             directorLineData: components["schemas"]["DirectorLineData"][];
-        };
-        DevelopmentMinutesParticipant: {
-            seq: number;
-            fullName: string;
-            department: string;
-            jobTitle?: string | null;
-        };
-        DevelopmentMinutesPrintPlate: {
-            plateNo: number;
-            colorSystem?: string | null;
-            trame?: string | null;
-            anilox?: string | null;
-        };
-        DevelopmentMinutesPayload: {
-            participants?: components["schemas"]["DevelopmentMinutesParticipant"][];
-            printPlates?: components["schemas"]["DevelopmentMinutesPrintPlate"][];
-            designNotes?: string | null;
-            sampleBoxNotes?: string | null;
-            finishDieCut?: string | null;
-            finishGlue?: string | null;
-            finishStaple?: string | null;
-            uvCoating?: string | null;
-            bundlingMethod?: string | null;
-            palletNotes?: string | null;
-            shippingNotes?: string | null;
-            otherNotes?: string | null;
-            meetingConclusion?: string | null;
-        };
-        DevelopmentMinutesInput: {
-            meetingPlace?: string | null;
-            /** Format: date */
-            meetingDate?: string | null;
-            payload?: components["schemas"]["DevelopmentMinutesPayload"];
-        };
-        DevelopmentMinutes: components["schemas"]["DevelopmentMinutesInput"] & {
-            /** Format: date-time */
-            updatedAt?: string | null;
         };
         /**
          * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. `qa` stays in the enum for old rows only:
@@ -2247,38 +2238,6 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    putQuotationLineItemRnd: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-                lineNumber: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["QuotationLineItemRnd"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuotationLineItemRnd"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-        };
-    };
     cancelQuotation: {
         parameters: {
             query?: never;
@@ -2542,7 +2501,7 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    updateRndData: {
+    saveQuotationRnd: {
         parameters: {
             query?: never;
             header?: never;
@@ -2553,71 +2512,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RndDataPut"];
+                "application/json": components["schemas"]["RndSaveRequest"];
             };
         };
         responses: {
+            /** @description Saved R&D data of the lines sent with `includesRndDetail: true` (unchanged ones included). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuotationDetailResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    getDevelopmentMinutes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DevelopmentMinutes"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    updateDevelopmentMinutes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DevelopmentMinutesInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuotationDetailResponse"];
+                    "application/json": components["schemas"]["RndSaveResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

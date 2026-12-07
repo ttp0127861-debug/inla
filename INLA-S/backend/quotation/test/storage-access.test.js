@@ -26,7 +26,7 @@ Object.assign(db, {
   },
 });
 
-const { checkStorageAccess, parseInput } = require("../src/services/storageAccess");
+const { checkStorageAccess, storageAccessDecision, parseInput } = require("../src/services/storageAccess");
 const { handler } = require("../src/index");
 
 function caller(role, email = `${role.toLowerCase()}@inla.vn`) {
@@ -114,10 +114,43 @@ test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không p
   assert.equal(await checkStorageAccess(input("put", "QA")), false);
 });
 
-test("section khác sales: tạm theo quyền đọc (trừ ADMIN)", async () => {
+test("section khác sales/rnd: tạm theo quyền đọc (trừ ADMIN)", async () => {
+  quotationRow.workflow_status = "executor_consolidation";
+  const ex = { section: "executor_consolidation" };
+  assert.equal(await checkStorageAccess(input("put", "EXECUTOR", ex)), true);
+  assert.equal(await checkStorageAccess(input("put", "ADMIN", ex)), false);
+});
+
+test("section rnd (QUO-07): chỉ R&D put/delete khi qa_rnd_review; role khác → forbidden (s3 trả 403)", async () => {
   quotationRow.workflow_status = "qa_rnd_review";
-  assert.equal(await checkStorageAccess(input("put", "R&D", { section: "rnd" })), true);
-  assert.equal(await checkStorageAccess(input("delete", "R&D", { section: "rnd" })), true);
+  const rnd = { section: "rnd" };
+  for (const op of ["put", "delete"]) {
+    assert.deepEqual(await storageAccessDecision(input(op, "R&D", rnd)), { allowed: true }, op);
+    for (const role of ["QA", "EXECUTOR", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
+      assert.deepEqual(
+        await storageAccessDecision(input(op, role, rnd)),
+        { allowed: false, forbidden: true },
+        `${role} ${op}`
+      );
+    }
+  }
+  // SALES chủ đọc được báo giá đã gửi nhưng không phải R&D → forbidden.
+  assert.deepEqual(await storageAccessDecision(input("put", "SALES", rnd)), { allowed: false, forbidden: true });
+  // get vẫn theo quyền đọc.
+  assert.deepEqual(await storageAccessDecision(input("get", "QA", rnd)), { allowed: true });
+});
+
+test("section rnd: R&D ngoài qa_rnd_review → forbidden; nháp (R&D không đọc được) → chỉ allowed false (404)", async () => {
+  for (const status of ["executor_consolidation", "director_review", "approved", "cancelled"]) {
+    quotationRow.workflow_status = status;
+    assert.deepEqual(
+      await storageAccessDecision(input("put", "R&D", { section: "rnd" })),
+      { allowed: false, forbidden: true },
+      status
+    );
+  }
+  quotationRow.workflow_status = "draft";
+  assert.deepEqual(await storageAccessDecision(input("put", "R&D", { section: "rnd" })), { allowed: false });
 });
 
 test("section qa (QUO-06): không ai put/get/delete, kể cả file cũ", async () => {

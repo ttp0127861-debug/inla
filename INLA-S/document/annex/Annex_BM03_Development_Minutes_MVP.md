@@ -8,6 +8,8 @@
 | **Phạm vi** | MVP — 1 biên bản / `workflow_cycle` / quotation |
 | **Template** | `document/templates/BM03-QT02-LTM/` |
 
+> **Đã bỏ khỏi phần mềm (2026-12-07, migration `053`):** không còn biên bản họp PTDSP trong INLA-S (bảng `quotation_development_minutes`, API `development-minutes` và nội dung họp đã xóa). BM03-QT02-LTM chỉ là tài liệu tham khảo khách hàng đưa. Dữ liệu R&D (Sóng, In ấn P1–P7, Thành phẩm, chi phí, phương án sản xuất, pallet) lưu **theo SKU** ở `quotation_line_items_rnd` + `quotation_line_items_rnd_print_plates`; field và luật: [`../ui/QUO/06/validations.md`](../ui/QUO/06/validations.md). Phần dưới giữ làm lịch sử.
+
 ## 1. Mục đích
 
 Số hóa **biên bản họp phát triển sản phẩm mới** (việc B), tách khỏi **task R&D chi phí** (việc A). Layout UI tham chiếu file Excel trong thư mục template.
