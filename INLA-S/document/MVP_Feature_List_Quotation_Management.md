@@ -511,8 +511,8 @@ File của task trước không thỏa điều kiện attachment bắt buộc ta
 Hệ thống
 MUST
 ATT-08
-QA attachment bắt buộc
-Ít nhất 1 file do QA upload trước Complete.
+~~QA attachment bắt buộc~~ (đã bỏ)
+QA không upload, không xem file và không Complete (QUO-06, `052`); presign section qa → 403 mọi role.
 QA
 MUST
 ATT-09

@@ -27,7 +27,7 @@
 
 ### §3.3 QA overlap (không duplicate nhập)
 - Sales có thể pre-fill `burst_with_driver_note`, `burst_without_driver_note`, `compression_strength_note`, `paper_structure_note` trên line.
-- Task QA vẫn là nguồn chính thức (`quotation_line_qa`); nếu Sales đã nhập, QA mở form với giá trị copy (app rule).
+- Task QA vẫn là nguồn chính thức (`quotation_line_items_qa`); dòng chưa lưu QA mở form với giá trị Sales prefill (app rule). Xem Data Field Spec §4 (cập nhật `052`, 2026-12-07).
 
 ---
 

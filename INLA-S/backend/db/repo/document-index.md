@@ -6,7 +6,7 @@ Sources live in **`../../document/`** (Markdown `.md` only).
 |----------|-----------------|--------|
 | `Data_Field_Specification_Quotation_Management_MVP.md` | § columns (SAL, QA, RND, EXI, EXC, ACC, DIR, ATT, HIS, SLA) | Logical names → SQL in `quotation-schema.md` |
 | `annex/Annex_BM03_Development_Minutes_MVP.md` | **`quotation_development_minutes`** | Việc B; delta `spec-deltas/2026-11-06-BM03-qa-rnd-split.md` |
-| `annex/BM03-field-map.md` | QA-09…15, RND-01/02/11/05/06 | Template `templates/BM03-QT02-LTM/` |
+| `annex/BM03-field-map.md` | QA-09…11, QA-20 (QA-12…15 bỏ ở `052`), RND-01/02/11/05/06 | Template `templates/BM03-QT02-LTM/` |
 | `spec-deltas/2026-11-06-BM03-qa-rnd-split.md` | QA columns; drop RND-03/04; `production_plan`; development_minutes | Apply to baseline `.md` |
 | `annex/Annex_PRICE-FORMAT_LineItems_MVP.md` | **`quotation_line_items`**; drop EXC-04 | Template `templates/PRICE-FORMAT/` |
 | `spec-deltas/2026-11-06-PRICE-FORMAT-line-items.md` | LIN-*; EXC-01 per line | DB: **`015_quotation_line_items.sql`** applied; merge into baseline `.md` |

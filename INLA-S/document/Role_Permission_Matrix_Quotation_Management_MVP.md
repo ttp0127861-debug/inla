@@ -63,7 +63,7 @@ Mọi trạng thái trừ draft.
 QA
 QA
 Theo cấu hình vận hành
-Đánh giá chất lượng và yêu cầu chất lượng.
+Nhập tiêu chuẩn kỹ thuật QA theo dòng (Data Field Spec §4); chỉ Lưu khi QA_RND_REVIEW, không Complete, không upload.
 Mọi trạng thái trừ draft.
 RND
 R&D

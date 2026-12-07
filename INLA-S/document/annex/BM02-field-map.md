@@ -9,7 +9,7 @@ API naming: **camelCase**. DB: **snake_case** trên `quotation_line_items` trừ
 |-----------|-------------------|---------------------------|
 | Mã SP, tên, kích thước, lớp, sóng, SL, giao, ghi chú dòng | **Sales** | RO |
 | Bao gói / vận chuyển / % phủ mực | **Sales** (theo BM02) | RO |
-| Độ bục / nén / kết cấu giấy chi tiết | **Sales pre-fill** (optional) | **QA** authoritative (`quotation_line_qa`) |
+| Độ bục / nén / kết cấu giấy chi tiết | **Sales pre-fill** (optional) | **QA** authoritative (`quotation_line_items_qa`: Bục, Nén, Trọng lượng, Kết cấu giấy 1..5 — Data Field Spec §4) |
 | Đơn giá | — | **EXECUTOR** (`unit_price`) |
 
 ## Header (quotation / cycle)

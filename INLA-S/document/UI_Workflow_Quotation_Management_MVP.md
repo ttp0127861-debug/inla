@@ -337,18 +337,18 @@ Task chung QA_RND_REVIEW đã IN_PROGRESS từ lúc Sales gửi.
 Nhập dữ liệu.
 4
 Form QA
-Nhập Kết quả đánh giá chất lượng và Yêu cầu chất lượng; ghi chú tùy chọn.
+Nhập theo từng dòng: Bục, Nén, Chống thấm (+ TC khi khác «Không chống thấm») bắt buộc; Trọng lượng, Nén cạnh, Góc trượt, Ghi chú tùy chọn; 1–5 Kết cấu giấy, mỗi kết cấu đúng N lớp theo số lớp Sales. Dòng chưa lưu QA được prefill từ Sales; ⓘ xem yêu cầu Sales (Data Field Spec §4).
 Validation inline.
 Lưu.
 5
 Attachment QA
-Không upload.
-QA không có attachment bắt buộc.
+Không upload, không xem file.
+QA không có attachment (section qa → 403).
 Lưu.
 6
 Form QA
-Chọn “Lưu”.
-Validate field; lỗi inline nếu thiếu.
+Chọn “Lưu” (chỉ bật khi form khác bản đã lưu và hợp lệ).
+Validate theo Data Field Spec §4; sai thì không lưu (backend trả 400, không ghi gì).
 Dữ liệu QA đã lưu.
 7
 Sau Lưu
@@ -559,8 +559,8 @@ Yêu cầu báo giá
 Thông tin Sales và carton.
 Sales sửa ở Draft; còn lại RO.
 QA
-Kết quả, yêu cầu chất lượng, note, file, task/SLA.
-QA sửa task active; còn lại RO.
+Tiêu chuẩn kỹ thuật theo dòng (Data Field Spec §4), task/SLA chung; không có file QA.
+QA sửa khi báo giá ở QA_RND_REVIEW; còn lại RO.
 R&D
 Chi phí, ngày dự kiến, note, file, task/SLA.
 R&D sửa task active; còn lại RO.

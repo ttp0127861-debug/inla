@@ -26,7 +26,7 @@ Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/REA
 
 | Delta / Annex | Nội dung |
 |---------------|----------|
-| [spec-deltas/2026-11-06-BM03-qa-rnd-split.md](spec-deltas/2026-11-06-BM03-qa-rnd-split.md) | BM03, QA-09…15, RND-11, bỏ RND-03/04 |
+| [spec-deltas/2026-11-06-BM03-qa-rnd-split.md](spec-deltas/2026-11-06-BM03-qa-rnd-split.md) | BM03, QA-09…15 (QA-12…15 đã bỏ ở `052`), RND-11, bỏ RND-03/04 |
 | [spec-deltas/2026-11-06-PRICE-FORMAT-line-items.md](spec-deltas/2026-11-06-PRICE-FORMAT-line-items.md) | Line items, bỏ EXC-04, PRICE-FORMAT |
 | [spec-deltas/2026-11-08-BM02-sales-request-form.md](spec-deltas/2026-11-08-BM02-sales-request-form.md) | Form Sales theo BM02-QT01-BH |
 | [spec-deltas/2026-11-15-customer-contact-history.md](spec-deltas/2026-11-15-customer-contact-history.md) | Người liên hệ: cột, status 0/1, snapshot theo version |
@@ -50,7 +50,7 @@ Sau khi gộp delta vào file baseline tương ứng, có thể xóa hoặc arch
 
 ```text
 quotation_line_items        → Sales + EXC price per dòng
-quotation_qa_data           → QA task (+ QA-09…15 khi gộp delta)
+quotation_line_items_qa     → QA theo dòng (Data Field Spec §4; `052`)
 quotation_rnd_data          → R&D task (RND-01, 02, 11, 05, 06)
 quotation_development_minutes → BM03 việc B
 quotation_executor_consolidation → EXC-05, note, task (không EXC-04)

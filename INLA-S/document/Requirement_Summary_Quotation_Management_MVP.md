@@ -68,7 +68,7 @@ Trưởng phòng Kế hoạch
 Tổng hợp báo giá. Không còn tiếp nhận.
 QA
 QA
-Nhập kết quả đánh giá và yêu cầu chất lượng.
+Nhập tiêu chuẩn kỹ thuật theo dòng (Bục, Nén, Chống thấm, Kết cấu giấy 1..5…); chỉ Lưu, không Hoàn thành.
 RND
 R&D
 Nhập chi phí bản in, chi phí khuôn và ngày dự kiến.
@@ -269,14 +269,18 @@ Khi hoàn thành, tạo đồng thời task QA/R&D và bắt đầu SLA của ha
 13.2 QA
 Trường
 Quy tắc
-Kết quả đánh giá chất lượng
-Bắt buộc, mặc định trống.
-Yêu cầu chất lượng
-Bắt buộc, mặc định trống.
-Ghi chú
+Bục, Nén
+Bắt buộc mỗi lần Lưu; prefill từ Sales.
+Chống thấm, TC chống thấm
+Chống thấm bắt buộc (4 giá trị như Sales); TC bắt buộc và > 0 khi khác «Không chống thấm», để trống khi «Không chống thấm».
+Kết cấu giấy 1..5
+1–5 kết cấu; mỗi kết cấu đúng N lớp theo số lớp Sales, mỗi lớp có loại giấy và định lượng.
+Trọng lượng, Nén cạnh, Góc trượt, Ghi chú
 Tùy chọn.
 Attachment
-Không yêu cầu. QA không upload file và không hoàn thành task.
+Không có. QA không upload, không xem file và không hoàn thành task.
+Đã bỏ (`052`)
+Kết quả đánh giá chất lượng, Yêu cầu chất lượng, KCG, KCG QA+SX đề xuất. Chi tiết: Data Field Spec §4.
 
 QA không nhập thông tin tiền bạc.
 13.3 R&D

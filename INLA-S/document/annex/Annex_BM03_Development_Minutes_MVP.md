@@ -15,7 +15,7 @@ Số hóa **biên bản họp phát triển sản phẩm mới** (việc B), tá
 ## 2. Nguyên tắc
 
 - Dữ liệu Sales/Customer trên biên bản: **read-only** (prefill từ snapshot + `quotation_sales_data`).
-- Tiêu chuẩn Bục/Nén/TL/KCG và KCG QA+SX 1–3: **single source** tại `quotation_qa_data` (QA-09…15); màn BM03 **mirror** (không nhập trùng).
+- Tiêu chuẩn Bục/Nén/Trọng lượng (QA-09…11) và Kết cấu giấy 1..5 (QA-20): **single source** tại `quotation_line_items_qa` (theo dòng); màn BM03 **mirror** (không nhập trùng). KCG và KCG QA+SX 1–3 (QA-12…15) đã bỏ (`052`, 2026-12-07).
 - Task R&D (`quotation_rnd_data`): RND-01, RND-02, **RND-11** (phương án sản xuất), RND-05, RND-06 (+ system RND-07…10).
 - **RND-11 không nằm trên biên bản BM03** — nhập tại tab task R&D (việc A).
 - **Không** lưu ngày đặt bản in / khuôn (RND-03/04 deprecated).
@@ -54,7 +54,7 @@ Complete task chung `qa_rnd_review` (R&D) **không** phụ thuộc hoàn thành 
 
 ## 5. Field — Tiêu chuẩn chất lượng (QA, việc A — hiển thị trên BM03)
 
-Xem **Data Field Spec §4** QA-09…15. Không duplicate trong JSON `development_minutes`.
+Xem **Data Field Spec §4**: QA-09 Bục, QA-10 Nén, QA-11 Trọng lượng, QA-20 Kết cấu giấy 1..5 (mỗi kết cấu một ô, tóm tắt N lớp). Không duplicate trong JSON `development_minutes`.
 
 ## 6. API / persistence (tham chiếu triển khai)
 

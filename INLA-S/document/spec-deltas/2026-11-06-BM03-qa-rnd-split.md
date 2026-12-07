@@ -8,6 +8,8 @@
 | **Field map** | `document/annex/BM03-field-map.md` |
 | **Cập nhật** | 2026-11-06 — thêm **RND-11 Phương án sản xuất** (task R&D, yêu cầu khách) |
 
+> **Đã thay thế một phần (2026-12-07, migration `052`):** QA-01, QA-02, QA-12…15 đã bỏ; QA-09…11 lưu ở `quotation_line_items_qa` (`run_*`); thêm Kết cấu giấy 1..5 (QA-20), Chống thấm/TC, Góc trượt; QA không upload và không Complete. Nguồn hiện hành: Data Field Spec §4. Các mục QA dưới đây chỉ còn giá trị lịch sử.
+
 Áp dung vào các file **`.md` baseline** tương ứng trong `document/`. Sau khi gộp xong, cập nhật dòng version trong header file md (Baseline 0.2).
 
 ---

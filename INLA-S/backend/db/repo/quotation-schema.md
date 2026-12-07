@@ -162,6 +162,8 @@ See **`../SCHEMA.md` §4.13.2–4.13.2.5** for the line header (PK `(quotation_c
 
 ### 4.5 `quotation_line_qa`
 
+> **Lịch sử.** Bảng này đã bỏ ở `037`; dữ liệu QA nằm ở **`quotation_line_items_qa`** (`../SCHEMA.md`). Các cột `quality_assessment_result`, `quality_requirements`, `qa_note`, QA-09…15 dạng cũ và cột kết cấu giấy phẳng đã bỏ ở `052`.
+
 One row per SKU. `line_item_id` is PK and FK → `quotation_line_items(id)` ON DELETE RESTRICT. Composite FK `(line_item_id, workflow_cycle_id, quotation_id)` → `quotation_line_items (id, workflow_cycle_id, quotation_id)` ON DELETE RESTRICT. Replaces `quotation_qa_data` (scalars and `qa_line_data`).
 
 | Column | Type |

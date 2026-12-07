@@ -13,11 +13,12 @@
 | Quy cách (mm) | — | RO | Sales | D/R/C |
 | Số lớp/sóng | — | RO | Sales | layer, flute |
 | Thiết kế | BM03-R01 | minutes | R&D | |
-| Tiêu chuẩn: Bục | QA-09 | `quotation_qa_data` | QA | Tab QA + mirror BM03 |
-| Tiêu chuẩn: Nén | QA-10 | `quotation_qa_data` | QA | |
-| Tiêu chuẩn: TL | QA-11 | `quotation_qa_data` | QA | |
-| Tiêu chuẩn: KCG | QA-12 | `quotation_qa_data` | QA | |
-| KCG QA+SX đề xuất 1/2/3 | QA-13, QA-14, QA-15 | `quotation_qa_data` | QA | 3 dòng text |
+| Tiêu chuẩn: Bục | QA-09 | `quotation_line_items_qa.run_burst_standard` | QA | Tab QA + mirror BM03, theo dòng |
+| Tiêu chuẩn: Nén | QA-10 | `quotation_line_items_qa.run_compression_standard` | QA | |
+| Tiêu chuẩn: Trọng lượng | QA-11 | `quotation_line_items_qa.run_weight_limit_standard` | QA | |
+| Kết cấu giấy 1..5 | QA-20 | `quotation_line_items_qa.run_paper_structures` | QA | 1–5 kết cấu, mỗi kết cấu N lớp (loại giấy + định lượng) |
+| ~~Tiêu chuẩn: KCG~~ | ~~QA-12~~ | — | **Removed** | Bỏ `052` (2026-12-07) |
+| ~~KCG QA+SX đề xuất 1/2/3~~ | ~~QA-13, QA-14, QA-15~~ | — | **Removed** | Bỏ `052`; thay bằng Kết cấu giấy 1..5 (QA-20) |
 | Thùng mẫu | BM03-R02 | minutes | R&D | |
 | In ấn P1–P7 (Hệ màu / Trame / Anilox) | BM03-R10… | `printPlates[]` | R&D | plateNo 1–7 |
 | Loại thùng: Bế / Dán / Ghim | BM03-R20… | minutes | R&D | |
@@ -33,4 +34,4 @@
 | Tệp đính kèm R&D | RND-06 | attachments | R&D | Section rnd |
 | ~~Ngày đặt bản in / khuôn~~ | ~~RND-03/04~~ | — | **Removed** | Bỏ khỏi spec 2026-11-06 |
 
-**Việc A vs B:** Cột Storage `quotation_qa_data` / `quotation_rnd_data` = task workflow; `development_minutes` = Annex BM03 (việc B).
+**Việc A vs B:** Cột Storage `quotation_line_items_qa` / `quotation_rnd_data` = task workflow; `development_minutes` = Annex BM03 (việc B).
