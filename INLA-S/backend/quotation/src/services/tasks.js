@@ -148,7 +148,7 @@ async function completeTask(event, row, taskType) {
   if (validation) return validation;
 
   const { username, role } = getPrincipal(event);
-  const alert = computeSlaAlertState(task.sla_started_at, task.sla_deadline_at, new Date());
+  const alert = computeSlaAlertState(task.sla_started_at, task.sla_deadline_at, null, new Date());
   const fromStatus = row.workflow_status;
   const nextStatus = WORKFLOW_BY_TASK_COMPLETE[taskType];
 
