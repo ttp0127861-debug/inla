@@ -1,10 +1,10 @@
-// Areas of the repo: what Cursor scans each day, and which rules/skills an agent must get for a path.
+// Areas of the repo: what Claude Scan Issues scans each day, and which rules/skills an agent must get for a path.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize, isAbsolute } from 'node:path';
 
 const FE = 'INLA-S/frontend/';
 const BE = 'INLA-S/backend/';
-// ux-review: tiêu chí UX dùng chung cho Cursor scan, Claude triage, Claude UX scan và khi sửa màn hình.
+// ux-review: tiêu chí UX dùng chung cho Claude Scan Issues, Claude triage, Claude UX scan và khi sửa màn hình.
 const feRules = [
   `${FE}.cursor/rules/frontend-specialist.mdc`,
   `${FE}.cursor/rules/03-read-screen-ui-before-change.mdc`,

@@ -1,4 +1,4 @@
-// Helpers for the AI issue pipeline (Cursor scan -> Claude triage -> Claude Code implement).
+// Helpers for the AI issue pipeline (Claude scan -> Claude triage -> Claude Code implement).
 import { createHash } from 'node:crypto';
 import { locationProblem } from './ai-context.mjs';
 
@@ -141,33 +141,6 @@ export function parseFindings(text) {
     if (!ok) throw new Error(`Invalid finding: ${JSON.stringify(item).slice(0, 200)}`);
   }
   return items;
-}
-
-/** Cursor CLI `--output-format json` result (last line) -> array of findings. Throws when the answer is not usable. */
-export function parseCursor(raw) {
-  const result = JSON.parse(raw.trim().split('\n').at(-1));
-  if (result.is_error || typeof result.result !== 'string') throw new Error(`Cursor error: ${JSON.stringify(result).slice(0, 500)}`);
-  return parseFindings(result.result);
-}
-
-/** `call()` -> { ok, stdout, text }. One more try after a failure, unless the key, model or plan is the problem. */
-export function cursorScan(call, pause) {
-  let last = '';
-  for (const wait of [0, 3]) {
-    if (wait) pause(wait, last);
-    const run = call();
-    if (run.ok) {
-      try {
-        return parseCursor(run.stdout);
-      } catch (error) {
-        last = `${error.message}\n${run.stdout.slice(0, 1500)}`;
-        continue;
-      }
-    }
-    last = run.text.trim().slice(-1500);
-    if (/api key|authenticat|cannot use this model|usage limit|upgrade|unknown option/i.test(run.text)) break;
-  }
-  throw new Error(`Cursor lỗi:\n${last}`);
 }
 
 /** Keep findings whose every cited location is a real file and line. */

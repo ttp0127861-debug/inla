@@ -1,0 +1,89 @@
+name: Claude Scan Issues
+
+# Quét code mỗi ngày một vùng (xoay vòng theo .github/scripts/ai-context.mjs), tìm tối đa 20 vấn đề đáng sửa nhất,
+# gồm lỗi UX đọc ra được từ code frontend theo INLA-S/frontend/.cursor/rules/ux-review.mdc.
+#   scan:   Claude (chỉ Read, Glob, Grep; không có token GitHub) trả findings có bằng chứng file:dòng thật.
+#   create: mục chưa trùng issue cũ thành issue mới, label `triage`; Claude Triage Issues duyệt như mọi issue khác.
+# Model: vars.CLAUDE_SCAN_MODEL (trống = model mặc định của CLI).
+on:
+  schedule:
+    - cron: '13 15 * * *' # 22:13 giờ Việt Nam
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 'Thư mục cần quét (để trống = phần của hôm nay)'
+        required: false
+        default: ''
+      claude_token:
+        description: 'Token Claude: auto = A3 trước, hết hạn mức/lỗi token thì chạy lại với INLA; A3 hoặc INLA = chỉ dùng token đó'
+        type: choice
+        options: [auto, A3, INLA]
+        default: auto
+
+permissions: {}
+
+concurrency:
+  group: claude-scan
+
+jobs:
+  # Chỉ đọc: Claude không có quyền ghi repo hay issue, chỉ có tool đọc file.
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets
+        env:
+          HAS_CLAUDE: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 != '' || secrets.CLAUDE_OAUTH_TOKEN_INLA != '' }}
+        run: '[ "$HAS_CLAUDE" = true ] || { echo "::error::Thiếu cả secret CLAUDE_OAUTH_TOKEN_A3 và CLAUDE_OAUTH_TOKEN_INLA"; exit 1; }'
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+      # Token GitHub chỉ để script đọc danh sách issue; bước Claude chạy không nhận token này.
+      - name: Build prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOPE: ${{ inputs.scope }}
+        run: node .github/scripts/ai-issues-cli.mjs scan-prompt .github/prompts/claude-scan.md "$RUNNER_TEMP/prompt.md"
+      - name: Scan
+        env:
+          CLAUDE_SCAN_MODEL: ${{ vars.CLAUDE_SCAN_MODEL }}
+          # Token A3 trước; A3 trống, hết hạn mức hoặc không hợp lệ thì chạy lại với INLA (.github/scripts/ai-claude.mjs).
+          CLAUDE_OAUTH_TOKEN_A3: ${{ secrets.CLAUDE_OAUTH_TOKEN_A3 }}
+          CLAUDE_OAUTH_TOKEN_INLA: ${{ secrets.CLAUDE_OAUTH_TOKEN_INLA }}
+          CLAUDE_TOKEN_CHOICE: ${{ inputs.claude_token }} # trống (lịch) = auto
+        run: |
+          node .github/scripts/ai-issues-cli.mjs run-claude-scan "$RUNNER_TEMP/prompt.md" \
+            .github/prompts/claude-scan.schema.json "$RUNNER_TEMP/findings.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings.json
+          if-no-files-found: error
+
+  create:
+    needs: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings
+      - name: Create issues (at most 20)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ai-issues-cli.mjs create-issues "$RUNNER_TEMP/findings/findings.json"

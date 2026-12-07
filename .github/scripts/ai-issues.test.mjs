@@ -18,27 +18,11 @@ const item = (n, extra = {}) => ({
 const rating = { severity: 'critical', likelihood: 'certain', effort: 'S', handoffReady: true };
 const accept = (number, extra = {}) => ({ number, verdict: 'accept', files: ['INLA-S/frontend/src/a.ts'], ...rating, ...extra });
 
-test('Cursor: result line is parsed; prose with brackets around a fence is tolerated; errors throw', () => {
-  const line = (result, is_error = false) => JSON.stringify({ type: 'result', is_error, result });
-  assert.deepEqual(lib.parseCursor(line('[]')), []);
+test('findings: a bare array or one in a fence among prose with brackets is parsed; errors throw', () => {
+  assert.deepEqual(lib.parseFindings('[]'), []);
   const text = 'Đã quét [51 file].\n```json\n' + JSON.stringify([item(1, { context: 'code: ```a[0]```' })]) + '\n```\nHết [xong].';
-  assert.equal(lib.parseCursor(`cảnh báo\n${line(text)}\n`).length, 1);
-  for (const bad of [line('Tôi không thể'), line('[]', true), '{}', '']) assert.throws(() => lib.parseCursor(bad));
-});
-
-test('Cursor: one more try after a failure, none for a bad key or model', () => {
-  const good = { ok: true, stdout: JSON.stringify({ is_error: false, result: '[]' }), text: '' };
-  for (const first of [{ ok: false, stdout: '', text: 'ECONNRESET' }, { ...good, stdout: 'xin lỗi' }]) {
-    const answers = [first, good];
-    const waits = [];
-    assert.deepEqual(lib.cursorScan(() => answers.shift(), (m) => waits.push(m)), []);
-    assert.deepEqual(waits, [3]);
-  }
-  for (const text of ['The provided API key is invalid.', 'Authentication required.', 'Cannot use this model: x.', 'You hit your usage limit']) {
-    let calls = 0;
-    assert.throws(() => lib.cursorScan(() => ((calls += 1), { ok: false, stdout: '', text }), () => {}), /Cursor lỗi/);
-    assert.equal(calls, 1, text);
-  }
+  assert.equal(lib.parseFindings(text).length, 1);
+  for (const bad of ['Tôi không thể', '{}', '', JSON.stringify([{ title: 'x' }])]) assert.throws(() => lib.parseFindings(bad));
 });
 
 test('at most 20 new issues, in order', () => {

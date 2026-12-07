@@ -40,36 +40,39 @@ function ensureLabels() {
 }
 
 const commands = {
-  // ---------------------------------------------------------------- Cursor
-  'cursor-prompt'(promptFile, outFile) {
-    const rows = issuesOf('state=all').map((i) => ({ number: i.number, state: i.state, title: i.title }));
+  // ---------------------------------------------------------------- Claude scan
+  // Bước 1 (có token GitHub): phạm vi hôm nay (hoặc SCOPE) + danh sách issue đã có -> prompt.
+  'scan-prompt'(promptFile, outFile) {
+    const existing = issuesOf('state=all').map((i) => `- #${i.number} [${i.state}] ${i.title}`).join('\n') || '(không có)';
     const manual = (process.env.SCOPE ?? '').trim();
     const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
     const scan = manual ? ctx.scanOfScope(manual, tracked) : ctx.scanOfDay(ctx.scanPlan(tracked));
     console.log(`Phạm vi: ${scan.title} — ${scan.files.length} file`);
-    mkdirSync('.ai-scan', { recursive: true });
-    writeFileSync('.ai-scan/issues.json', JSON.stringify(rows, null, 1));
-    writeFileSync(outFile, `${readFileSync(promptFile, 'utf8')}\n${ctx.scopeText(scan)}`);
+    writeFileSync(
+      outFile,
+      `${readFileSync(promptFile, 'utf8')}\n${ctx.scopeText(scan)}\n## Issue đã có (mở và đóng): không báo lại\n\n${lib.neutralizeMentions(existing)}\n`,
+    );
   },
 
-  'run-cursor'(promptFile, outFile) {
-    const model = (process.env.CURSOR_MODEL ?? '').trim();
-    const args = ['-p', '--mode', 'ask', '--trust', '--output-format', 'json', ...(model ? ['--model', model] : []), readFileSync(promptFile, 'utf8')];
-    const call = () => {
-      console.log(`Gọi Cursor (${model || 'model mặc định'})...`);
-      const run = spawnSync('agent', args, { ...opts, stdio: ['ignore', 'pipe', 'pipe'], timeout: 40 * 60 * 1000, killSignal: 'SIGKILL' });
-      if (run.error && run.error.code !== 'ETIMEDOUT') throw run.error;
-      return { ok: run.status === 0, stdout: run.stdout ?? '', text: `${run.error?.code ?? ''}\n${run.stdout ?? ''}\n${run.stderr ?? ''}` };
-    };
-    const pause = (minutes, reason) => {
-      console.log(`::warning::Cursor chưa được, thử lại sau ${minutes} phút. ${reason.replace(/\s+/g, ' ').slice(-500)}`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, minutes * 60 * 1000);
-    };
-    const items = lib.cursorScan(call, pause);
+  // Bước 2 (không có token GitHub): Claude chỉ có Read/Glob/Grep, trả findings theo JSON schema.
+  'run-claude-scan'(promptFile, schemaFile, outFile) {
+    delete process.env.GH_TOKEN;
+    delete process.env.GITHUB_TOKEN;
+    // Model: biến CLAUDE_SCAN_MODEL; trống = model mặc định của Claude Code CLI.
+    const model = (process.env.CLAUDE_SCAN_MODEL ?? '').trim();
+    const args = [
+      '-p', ...(model ? ['--model', model] : []), '--output-format', 'json', '--json-schema', JSON.stringify(json(schemaFile)),
+      '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep', '--strict-mcp-config', '--setting-sources', 'user',
+    ];
+    console.log(`Gọi Claude (${model || 'model mặc định của CLI'})...`);
+    const run = runClaude(args, { ...opts, input: readFileSync(promptFile, 'utf8'), timeout: 40 * 60 * 1000 });
+    if (run.error) throw run.error;
+    if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
+    const items = lib.parseScanEnvelope(run.stdout);
     const { kept, dropped } = lib.withEvidence(items);
     for (const d of dropped) console.log(`::warning::Loại "${d.title}": ${d.problem}`);
     writeFileSync(outFile, JSON.stringify(kept));
-    console.log(`Cursor trả về ${items.length} mục, giữ ${kept.length}.`);
+    console.log(`Claude trả về ${items.length} mục, giữ ${kept.length}.`);
   },
 
   // ---------------------------------------------------------------- Claude UX scan

@@ -40,7 +40,7 @@ Nạp file này khi review/sửa `.cursor/rules/*.mdc` hoặc `.cursor/skills/**
 | Customer | `INLA-S/backend/customer/` | `customer.mdc` | `backend/customer/**` | Tôi là agent của backend customer, tôi không thể chỉnh sửa file nằm ngoài scope! |
 | Quotation | `INLA-S/backend/quotation/` | `quotation.mdc` | `backend/quotation/**` | Tôi là agent của backend quotation, tôi không thể chỉnh sửa file nằm ngoài scope! |
 | S3 | `INLA-S/backend/s3/` | `s3.mdc` | `backend/s3/**` | Tôi là agent của backend s3, tôi không thể chỉnh sửa file nằm ngoài scope! |
-| Frontend | `INLA-S/frontend/` | `rules/00-frontend-scope.mdc`, `01-implement-plan-gate.mdc`, `frontend-specialist.mdc`, `bm02-editor-regression-gate.mdc`, `ux-review.mdc` (tiêu chí UX, `alwaysApply: false`; Cursor scan, Claude triage và Claude UX Scan trong `.github/` chèn rule này) | `frontend/**` | Tôi là agent của frontend, tôi không thể chỉnh sửa file nằm ngoài scope! |
+| Frontend | `INLA-S/frontend/` | `rules/00-frontend-scope.mdc`, `01-implement-plan-gate.mdc`, `frontend-specialist.mdc`, `bm02-editor-regression-gate.mdc`, `ux-review.mdc` (tiêu chí UX, `alwaysApply: false`; Claude Scan Issues, Claude triage và Claude UX Scan trong `.github/` dùng rule này) | `frontend/**` | Tôi là agent của frontend, tôi không thể chỉnh sửa file nằm ngoài scope! |
 | Terraform | `INLA-S/terraform/` | `terraform.mdc` | `terraform/**` | Tôi là agent của terraform, tôi không thể chỉnh sửa file nằm ngoài scope! |
 | (chỉ khi workspace = `INLA/`) | `INLA/` | `confirm-before-act.mdc` | — | — |
 
