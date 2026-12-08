@@ -11,6 +11,7 @@ export {
   emptyLineItemDraft,
   flattenQuotationLineItem,
   formatLineDimensions,
+  formatLineOuterDimensions,
   formatLineItemsSummary,
   isNestedQuotationLineItem,
   lineItemDraftFromApi,

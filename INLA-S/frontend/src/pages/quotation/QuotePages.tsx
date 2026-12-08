@@ -114,7 +114,7 @@ import {
   validateRndLines,
 } from "../../lib/qaRndLineData";
 import { QaRndExpandableTableShell, type QaRndSummaryColumn } from "./QaRndExpandableTableShell";
-import { formatLineDimensions } from "../../lib/lineItems";
+import { formatLineOuterDimensions } from "../../lib/lineItems";
 import {
   executorCompleteErrors,
   executorHeaderFromSaved,
@@ -2251,7 +2251,8 @@ function QuoteConsolidationPageBody() {
     { key: "name", header: "Tên SP", cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
     { key: "customer", header: "Khách hàng", cell: () => <span className="text-[var(--color-text-muted)]">{customerName}</span> },
     { key: "flute", header: "Sóng", cell: (line) => line.fluteType?.trim() || "—" },
-    { key: "dims", header: "D×R×C (mm)", cell: (line) => formatLineDimensions(line) },
+    // Tab Tổng hợp chỉ hiện kích thước phủ bì.
+    { key: "dims", header: "D×R×C phủ bì (mm)", cell: (line) => <span data-testid={`executor-outer-dims-${line.lineNumber}`}>{formatLineOuterDimensions(line)}</span> },
     { key: "qty", header: "Qty", cell: (line) => (line.quantity != null ? line.quantity.toLocaleString("vi-VN") : "—") },
     {
       key: "plateCost",
@@ -2299,7 +2300,7 @@ function QuoteConsolidationPageBody() {
 
   return (
     <Card>
-      <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá (PRICE-FORMAT)</h2>
+      <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá</h2>
       {error ? (
         <Notice tone="error" testId="executor-error-banner">
           {error}

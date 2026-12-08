@@ -4,6 +4,7 @@ import { formatLineDimensions as lineContextFormat } from "../pages/quotation/li
 import { mapQuotationLineItemSalesFromApi } from "./quotationMappers";
 import {
   formatLineDimensions,
+  formatLineOuterDimensions,
   formatLineItemsSummary,
   bm02LineItemFromApi,
   bm02ViewLayerCount,
@@ -461,5 +462,17 @@ describe("FGCODE đã bỏ (062): không gửi fgCode", () => {
     expect(draft).not.toHaveProperty("fgCode");
     const [submit] = lineItemsToInput([row]);
     expect(submit).not.toHaveProperty("fgCode");
+  });
+});
+
+describe("formatLineOuterDimensions (tab Tổng hợp)", () => {
+  const base = { lineNumber: 1 } as LineItemFlatView;
+  it("chỉ phủ bì, bỏ lọt lòng", () => {
+    expect(
+      formatLineOuterDimensions({ ...base, innerLengthMm: 417, innerWidthMm: 310, innerHeightMm: 277, outerLengthMm: 421, outerWidthMm: 314, outerHeightMm: 281 }),
+    ).toBe("421×314×281");
+  });
+  it("chưa có phủ bì → «—» (dù có lọt lòng)", () => {
+    expect(formatLineOuterDimensions({ ...base, innerLengthMm: 417, innerWidthMm: 310, innerHeightMm: 277 })).toBe("—");
   });
 });

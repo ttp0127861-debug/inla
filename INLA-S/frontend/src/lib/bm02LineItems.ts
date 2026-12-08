@@ -921,6 +921,11 @@ export function formatLineDimensions(item: LineItemFlatView): string {
   return parts.length ? parts.join(" · ") : "—";
 }
 
+/** Chỉ kích thước phủ bì (D×R×C), không kèm lọt lòng; chưa nhập → «—». Dùng ở tab Tổng hợp (QUO-08). */
+export function formatLineOuterDimensions(item: LineItemFlatView): string {
+  return lineDimensionParts(item).outer ?? "—";
+}
+
 export function formatLineItemsSummary(items: LineItemFlatView[]): string {
   if (!items.length) return "—";
   return items

@@ -477,3 +477,27 @@ describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
     expect(screen.queryByTestId("executor-unreject-2")).toBeNull();
   });
 });
+
+describe("QUO-08 tiêu đề và kích thước trên hàng SKU", () => {
+  afterEach(cleanup);
+
+  it("tiêu đề «Tổng hợp Thông tin & Đơn giá», không còn «(PRICE-FORMAT)»", () => {
+    state.groups = ["EXECUTOR"];
+    state.detail = landingDetail();
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Tổng hợp Thông tin & Đơn giá" })).toBeInTheDocument();
+    expect(screen.queryByText(/PRICE-FORMAT/)).toBeNull();
+  });
+
+  it("cột kích thước chỉ hiện phủ bì, không hiện lọt lòng", () => {
+    state.groups = ["EXECUTOR"];
+    const d = landingDetail();
+    Object.assign(d.lineItems![0]!, { innerLengthMm: 417, innerWidthMm: 310, innerHeightMm: 277, outerLengthMm: 421, outerWidthMm: 314, outerHeightMm: 281 });
+    state.detail = d;
+    renderPage();
+    expect(screen.getByRole("columnheader", { name: "D×R×C phủ bì (mm)" })).toBeInTheDocument();
+    expect(screen.getByTestId("executor-outer-dims-1")).toHaveTextContent(/^421×314×281$/);
+    expect(screen.queryByText(/417×310×277/)).toBeNull();
+    expect(screen.getByTestId("executor-outer-dims-2")).toHaveTextContent("—");
+  });
+});

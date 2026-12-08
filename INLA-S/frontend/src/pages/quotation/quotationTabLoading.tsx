@@ -46,7 +46,7 @@ export function QuoteQaTabLoading() {
 export function QuoteConsolidationTabLoading() {
   return (
     <Card aria-busy aria-label="Đang tải tab Tổng hợp">
-      <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá (PRICE-FORMAT)</h2>
+      <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá</h2>
       <PriceFormatTableLoading />
       <LoadingStack className="mt-4 form-grid form-grid--2">
         <ViewOnlyFieldValueLoading label="Thuế VAT (%)" iconKind="number" />
