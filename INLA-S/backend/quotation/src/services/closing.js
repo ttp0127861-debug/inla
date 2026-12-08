@@ -7,7 +7,7 @@ const { loadQuotationLanding } = require("./quotationLanding");
 const { quotationCode } = require("../lib/quotationKey");
 
 /**
- * QUO-13 — Sales chốt kết quả (`POST /quotations/{code}/close`, migration `058`, user decision 2026-12-08).
+ * QUO-13 — Sales chốt kết quả (`POST /quotations/{code}/close`, migration `059`, user decision 2026-12-08).
  * Sau khi EXECUTOR Hoàn thành, báo giá `approved` / `rejected` về Sales chủ kèm task `sales_closing`.
  * - approved: mỗi SKU có giá (EXECUTOR không từ chối) chốt won (giá bán thực tế > 0) hoặc lost (lý do ≤ 4000);
  *   ≥ 1 SKU won → `business_outcome = won`, còn lại `lost`.

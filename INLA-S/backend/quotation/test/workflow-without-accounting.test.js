@@ -159,7 +159,8 @@ test("executor Hoàn thành không kiểm file và không đọc giá trị cu�
 test("R&D hoàn thành mở task executor ở in_progress, SLA và giờ bắt đầu cùng lúc vào bước", async () => {
   const src = require("node:fs").readFileSync(require.resolve("../src/services/tasks"), "utf8");
   assert.match(src, /nextTaskCte\("executor_consolidation", 3, 5\)/);
-  assert.match(src, /IN_PROGRESS_ON_ENTRY = new Set\(\["executor_consolidation", "sales_closing"\]\)/);
+  assert.match(src, /IN_PROGRESS_ON_ENTRY = new Set\(\["executor_consolidation"\]\)/);
+  assert.match(src, /salesClosingTaskCte\(4, 8\)/);
 });
 
 test("phần chung EXECUTOR: VAT, điều khoản, điều kiện giao, ghi chú; không còn giá trị cuối", () => {

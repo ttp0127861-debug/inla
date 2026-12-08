@@ -1,5 +1,5 @@
 -- Up Migration
--- Sales chốt kết quả báo giá (QUO-13, user decision 2026-12-08). Cần `057` đã commit.
+-- Sales chốt kết quả báo giá (QUO-13, user decision 2026-12-08). Cần `058` đã commit.
 -- 1. Kết quả theo SKU trên `quotation_line_execution` (một dòng mỗi SKU, đã có audit trigger):
 --    `sales_won` NULL = chưa chốt; true = won kèm giá bán thực tế > 0; false = lost kèm lý do (≤ 4000 ký tự, app kiểm).
 --    SKU bị EXECUTOR từ chối không có kết quả (để NULL).
@@ -55,7 +55,7 @@ INSERT INTO public.quotation_workflow_events (
 )
 SELECT quotation_code, current_cycle_id, 'approved'::public.workflow_status_enum,
   'closed'::public.workflow_status_enum, 'close'::public.workflow_action_type_enum,
-  'Migration 058: kết quả đã có trước bước Sales chốt kết quả'
+  'Migration 059: kết quả đã có trước bước Sales chốt kết quả'
 FROM moved;
 
 -- Báo giá approved chưa có kết quả và rejected → task Sales chốt kết quả.
@@ -77,6 +77,6 @@ ON CONFLICT (cycle_id, task_type) DO NOTHING;
 
 DO $$
 BEGIN
-  RAISE EXCEPTION '058_sales_closing is forward-only';
+  RAISE EXCEPTION '059_sales_closing is forward-only';
 END
 $$;

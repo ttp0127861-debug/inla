@@ -63,7 +63,7 @@ EXECUTOR
 Sales chốt kết quả (QUO-13)
 SALES_CLOSING
 24 giờ nếu APPROVED, 2 giờ nếu REJECTED
-24 giờ nếu APPROVED, 2 giờ nếu REJECTED
+24 giờ nếu APPROVED, 2 giờ nếu REJECTED (cố định, không thuộc cấu hình SLA của Admin)
 Sales Owner
 
 ID
@@ -318,7 +318,7 @@ Quy tắc
 Task Type
 Enum/RO
 Có
-Một trong 6 công đoạn.
+Một trong 2 công đoạn: QA_RND_REVIEW, EXECUTOR_CONSOLIDATION (2026-12-08).
 New Duration Hours
 Decimal
 Có
@@ -330,11 +330,11 @@ Có
 Warning Threshold
 Percentage
 Có
-Mặc định/fixed 50%; nếu editable phải > 0 và < 100.
+Cố định 50%, không chỉnh (chốt 2026-12-08).
 Effective From
-DateTime/System
+DateTime/Admin chọn
 Có
-Áp dụng task tạo sau thời điểm hiệu lực.
+Áp dụng task tạo sau thời điểm hiệu lực. Admin chọn «ngay khi lưu» hoặc một thời điểm tương lai (tối đa 1 năm); mỗi lần lưu là một phiên bản mới, task dùng phiên bản hiệu lực mới nhất tại lúc tạo (2026-12-08).
 Updated By/At
 Audit/RO
 Có
@@ -353,7 +353,7 @@ Chỉ Admin được sửa cấu hình SLA.
 MUST
 Role khác read-only nếu hiển thị.
 ADM-002
-Cấu hình phải có đủ New và Re-submit cho cả 6 task type.
+Cấu hình phải có đủ New và Re-submit cho cả 2 task type (QA_RND_REVIEW, EXECUTOR_CONSOLIDATION).
 MUST
 Không cho lưu thiếu.
 ADM-003

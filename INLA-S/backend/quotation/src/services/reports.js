@@ -108,7 +108,7 @@ async function getBusinessReport(event, filters) {
   );
   const won = byOutcome.won || 0;
   const lost = byOutcome.lost || 0;
-  // QUO-13 (`058`): kết quả chỉ có khi Sales chốt báo giá approved (closed + won/lost); không còn sent_to_customer.
+  // QUO-13 (`059`): kết quả chỉ có khi Sales chốt báo giá approved (closed + won/lost); không còn sent_to_customer.
   const sent = won + lost;
 
   /**

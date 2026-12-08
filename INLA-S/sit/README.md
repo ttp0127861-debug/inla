@@ -20,12 +20,13 @@ cd INLA-S/sit
 npm ci
 npx playwright install chromium
 export SIT_USER_PWD='<mật khẩu dùng chung>'   # PowerShell: $env:SIT_USER_PWD = '...'
-npx playwright test                 # tất cả các bộ (draft, sale-submit, qa, rnd, executor, ux)
+npx playwright test                 # tất cả các bộ (draft, sale-submit, qa, rnd, executor, sla, ux)
 npx playwright test --project draft        # chỉ Lưu nháp
 npx playwright test --project sale-submit  # chỉ sale-submit
 npx playwright test --project qa           # chỉ QA lưu tiêu chuẩn kỹ thuật
 npx playwright test --project rnd          # chỉ R&D (dữ liệu theo SKU, tệp R&D, Hoàn thành)
 npx playwright test --project executor     # chỉ EXECUTOR (đơn giá theo SKU, từ chối SKU, Hoàn thành)
+npx playwright test --project sla          # chỉ cấu hình SLA của Admin (đổi rồi khôi phục cấu hình SLA của dev)
 npx playwright test --grep "A2|F1"  # một số case
 npx playwright test --grep @role    # ma trận quyền theo role
 npx playwright test --grep-invert @gap  # bỏ case đang chờ sửa lệch rule/đặc tả
@@ -33,7 +34,7 @@ npx playwright show-report          # xem báo cáo HTML
 npm run ux                          # chụp màn hình cho Claude UX Scan, ra ux-shots/
 ```
 
-`npm test` chạy năm bộ SIT (draft, sale-submit, qa, rnd, executor). `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
+`npm test` chạy sáu bộ SIT (draft, sale-submit, qa, rnd, executor, sla). `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
 
 Biến môi trường (đều tùy chọn):
 
@@ -61,7 +62,7 @@ Project `ux` (`tests/ux/capture.spec.ts`) không kiểm đúng sai mà chụp c�
 
 ## Chạy trên GitHub Actions
 
-Workflow **SIT** (`.github/workflows/sit.yml`) chạy theo lịch mỗi tuần (02:17 sáng thứ 6 giờ Việt Nam, cả ba bộ draft, sale-submit, qa, không bỏ `@gap`) hoặc chạy tay (Run workflow). Khi chạy tay, chọn bộ test bằng ô tick `suite_draft`, `suite_sale_submit` và `suite_qa` (mọi ô mặc định tắt); tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
+Workflow **SIT** (`.github/workflows/sit.yml`) chạy theo lịch mỗi tuần (02:17 sáng thứ 6 giờ Việt Nam, cả sáu bộ draft, sale-submit, qa, rnd, executor, sla, không bỏ `@gap`) hoặc chạy tay (Run workflow). Khi chạy tay, chọn bộ test bằng ô tick `suite_draft`, `suite_sale_submit`, `suite_qa`, `suite_rnd`, `suite_executor`, `suite_sla` (mọi ô mặc định tắt); tick nhiều ô để chạy nhiều bộ, không tick ô nào thì workflow báo lỗi.
 
 - Secret `SIT_USER_PWD`: mật khẩu dùng chung của các tài khoản `test.*`.
 - Input: `base_url`, `grep` (regex tên test), `grep_invert` (vd. `@gap`), `customer_query`.
@@ -244,3 +245,20 @@ EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàn
 | EXEC-C | Lưu: sai tập dòng / kiểu / độ dài → 400, không ghi gì; đúng biên 4000 / 500 ký tự lưu được; giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500 vẫn lưu được |
 | EXEC-D | Hoàn thành: sai luật → 400 liệt kê mọi lỗi, không đổi trạng thái; 1 giá + 2 từ chối → `approved` (`not_updated`, sự kiện `approve`, mở task `sales_closing` 24h); mọi SKU từ chối → `rejected` (ghi chú = lý do SKU đầu, task `sales_closing` 2h); Hoàn thành lần 2 / Lưu sau Hoàn thành → 409 |
 | EXEC-E | Form UI: mở dòng mới GET dòng đó, chi phí R&D hiển thị; Lưu chỉ bật khi dirty, giá 0 lưu được, một PUT (dòng sửa `true`, dòng khác `false`); Từ chối → Hoàn thành tắt + gợi ý, Bỏ từ chối, nhập lý do → Hoàn thành → `approved`; role khác chỉ đọc; báo cáo không còn «Tổng giá trị Won» |
+
+## sla: cấu hình SLA của Admin (ADM-06..08)
+
+ADMIN xem, lưu và xem lịch sử cấu hình SLA qua `/sla-configurations` (`GET`, `POST`, `GET …/history`). Mỗi lần lưu là một phiên bản có thời điểm hiệu lực; task tạo sau hiệu lực dùng giá trị mới, task đã tạo giữ bản chụp. Kiểm qua API đọc, không truy vấn DB.
+
+- Bộ này **đổi cấu hình SLA dùng chung của dev**: đọc giá trị gốc khi bắt đầu, khôi phục ngay trong case đổi giá trị (SLA-A4) và kiểm lại trong `afterAll`. Phiên bản «đã lên lịch» (SLA-A6) dùng đúng giá trị gốc, hiệu lực sau 30 giây, nên khi tới hạn không đổi gì. SIT chạy một worker nên không có case nào của bộ khác tạo task trong lúc giá trị đang đổi.
+- Mỗi lần chạy để lại 2 báo giá cancelled và khoảng 4 phiên bản cấu hình (bảng phiên bản là lịch sử, INSERT-only).
+- Một số case bộ khác (SS-C3, `expectSubmitted`) kỳ vọng task `qa_rnd_review` 5 giờ: đúng khi cấu hình dev giữ 5 giờ luồng Mới.
+
+| Case | Nội dung |
+|---|---|
+| SLA-A1 | Role khác ADMIN (`@role`): xem / lưu / lịch sử → 403; không token → 401; không phiên bản nào được ghi |
+| SLA-A2 | ADMIN xem: đúng 2 công đoạn (`qa_rnd_review`, `executor_consolidation`), ngưỡng 50%, giờ > 0 |
+| SLA-A3 | Dữ liệu sai → 400 (công đoạn đã bỏ / trống, thiếu giờ, giờ 0 / âm / chuỗi / 3 chữ số thập phân / quá 8760, hiệu lực ở quá khứ / quá 1 năm / không có múi giờ); cấu hình không đổi |
+| SLA-A4 | Lưu giá trị mới hiệu lực ngay → báo giá gửi sau có task dùng giờ mới (deadline = bắt đầu + giờ); báo giá gửi trước giữ giờ cũ; lịch sử: phiên bản mới `active`, người lưu = ADMIN, giá trị trước = giá trị gốc; khôi phục |
+| SLA-A5 | UI: `/admin/sla` có 2 dòng (không còn công đoạn «Tiếp nhận»), Sửa điền sẵn giá trị, Lưu → `POST` 201 đúng body, về bảng; Lịch sử hiện người lưu và «Đang áp dụng» |
+| SLA-A6 | Lên lịch sau 30 giây: phiên bản nằm ở `scheduled`, phiên bản đang dùng chưa đổi, lịch sử `state = scheduled` |

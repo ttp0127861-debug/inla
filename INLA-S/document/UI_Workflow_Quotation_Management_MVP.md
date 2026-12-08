@@ -446,11 +446,11 @@ Phản hồi hệ thống
 1
 Sidebar Quản trị
 Mở “Cấu hình SLA”.
-Hiển thị 6 công đoạn, New và Re-submit.
+Hiển thị 2 công đoạn (QA / R&D đánh giá, Tổng hợp báo giá), New và Re-submit.
 Config list/form.
 2
 Form cấu hình
-Sửa số giờ > 0; warning threshold 50% cố định hoặc editable nếu chốt.
+Sửa số giờ > 0 và chọn thời điểm hiệu lực (ngay hoặc tương lai); ngưỡng cảnh báo cố định 50%.
 Validate giá trị và completeness.
 Review.
 3

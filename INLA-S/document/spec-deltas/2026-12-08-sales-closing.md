@@ -3,7 +3,7 @@
 | | |
 |--|--|
 | **Ngày** | 2026-12-08 |
-| **Phạm vi** | Workflow sau EXECUTOR Hoàn thành, task và SLA Sales, tab «Kết quả» (QUO-13), API, báo cáo kinh doanh, migration `057`/`058` |
+| **Phạm vi** | Workflow sau EXECUTOR Hoàn thành, task và SLA Sales, tab «Kết quả» (QUO-13), API, báo cáo kinh doanh, migration `058`/`059` |
 | **Thay** | Cập nhật outcome riêng (`PATCH /quotations/{code}/business-outcome`, `sent_to_customer`) và câu «EXECUTOR Hoàn thành kết thúc chu kỳ» trong [2026-12-08 executor-consolidation](2026-12-08-executor-consolidation.md) |
 
 ## 1. Workflow
@@ -16,7 +16,7 @@ draft → qa_rnd_review → executor_consolidation → approved / rejected → c
 - `closed` (nhãn «Đã kết thúc») là trạng thái kết thúc mới. Admin vẫn hủy được báo giá chưa kết thúc như trước.
 - Task `sales_closing` chỉ hoàn thành qua chốt kết quả; Start / Complete task trả 409.
 
-## 2. SLA
+## 2. SLA (cố định, không thuộc cấu hình SLA của Admin)
 
 | Trạng thái khi EXECUTOR Hoàn thành | SLA task `sales_closing` (mới và re-submit) |
 |--|--|
@@ -49,14 +49,14 @@ draft → qa_rnd_review → executor_consolidation → approved / rejected → c
   - `rejected`: body rỗng (`lineItems` rỗng hoặc không gửi).
   - Lỗi luật trả 400, mỗi lỗi một dòng «Dòng n — …». Không đúng trạng thái hoặc task không mở trả 409.
 - Landing `GET /quotations/{code}`: mỗi SKU có `closingData` (đơn giá, từ chối, won, giá bán thực tế, lý do lost).
-- DB: `quotation_line_execution.sales_won`, `sales_actual_unit_price`, `sales_lost_reason` (`058`); enum `closed`, `sales_closing`, `close` (`057`).
+- DB: `quotation_line_execution.sales_won`, `sales_actual_unit_price`, `sales_lost_reason` (`059`); enum `closed`, `sales_closing`, `close` (`058`).
 - `sent_to_customer` giữ trong enum nhưng bị cấm bằng CHECK; dữ liệu cũ đổi về `not_updated`.
 
 ## 7. Báo cáo kinh doanh
 
 - Chỉ đếm báo giá `closed` có kết quả `won` / `lost`. Bỏ «Đã gửi».
 
-## 8. Dữ liệu cũ (migration `058`)
+## 8. Dữ liệu cũ (migration `059`)
 
 - `approved` đã có `won` / `lost` → `closed` (sự kiện `close`).
 - `approved` chưa có kết quả và `rejected` → mở task `sales_closing` `in_progress`, SLA tính từ lúc migrate.

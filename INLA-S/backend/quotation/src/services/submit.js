@@ -3,7 +3,7 @@ const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { validateSubmitCustomerContact, hasActiveSalesRelation, customerNotAssigned } = require("./references");
 const { fetchLineItemRows, validateLineItemsForSubmit } = require("./lineItems");
-const { slaHoursForTask, SUBMIT_TASK_TYPES } = require("./sla");
+const { SUBMIT_TASK_TYPES, slaSourceSql, slaColumnsSql } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
 const { captureHeaderSnapshotsTxn, captureUsername } = require("./headerSnapshots");
@@ -75,18 +75,17 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
       captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy, "qa_rnd_review"),
     ];
     for (const taskType of SUBMIT_TASK_TYPES) {
-      const hours = slaHoursForTask(taskType, cycleRow.cycle_type);
+      // SLA theo phiên bản cấu hình đang hiệu lực (`057`); thiếu cấu hình → DB lỗi, cả submit rollback.
       stmts.push(
         txn.query(
           `INSERT INTO quotation_tasks (
-             quotation_code, cycle_id, task_type, task_status, sla_duration_hours,
-             started_at, sla_started_at, sla_deadline_at
-           ) VALUES (
-             $1, $2, $3::task_type_enum, 'in_progress', $4, now(), now(),
-             now() + ($4::numeric * interval '1 hour')
+             quotation_code, cycle_id, task_type, task_status, started_at,
+             sla_duration_hours, sla_configuration_id, sla_started_at, sla_deadline_at
            )
+           SELECT $1, $2, $3::task_type_enum, 'in_progress', now(), ${slaColumnsSql()}
+           FROM ${slaSourceSql("$3", "$4")}
            ON CONFLICT (cycle_id, task_type) DO NOTHING`,
-          [qc, row.current_cycle_id, taskType, hours]
+          [qc, row.current_cycle_id, taskType, cycleRow.cycle_type]
         )
       );
     }

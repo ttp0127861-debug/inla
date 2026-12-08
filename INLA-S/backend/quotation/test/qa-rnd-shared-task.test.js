@@ -47,7 +47,7 @@ Module.prototype.require = function patched(id) {
   return original.apply(this, arguments);
 };
 
-const { SUBMIT_TASK_TYPES, slaHoursForTask, TASK_TYPES: SLA_TASK_TYPES } = require("../src/services/sla");
+const { SUBMIT_TASK_TYPES, TASK_TYPES: SLA_TASK_TYPES } = require("../src/services/sla");
 const { completeTask } = require("../src/services/tasks");
 const { assertRolePayloadEditable } = require("../src/services/rolePayloadGate");
 const { inboxTaskTypes } = require("../src/services/taskInbox");
@@ -66,10 +66,8 @@ const row = (status) => ({
   cycle_type: "new",
 });
 
-test("submit creates one shared task: 5h on a new cycle, 2h on resubmit", () => {
+test("submit creates one shared task (SLA hours come from sla_configurations, 057)", () => {
   assert.deepEqual(SUBMIT_TASK_TYPES, ["qa_rnd_review"]);
-  assert.equal(slaHoursForTask("qa_rnd_review", "new"), 5);
-  assert.equal(slaHoursForTask("qa_rnd_review", "re_submit"), 2);
   assert.deepEqual(taskTypesForStatus("qa_rnd_review"), ["qa_rnd_review"]);
   for (const old of ["qa_review", "rnd_review"]) {
     assert.equal(SLA_TASK_TYPES.includes(old), false);

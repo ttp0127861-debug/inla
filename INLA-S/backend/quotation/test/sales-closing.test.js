@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("module");
 
-/* QUO-13 — Sales chốt kết quả (`POST /quotations/{code}/close`, `058`). DB giả: ghi lại câu lệnh, không chạy SQL. */
+/* QUO-13 — Sales chốt kết quả (`POST /quotations/{code}/close`, `059`). DB giả: ghi lại câu lệnh, không chạy SQL. */
 const state = { lines: [], task: null, statements: [], closedRows: [{ quotation_code: "QUO-261201-963-01" }], queries: [] };
 const inlaDb = {
   async query(sql) {
@@ -65,7 +65,8 @@ const message = (res) => JSON.parse(res.body).error.message;
 test("SLA task Sales chốt: approved 24 giờ, rejected 2 giờ; sales_closing là task type", () => {
   assert.equal(salesClosingHours("approved"), 24);
   assert.equal(salesClosingHours("rejected"), 2);
-  assert.ok(TASK_TYPES.includes("sales_closing"));
+  // SLA cố định, không thuộc cấu hình Admin (`sla_configurations` chỉ có 2 loại task).
+  assert.ok(!TASK_TYPES.includes("sales_closing"));
 });
 
 test("hộp việc: SALES thấy sales_closing; ADMIN thấy mọi task; approved/rejected là trạng thái có việc", () => {

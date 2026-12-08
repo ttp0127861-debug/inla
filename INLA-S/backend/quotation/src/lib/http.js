@@ -38,6 +38,10 @@ function mapError(error) {
   if (error.code === "23514" || error.code === "23502") {
     return fail(400, "VALIDATION_ERROR", "Quotation data violates a database constraint.");
   }
+  // Không có phiên bản cấu hình SLA hiệu lực khi tạo task (`057` `sla_task_hours`, SLA §9.4).
+  if (error.code === "P0001" && String(error.message || "").startsWith("SLA_CONFIGURATION_MISSING")) {
+    return fail(409, "SLA_CONFIGURATION_MISSING", "Không thể tạo công việc vì cấu hình SLA chưa đầy đủ. Vui lòng liên hệ Quản trị viên.");
+  }
   if (error.code === "P0001") {
     return fail(400, "VALIDATION_ERROR", triggerMessage(error));
   }

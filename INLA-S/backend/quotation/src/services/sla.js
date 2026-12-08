@@ -1,29 +1,20 @@
 /**
- * SLA duration snapshot (hours, 24/7).
- * NEW: QA + R&D shared task 5h, consolidation 2h.
- * RE_SUBMIT: 2h each (RES-011 baseline).
- * QA and R&D share one task `qa_rnd_review` (migration 051); the admin SLA mock in
- * frontend AdminPages still shows the old QA 4h / R&D 5h rows. No director task (migration 055).
- * Sales closing: approved 24h, rejected 2h (`salesClosingHours`).
+ * SLA của task (giờ, 24/7). Số giờ không còn ghi cứng ở đây: Admin cấu hình theo phiên bản trong bảng
+ * `sla_configurations` (`057`, xem `slaConfig.js`). Khi tạo task, SQL gọi `public.sla_task_hours(task_type,
+ * cycle_type, now())` để lấy phiên bản đang hiệu lực, ngay trong transaction đổi trạng thái: thiếu cấu hình thì DB
+ * báo `SLA_CONFIGURATION_MISSING` và cả transition rollback (SLA §9.1).
+ * QA và R&D dùng chung task `qa_rnd_review` (`051`); không có task Giám đốc (`055`).
+ * Ngoại lệ: task Sales chốt kết quả `sales_closing` (QUO-13, `059`) có SLA cố định theo kết quả EXECUTOR,
+ * không nằm trong cấu hình Admin (`SALES_CLOSING_HOURS`).
  */
-const NEW_HOURS = {
-  qa_rnd_review: 5,
-  executor_consolidation: 2,
-};
-
-const RESUBMIT_HOURS = {
-  qa_rnd_review: 2,
-  executor_consolidation: 2,
-};
-
+/** Loại task Admin cấu hình SLA (`sla_configurations`). `sales_closing` không thuộc danh sách này. */
 const TASK_TYPES = [
   "qa_rnd_review",
   "executor_consolidation",
-  "sales_closing",
 ];
 
 /**
- * Task Sales chốt kết quả (`sales_closing`, QUO-13, `058`): mở khi EXECUTOR Hoàn thành; SLA theo kết quả của
+ * Task Sales chốt kết quả (`sales_closing`, QUO-13, `059`): mở khi EXECUTOR Hoàn thành; SLA theo kết quả của
  * EXECUTOR (user 2026-12-08): approved 24 giờ, rejected 2 giờ. Như nhau cho chu kỳ mới và gửi lại.
  */
 const SALES_CLOSING_HOURS = {
@@ -38,10 +29,8 @@ function salesClosingHours(workflowStatus) {
 /** Created `in_progress` when Sales submits; task and SLA clock start at submit time. */
 const SUBMIT_TASK_TYPES = ["qa_rnd_review"];
 
-function slaHoursForTask(taskType, cycleType) {
-  const table = cycleType === "re_submit" ? RESUBMIT_HOURS : NEW_HOURS;
-  return table[taskType] ?? 2;
-}
+/** Ngưỡng «Gần đến hạn» cố định 50% thời lượng (CFG-004, ADM-008). */
+const WARNING_THRESHOLD_PERCENT = 50;
 
 function computeSlaAlertState(startedAt, deadlineAt, completedAt, now = new Date()) {
   if (completedAt) return "normal";
@@ -53,17 +42,31 @@ function computeSlaAlertState(startedAt, deadlineAt, completedAt, now = new Date
   const total = deadline - start;
   if (total <= 0) return "normal";
   const elapsed = nowMs - start;
-  if (elapsed >= total * 0.5) return "warning";
+  if (elapsed >= total * (WARNING_THRESHOLD_PERCENT / 100)) return "warning";
   return "normal";
 }
 
+/**
+ * Nguồn SLA cho INSERT task: `public.sla_task_hours(...) sla` (một dòng: `configuration_id`, `duration_hours`).
+ * `taskTypeSql` / `cycleTypeSql` là biểu thức SQL (tham số `$n` hoặc literal đã kiểm). Dùng sau `FROM` hoặc
+ * `CROSS JOIN LATERAL`.
+ */
+function slaSourceSql(taskTypeSql, cycleTypeSql, alias = "sla") {
+  return `public.sla_task_hours(${taskTypeSql}::task_type_enum, ${cycleTypeSql}::cycle_type_enum, now()) ${alias}`;
+}
+
+/** Giá trị cho các cột `sla_duration_hours, sla_configuration_id, sla_started_at, sla_deadline_at` (theo thứ tự). */
+function slaColumnsSql(alias = "sla") {
+  return `${alias}.duration_hours, ${alias}.configuration_id, now(), now() + (${alias}.duration_hours * interval '1 hour')`;
+}
+
 module.exports = {
-  slaHoursForTask,
   salesClosingHours,
   SALES_CLOSING_HOURS,
   TASK_TYPES,
   SUBMIT_TASK_TYPES,
+  WARNING_THRESHOLD_PERCENT,
   computeSlaAlertState,
-  NEW_HOURS,
-  RESUBMIT_HOURS,
+  slaSourceSql,
+  slaColumnsSql,
 };

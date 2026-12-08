@@ -21,7 +21,7 @@ export type WorkflowStatus =
   | "rejected"
   | "closed";
 
-/** QUO-13 (`058`): `won` / `lost` khi Sales chốt báo giá approved; không còn `sent_to_customer`. */
+/** QUO-13 (`059`): `won` / `lost` khi Sales chốt báo giá approved; không còn `sent_to_customer`. */
 export type BusinessOutcome = "not_updated" | "won" | "lost";
 export type CycleType = "new" | "re_submit";
 export type DimensionType = "inner" | "outer";
@@ -445,7 +445,7 @@ export type QuotationLineItemSummary = {
   closingData?: LineClosingData | null;
 };
 
-/** `QuotationLineItemSummary.closingData` (`058`). `won` null = Sales chưa chốt hoặc SKU bị EXECUTOR từ chối. */
+/** `QuotationLineItemSummary.closingData` (`059`). `won` null = Sales chưa chốt hoặc SKU bị EXECUTOR từ chối. */
 export type LineClosingData = {
   unitPrice: number | null;
   executorRejected: boolean;

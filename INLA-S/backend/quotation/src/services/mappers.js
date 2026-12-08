@@ -140,7 +140,7 @@ function mapLineItemSummaryRow(row) {
 }
 
 /**
- * QUO-13 (`058`): kết quả EXECUTOR + Sales chốt của một SKU, cho tab «Kết quả».
+ * QUO-13 (`059`): kết quả EXECUTOR + Sales chốt của một SKU, cho tab «Kết quả».
  * `won` null = Sales chưa chốt (hoặc SKU bị EXECUTOR từ chối).
  */
 function mapLineClosingData(row) {
