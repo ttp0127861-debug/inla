@@ -1,114 +1,107 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
-import { listTaskInbox, quotationsErrorMessage } from "../../api/quotations";
+import { listQuotations, listTaskInbox, quotationsErrorMessage } from "../../api/quotations";
 import { viewerIsSales } from "../../lib/quotationAccess";
-import { fetchAllQuotationsExcludingDraft, isQuotationListForbidden, mapQuotationTableRowToWorkRow } from "../../lib/operationalQuotationList";
+import { isQuotationListForbidden, mapQuotationTableRowToWorkRow } from "../../lib/operationalQuotationList";
 import { QUOTATION_LIST_FORBIDDEN_HINT } from "../../lib/taskInbox";
 import { mapTaskInboxItem, type TaskInboxRow } from "../../lib/taskInbox";
 import type { TaskInboxCounts } from "./dashboardShared";
+import { useInfinitePages, type FetchedPage, type InfinitePages } from "./useInfinitePages";
 
-/** Preview rows (page 1) plus SLA breakdown totals from lightweight count queries. */
-export function useTaskInboxPreview(previewSize = 10): {
-  rows: TaskInboxRow[];
+type WorkListSource = "quotations" | "tasks";
+
+export type DashboardWorkList = InfinitePages<TaskInboxRow> & {
   counts: TaskInboxCounts;
-  loading: boolean;
-  error: string | null;
-} {
+  countsLoading: boolean;
+  /** Lỗi đếm SLA, hoặc gợi ý khi GET `/quotations` bị chặn và đã chuyển sang `/tasks`. */
+  notice: string | null;
+};
+
+function taskRowKey(row: TaskInboxRow): string {
+  return `${row.quotationCode}|${row.stepLabel}`;
+}
+
+/**
+ * Danh sách công việc trên Tổng quan (EXECUTOR, QA, R&D, DIRECTOR, ACCOUNTING; Sales dùng task inbox).
+ * - Mở màn: một trang 20 dòng + hai lệnh đếm SLA (`pageSize=1`). Không tải toàn bộ báo giá.
+ * - Ô «Báo giá (trừ nháp)» lấy `total` của trang 1 (backend đã bỏ nháp cho các role này).
+ * - Cuộn tới đáy mới gọi trang kế.
+ * - GET `/quotations` trả 403 ở trang 1 → chuyển hẳn sang `/tasks`, cùng cách phân trang.
+ */
+export function useDashboardWorkList(): DashboardWorkList {
   const { user } = useAuth();
   const salesOnly = viewerIsSales(user);
-  const [rows, setRows] = useState<TaskInboxRow[]>([]);
-  const [counts, setCounts] = useState<TaskInboxCounts>({ pending: 0, warning: 0, overdue: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // Tham số tải đổi → bật lại loading ngay trong render, không set trong effect.
-  const loadKey = `${previewSize}|${salesOnly}`;
-  const [loadingFor, setLoadingFor] = useState(loadKey);
-  if (loadingFor !== loadKey) {
-    setLoadingFor(loadKey);
-    setLoading(true);
-    setError(null);
-  }
-  // Đọc user mới nhất khi map dòng, không tải lại khi user đổi (giữ deps cũ).
-  const mapQuotationRow = useEffectEvent((q: Parameters<typeof mapQuotationTableRowToWorkRow>[0]) =>
-    mapQuotationTableRowToWorkRow(q, user),
-  );
+  const sourceRef = useRef<WorkListSource>(salesOnly ? "tasks" : "quotations");
+  const [forbidden, setForbidden] = useState(false);
+
+  const fetchTasks = (page: number, pageSize: number): Promise<FetchedPage<TaskInboxRow>> =>
+    listTaskInbox({ page, pageSize }).then((inbox) => ({
+      items: inbox.tasks.map(mapTaskInboxItem),
+      page: inbox.page,
+      pageSize: inbox.pageSize,
+      total: inbox.total,
+    }));
+
+  const fetchPage = async (page: number, pageSize: number): Promise<FetchedPage<TaskInboxRow>> => {
+    if (page === 1) sourceRef.current = salesOnly ? "tasks" : "quotations";
+    if (sourceRef.current === "tasks") return fetchTasks(page, pageSize);
+    try {
+      const listed = await listQuotations({ page, pageSize }, { redirectOnForbidden: false });
+      if (page === 1) setForbidden(false);
+      return {
+        items: listed.quotations.map((q) => mapQuotationTableRowToWorkRow(q, user)),
+        page: listed.page,
+        pageSize: listed.pageSize,
+        total: listed.total,
+      };
+    } catch (loadError) {
+      if (page !== 1 || !isQuotationListForbidden(loadError)) throw loadError;
+      sourceRef.current = "tasks";
+      setForbidden(true);
+      return fetchTasks(page, pageSize);
+    }
+  };
+
+  const list = useInfinitePages<TaskInboxRow>({
+    fetchPage,
+    getKey: taskRowKey,
+    toErrorMessage: quotationsErrorMessage,
+    reloadKey: salesOnly,
+  });
+
+  const [slaCounts, setSlaCounts] = useState({ warning: 0, overdue: 0 });
+  const [countsError, setCountsError] = useState<string | null>(null);
+  const [countsLoadedFor, setCountsLoadedFor] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;
-
-    if (salesOnly) {
-      Promise.all([
-        listTaskInbox({ page: 1, pageSize: previewSize }),
-        listTaskInbox({ page: 1, pageSize: 1 }),
-        listTaskInbox({ slaAlertState: "warning", page: 1, pageSize: 1 }),
-        listTaskInbox({ slaAlertState: "overdue", page: 1, pageSize: 1 }),
-      ])
-        .then(([preview, allCount, warningCount, overdueCount]) => {
-          if (!active) return;
-          setRows(preview.tasks.map(mapTaskInboxItem));
-          setCounts({
-            pending: allCount.total,
-            warning: warningCount.total,
-            overdue: overdueCount.total,
-          });
-          setLoading(false);
-        })
-        .catch((loadError: unknown) => {
-          if (!active) return;
-          setError(quotationsErrorMessage(loadError));
-          setLoading(false);
-        });
-    } else {
-      const loadNonSales = async (): Promise<void> => {
-        const [warningCount, overdueCount] = await Promise.all([
-          listTaskInbox({ slaAlertState: "warning", page: 1, pageSize: 1 }),
-          listTaskInbox({ slaAlertState: "overdue", page: 1, pageSize: 1 }),
-        ]);
-        try {
-          const quotations = await fetchAllQuotationsExcludingDraft();
-          if (!active) return;
-          const mapped = quotations.map((q) => mapQuotationRow(q));
-          setRows(mapped.slice(0, previewSize));
-          setCounts({
-            pending: quotations.length,
-            warning: warningCount.total,
-            overdue: overdueCount.total,
-          });
-          setError(null);
-          setLoading(false);
-        } catch (loadError: unknown) {
-          if (!active) return;
-          if (!isQuotationListForbidden(loadError)) {
-            setError(quotationsErrorMessage(loadError));
-            setLoading(false);
-            return;
-          }
-          const [preview, allCount] = await Promise.all([
-            listTaskInbox({ page: 1, pageSize: previewSize }),
-            listTaskInbox({ page: 1, pageSize: 1 }),
-          ]);
-          if (!active) return;
-          setRows(preview.tasks.map(mapTaskInboxItem));
-          setCounts({
-            pending: allCount.total,
-            warning: warningCount.total,
-            overdue: overdueCount.total,
-          });
-          setError(QUOTATION_LIST_FORBIDDEN_HINT);
-          setLoading(false);
-        }
-      };
-      void loadNonSales().catch((loadError: unknown) => {
+    Promise.all([
+      listTaskInbox({ slaAlertState: "warning", page: 1, pageSize: 1 }),
+      listTaskInbox({ slaAlertState: "overdue", page: 1, pageSize: 1 }),
+    ])
+      .then(([warning, overdue]) => {
         if (!active) return;
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
+        setSlaCounts({ warning: warning.total, overdue: overdue.total });
+        setCountsError(null);
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setCountsError(quotationsErrorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setCountsLoadedFor(salesOnly);
       });
-    }
-
     return () => {
       active = false;
     };
-  }, [previewSize, salesOnly]);
+  }, [salesOnly]);
 
-  return { rows, counts, loading, error };
+  const countsLoading = countsLoadedFor !== salesOnly || list.initialLoading;
+
+  return {
+    ...list,
+    counts: { pending: list.total, warning: slaCounts.warning, overdue: slaCounts.overdue },
+    countsLoading,
+    notice: countsError ?? (forbidden ? QUOTATION_LIST_FORBIDDEN_HINT : null),
+  };
 }

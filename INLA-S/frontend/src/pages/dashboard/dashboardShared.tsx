@@ -11,7 +11,8 @@ import { DataTable, PageTitle, Stat } from "../../components/ui/DataTable";
 import { SkeletonBar } from "../../components/ui/Skeleton";
 import { type TaskInboxRow } from "../../lib/taskInbox";
 import { quotationListLinkTo } from "../../lib/quotationAccess";
-import { useTaskInboxPreview } from "./dashboardData";
+import { useDashboardWorkList } from "./dashboardData";
+import { InfiniteListFooter } from "./InfiniteListFooter";
 
 export type TaskInboxCounts = {
   pending: number;
@@ -130,12 +131,14 @@ export function TaskPriorityTable({
   loading,
   limit,
   emptyHint = "Không có công việc phù hợp.",
+  errorMessage,
   salesTaskSteps = false,
 }: {
   rows: TaskInboxRow[];
   loading?: boolean;
   limit?: number;
   emptyHint?: string;
+  errorMessage?: string | null;
   /** Task inbox (Sales / fallback): cột công đoạn là tên task; operational: badge trạng thái workflow. */
   salesTaskSteps?: boolean;
 }) {
@@ -143,6 +146,7 @@ export function TaskPriorityTable({
   return (
     <DataTable
       loading={loading}
+      errorMessage={errorMessage}
       emptyHint={emptyHint}
       skeletonCells={["link", "barWide", "pill", "barNarrow", "pill"]}
       columns={["Mã BG", "Khách hàng", "Công đoạn xử lý", "Hạn xử lý", "Cảnh báo SLA"]}
@@ -166,19 +170,19 @@ export function TaskInboxSection({
 }) {
   const { user } = useAuth();
   const salesOnly = viewerIsSales(user);
-  const { rows, counts, loading, error } = useTaskInboxPreview(10);
+  const list = useDashboardWorkList();
   const defaultTitle = salesOnly ? "Danh sách ưu tiên SLA" : "Danh sách báo giá";
   return (
     <>
       <h2 className="mb-3 text-base leading-6 font-semibold text-[var(--color-text-strong)]">
         {sectionTitle ?? defaultTitle}
       </h2>
-      {error ? (
-        <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{error}</p>
+      {list.notice ? (
+        <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{list.notice}</p>
       ) : null}
       <TaskStatsRow
-        counts={counts}
-        loading={loading}
+        counts={list.counts}
+        loading={list.countsLoading}
         kpiBadges={!salesOnly}
         labels={
           salesOnly
@@ -190,7 +194,20 @@ export function TaskInboxSection({
               }
         }
       />
-      <TaskPriorityTable rows={rows} loading={loading} limit={10} salesTaskSteps={salesOnly} />
+      <TaskPriorityTable
+        rows={list.rows}
+        loading={list.initialLoading}
+        errorMessage={list.error}
+        salesTaskSteps={salesOnly}
+      />
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="dashboard-work-list-more"
+      />
     </>
   );
 }

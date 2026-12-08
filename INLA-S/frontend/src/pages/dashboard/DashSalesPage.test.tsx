@@ -8,14 +8,23 @@ import { DashSalesPage } from "./DashboardPages";
 const auth = { user: null as AuthUser | null };
 const listQuotations = vi.hoisted(() => vi.fn());
 const observers = vi.hoisted(() => [] as MockObserver[]);
+const fetchOperationsReport = vi.hoisted(() => vi.fn());
+const fetchBusinessReport = vi.hoisted(() => vi.fn());
+const listTaskInbox = vi.hoisted(() => vi.fn());
 
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({ user: auth.user }),
 }));
 
 vi.mock("../../api/reports", () => ({
-  fetchOperationsReport: () => Promise.resolve({ total: 0, byWorkflowStatus: [] }),
-  fetchBusinessReport: () => Promise.resolve({ sent: 0, won: 0, lost: 0, winRate: null }),
+  fetchOperationsReport: (params: unknown) => {
+    fetchOperationsReport(params);
+    return Promise.resolve({ total: 0, byWorkflowStatus: [] });
+  },
+  fetchBusinessReport: (params: unknown) => {
+    fetchBusinessReport(params);
+    return Promise.resolve({ sent: 0, won: 0, lost: 0, winRate: null });
+  },
 }));
 
 vi.mock("../../api/quotations", async (importOriginal) => {
@@ -23,6 +32,7 @@ vi.mock("../../api/quotations", async (importOriginal) => {
   return {
     ...actual,
     listQuotations: (params: { page?: number; pageSize?: number }) => listQuotations(params),
+    listTaskInbox: (params: unknown) => listTaskInbox(params),
   };
 });
 
@@ -100,11 +110,86 @@ async function intersectSentinel() {
 afterEach(() => {
   cleanup();
   listQuotations.mockReset();
+  fetchOperationsReport.mockReset();
+  fetchBusinessReport.mockReset();
+  listTaskInbox.mockReset();
   observers.length = 0;
   vi.unstubAllGlobals();
 });
 
 describe("DashSalesPage quotation list", () => {
+  it("opens with exactly three requests: one list page of 20 and the two report summaries", async () => {
+    vi.stubGlobal("IntersectionObserver", MockObserver);
+    listQuotations.mockResolvedValue(page(Array.from({ length: 20 }, (_, i) => row(`QUO-261201-${100 + i}-01`)), 1, 644));
+
+    renderSales();
+    await screen.findByRole("link", { name: "QUO-261201-119-01" });
+    await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(listQuotations).toHaveBeenCalledTimes(1);
+    expect(listQuotations).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
+    expect(fetchOperationsReport).toHaveBeenCalledTimes(1);
+    expect(fetchBusinessReport).toHaveBeenCalledTimes(1);
+    expect(listTaskInbox).not.toHaveBeenCalled();
+    expect(screen.getByTestId("sales-quote-list-more")).toBeInTheDocument();
+  });
+
+  it("does not ask for page 2 when the sentinel reports it is not visible", async () => {
+    vi.stubGlobal("IntersectionObserver", MockObserver);
+    listQuotations.mockResolvedValue(page([row("QUO-261201-963-01")], 1, 40));
+
+    renderSales();
+    await screen.findByRole("link", { name: "QUO-261201-963-01" });
+    await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+    const observer = observers.at(-1)!;
+    act(() => {
+      observer.callback([{ isIntersecting: false } as IntersectionObserverEntry], observer as unknown as IntersectionObserver);
+    });
+
+    expect(listQuotations).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops after the last page: no sentinel and no request beyond total", async () => {
+    vi.stubGlobal("IntersectionObserver", MockObserver);
+    listQuotations.mockImplementation((params: { page?: number }) =>
+      Promise.resolve(
+        params.page === 2 ? page([row("QUO-261201-963-02")], 2, 21) : page([row("QUO-261201-963-01")], 1, 21),
+      ),
+    );
+
+    renderSales();
+    await screen.findByRole("link", { name: "QUO-261201-963-01" });
+    await intersectSentinel();
+    await screen.findByRole("link", { name: "QUO-261201-963-02" });
+
+    await waitFor(() => expect(screen.queryByTestId("sales-quote-list-more")).not.toBeInTheDocument());
+    expect(listQuotations).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps loaded rows when page 2 fails and retries the same page on «Thử lại»", async () => {
+    vi.stubGlobal("IntersectionObserver", MockObserver);
+    let failPage2 = true;
+    listQuotations.mockImplementation((params: { page?: number }) => {
+      if (params.page === 2) {
+        return failPage2 ? Promise.reject(new Error("x")) : Promise.resolve(page([row("QUO-261201-963-02")], 2, 40));
+      }
+      return Promise.resolve(page([row("QUO-261201-963-01")], 1, 40));
+    });
+
+    renderSales();
+    await screen.findByRole("link", { name: "QUO-261201-963-01" });
+    await intersectSentinel();
+    const more = screen.getByTestId("sales-quote-list-more");
+    expect(await within(more).findByRole("alert")).toHaveTextContent("Không thể load dữ liệu do lỗi data.");
+    expect(screen.getByRole("link", { name: "QUO-261201-963-01" })).toBeInTheDocument();
+
+    failPage2 = false;
+    act(() => within(more).getByRole("button", { name: "Thử lại" }).click());
+    expect(await screen.findByRole("link", { name: "QUO-261201-963-02" })).toBeInTheDocument();
+    expect(listQuotations.mock.calls.map(([p]) => p.page)).toEqual([1, 2, 2]);
+  });
+
   it("loads 20 rows per request and keeps them while the next page loads", async () => {
     vi.stubGlobal("IntersectionObserver", MockObserver);
     let resolvePage2: (value: ReturnType<typeof page>) => void = () => {};

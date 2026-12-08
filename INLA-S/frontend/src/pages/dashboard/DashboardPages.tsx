@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useDraftSavedListener } from "../../lib/draftSaveQueue";
 import { useAuth, useSignOutAction } from "../../auth/AuthContext";
@@ -6,7 +6,6 @@ import { homeFor } from "../../auth/cognito";
 import {
   listQuotations,
   quotationsErrorMessage,
-  type QuotationTableListResponse,
   type QuotationTableRow,
 } from "../../api/quotations";
 import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
@@ -31,25 +30,13 @@ import {
   OperationsWorkflowKpiRow,
   SalesKpiRow,
 } from "./dashboardShared";
+import { InfiniteListFooter } from "./InfiniteListFooter";
+import { useInfinitePages } from "./useInfinitePages";
 
 const ACTIVE_WORKFLOW: WorkflowStatus[] = [
   "qa_rnd_review",
   "executor_consolidation",
 ];
-
-/** OpenAPI `PageSize` default. Sales dashboard list sends this on every page. */
-const SALES_QUOTE_PAGE_SIZE = 20;
-
-function appendQuotationRows(prev: QuotationTableRow[], next: QuotationTableRow[]): QuotationTableRow[] {
-  if (next.length === 0) return prev;
-  const seen = new Set(prev.map((row) => row.code));
-  const extra = next.filter((row) => !seen.has(row.code));
-  return extra.length === 0 ? prev : [...prev, ...extra];
-}
-
-function pageHasMore(listed: QuotationTableListResponse): boolean {
-  return listed.page * listed.pageSize < listed.total;
-}
 
 function countInProgress(byWorkflowStatus: { workflowStatus: WorkflowStatus; count: number }[]): number {
   return byWorkflowStatus
@@ -159,104 +146,34 @@ export function DashSalesPage() {
 
 function SalesQuotationTable() {
   const { user } = useAuth();
-  const [rows, setRows] = useState<QuotationTableRow[]>([]);
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [moreError, setMoreError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ code: string } | null>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const pageRef = useRef(0);
-  const hasMoreRef = useRef(false);
-  const inFlightRef = useRef(false);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
   const [reloadTick, setReloadTick] = useState(0);
   useDraftSavedListener(() => setReloadTick((n) => n + 1));
 
-  useEffect(() => {
-    let active = true;
-    listQuotations({ page: 1, pageSize: SALES_QUOTE_PAGE_SIZE })
-      .then((listed) => {
-        if (!active) return;
-        setRows(listed.quotations);
-        pageRef.current = listed.page;
-        const more = pageHasMore(listed);
-        hasMoreRef.current = more;
-        setHasMore(more);
-        setError(null);
-      })
-      .catch(() => {
-        if (!active) return;
-        setError(DASHBOARD_DATA_LOAD_ERROR);
-      })
-      .finally(() => {
-        if (active) setInitialLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reloadTick]);
-
-  const loadNext = useCallback(() => {
-    if (inFlightRef.current || !hasMoreRef.current) return;
-    const nextPage = pageRef.current + 1;
-    inFlightRef.current = true;
-    setLoadingMore(true);
-    listQuotations({ page: nextPage, pageSize: SALES_QUOTE_PAGE_SIZE })
-      .then((listed) => {
-        if (!mountedRef.current) return;
-        setRows((prev) => appendQuotationRows(prev, listed.quotations));
-        pageRef.current = listed.page;
-        const more = pageHasMore(listed);
-        hasMoreRef.current = more;
-        setHasMore(more);
-        setMoreError(null);
-      })
-      .catch(() => {
-        if (!mountedRef.current) return;
-        setMoreError(DASHBOARD_DATA_LOAD_ERROR);
-      })
-      .finally(() => {
-        inFlightRef.current = false;
-        if (mountedRef.current) setLoadingMore(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !hasMore || initialLoading) return;
-    const root = node.closest("main");
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        loadNext();
-      },
-      { root: root instanceof HTMLElement ? root : null },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasMore, initialLoading, loadNext]);
+  const list = useInfinitePages<QuotationTableRow>({
+    fetchPage: (page, pageSize) =>
+      listQuotations({ page, pageSize }).then((listed) => ({
+        items: listed.quotations,
+        page: listed.page,
+        pageSize: listed.pageSize,
+        total: listed.total,
+      })),
+    getKey: (row) => row.code,
+    toErrorMessage: () => DASHBOARD_DATA_LOAD_ERROR,
+    reloadKey: reloadTick,
+  });
 
   return (
     <>
       <h3 className="mb-1 text-sm font-semibold text-[var(--color-text-strong)]">Danh sách báo giá</h3>
       <p className="mb-3 text-sm text-[var(--color-text-muted)]">Báo giá của bạn</p>
       <DataTable
-        loading={initialLoading}
-        errorMessage={error}
+        loading={list.initialLoading}
+        errorMessage={list.error}
         skeletonCells={["link", "barWide", "pill", "barNarrow", "barNarrow"]}
         emptyHint="Không có báo giá."
         columns={["Mã BG", "Khách hàng", "Trạng thái", "Kết quả KD", ""]}
-        rows={rows.map((row) => [
+        rows={list.rows.map((row) => [
           <QuotationCodeLink key={`self-${row.code}`} quotation={row} user={user} />,
           quotationDisplayCustomerName(row),
           <WorkflowStatusBadge key={`${row.code}-wf-self`} status={row.workflowStatus} />,
@@ -269,28 +186,18 @@ function SalesQuotationTable() {
           />,
         ])}
       />
-      {hasMore || moreError ? (
-        <div
-          ref={sentinelRef}
-          data-testid="sales-quote-list-more"
-          className="flex min-h-8 items-center justify-center text-sm text-[var(--color-text-muted)] [overflow-anchor:none]"
-        >
-          {loadingMore ? (
-            <span role="status">Đang tải thêm</span>
-          ) : moreError ? (
-            <span role="alert" className="inline-flex items-center gap-3 text-[#b91c1c]">
-              {moreError}
-              <button type="button" className="font-semibold text-[var(--color-action-primary)]" onClick={loadNext}>
-                Thử lại
-              </button>
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="sales-quote-list-more"
+      />
       <QuotationDeleteDraftDialog
         target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onDeleted={(code) => setRows((prev) => prev.filter((row) => row.code !== code))}
+        onDeleted={(code) => list.setRows((prev) => prev.filter((row) => row.code !== code))}
       />
     </>
   );
