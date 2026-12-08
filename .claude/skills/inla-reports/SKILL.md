@@ -34,7 +34,11 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 ## Luật chung của API
 
 - Query: `fromDate`, `toDate` dạng `YYYY-MM-DD`, mặc định 30 ngày gần nhất (UTC, OQ-RPT-02); `fromDate > toDate` → 400. `department` = một `task_type` hoặc `all`.
-- Mốc kỳ báo cáo (`periodAnchor`): RPT-01..03 lọc theo `quotations.created_at` (`quotationCreatedAt`); RPT-03 lọc thêm task theo `completed_at`. RPT-04 lọc theo `workflow_cycles.submitted_at` (`cycleSubmittedAt`, user chốt 2026-12-08), không theo ngày tạo.
+- Mốc kỳ báo cáo (`periodAnchor`, user chốt 2026-12-08), mỗi màn ghi mốc trong dòng mô tả:
+  - RPT-01: `quotations.created_at` (`quotationCreatedAt`).
+  - RPT-02: ngày Sales chốt = `max(action_at)` của sự kiện `close` trong `quotation_workflow_events` (`quotationClosedAt`). Báo giá đóng bằng migration `059` mang ngày chạy migration.
+  - RPT-03: chỉ `quotation_tasks.completed_at` (`taskCompletedAt`).
+  - RPT-04: `workflow_cycles.submitted_at` (`cycleSubmittedAt`).
 - Phạm vi dữ liệu (`buildQuotationScope`): SALES chỉ thấy báo giá mình là `sales_owner_username` (OQ-RPT-03); các role đọc khác (QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN) thấy mọi báo giá trừ nháp. RPT-03 trả 403 cho SALES.
 - Nhãn phòng ban: `qa_rnd_review` «QA / R&D», `executor_consolidation` «Tổng hợp», `sales_closing` «Sales chốt kết quả».
 - Tỷ lệ trả về dạng phân số 0..1, frontend tự đổi sang %.
@@ -68,9 +72,9 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 
-- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ của RPT-01..03 (`created_at` hay ngày khác); thêm hay bỏ chỉ số.
+- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ của bất kỳ báo cáo nào; thêm hay bỏ chỉ số.
 - RPT-03 «Vượt định mức» = thời gian trung bình > SLA trung bình (đã chốt 2026-12-08, không phải «có task trễ»).
-- RPT-04 «Số vòng trung bình» tính trên mọi báo giá đã gửi (đã chốt 2026-12-08). Mốc kỳ RPT-04: theo ngày gửi vòng (`submitted_at`, chốt 2026-12-08). RPT-01..03 chưa đổi.
+- RPT-04 «Số vòng trung bình» tính trên mọi báo giá đã gửi (đã chốt 2026-12-08). Mốc kỳ: đã chốt từng báo cáo ngày 2026-12-08 (xem «Luật chung của API»).
 - Thời gian xử lý và SLA tính theo giờ lịch 24/7, không phải giờ làm việc (đã chốt 2026-12-08).
 - Thêm thư viện biểu đồ (ảnh hưởng bundle) hay giữ SVG tự vẽ.
 - **API báo cáo mới:** hỏi đặt ở module nào (đang ở `backend/quotation`; có thể tách module riêng như `configuration`), kèm phương án. Không tự xếp.

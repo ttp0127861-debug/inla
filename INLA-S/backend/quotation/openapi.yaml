@@ -1146,11 +1146,11 @@ components:
           format: date
         periodAnchor:
           type: string
-          enum: [quotationCreatedAt, cycleSubmittedAt]
+          enum: [quotationCreatedAt, quotationClosedAt, taskCompletedAt, cycleSubmittedAt]
           description: >-
-            Which date the period filters on. `quotationCreatedAt` (operations, business, departments;
-            interim until OQ-RPT-05/06 close) = quotation creation date. `cycleSubmittedAt` (resubmit,
-            user decision 2026-12-08) = workflow cycle submit date.
+            Which date the period filters on (user decisions 2026-12-08). operations = quotationCreatedAt
+            (quotation creation date); business = quotationClosedAt (latest Sales `close` workflow event);
+            departments = taskCompletedAt (task completion date); resubmit = cycleSubmittedAt (cycle submit date).
     OperationsReportResponse:
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"

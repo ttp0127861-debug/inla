@@ -4,7 +4,7 @@
 |-----------|-------|------|
 | RPT-02 | `/reports/business` | `frontend/src/pages/reports/ReportPages.tsx` → `ReportBusinessPage` |
 
-API: `GET /reports/business` (`backend/quotation/openapi.yaml`, schema `BusinessReportResponse`). Mọi role vào được; dữ liệu theo phạm vi: SALES chỉ thấy báo giá mình phụ trách, các role khác thấy mọi báo giá trừ nháp. Kỳ báo cáo lọc theo ngày tạo báo giá, mặc định 30 ngày gần nhất.
+API: `GET /reports/business` (`backend/quotation/openapi.yaml`, schema `BusinessReportResponse`). Mọi role vào được; dữ liệu theo phạm vi: SALES chỉ thấy báo giá mình phụ trách, các role khác thấy mọi báo giá trừ nháp. Kỳ báo cáo lọc theo **ngày Sales chốt** báo giá (`periodAnchor = quotationClosedAt`, user chốt 2026-12-08): sự kiện `close` mới nhất trong `quotation_workflow_events`, không theo ngày tạo. Mặc định 30 ngày gần nhất. Báo giá được chuyển sang `closed` bằng migration `059` có ngày chốt là ngày chạy migration. Dòng mô tả của màn ghi «Kỳ báo cáo tính theo ngày Sales chốt báo giá.»
 
 ## Chỉ số
 

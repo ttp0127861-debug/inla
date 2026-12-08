@@ -2,13 +2,28 @@ const { query } = require("inla-s-db");
 const { getPrincipal, isSales } = require("../middleware/auth");
 const { NON_DRAFT_READER_ROLES } = require("./access");
 /**
- * Reporting period anchor (inclusive calendar days, UTC):
- * - RPT-01..03 filter quotations by `quotations.created_at` (OQ-RPT-05/06 pending for these).
- * - RPT-04 filters by cycle `workflow_cycles.submitted_at` (user decision 2026-12-08): a quotation counts
- *   when at least one of its cycles was submitted in the period, whatever its creation date.
+ * Reporting period anchor, inclusive calendar days, UTC (user decisions 2026-12-08):
+ * - RPT-01 operations: `quotations.created_at` (`quotationCreatedAt`).
+ * - RPT-02 business: Sales close date = latest `close` event in `quotation_workflow_events` (`quotationClosedAt`).
+ * - RPT-03 departments: task `completed_at` only (`taskCompletedAt`), whatever the quotation creation date.
+ * - RPT-04 resubmit: cycle `workflow_cycles.submitted_at` (`cycleSubmittedAt`).
  */
 const PERIOD_ANCHOR = "quotationCreatedAt";
+const BUSINESS_PERIOD_ANCHOR = "quotationClosedAt";
+const DEPARTMENTS_PERIOD_ANCHOR = "taskCompletedAt";
 const RESUBMIT_PERIOD_ANCHOR = "cycleSubmittedAt";
+
+/** Ngày Sales chốt (`close`, QUO-13) nằm trong kỳ `$1`..`$2`. Báo giá chốt bằng migration `059` có ngày chốt = ngày chạy migration. */
+const CLOSED_IN_PERIOD_SQL = `EXISTS (
+         SELECT 1 FROM (
+           SELECT max(ev.action_at) AS closed_at
+           FROM quotation_workflow_events ev
+           WHERE ev.quotation_code = q.quotation_code
+             AND ev.action_type = 'close'::workflow_action_type_enum
+         ) c
+         WHERE c.closed_at >= $1::date
+           AND c.closed_at < ($2::date + interval '1 day')
+       )`;
 
 const DEPARTMENT_LABELS = {
   qa_rnd_review: "QA / R&D",
@@ -96,7 +111,9 @@ async function getOperationsReport(event, filters) {
 }
 
 async function getBusinessReport(event, filters) {
-  const { whereSql, params } = buildQuotationScope(event, filters);
+  const scope = buildQuotationScope(event, filters, { anchorOnCreatedAt: false });
+  const params = scope.params;
+  const whereSql = `${scope.whereSql} AND ${CLOSED_IN_PERIOD_SQL}`;
 
   const outcomeResult = await query(
     `SELECT q.business_outcome::text AS business_outcome, count(*)::int AS count
@@ -144,7 +161,7 @@ async function getBusinessReport(event, filters) {
   const skuWinRate = skuSent > 0 ? skuWon / skuSent : null;
 
   return {
-    ...meta(filters),
+    ...meta(filters, BUSINESS_PERIOD_ANCHOR),
     sent,
     won,
     lost,
@@ -157,10 +174,8 @@ async function getBusinessReport(event, filters) {
 }
 
 async function getDepartmentsReport(event, filters) {
-  const { whereSql, params } = buildQuotationScope(event, filters);
-  const taskParams = [...params, filters.fromDate, filters.toDate];
-  const fromIdx = params.length + 1;
-  const toIdx = params.length + 2;
+  const { whereSql, params } = buildQuotationScope(event, filters, { anchorOnCreatedAt: false });
+  const taskParams = [...params];
 
   let taskTypeSql = "";
   if (filters.department) {
@@ -191,8 +206,8 @@ async function getDepartmentsReport(event, filters) {
        AND t.task_status = 'completed'::task_status_enum
        -- Thời gian soạn nháp không tính vào thời gian xử lý (061, user decision 2026-12-08).
        AND t.task_type <> 'sales_draft'::task_type_enum
-       AND t.completed_at >= $${fromIdx}::date
-       AND t.completed_at < ($${toIdx}::date + interval '1 day')
+       AND t.completed_at >= $1::date
+       AND t.completed_at < ($2::date + interval '1 day')
        ${taskTypeSql}
      GROUP BY t.task_type
      ORDER BY CASE t.task_type
@@ -213,7 +228,7 @@ async function getDepartmentsReport(event, filters) {
     overSlaCount: row.over_sla_count,
   }));
 
-  return { ...meta(filters), departments };
+  return { ...meta(filters, DEPARTMENTS_PERIOD_ANCHOR), departments };
 }
 
 async function getResubmitReport(event, filters) {
@@ -309,6 +324,8 @@ async function getResubmitReport(event, filters) {
 
 module.exports = {
   PERIOD_ANCHOR,
+  BUSINESS_PERIOD_ANCHOR,
+  DEPARTMENTS_PERIOD_ANCHOR,
   RESUBMIT_PERIOD_ANCHOR,
   getOperationsReport,
   getBusinessReport,

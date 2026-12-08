@@ -50,7 +50,8 @@ export function ReportOpsPage() {
       <ReportNav />
       <PageTitle kicker="Phân tích hiệu suất" title="Báo cáo vận hành" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Theo dõi lưu lượng báo giá, trạng thái xử lý và hiệu suất SLA theo thời gian.
+        Theo dõi lưu lượng báo giá, trạng thái xử lý và hiệu suất SLA theo thời gian. Kỳ báo cáo tính theo ngày tạo báo
+        giá.
       </p>
       <ReportFilters variant="ops" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -88,7 +89,8 @@ export function ReportBusinessPage() {
       <ReportNav />
       <PageTitle kicker="Hiệu quả kinh doanh" title="Báo cáo kết quả kinh doanh" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Tỷ lệ thắng tính theo từng SKU Sales đã chốt kết quả (won / lost), kèm số báo giá đã chốt.
+        Tỷ lệ thắng tính theo từng SKU Sales đã chốt kết quả (won / lost), kèm số báo giá đã chốt. Kỳ báo cáo tính theo
+        ngày Sales chốt báo giá.
       </p>
       <ReportFilters variant="business" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -173,7 +175,7 @@ export function ReportDeptPage() {
       <ReportNav />
       <PageTitle kicker="Hiệu suất SLA" title="Báo cáo hiệu suất phòng ban" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Thời gian xử lý trung bình theo phòng ban so với định mức SLA trong kỳ báo cáo.
+        Thời gian xử lý trung bình theo phòng ban so với định mức SLA. Kỳ báo cáo tính theo ngày hoàn thành task.
       </p>
       <ReportFilters variant="departments" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -214,7 +216,7 @@ export function ReportResubmitPage() {
       <PageTitle kicker="Phân tích vòng xử lý" title="Báo cáo tỷ lệ Re-submit" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
         Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình. Kỳ báo cáo tính theo ngày gửi
-        từng vòng (khác các báo cáo khác: theo ngày tạo báo giá).
+        từng vòng.
       </p>
       <ReportFilters variant="resubmit" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}

@@ -4,7 +4,7 @@
 |-----------|-------|------|
 | RPT-01 | `/reports` | `frontend/src/pages/reports/ReportPages.tsx` → `ReportOpsPage` |
 
-API: `GET /reports/operations` (`backend/quotation/openapi.yaml`, schema `OperationsReportResponse`). Mọi role vào được `/reports` (`routeAccess.ts`, `reportPatterns`); dữ liệu theo phạm vi: SALES chỉ thấy báo giá mình phụ trách, các role khác thấy mọi báo giá trừ nháp. Kỳ báo cáo lọc theo ngày tạo báo giá, mặc định 30 ngày gần nhất.
+API: `GET /reports/operations` (`backend/quotation/openapi.yaml`, schema `OperationsReportResponse`). Mọi role vào được `/reports` (`routeAccess.ts`, `reportPatterns`); dữ liệu theo phạm vi: SALES chỉ thấy báo giá mình phụ trách, các role khác thấy mọi báo giá trừ nháp. Kỳ báo cáo lọc theo ngày tạo báo giá (`periodAnchor = quotationCreatedAt`, user giữ nguyên ngày 2026-12-08), mặc định 30 ngày gần nhất. Dòng mô tả của màn ghi «Kỳ báo cáo tính theo ngày tạo báo giá.»
 
 ## Bố cục
 

@@ -9,7 +9,7 @@ db.query = async (sql, params) => {
   calls.push({ sql, params });
   return replies.shift();
 };
-const { getResubmitReport, getBusinessReport } = require("../src/services/reports");
+const { getResubmitReport } = require("../src/services/reports");
 
 const FILTERS = { fromDate: "2026-11-01", toDate: "2026-12-31" };
 
@@ -71,12 +71,4 @@ test("RPT-04 không có vòng gửi trong kỳ: tỷ lệ null", async () => {
   assert.equal(report.avgResubmitRate, null);
   assert.equal(report.avgCyclesPerQuotation, null);
   assert.deepEqual(report.monthlySeries, []);
-});
-
-test("RPT-02 vẫn lọc theo ngày tạo báo giá", async () => {
-  calls.length = 0;
-  replies = [{ rows: [] }, { rows: [{ sku_won: 0, sku_lost: 0 }] }];
-  const report = await getBusinessReport(eventFor("DIRECTOR"), FILTERS);
-  assert.equal(report.periodAnchor, "quotationCreatedAt");
-  assert.match(calls[0].sql, /q\.created_at >= \$1::date/);
 });

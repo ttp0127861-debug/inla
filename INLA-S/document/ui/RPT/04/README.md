@@ -10,7 +10,7 @@ API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `Resubmit
 
 - `periodAnchor = cycleSubmittedAt`. Kỳ lọc theo `workflow_cycles.submitted_at`, không theo ngày tạo báo giá. Báo giá tạo trước kỳ nhưng gửi (hoặc gửi lại) trong kỳ **được** đếm.
 - Phạm vi role giữ như cũ: SALES chỉ báo giá mình phụ trách; role khác bỏ báo giá đang ở `draft` (kể cả báo giá đang mở vòng Re-submit chưa gửi).
-- RPT-01..03 vẫn lọc theo ngày tạo báo giá; dòng mô tả của màn ghi rõ điểm khác này.
+- Mỗi báo cáo có mốc riêng (RPT-01 ngày tạo, RPT-02 ngày chốt, RPT-03 ngày hoàn thành task); dòng mô tả của từng màn ghi rõ mốc.
 
 ## Hàng KPI
 
@@ -35,7 +35,7 @@ API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `Resubmit
 
 ## Bố cục
 
-1. Thanh tab, tiêu đề «Báo cáo tỷ lệ Re-submit», mô tả «Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình. Kỳ báo cáo tính theo ngày gửi từng vòng (khác các báo cáo khác: theo ngày tạo báo giá).»
+1. Thanh tab, tiêu đề «Báo cáo tỷ lệ Re-submit», mô tả «Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình. Kỳ báo cáo tính theo ngày gửi từng vòng.»
 2. Bộ lọc (`ReportFilters` variant `resubmit`): khoảng ngày; «Nguồn kích hoạt», «Người phụ trách», «Trạng thái hiện tại» bị khóa, tooltip «Chưa hỗ trợ».
 3. Hàng 3 thẻ KPI.
 4. Biểu đồ cột theo tháng.

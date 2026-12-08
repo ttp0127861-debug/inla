@@ -4,7 +4,7 @@
 |-----------|-------|------|
 | RPT-03 | `/reports/departments` | `frontend/src/pages/reports/ReportPages.tsx` → `ReportDeptPage` |
 
-API: `GET /reports/departments` (`backend/quotation/openapi.yaml`, schema `DepartmentsReportResponse`). SALES nhận 403. Các role khác thấy task của mọi báo giá trừ nháp. Kỳ báo cáo: báo giá tạo trong kỳ và task hoàn thành (`completedAt`) trong kỳ, mặc định 30 ngày gần nhất.
+API: `GET /reports/departments` (`backend/quotation/openapi.yaml`, schema `DepartmentsReportResponse`). SALES nhận 403. Các role khác thấy task của mọi báo giá trừ nháp. Kỳ báo cáo: task hoàn thành (`completed_at`) trong kỳ, không xét ngày tạo báo giá (`periodAnchor = taskCompletedAt`, user chốt 2026-12-08); mặc định 30 ngày gần nhất. Dòng mô tả của màn ghi «Kỳ báo cáo tính theo ngày hoàn thành task.»
 
 ## Hàng KPI tổng (phương án A, user chọn 2026-12-08)
 
