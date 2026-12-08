@@ -19,6 +19,8 @@ type QaRndExpandableTableShellProps = {
   summaryColumns: QaRndSummaryColumn[];
   renderExpand: (line: LineItem, lineIndex: number) => ReactNode;
   renderRowActions?: (line: LineItem, lineIndex: number) => ReactNode;
+  /** Tiêu đề cột thao tác cuối hàng (mặc định «In» của tab Kỹ thuật). */
+  rowActionsHeader?: string;
   /** e.g. `data-print-root="qa"` */
   printRoot?: string;
   /** Tiền tố `data-testid` của hàng dòng: `{prefix}-line-{lineNumber}` (SIT). */
@@ -50,6 +52,7 @@ export function QaRndExpandableTableShell({
   summaryColumns,
   renderExpand,
   renderRowActions,
+  rowActionsHeader = "In",
   printRoot,
   testIdPrefix,
   stickySummary = false,
@@ -96,7 +99,7 @@ export function QaRndExpandableTableShell({
             ))}
             {renderRowActions ? (
               <th className={headCell("px-1 py-2 text-center")} style={headStyle}>
-                In
+                {rowActionsHeader}
               </th>
             ) : null}
           </tr>

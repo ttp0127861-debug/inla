@@ -427,3 +427,53 @@ describe("QUO-08 ô Price nằm trên hàng SKU", () => {
     expect(price).toHaveTextContent("5.200");
   });
 });
+
+describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    state.groups = ["EXECUTOR"];
+    state.detail = landingDetail();
+    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail]) fn.mockReset();
+    state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n));
+  });
+
+  it("icon «−» Từ chối nằm trên hàng SKU (cột «Từ chối»); phần mở rộng không còn nút Từ chối", async () => {
+    renderPage();
+    expect(screen.getByRole("columnheader", { name: "Từ chối" })).toBeInTheDocument();
+    const reject = within(screen.getByTestId("executor-line-1")).getByTestId("executor-reject-1");
+    expect(reject).toHaveAccessibleName("Từ chối SKU 1");
+    expect(reject).toHaveTextContent("−");
+    await openLine(1);
+    expect(within(screen.getByTestId("executor-line-form-1")).queryByRole("button", { name: /Từ chối/ })).toBeNull();
+    expect(screen.getAllByTestId("executor-reject-1")).toHaveLength(1);
+  });
+
+  it("bấm «−» trên dòng chưa mở: SKU thành «Đã từ chối», tự mở dòng (GET đúng 1 lần) để nhập lý do", async () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId("executor-reject-1"));
+    expect(screen.getByTestId("executor-rejected-badge-1")).toHaveTextContent("Đã từ chối");
+    await waitFor(() => expect(state.getLine).toHaveBeenCalledTimes(1));
+    expect(state.getLine).toHaveBeenCalledWith("QUO-261201-963-001", 1);
+    expect(await screen.findByTestId("executor-rejection-reason-1")).toBeInTheDocument();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("SKU đã từ chối: icon «+» Bỏ từ chối trên hàng đưa SKU về ô nhập giá", () => {
+    renderPage();
+    const unreject = within(screen.getByTestId("executor-line-2")).getByTestId("executor-unreject-2");
+    expect(unreject).toHaveAccessibleName("Bỏ từ chối SKU 2");
+    expect(unreject).toHaveTextContent("+");
+    fireEvent.click(unreject);
+    expect(screen.queryByTestId("executor-rejected-badge-2")).toBeNull();
+    expect(input("executor-unit-price-2").tagName).toBe("INPUT");
+    expect(screen.getByTestId("executor-reject-2")).toBeInTheDocument();
+  });
+
+  it.each(["SALES", "QA", "DIRECTOR"])("%s: không có icon Từ chối / Bỏ từ chối", (group) => {
+    state.groups = [group];
+    renderPage();
+    expect(screen.queryByTestId("executor-reject-1")).toBeNull();
+    expect(screen.queryByTestId("executor-unreject-2")).toBeNull();
+  });
+});

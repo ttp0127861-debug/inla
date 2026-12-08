@@ -67,7 +67,10 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       // Ô Price nằm trên hàng SKU, phần mở rộng không còn ô Price.
       await expect.soft(exec.page.getByTestId("executor-line-1").getByTestId("executor-unit-price-1"), "Price trên hàng SKU").toBeVisible();
       await expect.soft(exec.page.getByTestId("executor-line-form-1").getByTestId("executor-unit-price-1"), "phần mở rộng không có Price").toHaveCount(0);
-      for (const id of ["executor-line-remark-1", "executor-reject-1"]) {
+      // Từ chối là icon «−» trên hàng SKU, không còn trong phần mở rộng.
+      await expect.soft(exec.page.getByTestId("executor-line-1").getByTestId("executor-reject-1"), "Từ chối trên hàng SKU").toHaveText("−");
+      await expect.soft(exec.page.getByTestId("executor-line-form-1").getByRole("button", { name: /Từ chối/ }), "phần mở rộng không có Từ chối").toHaveCount(0);
+      for (const id of ["executor-line-remark-1"]) {
         await expect.soft(exec.page.getByTestId(id), id).toBeVisible();
       }
       for (const id of ["executor-vat-rate", "executor-payment-terms", "executor-delivery-terms", "executor-consolidation-note"]) {

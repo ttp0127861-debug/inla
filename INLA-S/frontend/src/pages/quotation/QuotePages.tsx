@@ -28,6 +28,7 @@ import {
 } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
+import { CircleIconButton } from "../../components/ui/CollapsibleSection";
 import { Button } from "../../components/ui/Button";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
@@ -2313,6 +2314,32 @@ function QuoteConsolidationPageBody() {
           onToggleLine={toggleLine}
           summaryColumns={summaryColumns}
           testIdPrefix="executor"
+          rowActionsHeader="Từ chối"
+          renderRowActions={(line) => {
+            // QUO-08: Từ chối / Bỏ từ chối ngay trên hàng SKU; chỉ EXECUTOR khi được sửa.
+            if (!canEdit) return null;
+            const n = line.lineNumber;
+            const rejected = lines.find((l) => l.lineNumber === n)?.rejected === true;
+            return rejected ? (
+              <CircleIconButton
+                label={`Bỏ từ chối SKU ${n}`}
+                variant="add"
+                testId={`executor-unreject-${n}`}
+                onClick={() => patchLine(n, (l) => setLineRejected(l, false))}
+              />
+            ) : (
+              <CircleIconButton
+                label={`Từ chối SKU ${n}`}
+                variant="remove"
+                testId={`executor-reject-${n}`}
+                onClick={() => {
+                  patchLine(n, (l) => setLineRejected(l, true));
+                  // Mở dòng để nhập «Lý do từ chối» (bắt buộc khi Hoàn thành).
+                  if (!expanded.has(n)) toggleLine(n);
+                }}
+              />
+            );
+          }}
           renderExpand={(line) => {
             const state = lines.find((l) => l.lineNumber === line.lineNumber);
             if (!state) return null;
@@ -2362,19 +2389,6 @@ function QuoteConsolidationPageBody() {
                     canUpload={canEdit}
                     load={() => getQuotationLineItemExecutor(code, n).then((row) => row.attachments ?? [])}
                   />
-                ) : null}
-                {canEdit ? (
-                  <div className="flex justify-end">
-                    {state.rejected ? (
-                      <Button variant="secondary" onClick={() => patchLine(n, (l) => setLineRejected(l, false))} testId={`executor-unreject-${n}`}>
-                        Bỏ từ chối
-                      </Button>
-                    ) : (
-                      <Button variant="error-outline" onClick={() => patchLine(n, (l) => setLineRejected(l, true))} testId={`executor-reject-${n}`}>
-                        Từ chối
-                      </Button>
-                    )}
-                  </div>
                 ) : null}
               </div>
             );

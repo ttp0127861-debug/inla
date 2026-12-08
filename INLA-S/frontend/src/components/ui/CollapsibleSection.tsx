@@ -52,8 +52,10 @@ export function CircleIconButton({
   onClick,
   disabled,
   size = "default",
+  testId,
 }: {
   label: string;
+  testId?: string;
   variant: "add" | "remove";
   onClick: () => void;
   disabled?: boolean;
@@ -68,6 +70,7 @@ export function CircleIconButton({
       type="button"
       aria-label={label}
       title={label}
+      data-testid={testId}
       disabled={disabled}
       onClick={onClick}
       className={`grid shrink-0 place-items-center rounded-[var(--radius-sm)] font-semibold leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
