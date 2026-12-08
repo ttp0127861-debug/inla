@@ -213,7 +213,7 @@ export function ReportResubmitPage() {
       <ReportNav />
       <PageTitle kicker="Phân tích vòng xử lý" title="Báo cáo tỷ lệ Re-submit" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Theo dõi xu hướng gửi lại báo giá, số vòng xử lý và các nguyên nhân phổ biến.
+        Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình.
       </p>
       <ReportFilters variant="resubmit" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -221,12 +221,16 @@ export function ReportResubmitPage() {
       {!loading && !error && empty ? <ReportEmptyState /> : null}
       {!loading && !error && data && !empty ? (
         <>
-          <div className="mb-4 grid gap-4 md:grid-cols-2">
-            <KpiCard label="Tỷ lệ trung bình" value={data.avgRate} hint="Trong kỳ đã chọn" tone="neutral" />
-            <KpiCard label="Số vòng trung bình" value={data.avgRounds} hint="Trên mỗi báo giá có gửi lại" tone="neutral" />
+          <div className="mb-6 grid gap-4 md:grid-cols-3">
+            {data.kpis.map((kpi) => (
+              <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} hint={kpi.hint} tone={kpi.tone} />
+            ))}
           </div>
           {data.trend.length > 0 ? (
-            <ReportSection title="Tỷ lệ Re-submit (%) theo thời gian" subtitle="Theo tháng submit trong kỳ báo cáo">
+            <ReportSection
+              title="Tỷ lệ báo giá phải gửi lại theo tháng"
+              subtitle="% báo giá được gửi trong tháng có vòng Re-submit; «—» = tháng không có báo giá nào được gửi"
+            >
               <LineTrendChart points={data.trend} />
             </ReportSection>
           ) : null}

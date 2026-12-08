@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BusinessReportResponse, DepartmentReportRow } from "../../api/reports";
-import { isBusinessEmpty, mapBusinessReport, mapDepartmentsReport } from "./reportMappers";
+import { isBusinessEmpty, isResubmitEmpty, mapBusinessReport, mapDepartmentsReport, mapResubmitReport, monthsInRange } from "./reportMappers";
 
 const base: BusinessReportResponse = {
   fromDate: "2026-11-01",
@@ -131,5 +131,55 @@ describe("mapDepartmentsReport — KPI tổng (RPT-03)", () => {
       departments: [{ taskType: "qa_rnd_review", departmentLabel: "QA / R&D", avgDurationHours: 2, avgSlaHours: 24, completedTasks: 1, overSlaCount: 0 }],
     });
     expect(view.kpis[3]).toMatchObject({ value: "0 / 1", hint: "Không có phòng nào" });
+  });
+});
+
+describe("mapResubmitReport (RPT-04)", () => {
+  const base = {
+    fromDate: "2026-09-15",
+    toDate: "2026-12-08",
+    periodAnchor: "quotationCreatedAt" as const,
+    avgResubmitRate: 0.25,
+    avgCyclesPerQuotation: 1.3,
+    submittedQuotations: 40,
+    quotationsWithResubmit: 10,
+    monthlySeries: [
+      { month: "2026-09", submittedQuotations: 8, quotationsWithResubmit: 1, resubmitRate: 0.125 },
+      { month: "2026-11", submittedQuotations: 20, quotationsWithResubmit: 6, resubmitRate: 0.3 },
+    ],
+  };
+
+  it("KPI đúng nghĩa: số vòng trung bình trên mọi báo giá đã gửi, kèm số báo giá phải gửi lại", () => {
+    const view = mapResubmitReport(base);
+    expect(view.kpis.map((kpi) => [kpi.label, kpi.value, kpi.hint])).toEqual([
+      ["Báo giá đã gửi", "40", "báo giá tạo trong kỳ đã gửi xử lý"],
+      ["Báo giá phải gửi lại", "25,0%", "10 / 40 báo giá có vòng Re-submit"],
+      ["Số vòng trung bình", "1,3 vòng", "trên mỗi báo giá đã gửi · 10 báo giá phải gửi lại"],
+    ]);
+  });
+
+  it("đủ mọi tháng trong kỳ; tháng không có dữ liệu là null (không phải 0%)", () => {
+    const view = mapResubmitReport(base);
+    expect(view.trend.map((p) => [p.label, p.rate, p.rateLabel])).toEqual([
+      ["T9", 0.125, "12,5%"],
+      ["T10", null, "—"],
+      ["T11", 0.3, "30,0%"],
+      ["T12", null, "—"],
+    ]);
+  });
+
+  it("kỳ qua nhiều năm → nhãn tháng kèm năm", () => {
+    const view = mapResubmitReport({ ...base, fromDate: "2025-12-01", toDate: "2026-01-31", monthlySeries: [] });
+    expect(view.trend.map((p) => p.label)).toEqual(["T12/2025", "T1/2026"]);
+  });
+
+  it("rỗng khi không có báo giá đã gửi", () => {
+    expect(isResubmitEmpty(mapResubmitReport({ ...base, submittedQuotations: 0, quotationsWithResubmit: 0, avgResubmitRate: null, monthlySeries: [] }))).toBe(true);
+    expect(isResubmitEmpty(mapResubmitReport(base))).toBe(false);
+  });
+
+  it("monthsInRange giới hạn 36 tháng, ngày sai → rỗng", () => {
+    expect(monthsInRange("2020-01-01", "2026-12-31")).toHaveLength(36);
+    expect(monthsInRange("", "2026-12-31")).toEqual([]);
   });
 });

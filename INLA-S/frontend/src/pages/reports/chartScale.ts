@@ -12,3 +12,9 @@ export function slaAxisTicks(scaleMax: number): number[] {
   for (let tick = 0; tick <= scaleMax; tick += step) ticks.push(tick);
   return ticks;
 }
+
+/** Trần trục % (RPT-04): mốc tròn nhỏ nhất (10, 20, 25, 50, 100%) ≥ tỷ lệ lớn nhất + 10%; tỷ lệ 0..1. */
+export function percentScaleMax(rates: (number | null)[]): number {
+  const max = Math.max(0, ...rates.map((rate) => rate ?? 0)) * 1.1;
+  return [0.1, 0.2, 0.25, 0.5, 1].find((candidate) => candidate >= max) ?? 1;
+}

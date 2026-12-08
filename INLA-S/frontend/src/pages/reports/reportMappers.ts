@@ -68,10 +68,24 @@ export type DeptReportView = {
   departments: DeptReportRowView[];
 };
 
+export type ResubmitTrendPoint = {
+  /** YYYY-MM */
+  month: string;
+  /** «T11», thêm năm («T11/2026») khi kỳ trải qua nhiều năm. */
+  label: string;
+  /** Tỷ lệ 0..1; null khi tháng không có báo giá nào được gửi (không vẽ điểm, không phải 0%). */
+  rate: number | null;
+  rateLabel: string;
+  submitted: number;
+  withResubmit: number;
+};
+
 export type ResubmitReportView = {
-  avgRate: string;
-  avgRounds: string;
-  trend: { label: string; rate: number }[];
+  /** Báo giá đã gửi / phải gửi lại (%) / số vòng trung bình trên mọi báo giá đã gửi. */
+  kpis: ReportKpi[];
+  submitted: number;
+  /** Mỗi tháng trong kỳ một điểm, kể cả tháng không có dữ liệu. */
+  trend: ResubmitTrendPoint[];
 };
 
 /** Màu kết quả theo badge của app: thành công như «Đã phê duyệt», thất bại như «Từ chối phê duyệt» (`workflowStatusVariantClass`). */
@@ -286,17 +300,59 @@ export function isDepartmentsEmpty(view: DeptReportView): boolean {
   return view.departments.length === 0;
 }
 
+/** Các tháng YYYY-MM từ tháng của fromDate tới tháng của toDate (tối đa 36 tháng). */
+export function monthsInRange(fromDate: string, toDate: string): string[] {
+  const [fy, fm] = fromDate.split("-").map(Number);
+  const [ty, tm] = toDate.split("-").map(Number);
+  if (!fy || !fm || !ty || !tm) return [];
+  const months: string[] = [];
+  for (let y = fy, m = fm; (y < ty || (y === ty && m <= tm)) && months.length < 36; m === 12 ? ((m = 1), (y += 1)) : (m += 1)) {
+    months.push(`${y}-${String(m).padStart(2, "0")}`);
+  }
+  return months;
+}
+
 export function mapResubmitReport(response: ResubmitReportResponse): ResubmitReportView {
+  const submitted = response.submittedQuotations ?? 0;
+  const withResubmit = response.quotationsWithResubmit ?? 0;
+  const byMonth = new Map(response.monthlySeries.map((point) => [point.month, point]));
+  const months = monthsInRange(response.fromDate, response.toDate);
+  for (const point of response.monthlySeries) if (!months.includes(point.month)) months.push(point.month);
+  months.sort();
+  const multiYear = new Set(months.map((month) => month.slice(0, 4))).size > 1;
   return {
-    avgRate: formatPercentFraction(response.avgResubmitRate),
-    avgRounds: formatDecimal(response.avgCyclesPerQuotation, " vòng"),
-    trend: response.monthlySeries.map((point) => ({
-      label: monthShortLabel(point.month),
-      rate: point.resubmitRate != null ? Math.round(point.resubmitRate * 1000) / 10 : 0,
-    })),
+    submitted,
+    kpis: [
+      { label: "Báo giá đã gửi", value: formatCount(submitted), hint: "báo giá tạo trong kỳ đã gửi xử lý", tone: "neutral" },
+      {
+        label: "Báo giá phải gửi lại",
+        value: formatPercentFraction(response.avgResubmitRate),
+        hint: `${formatCount(withResubmit)} / ${formatCount(submitted)} báo giá có vòng Re-submit`,
+        tone: "neutral",
+      },
+      {
+        label: "Số vòng trung bình",
+        value: formatDecimal(response.avgCyclesPerQuotation, " vòng"),
+        hint: `trên mỗi báo giá đã gửi · ${formatCount(withResubmit)} báo giá phải gửi lại`,
+        tone: "neutral",
+      },
+    ],
+    trend: months.map((month) => {
+      const point = byMonth.get(month);
+      const rate = point && point.submittedQuotations > 0 ? (point.resubmitRate ?? point.quotationsWithResubmit / point.submittedQuotations) : null;
+      const shortLabel = monthShortLabel(month);
+      return {
+        month,
+        label: multiYear ? `${shortLabel}/${month.slice(0, 4)}` : shortLabel,
+        rate,
+        rateLabel: formatPercentFraction(rate),
+        submitted: point?.submittedQuotations ?? 0,
+        withResubmit: point?.quotationsWithResubmit ?? 0,
+      };
+    }),
   };
 }
 
 export function isResubmitEmpty(view: ResubmitReportView): boolean {
-  return view.trend.length === 0 && view.avgRate === "—";
+  return view.submitted === 0 && view.trend.every((point) => point.rate == null);
 }

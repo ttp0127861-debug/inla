@@ -2,8 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { workflowStatusLabel, workflowStatusVariantClass } from "../../lib/quotationLabels";
 import type { WorkflowStatus } from "../../api/quotations";
-import { DonutChart, SlaDepartmentBars, VerticalBarChart, WorkflowStatusBarChart } from "./ReportShared";
-import type { DeptReportRowView } from "./reportMappers";
+import { DonutChart, LineTrendChart, SlaDepartmentBars, VerticalBarChart, WorkflowStatusBarChart } from "./ReportShared";
+import type { DeptReportRowView, ResubmitTrendPoint } from "./reportMappers";
 import { donutArcs, type DonutSegment } from "./donutGeometry";
 
 const won: DonutSegment = { label: "Thành công", value: 30, color: "#047857", lightColor: "#34d399", softColor: "#ecfdf5" };
@@ -121,5 +121,33 @@ describe("SlaDepartmentBars (RPT-03, phương án A)", () => {
     expect(screen.getAllByTestId("sla-dept-bar")).toHaveLength(1);
     expect(screen.getAllByTestId("sla-dept-marker")).toHaveLength(1);
     expect(screen.getAllByTestId("sla-dept-row")[1]).toHaveTextContent("SLA — giờ");
+  });
+});
+
+describe("LineTrendChart (RPT-04)", () => {
+  afterEach(cleanup);
+  const pt = (month: string, rate: number | null): ResubmitTrendPoint => ({
+    month,
+    label: `T${Number(month.slice(5))}`,
+    rate,
+    rateLabel: rate == null ? "—" : `${(rate * 100).toFixed(1).replace(".", ",")}%`,
+    submitted: rate == null ? 0 : 10,
+    withResubmit: 0,
+  });
+
+  it("tháng null ngắt đường, không vẽ điểm 0%; trục % có mốc tròn", () => {
+    render(<LineTrendChart points={[pt("2026-08", 0.1), pt("2026-09", 0.2), pt("2026-10", null), pt("2026-11", 0.3), pt("2026-12", 0.25)]} />);
+    expect(screen.getAllByTestId("resubmit-trend-point")).toHaveLength(4);
+    expect(screen.getAllByTestId("resubmit-trend-line")).toHaveLength(2);
+    const svg = screen.getByTestId("resubmit-trend");
+    expect(svg).toHaveTextContent("50%");
+    expect(svg.getAttribute("aria-label")).toContain("T10: không có báo giá gửi");
+  });
+
+  it("một tháng → điểm ở giữa, không có đường", () => {
+    render(<LineTrendChart points={[pt("2026-11", 0.3)]} />);
+    const point = screen.getByTestId("resubmit-trend-point");
+    expect(point.getAttribute("cx")).toBe(String((44 + 640 - 20) / 2));
+    expect(screen.queryByTestId("resubmit-trend-line")).toBeNull();
   });
 });

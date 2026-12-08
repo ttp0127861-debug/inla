@@ -60,15 +60,17 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 4. `ReportTableFooter` có `totalPages = 4` mặc định: kiểm xem có phải phân trang giả không.
 5. Biểu đồ dùng màu hex cứng (ví dụ `#1d4ed8`), chưa có token màu biểu đồ (xem `inla-ux-design`).
 6. Không có thư viện biểu đồ; mọi biểu đồ là SVG tự vẽ.
-7. Đặc tả màn: có `INLA-S/document/ui/RPT/01/`, `RPT/02/`, `RPT/03/`; RPT-04 chưa có.
+7. Đặc tả màn: có `INLA-S/document/ui/RPT/01/`, `RPT/02/`, `RPT/03/`, `RPT/04/` (đủ 4 màn).
 8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.
 9. RPT-02: tỷ lệ thắng theo SKU (hàng KPI «Theo SKU» + «Theo báo giá» chỉ số lượng), làm ngày 2026-12-08. Donut phương án A (khúc bo tròn có khe, màu badge chuyển sáng → đậm, giữa là tỷ lệ thắng). Khối «5 lý do thất bại gần nhất» vẫn chờ `recentLostOutcomes`.
 10. RPT-03: sửa thang thanh SLA theo dữ liệu (trước cố định 5 giờ), hiện số task hoàn thành / trễ, «Vượt định mức» theo trung bình, null → «—», tên phòng theo `taskTypeLabel`, làm ngày 2026-12-08. Thiết kế lại phương án A (hàng KPI tổng + thanh định mức bóng màu badge, trục giờ, `chartScale.ts`).
+11. RPT-04: KPI đúng nghĩa (đã gửi, % phải gửi lại kèm x / n, số vòng trên mọi báo giá), đường theo tháng đủ tháng trong kỳ, tháng không dữ liệu ngắt đường, trục % mốc tròn; làm ngày 2026-12-08. Thiết kế lại (B) chờ mockup.
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 
 - OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ báo cáo (`created_at` hay `submitted_at`); thêm hay bỏ chỉ số.
 - RPT-03 «Vượt định mức» = thời gian trung bình > SLA trung bình (đã chốt 2026-12-08, không phải «có task trễ»).
+- RPT-04 «Số vòng trung bình» tính trên mọi báo giá đã gửi (đã chốt 2026-12-08). Mốc kỳ (`created_at` vs `submitted_at`): user giữ nguyên và muốn được hỏi lại sau.
 - Thời gian xử lý và SLA tính theo giờ lịch 24/7, không phải giờ làm việc (đã chốt 2026-12-08).
 - Thêm thư viện biểu đồ (ảnh hưởng bundle) hay giữ SVG tự vẽ.
 - **API báo cáo mới:** hỏi đặt ở module nào (đang ở `backend/quotation`; có thể tách module riêng như `configuration`), kèm phương án. Không tự xếp.

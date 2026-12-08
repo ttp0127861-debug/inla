@@ -72,6 +72,7 @@ H1 trong `screens.md`:
 | RPT-01 | [RPT/01/](RPT/01/) | `/reports` | Báo cáo vận hành |
 | RPT-02 | [RPT/02/](RPT/02/) | `/reports/business` | Báo cáo kết quả kinh doanh |
 | RPT-03 | [RPT/03/](RPT/03/) | `/reports/departments` | Báo cáo hiệu suất phòng ban |
+| RPT-04 | [RPT/04/](RPT/04/) | `/reports/resubmit` | Báo cáo tỷ lệ Re-submit |
 
 ## Liên kết
 

@@ -10,8 +10,8 @@ import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
 import { workflowStatusVariantClass } from "../../lib/quotationLabels";
-import { OUTCOME_COLORS, type DeptReportRowView, type OpsDetailRow } from "./reportMappers";
-import { slaAxisTicks, slaScaleMax } from "./chartScale";
+import { OUTCOME_COLORS, type DeptReportRowView, type OpsDetailRow, type ResubmitTrendPoint } from "./reportMappers";
+import { percentScaleMax, slaAxisTicks, slaScaleMax } from "./chartScale";
 import {
   DONUT_CENTER,
   DONUT_CIRCUMFERENCE,
@@ -326,43 +326,120 @@ export function RevenueBarChart({ points }: { points: { label: string; value: nu
   );
 }
 
-export function LineTrendChart({ points }: { points: { label: string; rate: number }[] }) {
+/** Đường xu hướng tỷ lệ Re-submit theo tháng (RPT-04): mỗi tháng trong kỳ một mốc; tháng không có dữ liệu để trống và ngắt đường. */
+export function LineTrendChart({ points }: { points: ResubmitTrendPoint[] }) {
+  const id = useId().replace(/:/g, "");
   if (points.length === 0) return null;
   const width = 640;
-  const height = 200;
-  const max = Math.max(...points.map((point) => point.rate), 1);
-  const coords = points.map((point, index) => {
-    const x = (index / Math.max(points.length - 1, 1)) * (width - 40) + 20;
-    const y = height - 30 - (point.rate / max) * (height - 50);
-    return { x, y, ...point };
+  const height = 230;
+  const left = 44;
+  const right = 20;
+  const top = 26;
+  const bottom = 34;
+  const plotH = height - top - bottom;
+  const scale = percentScaleMax(points.map((point) => point.rate));
+  const gridSteps = [0, 0.25, 0.5, 0.75, 1].map((f) => f * scale);
+  const xOf = (index: number) =>
+    points.length === 1 ? (left + width - right) / 2 : left + (index / (points.length - 1)) * (width - left - right);
+  const yOf = (rate: number) => top + plotH - (rate / scale) * plotH;
+  const segments: { x: number; y: number }[][] = [];
+  points.forEach((point, index) => {
+    if (point.rate == null) {
+      segments.push([]);
+      return;
+    }
+    if (segments.length === 0) segments.push([]);
+    segments[segments.length - 1]!.push({ x: xOf(index), y: yOf(point.rate) });
   });
-  const polyline = coords.map((point) => `${point.x},${point.y}`).join(" ");
+  const lines = segments.filter((segment) => segment.length > 0);
+  const baseY = top + plotH;
+  const percent = (value: number) => `${Math.round(value * 100)}%`;
+  const ariaLabel = points.map((point) => `${point.label}: ${point.rate == null ? "không có báo giá gửi" : point.rateLabel}`).join(". ");
 
   return (
     <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[520px] w-full" role="img" aria-label="Biểu đồ tỷ lệ re-submit">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full min-w-[520px]"
+        role="img"
+        aria-label={`Tỷ lệ báo giá phải gửi lại theo tháng. ${ariaLabel}`}
+        data-testid="resubmit-trend"
+      >
         <defs>
-          <linearGradient id="resubmitFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.25" />
-            <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0" />
+          <linearGradient id={`${id}-fill`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--color-action-primary)", stopOpacity: 0.22 }} />
+            <stop offset="100%" style={{ stopColor: "var(--color-action-primary)", stopOpacity: 0 }} />
           </linearGradient>
+          <filter id={`${id}-shadow`} x="-10%" y="-30%" width="120%" height="160%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" style={{ floodColor: "var(--color-action-primary)" }} floodOpacity="0.25" />
+          </filter>
         </defs>
-        <polygon
-          fill="url(#resubmitFill)"
-          points={`${coords[0]?.x ?? 0},${height - 24} ${polyline} ${coords[coords.length - 1]?.x ?? 0},${height - 24}`}
-        />
-        <polyline fill="none" stroke="#1d4ed8" strokeWidth="2.5" points={polyline} />
-        {coords.map((point) => (
-          <g key={point.label}>
-            <circle cx={point.x} cy={point.y} r="4" fill="#1d4ed8" />
-            <text x={point.x} y={point.y - 10} textAnchor="middle" className="fill-[#111827] text-[11px]">
-              {point.rate}%
-            </text>
-            <text x={point.x} y={height - 6} textAnchor="middle" className="fill-[#756e68] text-[11px]">
-              {point.label}
+        {gridSteps.map((value) => (
+          <g key={value}>
+            <line x1={left} x2={width - right} y1={yOf(value)} y2={yOf(value)} style={{ stroke: "var(--color-border)" }} />
+            <text x={left - 8} y={yOf(value) + 4} textAnchor="end" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
+              {percent(value)}
             </text>
           </g>
         ))}
+        {lines.map((segment, index) => (
+          <g key={index}>
+            {segment.length > 1 ? (
+              <>
+                <polygon
+                  fill={`url(#${id}-fill)`}
+                  points={`${segment[0]!.x},${baseY} ${segment.map((p) => `${p.x},${p.y}`).join(" ")} ${segment[segment.length - 1]!.x},${baseY}`}
+                />
+                <polyline
+                  data-testid="resubmit-trend-line"
+                  fill="none"
+                  strokeWidth="3"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  filter={`url(#${id}-shadow)`}
+                  style={{ stroke: "var(--color-action-primary)" }}
+                  points={segment.map((p) => `${p.x},${p.y}`).join(" ")}
+                />
+              </>
+            ) : null}
+          </g>
+        ))}
+        {points.map((point, index) => {
+          const x = xOf(index);
+          return (
+            <g key={point.month}>
+              {point.rate == null ? (
+                <text x={x} y={baseY - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-text-placeholder)" }}>
+                  —
+                </text>
+              ) : (
+                <>
+                  <circle
+                    data-testid="resubmit-trend-point"
+                    cx={x}
+                    cy={yOf(point.rate)}
+                    r="5"
+                    strokeWidth="2.5"
+                    style={{ fill: "var(--color-surface-base)", stroke: "var(--color-action-primary)" }}
+                  />
+                  <text
+                    x={x}
+                    y={yOf(point.rate) - 11}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontWeight="600"
+                    style={{ fill: "var(--color-text-strong)" }}
+                  >
+                    {point.rateLabel}
+                  </text>
+                </>
+              )}
+              <text x={x} y={height - 12} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
+                {point.label}
+              </text>
+            </g>
+          );
+        })}
       </svg>
     </div>
   );
