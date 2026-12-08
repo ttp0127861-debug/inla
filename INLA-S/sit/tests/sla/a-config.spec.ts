@@ -149,14 +149,15 @@ test.describe("SLA. Cấu hình SLA (ADM-06..08)", () => {
       codes.push(q1);
       const submitted = await submitViaApi(sales, q1);
       expect(submitted.status, `submit Q1 ${JSON.stringify(submitted.json)}`).toBe(200);
-      const [task] = await openTasksOf(sales, q1);
+      // Hộp việc SALES chỉ còn `sales_closing` (QUO-13): đọc task chung qua ADMIN (thấy mọi loại task).
+      const [task] = await openTasksOf(admin, q1);
       expect(task?.taskType).toBe("qa_rnd_review");
       expect(task?.slaDurationHours, "task tạo sau hiệu lực dùng giờ mới").toBe(changed.newHours);
       const span = (Date.parse(task!.slaDeadlineAt!) - Date.parse(task!.slaStartedAt!)) / 3_600_000;
       expect(span).toBeCloseTo(changed.newHours, 2);
 
       // Q0 gửi trước khi đổi: giữ bản chụp cũ (ADM-005).
-      const [old] = await openTasksOf(sales, q0);
+      const [old] = await openTasksOf(admin, q0);
       expect(old?.slaDurationHours, "task tạo trước giữ giờ cũ").toBe(before.newHours);
 
       // Lịch sử: phiên bản vừa lưu đứng đầu (lọc công đoạn), giá trị trước = giá trị gốc.
