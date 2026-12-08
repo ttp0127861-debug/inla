@@ -490,3 +490,21 @@ describe("Bm02LineItemsEditor surfaces", () => {
     errorSpy.mockRestore();
   });
 });
+describe("Bm02 bảng SKU: không còn FGCODE (062)", () => {
+  beforeEach(() => {
+    cleanup();
+    clearQuotationLineSalesCache();
+    getQuotationLineItemSales.mockReset();
+  });
+
+  it.each(["view", "draft"] as const)("%s: không có cột «Mã thùng»; sau # là Tên sản phẩm", (surface) => {
+    render(<EditorHarness surface={surface} />);
+    const firstRow = screen.getAllByRole("row")[0]!;
+    const headers = Array.from(firstRow.querySelectorAll("th")).map((th) => th.textContent?.trim() ?? "");
+    expect(headers).not.toContain("Mã thùng");
+    const num = headers.indexOf("#");
+    expect(num).toBeGreaterThanOrEqual(0);
+    expect(headers[num + 1]).toMatch(/^Tên sản phẩm/);
+    expect(screen.queryByTestId(/fgCode/)).toBeNull();
+  });
+});

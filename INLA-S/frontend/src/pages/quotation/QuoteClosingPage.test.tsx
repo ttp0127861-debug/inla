@@ -9,11 +9,13 @@ const state = vi.hoisted(() => ({
   detail: {} as unknown,
   close: vi.fn(),
   applyDetail: vi.fn(),
+  getDetail: vi.fn(),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
   ...(await original<typeof import("../../api/quotations")>()),
   closeQuotation: state.close,
+  getQuotation: state.getDetail,
 }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -134,6 +136,9 @@ describe("QUO-13 tab Kết quả", () => {
     expect(state.close).not.toHaveBeenCalled();
     fireEvent.click(byId("closing-confirm-submit"));
     await waitFor(() => expect(state.applyDetail).toHaveBeenCalled());
+    // Một POST close; dùng luôn response, không GET lại chi tiết.
+    expect(state.close).toHaveBeenCalledTimes(1);
+    expect(state.getDetail).not.toHaveBeenCalled();
     expect(state.close).toHaveBeenCalledWith("QUO-261201-963-001", {
       lineItems: [
         { lineNumber: 1, won: true, actualUnitPrice: 5300 },

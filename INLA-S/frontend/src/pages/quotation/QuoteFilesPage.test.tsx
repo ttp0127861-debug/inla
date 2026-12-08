@@ -90,6 +90,14 @@ describe("QUO-11 tab File đính kèm", () => {
     },
   );
 
+  it("mở tab: GET danh sách tệp đúng 1 lần (không GET lại khi render lại)", async () => {
+    const { rerender } = renderPage();
+    await screen.findByText("Thùng nắp đối khẩu", { exact: false });
+    rerender(<MemoryRouter><QuoteFilesPage /></MemoryRouter>);
+    await waitFor(() => expect(state.list).toHaveBeenCalledTimes(1));
+    expect(state.list).toHaveBeenCalledWith("QUO-261208-247-054");
+  });
+
   it("Tải xuống gọi presign GET qua storageKey của tệp", async () => {
     state.download.mockResolvedValue(undefined);
     renderPage();

@@ -136,6 +136,19 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(screen.getByTestId("executor-line-form-2")).not.toHaveTextContent("Chi phí");
   });
 
+  it("thu gọn rồi mở lại dòng đã tải: không GET lại; dòng khác GET riêng một lần", async () => {
+    renderPage();
+    await openLine(1);
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn dòng 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    await screen.findByTestId("executor-line-form-1");
+    await openLine(2);
+    expect(state.getLine.mock.calls).toEqual([
+      ["QUO-261201-963-001", 1],
+      ["QUO-261201-963-001", 2],
+    ]);
+  });
+
   it("tệp EXECUTOR theo SKU: hiện tệp đã có (n/3), tải lên gửi section executor_consolidation rồi đọc lại SKU, xóa tệp", async () => {
     const file = (name: string) => ({
       id: `2:executor_consolidation:${name}`,
@@ -215,6 +228,9 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     });
     fireEvent.click(saveButton());
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
+    // Lưu = 1 PUT + 1 GET chi tiết để đồng bộ trang; không GET lại SKU.
+    await waitFor(() => expect(state.getDetail).toHaveBeenCalledTimes(1));
+    expect(state.getLine).toHaveBeenCalledTimes(1);
     expect(state.save.mock.calls[0][1]).toEqual({
       vatRate: 8,
       paymentTerms: "Net 30",

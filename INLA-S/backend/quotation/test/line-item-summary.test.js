@@ -67,3 +67,19 @@ test("landing summary: Loại thùng / Kiểu dáng thùng từ quotation_line_i
   assert.equal(mapped.boxStyle, "Thùng A1");
   assert.equal(mapLineItemSummaryRow({ line_number: 2, item_name: "B" }).boxCategory, null);
 });
+
+test("LINE_ITEMS_SUMMARY_SQL: chi phí bản in / khuôn bế từ R&D (QUO-08 hàng SKU), không còn cột code (062)", () => {
+  const { LINE_ITEMS_SUMMARY_SQL } = require("../src/services/quotationLanding");
+  assert.match(
+    LINE_ITEMS_SUMMARY_SQL,
+    /LEFT JOIN quotation_line_items_rnd r\s+ON r\.quotation_code = li\.quotation_code AND r\.line_number = li\.line_number/
+  );
+  assert.match(LINE_ITEMS_SUMMARY_SQL, /r\.printing_plate_cost,\s+r\.die_cost/);
+  assert.doesNotMatch(LINE_ITEMS_SUMMARY_SQL, /li\.code\b/);
+});
+
+test("mapLineItemSummaryRow: R&D chưa nhập chi phí → null cả hai", () => {
+  const mapped = mapLineItemSummaryRow({ line_number: 1, item_name: "A", flute_type: "B" });
+  assert.equal(mapped.printingPlateCost, null);
+  assert.equal(mapped.dieCost, null);
+});

@@ -25,6 +25,7 @@ import {
   validateBm02LineItemDrafts,
 } from "./bm02LineItems";
 import { mockLineItemSales, validBm02Row } from "../test/bm02Fixtures";
+import type { Bm02LineItemDraft } from "./bm02LineItems";
 
 describe("mergeLineSalesDetailIntoRow", () => {
   it("merges lazy GET sales fields into draft row", () => {
@@ -450,5 +451,15 @@ describe("formatLineDimensions", () => {
   });
   it("thiếu dữ liệu", () => {
     expect(formatLineDimensions(base)).toBe("—");
+  });
+});
+
+describe("FGCODE đã bỏ (062): không gửi fgCode", () => {
+  it("lưu nháp và submit không có key fgCode dù dòng cũ còn giá trị", () => {
+    const row = { ...emptyBm02LineItemDraft(1), itemName: "A", fgCode: "FG-1" } as Bm02LineItemDraft;
+    const [draft] = lineItemsToDraftInput([row]);
+    expect(draft).not.toHaveProperty("fgCode");
+    const [submit] = lineItemsToInput([row]);
+    expect(submit).not.toHaveProperty("fgCode");
   });
 });

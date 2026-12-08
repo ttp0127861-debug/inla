@@ -3,6 +3,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
 import { QuotationLayout } from "./QuotationLayout";
+import { useQuotationContext } from "./quotationContext";
 
 const auth = vi.hoisted(() => ({ user: null as AuthUser | null }));
 const getQuotation = vi.hoisted(() => vi.fn());
@@ -160,5 +161,60 @@ describe("QuotationLayout tải chi tiết", () => {
     fireEvent.click(screen.getByText("Về Sales"));
     expect(await screen.findByText("Tab Sales")).toBeInTheDocument();
     expect(getQuotation).toHaveBeenCalledTimes(1);
+  });
+
+  function ApplyButton() {
+    const { applyDetail, detail } = useQuotationContext();
+    return (
+      <button type="button" onClick={() => detail && applyDetail({ ...detail })}>
+        Áp dữ liệu mới
+      </button>
+    );
+  }
+
+  it("mở báo giá: đúng 1 GET; applyDetail (sau Lưu / Hoàn thành) không GET thêm", async () => {
+    auth.user = user(["DIRECTOR"]);
+    const detail = draftDetail("sales@example.com");
+    detail.quotation.workflowStatus = "approved";
+    getQuotation.mockResolvedValue(detail);
+    render(
+      <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01"]}>
+        <Routes>
+          <Route path="/quotations/:code" element={<QuotationLayout><ApplyButton /></QuotationLayout>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByText("Áp dữ liệu mới"));
+    fireEvent.click(screen.getByText("Áp dữ liệu mới"));
+    expect(getQuotation).toHaveBeenCalledTimes(1);
+    expect(getQuotation).toHaveBeenCalledWith("QUO-261201-963-01");
+  });
+
+  it("sang báo giá khác: GET đúng 1 lần cho mã mới", async () => {
+    auth.user = user(["DIRECTOR"]);
+    getQuotation.mockImplementation(async (code: string) => {
+      const detail = draftDetail("sales@example.com");
+      detail.quotation.code = code;
+      detail.quotation.workflowStatus = "approved";
+      return detail;
+    });
+    render(
+      <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01"]}>
+        <Routes>
+          <Route
+            path="/quotations/:code"
+            element={
+              <QuotationLayout>
+                <Link to="/quotations/QUO-261201-963-02">Báo giá khác</Link>
+              </QuotationLayout>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByText("Báo giá khác"));
+    expect(await screen.findByRole("heading", { name: "QUO-261201-963-02" })).toBeInTheDocument();
+    await screen.findByText("Báo giá khác");
+    expect(getQuotation.mock.calls).toEqual([["QUO-261201-963-01"], ["QUO-261201-963-02"]]);
   });
 });
