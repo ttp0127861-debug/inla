@@ -62,10 +62,11 @@ DRAFT
        └─ R&D lưu dữ liệu R&D
        [R&D Complete task chung QA_RND_REVIEW]
   → EXECUTOR_CONSOLIDATION
-  → ACCOUNTING_REVIEW
-  → DIRECTOR_REVIEW
-       ├─ Approve → APPROVED
-       └─ Reject  → REJECTED
+       ├─ EXECUTOR nhập đơn giá (= duyệt) hoặc Từ chối từng SKU kèm lý do
+       [EXECUTOR Complete]
+       ├─ ≥ 1 SKU có đơn giá → APPROVED
+       └─ Mọi SKU bị từ chối → REJECTED
+(Từ 2026-12-08 báo giá không qua ACCOUNTING_REVIEW và DIRECTOR_REVIEW; báo giá đã ở DIRECTOR_REVIEW trước đó vẫn do Giám đốc quyết định. Xem spec-deltas/2026-12-08-executor-consolidation.md.)
 3.1 Sau khi APPROVED
 APPROVED + NOT_UPDATED
   ├─ Sales cập nhật → SENT_TO_CUSTOMER
@@ -98,9 +99,9 @@ QA/R&D: phần của role, không phụ thuộc trạng thái task
 R&D Complete task chung → EXECUTOR_CONSOLIDATION.
 EXECUTOR_CONSOLIDATION
 Trưởng phòng Kế hoạch tổng hợp
-R&D hoàn thành task chung QA_RND_REVIEW.
+R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp tạo IN_PROGRESS.
 EXECUTOR: phạm vi task
-Complete → ACCOUNTING_REVIEW.
+Complete → APPROVED (≥ 1 SKU có đơn giá) hoặc REJECTED (mọi SKU bị từ chối).
 ACCOUNTING_REVIEW
 Kế toán đang xử lý
 EXECUTOR tổng hợp hoàn thành.
@@ -218,8 +219,8 @@ TR-10
 EXECUTOR_CONSOLIDATION
 Hoàn thành
 EXECUTOR
-Đơn giá hợp lệ + >=1 attachment riêng.
-ACCOUNTING_REVIEW
+Mỗi SKU có đơn giá > 0 hoặc bị từ chối kèm lý do; VAT 0–100. Không yêu cầu file.
+APPROVED (≥ 1 SKU có đơn giá) / REJECTED (mọi SKU bị từ chối)
 TR-11
 ACCOUNTING_REVIEW
 Hoàn thành
@@ -312,21 +313,29 @@ Bắt buộc; mặc định ngày hiện tại.
 Attachment
 Ít nhất 1 file do R&D upload trong đúng task/cycle.
 
-7.5 EXECUTOR tổng hợp Complete
+7.5 EXECUTOR tổng hợp (QUO-08, cập nhật 2026-12-08)
 Validation
 Quy tắc
-Đơn giá cho 1 thùng
-Bắt buộc; VNĐ; giá trị hợp lệ. Hệ thống không tự tính.
+Lưu
+Không kiểm luật nghiệp vụ, chỉ kiểu dữ liệu và độ dài. Nút Lưu chỉ bật khi form có thay đổi.
+Đơn giá cho 1 thùng (theo SKU)
+Nhập đơn giá là duyệt SKU. Khi Hoàn thành: bắt buộc và > 0 với SKU không bị từ chối; VNĐ; hệ thống không tự tính.
+Từ chối SKU
+EXECUTOR bấm «Từ chối» trên SKU; lý do bắt buộc khi Hoàn thành, nhiều dòng, tối đa 4000 ký tự; SKU bị từ chối không có đơn giá. «Bỏ từ chối» đưa SKU về nhập giá.
 Chi phí bản in/khuôn
-Read-only, lấy từ R&D.
-Thời gian sản xuất
-Tùy chọn.
-Điều kiện giao hàng
-Tùy chọn.
+Read-only, lấy từ R&D theo SKU.
+Thuế VAT (%)
+Mặc định 10; khi Hoàn thành phải từ 0 đến 100.
+Điều khoản thanh toán, Điều kiện giao hàng
+Tùy chọn, tối đa 500 ký tự.
 Ghi chú tổng hợp
-Tùy chọn.
+Tùy chọn, tối đa 4000 ký tự.
+Giá trị báo giá cuối
+Không còn. Báo giá chỉ có đơn giá theo từng SKU.
 Attachment
-Ít nhất 1 file do EXECUTOR upload trong task tổng hợp hiện tại.
+Không yêu cầu.
+Kết quả Complete
+Nút Hoàn thành chỉ bật khi form hợp lệ. ≥ 1 SKU có đơn giá → APPROVED (Sales cập nhật kết quả); mọi SKU bị từ chối → REJECTED.
 
 7.6 Kế toán Complete
 Validation
@@ -441,9 +450,9 @@ QA_RND_REVIEW (task chung QA + R&D)
 Sales submit và task được tạo.
 R&D Complete task chung.
 EXECUTOR_CONSOLIDATION
-4 giờ
 2 giờ
-R&D Complete task chung QA_RND_REVIEW; task được tạo.
+2 giờ
+R&D Complete task chung QA_RND_REVIEW; task được tạo (IN_PROGRESS).
 EXECUTOR Complete.
 ACCOUNTING_REVIEW
 4 giờ
@@ -506,7 +515,7 @@ EXECUTOR_CONSOLIDATION
 Không
 EXECUTOR_CONSOLIDATION
 EXECUTOR consolidation Complete
-ACCOUNTING_REVIEW
+APPROVED/REJECTED
 Không
 ACCOUNTING_REVIEW
 ACCOUNTING Complete

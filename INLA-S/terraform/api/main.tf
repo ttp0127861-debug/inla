@@ -41,6 +41,7 @@ locals {
     get_line_item_sales        = "GET /quotations/{code}/line-items/{lineNumber}/sales"
     get_line_item_qa           = "GET /quotations/{code}/line-items/{lineNumber}/qa"
     get_line_item_rnd          = "GET /quotations/{code}/line-items/{lineNumber}/rnd"
+    get_line_item_executor     = "GET /quotations/{code}/line-items/{lineNumber}/executor"
     create_quotation           = "POST /quotations"
     update_quotation           = "PUT /quotations/{code}"
     delete_quotation_draft     = "DELETE /quotations/{code}"
@@ -54,7 +55,6 @@ locals {
     task_complete              = "POST /quotations/{code}/tasks/{taskType}/complete"
     put_qa                     = "PUT /quotations/{code}/qa"
     put_rnd                    = "PUT /quotations/{code}/rnd"
-    put_executor_intake        = "PUT /quotations/{code}/executor/intake"
     put_executor_consolidation = "PUT /quotations/{code}/executor/consolidation"
     director_decision          = "POST /quotations/{code}/director/decision"
     list_history               = "GET /quotations/{code}/history"
@@ -351,8 +351,7 @@ resource "aws_lambda_function" "quotation" {
 
   environment {
     variables = {
-      DATABASE_URL        = local.database_url
-      ATTACHMENTS_ENABLED = "true"
+      DATABASE_URL = local.database_url
       # Xóa nháp gọi Lambda s3 (bất đồng bộ) để dọn quotations/{code}/; quotation không dùng S3 trực tiếp.
       # Ghép tên thay vì tham chiếu aws_lambda_function.s3 để deploy quotation không kéo theo Lambda s3. Khớp s3.tf.
       S3_LAMBDA_NAME = "${local.name_prefix}-s3"

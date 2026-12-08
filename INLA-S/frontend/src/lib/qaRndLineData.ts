@@ -368,18 +368,6 @@ export function buildRndSavedSignatures(
   return out;
 }
 
-export type RndLineCosts = Record<number, { printingPlateCost: number | null; dieCost: number | null }>;
-
-const costOrNull = (v: string): number | null => (v.trim() === "" ? null : Number(v));
-
-export function rndLineCostsByLine(detail: QuotationDetailResponse): RndLineCosts {
-  const out: RndLineCosts = {};
-  for (const row of buildRndLineState(detail)) {
-    out[row.lineNumber] = { printingPlateCost: costOrNull(row.printingPlateCost), dieCost: costOrNull(row.dieCost) };
-  }
-  return out;
-}
-
 /** TC chống thấm: cùng cách đọc số với Sales BM02 (`isRequiredText` + `strictDecimal`, dấu phẩy thành chấm). */
 function positiveTc(text: string): boolean {
   if (!isRequiredText(text)) return false;

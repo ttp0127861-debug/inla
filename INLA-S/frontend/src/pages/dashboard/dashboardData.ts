@@ -112,8 +112,3 @@ export function useTaskInboxPreview(previewSize = 10): {
 
   return { rows, counts, loading, error };
 }
-
-export function formatListQuotationValue(finalQuotationValue: number | null | undefined): string {
-  if (finalQuotationValue == null) return "—";
-  return `${finalQuotationValue.toLocaleString("vi-VN")} VNĐ`;
-}

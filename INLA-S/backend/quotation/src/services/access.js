@@ -12,12 +12,10 @@ const SELECT_QUOTATION = `
          wc.cycle_number,
          wc.cycle_type,
          wc.submitted_at AS cycle_submitted_at,
-         wc.resubmit_reason,
-         ec.final_quotation_value AS consolidation_final_quotation_value
+         wc.resubmit_reason
   FROM quotations q
   ${QUOTATION_HEADER_JOINS}
   LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
-  LEFT JOIN quotation_executor_consolidation ec ON ec.workflow_cycle_id = q.current_cycle_id
 `;
 
 function sameSalesOwner(row, username) {

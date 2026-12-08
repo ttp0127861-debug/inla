@@ -39,7 +39,6 @@ export function mapQuotationTableRowToWorkRow(q: QuotationTableRow, user?: AuthU
     slaBadge: "—",
     slaState: "normal",
     actionHref: quotationDetailLinkForViewer(q.code, q, user),
-    valueLabel: "—",
     sortKey: new Date(q.createdAt).getTime(),
   };
 }

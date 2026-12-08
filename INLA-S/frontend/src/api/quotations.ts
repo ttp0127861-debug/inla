@@ -62,8 +62,6 @@ export type Quotation = {
   createdBy: string | null;
   cancelledAt: string | null;
   cancelledBy: string | null;
-  /** Present on some payloads when the consolidation header is joined. */
-  finalQuotationValue?: number | null;
   /** TODO: backend — lý do Lost khi có contract / list response. */
   businessOutcomeReason?: string | null;
   lostReason?: string | null;
@@ -315,6 +313,9 @@ export type LineItemSalesData = {
 export type LineItemExecutionData = {
   unitPrice?: number | null;
   lineRemark?: string | null;
+  /** EXECUTOR từ chối SKU (QUO-08, `054`). */
+  rejected?: boolean;
+  rejectionReason?: string | null;
 };
 
 /** GET aggregate per line (OpenAPI `QuotationLineItem`). */
@@ -381,6 +382,9 @@ export type LineItemFlatView = {
   inkCoverageBand?: InkCoverageBand | null;
   unitPrice?: number | null;
   lineRemark?: string | null;
+  /** EXECUTOR từ chối SKU (QUO-08). */
+  rejected?: boolean;
+  rejectionReason?: string | null;
 };
 
 /** @deprecated Use `LineItemFlatView` for UI summaries or `QuotationLineItem` for GET parse. */
@@ -502,32 +506,46 @@ export type LineItemSalesInput = {
 };
 
 /** Executor consolidation patch (OpenAPI `LineItemConsolidationPatch`). */
-export type LineItemConsolidationPatch = {
-  id?: string;
-  lineNumber: number;
-  unitPrice?: number;
-  lineRemark?: string | null;
-};
-
-/** @deprecated Use `LineItemConsolidationPatch`. */
-export type LineItemPriceUpdate = LineItemConsolidationPatch;
-
 export type ExecutorConsolidationData = {
   deliveryTerms?: string | null;
   consolidationNote?: string | null;
   paymentTerms?: string | null;
   vatRate?: number;
-  /** Entered by EXECUTOR; never computed from unit price and quantity. */
-  finalQuotationValue?: number | null;
 };
 
-export type UpdateExecutorConsolidationBody = {
-  deliveryTerms?: string | null;
-  consolidationNote?: string | null;
-  paymentTerms?: string | null;
-  vatRate?: number;
-  finalQuotationValue?: number;
-  lineItems: LineItemConsolidationPatch[];
+/** `GET …/line-items/{lineNumber}/executor` — dữ liệu EXECUTOR một SKU + chi phí R&D (chỉ đọc). */
+export type ExecutorLineDataRow = {
+  lineNumber: number;
+  unitPrice: number | null;
+  lineRemark: string | null;
+  rejected: boolean;
+  rejectionReason: string | null;
+  printingPlateCost: number | null;
+  dieCost: number | null;
+};
+
+export type ExecutorLineItemInput = {
+  lineNumber: number;
+  /** `false`: server giữ dòng đã lưu, bỏ qua field khác. Mặc định `true`. */
+  includesExecutorDetail?: boolean;
+  unitPrice?: number | null;
+  lineRemark?: string | null;
+  rejected?: boolean;
+  rejectionReason?: string | null;
+};
+
+/** Body `PUT /quotations/{code}/executor/consolidation`: phần chung + mọi dòng của báo giá. */
+export type ExecutorSaveRequest = {
+  deliveryTerms: string | null;
+  consolidationNote: string | null;
+  paymentTerms: string | null;
+  vatRate: number | null;
+  lineItems: ExecutorLineItemInput[];
+};
+
+export type ExecutorSaveResponse = {
+  consolidation: ExecutorConsolidationData;
+  lineItems: ExecutorLineDataRow[];
 };
 
 export type DirectorData = {
@@ -836,6 +854,11 @@ export function getQuotationLineItemRnd(code: string, lineNumber: number): Promi
   return request<RndLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/rnd`);
 }
 
+/** QUO-08: dữ liệu EXECUTOR một SKU + chi phí bản in/khuôn của R&D. */
+export function getQuotationLineItemExecutor(code: string, lineNumber: number): Promise<ExecutorLineDataRow> {
+  return request<ExecutorLineDataRow>(`${quotationPath(code)}/line-items/${lineNumber}/executor`);
+}
+
 export function updateQuotationDraft(
   code: string,
   body: UpdateQuotationDraftBody,
@@ -900,14 +923,8 @@ export function saveQuotationRnd(code: string, body: RndSaveRequest): Promise<Rn
   return request(`${quotationPath(code)}/rnd`, { method: "PUT", body: JSON.stringify(body) });
 }
 
-export function updateExecutorIntake(code: string, body: ExecutorIntakeData): Promise<QuotationDetailResponse> {
-  return request(`${quotationPath(code)}/executor/intake`, { method: "PUT", body: JSON.stringify(body) });
-}
-
-export function updateExecutorConsolidation(
-  code: string,
-  body: UpdateExecutorConsolidationBody,
-): Promise<QuotationDetailResponse> {
+/** EXECUTOR lưu phần chung + mọi dòng trong một lần (QUO-08, route ghi EXECUTOR duy nhất). */
+export function saveQuotationExecutor(code: string, body: ExecutorSaveRequest): Promise<ExecutorSaveResponse> {
   return request(`${quotationPath(code)}/executor/consolidation`, { method: "PUT", body: JSON.stringify(body) });
 }
 

@@ -33,7 +33,7 @@ function detail(): QuotationDetailResponse {
       businessOutcome: "not_updated",
       createdAt: "2026-12-01T00:00:00Z",
     },
-    executorConsolidation: { finalQuotationValue: 1250, vatRate: 8, paymentTerms: "Net 30" },
+    executorConsolidation: { vatRate: 8, paymentTerms: "Net 30" },
     lineItems: [
       { lineNumber: 1, itemName: "A", fluteType: "B", quantity: 100, unitPrice: 12 },
       { lineNumber: 2, itemName: "B", fluteType: "B", quantity: 50, unitPrice: 10 },

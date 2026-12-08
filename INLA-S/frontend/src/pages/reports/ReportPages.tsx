@@ -87,7 +87,7 @@ export function ReportBusinessPage() {
       <ReportNav />
       <PageTitle kicker="Hiệu quả kinh doanh" title="Báo cáo kết quả kinh doanh" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Theo dõi tỷ lệ chuyển đổi và doanh thu từ báo giá đã gửi khách hàng.
+        Theo dõi tỷ lệ chuyển đổi của báo giá đã gửi khách hàng.
       </p>
       <ReportFilters variant="business" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -95,7 +95,7 @@ export function ReportBusinessPage() {
       {!loading && !error && empty ? <ReportEmptyState /> : null}
       {!loading && !error && data && !empty ? (
         <>
-          <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="mb-6 grid gap-4 md:grid-cols-3">
             {data.kpis.map((kpi) => (
               <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} hint={kpi.hint} tone={kpi.tone} />
             ))}

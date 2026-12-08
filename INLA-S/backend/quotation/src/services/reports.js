@@ -115,34 +115,12 @@ async function getBusinessReport(event, filters) {
    */
   const winRate = sent > 0 ? won / sent : null;
 
-  /**
-   * OQ-RPT-06 assumption: sum `final_quotation_value` from the latest cycle per quotation
-   * where workflow is approved and quotation business_outcome = won (per-line director rollup already applied).
-   */
-  const valueResult = await query(
-    `SELECT COALESCE(SUM(sub.final_quotation_value), 0)::float8 AS total_won_value
-     FROM (
-       SELECT DISTINCT ON (q.quotation_code)
-         ec.final_quotation_value
-       FROM quotations q
-       JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
-       JOIN quotation_executor_consolidation ec ON ec.workflow_cycle_id = wc.id
-       WHERE ${whereSql}
-         AND q.business_outcome = 'won'::business_outcome_enum
-         AND q.workflow_status = 'approved'::workflow_status_enum
-         AND ec.final_quotation_value IS NOT NULL
-       ORDER BY q.quotation_code, wc.cycle_number DESC
-     ) sub`,
-    params
-  );
-
   return {
     ...meta(filters),
     sent,
     won,
     lost,
     winRate,
-    totalWonValue: valueResult.rows[0]?.total_won_value ?? 0,
   };
 }
 

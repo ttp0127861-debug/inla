@@ -12,7 +12,8 @@ import {
   type QuotationTableRow,
   listRevisions,
   quotationsErrorMessage,
-  updateExecutorConsolidation,
+  getQuotationLineItemExecutor,
+  saveQuotationExecutor,
   saveQuotationQa,
   saveQuotationRnd,
   uploadAttachmentFile,
@@ -104,7 +105,6 @@ import {
   QA_MAX_PAPER_STRUCTURES,
   buildRndLineState,
   buildRndSavedSignatures,
-  rndLineCostsByLine,
   qaSaveBody,
   rndSaveBody,
   rndSavedLinePayload,
@@ -115,8 +115,22 @@ import {
   validateQaLines,
   validateRndLines,
 } from "../../lib/qaRndLineData";
-import { PriceFormatGrid } from "./PriceFormatGrid";
-import { consolidationLinePayload, missingUnitPriceLines, pricesFromLineItems } from "./priceFormatGridPayload";
+import { QaRndExpandableTableShell, type QaRndSummaryColumn } from "./QaRndExpandableTableShell";
+import { formatLineDimensions } from "../../lib/lineItems";
+import {
+  executorCompleteErrors,
+  executorHeaderFromSaved,
+  executorHeaderSignature,
+  executorLineFromSaved,
+  executorLineSignature,
+  executorLinesFromItems,
+  executorSaveBody,
+  executorSaveTypeErrors,
+  parseMoneyText,
+  setLineRejected,
+  type ExecutorHeaderState,
+  type ExecutorLineState,
+} from "../../lib/executorLineData";
 import { quoteHref, useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
 import { QuotationLayout } from "./QuotationLayout";
 import { QuoteRequestViewLoading } from "./QuoteRequestViewLoading";
@@ -362,6 +376,7 @@ function RoleActionBar({
   canSave,
   saveVisible = canSave,
   canComplete,
+  completeDisabled = false,
   pending,
   saveTestId,
   completeTestId,
@@ -372,6 +387,8 @@ function RoleActionBar({
   /** Hiện nút Lưu (tắt khi `!canSave`). Mặc định chỉ hiện khi lưu được. */
   saveVisible?: boolean;
   canComplete: boolean;
+  /** Hiện nút Hoàn thành nhưng tắt (vd. form chưa hợp lệ). */
+  completeDisabled?: boolean;
   pending: boolean;
   /** `data-testid` của nút Lưu (SIT). */
   saveTestId?: string;
@@ -381,7 +398,7 @@ function RoleActionBar({
   return (
     <div className="print-hide mt-6 flex justify-end gap-3">
       {canComplete ? (
-        <Button variant="secondary" disabled={pending} onClick={onComplete} testId={completeTestId}>
+        <Button variant="secondary" disabled={pending || completeDisabled} onClick={onComplete} testId={completeTestId}>
           Hoàn thành
         </Button>
       ) : null}
@@ -2014,45 +2031,144 @@ export function QuoteConsolidationPage() {
   return <QuoteConsolidationPageBody />;
 }
 
+type ExecutorLineLoad = { state: "loading" } | { state: "loaded"; costs: { printingPlateCost: number | null; dieCost: number | null } } | { state: "error"; message: string };
+
+const formatMoney = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("vi-VN"));
+
+/**
+ * QUO-08 — EXECUTOR tổng hợp: mỗi SKU một dòng, mở dòng mới `GET …/line-items/{n}/executor` (chi phí R&D chỉ đọc).
+ * Nhập đơn giá = duyệt SKU; «Từ chối» cần lý do. Lưu: không kiểm luật, chỉ bật khi form khác bản đã lưu, gửi
+ * `includesExecutorDetail: true` cho SKU đã sửa. Hoàn thành: chỉ bật khi form hợp lệ (mọi SKU có giá > 0 hoặc từ chối
+ * kèm lý do, VAT 0–100); lưu thay đổi rồi hoàn thành → `approved` / `rejected`.
+ */
 function QuoteConsolidationPageBody() {
   const { code, applyDetail } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
-  const data = detail.executorConsolidation;
-  const lineCosts = useMemo(() => rndLineCostsByLine(detail), [detail]);
-  const items = resolvedLineItems(detail);
-  const customerName = detail.quotation.customerName ?? detail.customerSnapshot?.customerName ?? "—";
-  const [linePrices, setLinePrices] = useState(() => pricesFromLineItems(items));
-  const [deliveryTerms, setDeliveryTerms] = useState(data?.deliveryTerms ?? "");
-  const [consolidationNote, setConsolidationNote] = useState(data?.consolidationNote ?? "");
-  const [finalQuotationValue, setFinalQuotationValue] = useState(
-    data?.finalQuotationValue != null ? String(data.finalQuotationValue) : "",
+  const items = useMemo(
+    () => [...resolvedLineItems(detail)].sort((a, b) => a.lineNumber - b.lineNumber),
+    [detail],
   );
-  const [vatRate, setVatRate] = useState(data?.vatRate != null ? String(data.vatRate) : "10");
-  const [paymentTerms, setPaymentTerms] = useState(data?.paymentTerms ?? "");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const customerName = detail.quotation.customerName ?? detail.customerSnapshot?.customerName ?? "—";
   const canEdit = canEditConsolidationForm(detail, user);
   const task = detail.tasks.find((t) => t.taskType === "executor_consolidation");
 
-  const consolidationBody = () => ({
-    deliveryTerms,
-    consolidationNote,
-    paymentTerms,
-    vatRate: vatRate === "" ? undefined : Number(vatRate),
-    finalQuotationValue: finalQuotationValue === "" ? undefined : Number(finalQuotationValue),
-    lineItems: consolidationLinePayload(items, linePrices),
-  });
+  const [lines, setLines] = useState<ExecutorLineState[]>(() => executorLinesFromItems(items));
+  const [savedLineSigs, setSavedLineSigs] = useState<Record<number, string>>(() =>
+    Object.fromEntries(executorLinesFromItems(items).map((l) => [l.lineNumber, executorLineSignature(l)])),
+  );
+  const [header, setHeader] = useState<ExecutorHeaderState>(() => executorHeaderFromSaved(detail.executorConsolidation));
+  const [savedHeaderSig, setSavedHeaderSig] = useState(() =>
+    executorHeaderSignature(executorHeaderFromSaved(detail.executorConsolidation)),
+  );
+  const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
+  const [lineLoad, setLineLoad] = useState<Record<number, ExecutorLineLoad>>({});
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Detail mới (sau Lưu / Hoàn thành / đổi mã) → dựng lại form từ dữ liệu đã lưu, ngay trong render.
+  const [formForDetail, setFormForDetail] = useState(detail);
+  if (formForDetail !== detail) {
+    setFormForDetail(detail);
+    const fresh = executorLinesFromItems(items);
+    setLines(fresh);
+    setSavedLineSigs(Object.fromEntries(fresh.map((l) => [l.lineNumber, executorLineSignature(l)])));
+    const freshHeader = executorHeaderFromSaved(detail.executorConsolidation);
+    setHeader(freshHeader);
+    setSavedHeaderSig(executorHeaderSignature(freshHeader));
+  }
+  const [stateForCode, setStateForCode] = useState(code);
+  if (stateForCode !== code) {
+    setStateForCode(code);
+    setExpanded(new Set());
+    setLineLoad({});
+  }
+
+  const codeRef = useRef(code);
+  useEffect(() => {
+    codeRef.current = code;
+  }, [code]);
+
+  /** Mở dòng: GET dữ liệu EXECUTOR + chi phí R&D. Dòng chưa sửa nhận bản mới nhất từ server. */
+  const loadLine = useCallback(
+    (lineNumber: number) => {
+      const loadCode = code;
+      setLineLoad((prev) => ({ ...prev, [lineNumber]: { state: "loading" } }));
+      getQuotationLineItemExecutor(code, lineNumber).then(
+        (row) => {
+          if (codeRef.current !== loadCode) return;
+          const saved = executorLineFromSaved(lineNumber, row);
+          const sig = executorLineSignature(saved);
+          setLines((prev) =>
+            prev.map((l) => {
+              if (l.lineNumber !== lineNumber) return l;
+              const untouched = executorLineSignature(l) === savedLineSigs[lineNumber];
+              return untouched ? saved : l;
+            }),
+          );
+          setSavedLineSigs((prev) => ({ ...prev, [lineNumber]: sig }));
+          setLineLoad((prev) => ({
+            ...prev,
+            [lineNumber]: { state: "loaded", costs: { printingPlateCost: row.printingPlateCost, dieCost: row.dieCost } },
+          }));
+        },
+        (loadError: unknown) => {
+          if (codeRef.current !== loadCode) return;
+          setLineLoad((prev) => ({ ...prev, [lineNumber]: { state: "error", message: quotationsErrorMessage(loadError) } }));
+        },
+      );
+    },
+    [code, savedLineSigs],
+  );
+
+  const toggleLine = (lineNumber: number) => {
+    const opening = !expanded.has(lineNumber);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (opening) next.add(lineNumber);
+      else next.delete(lineNumber);
+      return next;
+    });
+    if (opening && lineLoad[lineNumber]?.state !== "loaded") loadLine(lineNumber);
+  };
+
+  const patchLine = (lineNumber: number, update: (line: ExecutorLineState) => ExecutorLineState) =>
+    setLines((prev) => prev.map((l) => (l.lineNumber === lineNumber ? update(l) : l)));
+
+  const dirtyLines = lines.filter((l) => executorLineSignature(l) !== savedLineSigs[l.lineNumber]).map((l) => l.lineNumber);
+  const headerDirty = executorHeaderSignature(header) !== savedHeaderSig;
+  const dirty = dirtyLines.length > 0 || headerDirty;
+  const completeErrors = executorCompleteErrors(header, lines);
+  const canComplete = Boolean(canEdit && task?.taskStatus === "in_progress");
+
+  /** Lưu thay đổi (nếu có). Trả `true` khi đã lưu hoặc không có gì để lưu. */
+  const persist = async (): Promise<boolean> => {
+    if (!dirty) return true;
+    const typeErrors = executorSaveTypeErrors(header, lines);
+    if (typeErrors.length > 0) {
+      setError(typeErrors.join("\n"));
+      return false;
+    }
+    const saved = await saveQuotationExecutor(code, executorSaveBody(header, lines, dirtyLines));
+    const savedRows = saved.lineItems.map((row) => executorLineFromSaved(row.lineNumber, row));
+    setLines((prev) => prev.map((l) => savedRows.find((r) => r.lineNumber === l.lineNumber) ?? l));
+    setSavedLineSigs((prev) => {
+      const out = { ...prev };
+      for (const row of savedRows) out[row.lineNumber] = executorLineSignature(row);
+      return out;
+    });
+    const savedHeader = executorHeaderFromSaved(saved.consolidation);
+    setHeader(savedHeader);
+    setSavedHeaderSig(executorHeaderSignature(savedHeader));
+    return true;
+  };
 
   const save = async () => {
-    if (!canEdit) return;
+    if (!canEdit || !dirty) return;
     setPending(true);
     setError(null);
     try {
-      const next = await updateExecutorConsolidation(code, consolidationBody());
-      applyDetail(next);
-      setLinePrices(pricesFromLineItems(resolvedLineItems(next)));
+      if (await persist()) applyDetail(await getQuotation(code));
     } catch (saveError: unknown) {
       setError(quotationsErrorMessage(saveError));
     } finally {
@@ -2061,17 +2177,12 @@ function QuoteConsolidationPageBody() {
   };
 
   const complete = async () => {
-    if (!canEdit) return;
-    if (missingUnitPriceLines(items, linePrices).length > 0) {
-      setError("Vui lòng nhập đơn giá cho tất cả các dòng");
-      return;
-    }
+    if (!canComplete || completeErrors.length > 0) return;
     setPending(true);
     setError(null);
     try {
-      await updateExecutorConsolidation(code, consolidationBody());
-      const next = await completeTask(code, "executor_consolidation");
-      applyDetail(next);
+      if (!(await persist())) return;
+      applyDetail(await completeTask(code, "executor_consolidation"));
     } catch (completeError: unknown) {
       setError(quotationsErrorMessage(completeError));
     } finally {
@@ -2079,60 +2190,181 @@ function QuoteConsolidationPageBody() {
     }
   };
 
+  const summaryColumns: QaRndSummaryColumn[] = [
+    { key: "name", header: "Tên SP", cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
+    { key: "customer", header: "Khách hàng", cell: () => <span className="text-[var(--color-text-muted)]">{customerName}</span> },
+    { key: "flute", header: "Sóng", cell: (line) => line.fluteType?.trim() || "—" },
+    { key: "dims", header: "D×R×C (mm)", cell: (line) => formatLineDimensions(line) },
+    { key: "qty", header: "Qty", cell: (line) => (line.quantity != null ? line.quantity.toLocaleString("vi-VN") : "—") },
+    {
+      key: "price",
+      header: "Price (VNĐ) *",
+      cell: (line) => {
+        const state = lines.find((l) => l.lineNumber === line.lineNumber);
+        if (state?.rejected) {
+          return (
+            <span className="font-medium text-[#b91c1c]" data-testid={`executor-rejected-badge-${line.lineNumber}`}>
+              Đã từ chối
+            </span>
+          );
+        }
+        const price = state ? parseMoneyText(state.unitPrice) : null;
+        return price != null && Number.isFinite(price) ? price.toLocaleString("vi-VN") : "—";
+      },
+    },
+  ];
+
   return (
     <Card>
       <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá (PRICE-FORMAT)</h2>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <PriceFormatGrid
-        items={items}
-        customerName={customerName}
-        lineCosts={lineCosts}
-        prices={linePrices}
-        editable={Boolean(canEdit)}
-        onPriceChange={(lineNumber, patch) =>
-          setLinePrices((prev) => ({ ...prev, [lineNumber]: { ...prev[lineNumber], ...patch } }))
-        }
-      />
+      {error ? (
+        <Notice tone="error" testId="executor-error-banner">
+          {error}
+        </Notice>
+      ) : null}
+      {items.length === 0 ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
+      ) : (
+        <QaRndExpandableTableShell
+          lines={items}
+          expanded={expanded}
+          onToggleLine={toggleLine}
+          summaryColumns={summaryColumns}
+          testIdPrefix="executor"
+          renderExpand={(line) => {
+            const state = lines.find((l) => l.lineNumber === line.lineNumber);
+            if (!state) return null;
+            const load = lineLoad[line.lineNumber] ?? { state: "loading" };
+            const n = line.lineNumber;
+            return (
+              <div className="form-stack" data-testid={`executor-line-form-${n}`}>
+                {load.state === "error" ? (
+                  <div className="flex items-center gap-3">
+                    <Notice tone="error" testId={`executor-line-error-${n}`}>
+                      {load.message}
+                    </Notice>
+                    <Button variant="text" onClick={() => loadLine(n)}>
+                      Thử lại
+                    </Button>
+                  </div>
+                ) : null}
+                <div className="form-grid form-grid--2">
+                  <EditableOrViewField
+                    viewOnly={!canEdit || state.rejected}
+                    label="Price (VNĐ)"
+                    iconKind="money"
+                    required
+                    value={state.rejected ? "" : state.unitPrice}
+                    onChange={(v) => patchLine(n, (l) => ({ ...l, unitPrice: v }))}
+                    testId={`executor-unit-price-${n}`}
+                  />
+                  <EditableOrViewField
+                    viewOnly={!canEdit}
+                    label="Remark"
+                    iconKind="note"
+                    value={state.lineRemark}
+                    onChange={(v) => patchLine(n, (l) => ({ ...l, lineRemark: v }))}
+                    testId={`executor-line-remark-${n}`}
+                  />
+                  <EditableOrViewField
+                    viewOnly
+                    loading={load.state === "loading"}
+                    label="Chi phí bản in"
+                    iconKind="money"
+                    value={load.state === "loaded" ? formatMoney(load.costs.printingPlateCost) : "—"}
+                    testId={`executor-plate-cost-${n}`}
+                  />
+                  <EditableOrViewField
+                    viewOnly
+                    loading={load.state === "loading"}
+                    label="Chi phí khuôn"
+                    iconKind="money"
+                    value={load.state === "loaded" ? formatMoney(load.costs.dieCost) : "—"}
+                    testId={`executor-die-cost-${n}`}
+                  />
+                </div>
+                {state.rejected ? (
+                  <EditableOrViewField
+                    viewOnly={!canEdit}
+                    label="Lý do từ chối"
+                    iconKind="note"
+                    as="textarea"
+                    rows={3}
+                    required
+                    value={state.rejectionReason}
+                    onChange={(v) => patchLine(n, (l) => ({ ...l, rejectionReason: v }))}
+                    testId={`executor-rejection-reason-${n}`}
+                  />
+                ) : null}
+                {canEdit ? (
+                  <div className="flex justify-end">
+                    {state.rejected ? (
+                      <Button variant="secondary" onClick={() => patchLine(n, (l) => setLineRejected(l, false))} testId={`executor-unreject-${n}`}>
+                        Bỏ từ chối
+                      </Button>
+                    ) : (
+                      <Button variant="error-outline" onClick={() => patchLine(n, (l) => setLineRejected(l, true))} testId={`executor-reject-${n}`}>
+                        Từ chối
+                      </Button>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            );
+          }}
+        />
+      )}
       <div className="mt-4 form-grid form-grid--2">
         <EditableOrViewField
           viewOnly={!canEdit}
-          label="Giá trị báo giá cuối"
-          iconKind="money"
-          required
-          value={finalQuotationValue}
-          onChange={setFinalQuotationValue}
+          label="Thuế VAT (%)"
+          iconKind="number"
+          value={header.vatRate}
+          onChange={(v) => setHeader((h) => ({ ...h, vatRate: v }))}
+          testId="executor-vat-rate"
         />
-        <EditableOrViewField viewOnly={!canEdit} label="Thuế VAT (%)" iconKind="number" value={vatRate} onChange={setVatRate} />
         <EditableOrViewField
           viewOnly={!canEdit}
           label="Điều khoản thanh toán"
           iconKind="note"
-          value={paymentTerms}
-          onChange={setPaymentTerms}
+          value={header.paymentTerms}
+          onChange={(v) => setHeader((h) => ({ ...h, paymentTerms: v }))}
+          testId="executor-payment-terms"
         />
         <EditableOrViewField
           viewOnly={!canEdit}
           label="Điều kiện giao hàng (EXC-05)"
           iconKind="note"
           as="textarea"
-          value={deliveryTerms}
-          onChange={setDeliveryTerms}
+          value={header.deliveryTerms}
+          onChange={(v) => setHeader((h) => ({ ...h, deliveryTerms: v }))}
+          testId="executor-delivery-terms"
         />
         <EditableOrViewField
           viewOnly={!canEdit}
           label="Ghi chú tổng hợp (EXC-06)"
           iconKind="note"
           as="textarea"
-          value={consolidationNote}
-          onChange={setConsolidationNote}
+          value={header.consolidationNote}
+          onChange={(v) => setHeader((h) => ({ ...h, consolidationNote: v }))}
+          testId="executor-consolidation-note"
         />
       </div>
+      {canComplete && completeErrors.length > 0 ? (
+        <p className="mt-4 whitespace-pre-line text-sm text-[var(--color-text-muted)]" data-testid="executor-complete-hint">
+          {`Chưa hoàn thành được:\n${completeErrors.join("\n")}`}
+        </p>
+      ) : null}
       <RoleActionBar
         onSave={() => void save()}
         onComplete={() => void complete()}
-        canSave={Boolean(canEdit)}
-        canComplete={Boolean(canEdit && task?.taskStatus === "in_progress")}
+        canSave={Boolean(canEdit) && dirty}
+        saveVisible={Boolean(canEdit)}
+        canComplete={canComplete}
+        completeDisabled={completeErrors.length > 0}
         pending={pending}
+        saveTestId="executor-save"
+        completeTestId="executor-complete"
       />
     </Card>
   );
@@ -2196,17 +2428,11 @@ function QuoteApprovalPageBody() {
     <Card>
       <h2 className="mb-4 font-semibold">Phê duyệt Báo giá</h2>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="form-grid form-grid--tight mb-4 text-sm md:grid-cols-3">
+      <div className="form-grid form-grid--tight mb-4 text-sm md:grid-cols-2">
         <div>
           <p className="text-[var(--color-text-muted)]">Số dòng / tổng SL</p>
           <p className="font-semibold">
             {items.length} dòng · {totalLineItemQuantity(items).toLocaleString("vi-VN")} thùng
-          </p>
-        </div>
-        <div>
-          <p className="text-[var(--color-text-muted)]">Giá trị báo giá cuối</p>
-          <p className="font-semibold">
-            {consolidation?.finalQuotationValue != null ? `${consolidation.finalQuotationValue.toLocaleString("vi-VN")} VNĐ` : "—"}
           </p>
         </div>
         <div>

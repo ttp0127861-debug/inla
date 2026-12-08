@@ -135,8 +135,8 @@ test.describe("G. Quyền theo role trên nháp", () => {
       ["POST", "/tasks/director_review/start", {}],
     ],
     executor: [
-      ["PUT", "/executor/consolidation", {}],
-      ["PUT", "/executor/intake", {}],
+      // EXECUTOR chỉ còn một route ghi (PUT /executor/consolidation, mọi dòng; route intake đã bỏ ở 054).
+      ["PUT", "/executor/consolidation", { lineItems: [{ lineNumber: 1, includesExecutorDetail: false }] }],
       ["POST", "/tasks/executor_consolidation/start", {}],
     ],
   };

@@ -33,7 +33,7 @@ Single **HTTP API** (API Gateway v2) with Cognito JWT authorizer, four Lambdas:
 - Bucket default name: `inla-s-${environment}-quotation-attachments`.
 - CORS for browser direct PUT/GET to S3; objects under `quotations/*`.
 - **No** IAM on the quotation Lambda role for this bucket (presign lives on the S3 Lambda).
-- Quotation Lambda env: `DATABASE_URL`, `ATTACHMENTS_ENABLED=true`, `S3_LAMBDA_NAME` (reference to `aws_lambda_function.s3`).
+- Quotation Lambda env: `DATABASE_URL`, `S3_LAMBDA_NAME` (reference to `aws_lambda_function.s3`).
 
 ## Storage presign (`s3.tf`)
 

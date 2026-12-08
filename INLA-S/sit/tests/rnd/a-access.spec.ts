@@ -51,7 +51,6 @@ const RND_PUT_BY_STATUS: Record<Status, number> = {
   draft: 404,
   qa_rnd_review: 200,
   executor_consolidation: 409,
-  director_review: 409,
   approved: 409,
   rejected: 409,
   cancelled: 409,

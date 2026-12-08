@@ -3,11 +3,22 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationDetailResponse } from "../../api/quotations";
 
-const state = vi.hoisted(() => ({ groups: ["EXECUTOR"] as string[], detail: {} as unknown, save: vi.fn() }));
+const state = vi.hoisted(() => ({
+  groups: ["EXECUTOR"] as string[],
+  detail: {} as unknown,
+  save: vi.fn(),
+  getLine: vi.fn(),
+  complete: vi.fn(),
+  getDetail: vi.fn(),
+  applyDetail: vi.fn(),
+}));
 
 vi.mock("../../api/quotations", async (original) => ({
   ...(await original<typeof import("../../api/quotations")>()),
-  updateExecutorConsolidation: state.save,
+  saveQuotationExecutor: state.save,
+  getQuotationLineItemExecutor: state.getLine,
+  completeTask: state.complete,
+  getQuotation: state.getDetail,
 }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -17,58 +28,215 @@ vi.mock("../../auth/AuthContext", () => ({
 }));
 vi.mock("./quotationContext", async (original) => ({
   ...(await original<typeof import("./quotationContext")>()),
-  useQuotationContext: () => ({ code: "QUO-261201-963-01", applyDetail: () => undefined, reload: async () => undefined }),
+  useQuotationContext: () => ({ code: "QUO-261201-963-001", applyDetail: state.applyDetail, reload: async () => undefined }),
   useQuotationDetail: () => state.detail,
   useQuotationDetailWhenReady: () => state.detail,
 }));
 
 import { QuoteApprovalPage, QuoteConsolidationPage } from "./QuotePages";
 
-function detail(): QuotationDetailResponse {
+type LineSeed = { lineNumber: number; unitPrice?: number | null; rejected?: boolean; rejectionReason?: string | null };
+
+function detail(lines: LineSeed[] = [{ lineNumber: 1, unitPrice: 12 }, { lineNumber: 2 }], taskStatus = "in_progress"): QuotationDetailResponse {
   return {
     quotation: {
-      code: "QUO-261201-963-01",
+      code: "QUO-261201-963-001",
       workflowStatus: "executor_consolidation",
       salesOwnerUsername: "s@b.vn",
       businessOutcome: "not_updated",
       createdAt: "2026-12-01T00:00:00Z",
     },
-    executorConsolidation: { finalQuotationValue: 1250, vatRate: 8, paymentTerms: "Net 30" },
-    lineItems: [{ lineNumber: 1, itemName: "Thùng A", fluteType: "B", quantity: 100, unitPrice: 12 }],
-    tasks: [],
+    executorConsolidation: { vatRate: 8, paymentTerms: "Net 30" },
+    lineItems: lines.map((l) => ({
+      lineNumber: l.lineNumber,
+      itemName: `Thùng ${l.lineNumber}`,
+      fluteType: "B",
+      quantity: 100,
+      unitPrice: l.unitPrice ?? null,
+      rejected: l.rejected ?? false,
+      rejectionReason: l.rejectionReason ?? null,
+    })),
+    tasks: [{ taskType: "executor_consolidation", taskStatus }],
   } as unknown as QuotationDetailResponse;
 }
 
-describe("commercial values on the consolidation form", () => {
+function lineRow(lineNumber: number, extra: Record<string, unknown> = {}) {
+  return {
+    lineNumber,
+    unitPrice: null,
+    lineRemark: null,
+    rejected: false,
+    rejectionReason: null,
+    printingPlateCost: 1500000,
+    dieCost: 250000,
+    ...extra,
+  };
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <QuoteConsolidationPage />
+    </MemoryRouter>,
+  );
+}
+
+const saveButton = () => screen.getByTestId("executor-save") as HTMLButtonElement;
+const completeButton = () => screen.queryByTestId("executor-complete") as HTMLButtonElement | null;
+
+async function openLine(n: number) {
+  fireEvent.click(screen.getByRole("button", { name: `Mở rộng dòng ${n}` }));
+  await waitFor(() => expect(state.getLine).toHaveBeenCalledWith("QUO-261201-963-001", n));
+}
+
+function input(testId: string): HTMLInputElement | HTMLTextAreaElement {
+  return screen.getByTestId(testId) as HTMLInputElement;
+}
+
+describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
   afterEach(cleanup);
 
   beforeEach(() => {
-    state.detail = detail();
-    state.save.mockReset();
-    state.save.mockResolvedValue(detail());
-  });
-
-  it("EXECUTOR saves the final value, VAT and payment terms as typed", async () => {
     state.groups = ["EXECUTOR"];
-    render(<MemoryRouter><QuoteConsolidationPage /></MemoryRouter>);
-    fireEvent.change(screen.getByDisplayValue("1250"), { target: { value: "1300" } });
-    fireEvent.change(screen.getByDisplayValue("Net 30"), { target: { value: "Net 45" } });
-    fireEvent.click(screen.getByRole("button", { name: /lưu/i }));
-    await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
-    expect(state.save.mock.calls[0][1]).toMatchObject({ finalQuotationValue: 1300, vatRate: 8, paymentTerms: "Net 45" });
+    state.detail = detail();
+    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail]) fn.mockReset();
+    state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, n === 1 ? { unitPrice: 12 } : {}));
+    state.getDetail.mockResolvedValue(detail());
+    state.complete.mockResolvedValue(detail());
   });
 
-  it.each(["SALES", "ACCOUNTING", "ADMIN", "QA", "DIRECTOR"])("%s reads the values and cannot edit them", (group) => {
+  it("không GET SKU nào khi mở tab; mở dòng mới GET dòng đó và hiện chi phí R&D chỉ đọc", async () => {
+    renderPage();
+    expect(state.getLine).not.toHaveBeenCalled();
+    await openLine(2);
+    expect(state.getLine).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByText("1.500.000")).toBeInTheDocument());
+    expect(screen.getByText("250.000")).toBeInTheDocument();
+  });
+
+  it("Lưu chỉ bật khi form khác bản đã lưu, không kiểm luật, chỉ gửi SKU đã sửa", async () => {
+    renderPage();
+    expect(saveButton().disabled).toBe(true);
+    await openLine(2);
+    fireEvent.change(input("executor-unit-price-2"), { target: { value: "0" } });
+    expect(saveButton().disabled).toBe(false);
+    state.save.mockResolvedValue({
+      consolidation: { vatRate: 8, paymentTerms: "Net 30" },
+      lineItems: [lineRow(2, { unitPrice: 0 })],
+    });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
+    expect(state.save.mock.calls[0][1]).toEqual({
+      vatRate: 8,
+      paymentTerms: "Net 30",
+      deliveryTerms: null,
+      consolidationNote: null,
+      lineItems: [
+        { lineNumber: 1, includesExecutorDetail: false },
+        { lineNumber: 2, includesExecutorDetail: true, unitPrice: 0, lineRemark: null, rejected: false, rejectionReason: null },
+      ],
+    });
+    await waitFor(() => expect(state.applyDetail).toHaveBeenCalled());
+  });
+
+  it("Hoàn thành hiện khi task in_progress nhưng tắt khi form chưa hợp lệ, kèm danh sách lỗi", () => {
+    renderPage();
+    expect(completeButton()).not.toBeNull();
+    expect(completeButton()!.disabled).toBe(true);
+    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 2 — Nhập đơn giá");
+  });
+
+  it("đơn giá 0 không hợp lệ khi Hoàn thành", async () => {
+    renderPage();
+    await openLine(2);
+    fireEvent.change(input("executor-unit-price-2"), { target: { value: "0" } });
+    expect(completeButton()!.disabled).toBe(true);
+    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 2 — Đơn giá phải lớn hơn 0");
+  });
+
+  it("Từ chối SKU cần lý do; có lý do thì Hoàn thành bật, lưu thay đổi rồi hoàn thành", async () => {
+    renderPage();
+    await openLine(2);
+    fireEvent.click(screen.getByTestId("executor-reject-2"));
+    expect(screen.getByTestId("executor-rejected-badge-2")).toBeInTheDocument();
+    expect(completeButton()!.disabled).toBe(true);
+    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 2 — Nhập lý do từ chối");
+    fireEvent.change(input("executor-rejection-reason-2"), { target: { value: "Không đủ máy\nsóng E" } });
+    expect(completeButton()!.disabled).toBe(false);
+    state.save.mockResolvedValue({
+      consolidation: { vatRate: 8, paymentTerms: "Net 30" },
+      lineItems: [lineRow(2, { rejected: true, rejectionReason: "Không đủ máy\nsóng E" })],
+    });
+    fireEvent.click(completeButton()!);
+    await waitFor(() => expect(state.complete).toHaveBeenCalledWith("QUO-261201-963-001", "executor_consolidation"));
+    expect(state.save.mock.calls[0][1].lineItems[1]).toEqual({
+      lineNumber: 2,
+      includesExecutorDetail: true,
+      unitPrice: null,
+      lineRemark: null,
+      rejected: true,
+      rejectionReason: "Không đủ máy\nsóng E",
+    });
+    expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(state.complete.mock.invocationCallOrder[0]);
+  });
+
+  it("Bỏ từ chối đưa SKU về nhập giá, xóa lý do", async () => {
+    state.detail = detail([{ lineNumber: 1, rejected: true, rejectionReason: "cũ" }]);
+    state.getLine.mockResolvedValue(lineRow(1, { rejected: true, rejectionReason: "cũ" }));
+    renderPage();
+    await openLine(1);
+    fireEvent.click(screen.getByTestId("executor-unreject-1"));
+    expect(screen.queryByTestId("executor-rejection-reason-1")).toBeNull();
+    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 1 — Nhập đơn giá");
+  });
+
+  it("mọi SKU đã có giá: Hoàn thành bật ngay, không cần Lưu trước", async () => {
+    state.detail = detail([{ lineNumber: 1, unitPrice: 12 }]);
+    renderPage();
+    expect(completeButton()!.disabled).toBe(false);
+    fireEvent.click(completeButton()!);
+    await waitFor(() => expect(state.complete).toHaveBeenCalled());
+    expect(state.save).not.toHaveBeenCalled();
+  });
+
+  it("VAT ngoài 0–100 chặn Hoàn thành", () => {
+    state.detail = detail([{ lineNumber: 1, unitPrice: 12 }]);
+    renderPage();
+    fireEvent.change(input("executor-vat-rate"), { target: { value: "101" } });
+    expect(completeButton()!.disabled).toBe(true);
+    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Thuế VAT phải từ 0 đến 100");
+  });
+
+  it("task chưa in_progress: không có nút Hoàn thành", () => {
+    state.detail = detail([{ lineNumber: 1, unitPrice: 12 }], "completed");
+    renderPage();
+    expect(completeButton()).toBeNull();
+  });
+
+  it("không còn ô Giá trị báo giá cuối", () => {
+    renderPage();
+    expect(screen.queryByText("Giá trị báo giá cuối")).toBeNull();
+  });
+
+  it.each(["SALES", "ACCOUNTING", "ADMIN", "QA", "DIRECTOR"])("%s chỉ xem, không có Lưu / Hoàn thành / Từ chối", async (group) => {
     state.groups = [group];
-    render(<MemoryRouter><QuoteConsolidationPage /></MemoryRouter>);
+    renderPage();
     expect(screen.getByText("Net 30")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Net 30")).toBeNull();
+    expect(screen.queryByTestId("executor-save")).toBeNull();
+    expect(completeButton()).toBeNull();
+    await openLine(1);
+    expect(screen.queryByTestId("executor-reject-1")).toBeNull();
   });
 
-  it("the approval tab shows the value EXECUTOR entered", () => {
+  it("tab Phê duyệt chỉ hiện VAT, không còn giá trị cuối", () => {
     state.groups = ["SALES"];
-    render(<MemoryRouter><QuoteApprovalPage /></MemoryRouter>);
-    expect(screen.getByText("1.250 VNĐ")).toBeInTheDocument();
+    render(
+      <MemoryRouter>
+        <QuoteApprovalPage />
+      </MemoryRouter>,
+    );
     expect(screen.getByText("8%")).toBeInTheDocument();
+    expect(screen.queryByText("Giá trị báo giá cuối")).toBeNull();
   });
 });

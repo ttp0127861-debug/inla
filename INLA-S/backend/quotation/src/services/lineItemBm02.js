@@ -256,6 +256,8 @@ const LINE_ITEMS_FLAT_SELECT = `
     s.ink_coverage_band,
     ex.unit_price,
     ex.line_remark,
+    ex.executor_rejected,
+    ex.executor_rejection_reason,
     li.created_at,
     li.updated_at
   FROM quotation_line_items li
@@ -342,11 +344,11 @@ function copyLineItemsInsertSql(sourceQuotationCodeParamIndex) {
   });
 }
 
-/** Re-submit CTE (no leading WITH): lines stay on the same quotation; clear unit prices. */
+/** Re-submit CTE (no leading WITH): lines stay on the same quotation; clear unit prices and EXECUTOR rejections. */
 function resubmitCopyLineItemsSql() {
   return `ins_line_reset AS (
     UPDATE quotation_line_execution ex
-    SET unit_price = NULL, updated_at = now()
+    SET unit_price = NULL, executor_rejected = false, executor_rejection_reason = NULL, updated_at = now()
   FROM upd
   WHERE ex.quotation_code = upd.quotation_code
   RETURNING 1 AS n
@@ -423,6 +425,8 @@ function mapLineItemFlatFromDb(row) {
     ),
     unitPrice: row.unit_price != null ? Number(row.unit_price) : null,
     lineRemark: row.line_remark ?? null,
+    rejected: row.executor_rejected === true,
+    rejectionReason: row.executor_rejection_reason ?? null,
   };
 }
 
@@ -473,6 +477,8 @@ function mapLineItemAggregateFromDb(row) {
     noShrinkWrap,
     unitPrice,
     lineRemark,
+    rejected,
+    rejectionReason,
   } = flat;
 
   return {
@@ -528,7 +534,7 @@ function mapLineItemAggregateFromDb(row) {
     },
     qaData: null,
     rndData: null,
-    executionData: { unitPrice, lineRemark },
+    executionData: { unitPrice, lineRemark, rejected, rejectionReason },
     approvalData: null,
   };
 }

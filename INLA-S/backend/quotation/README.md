@@ -7,7 +7,6 @@ Node.js ≥ 20 (CommonJS) Lambda for quotation MVP (workflow, tasks, role payloa
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres (same as `backend/db` migrations). |
-| `ATTACHMENTS_ENABLED` | No | Set `true` to enforce ATT-009–011 minimum attachments on R&D (shared `qa_rnd_review` task) / consolidation **complete**; QA has no attachment minimum. |
 | `S3_LAMBDA_NAME` | No | Name of the `backend/s3` Lambda. Draft delete invokes it asynchronously to remove `quotations/{code}/` objects; unset = objects are left and a warning is logged. |
 
 S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lambda only stores attachment metadata (`POST …/attachments/confirm`, list, soft-delete).
@@ -52,7 +51,7 @@ Run migrations from `backend/db` first (includes `025_line_sales_regions_and_exe
 
 - Detail includes nested `lineItems[]` (`QuotationLineItem` / `salesData.*`) for the current cycle (LIN-01…09); write APIs use flat `LineItemSalesInput`.
 - Sales draft `PUT /quotations/{code}` accepts `lineItems` as a **full replace** when the field is present (ignored: `unitPrice`).
-- Submit requires ≥ 1 valid line (LIN-02…06, LIN-08). Consolidation `PUT …/executor/consolidation` patches per-line `unitPrice` / `lineRemark`; complete consolidation requires LIN-07 on every line. EXC-04 (`productionLeadTime`) and single-row `unitPricePerPiece` are removed.
+- Submit requires ≥ 1 valid line (LIN-02…06, LIN-08). Consolidation `PUT …/executor/consolidation` saves the header and every SKU in one call (`includesExecutorDetail`, no business rule on save); complete consolidation needs every SKU priced (> 0) or rejected with a reason, VAT 0–100, and ends the cycle at `approved` / `rejected` (migration **054**). EXC-04 (`productionLeadTime`) and single-row `unitPricePerPiece` are removed.
 
 ## Local invoke
 
@@ -87,7 +86,7 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 - **QA write:** one call `PUT /quotations/{code}/qa` with `{ lineItems: [{ lineNumber, includesQaDetail, ...QA fields }] }` covering every line (exact line set, atomic, `includesQaDetail: false` keeps a line as stored, unchanged lines not updated, last write wins). Response `{ lineItems }` = saved QA of the lines sent with `true`. No per-line QA PUT.
 - **R&D write:** `PUT /quotations/{code}/line-items/{lineNumber}/rnd` per line (to move to the same quotation-level shape later).
 - Writes are allowed while the quotation is in `qa_rnd_review`, whatever the status of the shared task `qa_rnd_review`.
-- One shared QA + R&D task `qa_rnd_review`, created `in_progress` at submit. Only R&D starts / completes it; completing it moves the quotation to `executor_consolidation` (migration **051**).
+- One shared QA + R&D task `qa_rnd_review`, created `in_progress` at submit. Only R&D starts / completes it; completing it moves the quotation to `executor_consolidation` (migration **051**) and opens the executor task `in_progress` (migration **054**).
 - Bulk `PUT /quotations/{code}/rnd` remains but is **deprecated** (full `rndLineData` array).
 - `GET /quotations/{code}` no longer embeds `qaData` / `rndData` — use per-line GET.
 
@@ -101,6 +100,7 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | GET | /quotations/{code}/line-items/{lineNumber}/sales | `GET /quotations/{code}/line-items/{lineNumber}/sales` |
 | GET | /quotations/{code}/line-items/{lineNumber}/qa | `GET /quotations/{code}/line-items/{lineNumber}/qa` |
 | GET | /quotations/{code}/line-items/{lineNumber}/rnd | `GET /quotations/{code}/line-items/{lineNumber}/rnd` |
+| GET | /quotations/{code}/line-items/{lineNumber}/executor | `GET /quotations/{code}/line-items/{lineNumber}/executor` |
 | PUT | /quotations/{code}/line-items/{lineNumber}/rnd | `PUT /quotations/{code}/line-items/{lineNumber}/rnd` |
 | POST | /quotations | `POST /quotations` |
 | PUT | /quotations/{code} | `PUT /quotations/{code}` |
@@ -114,7 +114,6 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | POST | /quotations/{code}/tasks/{taskType}/complete | `POST /quotations/{code}/tasks/{taskType}/complete` |
 | PUT | /quotations/{code}/qa | `PUT /quotations/{code}/qa` |
 | PUT | /quotations/{code}/rnd | `PUT /quotations/{code}/rnd` |
-| PUT | /quotations/{code}/executor/intake | `PUT /quotations/{code}/executor/intake` |
 | PUT | /quotations/{code}/executor/consolidation | `PUT /quotations/{code}/executor/consolidation` |
 | POST | /quotations/{code}/director/decision | `POST /quotations/{code}/director/decision` |
 | POST | /quotations/{code}/attachments/confirm | `POST /quotations/{code}/attachments/confirm` |

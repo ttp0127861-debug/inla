@@ -49,7 +49,6 @@ export function QuoteConsolidationTabLoading() {
       <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá (PRICE-FORMAT)</h2>
       <PriceFormatTableLoading />
       <LoadingStack className="mt-4 form-grid form-grid--2">
-        <ViewOnlyFieldValueLoading label="Giá trị báo giá cuối" iconKind="money" />
         <ViewOnlyFieldValueLoading label="Thuế VAT (%)" iconKind="number" />
         <ViewOnlyFieldValueLoading label="Điều khoản thanh toán" iconKind="note" />
         <ViewOnlyFieldValueLoading label="Điều kiện giao hàng (EXC-05)" iconKind="note" />

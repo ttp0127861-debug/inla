@@ -4,20 +4,47 @@
 |------------|---------|
 | Screen ID | QUO-08 |
 | Route | `/quotations/:code/consolidation` |
-| Code | `QuotePages.tsx` (`QuoteConsolidationPage`) |
+| Code | `QuotePages.tsx` (`QuoteConsolidationPage`), logic `lib/executorLineData.ts` |
+| Cập nhật | 2026-12-08 — [spec-delta](../../../spec-deltas/2026-12-08-executor-consolidation.md) |
 
 Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-routing.md). Shell chặn `draft` trước khi form render.
 
 ## Guard
 
 - `canEditConsolidationForm`: EXECUTOR, `executor_consolidation` (nhãn «Tổng hợp báo giá»), task mở.
-- Người khác xem được tab ở dạng chỉ đọc.
-- `RoleActionBar`: complete khi `taskStatus === "in_progress"`.
+- Task `executor_consolidation` được tạo `in_progress` khi R&D hoàn thành task chung (SLA 2 giờ chạy từ lúc đó).
+- Người khác xem được tab ở dạng chỉ đọc (không có nút Lưu, Hoàn thành, Từ chối).
 
-## Field EXECUTOR nhập
+## Bảng SKU
+
+- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C (mm), Qty, Price (VNĐ) — SKU bị từ chối hiện «Đã từ chối».
+- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở gồm: Price (VNĐ), Remark, Chi phí bản in, Chi phí khuôn (chỉ đọc, của R&D), nút «Từ chối» / «Bỏ từ chối», ô «Lý do từ chối» (nhiều dòng) khi SKU bị từ chối.
+- Nhập đơn giá là duyệt SKU. «Từ chối» bỏ đơn giá của SKU; «Bỏ từ chối» xóa lý do.
+
+## Field
 
 | Field | Quy tắc |
 |-------|---------|
-| Giá trị báo giá cuối | Bắt buộc khi hoàn thành (API trả 400 nếu thiếu). Nhập tay, không tính từ đơn giá × số lượng. |
-| Thuế VAT (%) | Mặc định `"10"` khi chưa có data. |
-| Điều khoản thanh toán | Tùy chọn, tối đa 500 ký tự (API). |
+| Price (VNĐ) theo SKU | Khi Hoàn thành: bắt buộc và > 0 với SKU không bị từ chối; SKU bị từ chối không có đơn giá. Không tính từ đơn giá × số lượng. |
+| Remark theo SKU | Tùy chọn, tối đa 4000 ký tự. |
+| Lý do từ chối theo SKU | Bắt buộc khi Hoàn thành nếu SKU bị từ chối; nhiều dòng; tối đa 4000 ký tự. |
+| Chi phí bản in / khuôn | Chỉ đọc, lấy từ R&D. |
+| Thuế VAT (%) | Mặc định `"10"`. Khi Hoàn thành: 0–100. |
+| Điều khoản thanh toán | Tùy chọn, tối đa 500 ký tự. |
+| Điều kiện giao hàng (EXC-05) | Tùy chọn, tối đa 500 ký tự. |
+| Ghi chú tổng hợp (EXC-06) | Tùy chọn, tối đa 4000 ký tự. |
+
+Không còn «Giá trị báo giá cuối»: báo giá chỉ có đơn giá theo từng SKU.
+
+## Lưu
+
+- Nút Lưu luôn hiện với EXECUTOR được sửa, chỉ bật khi form khác bản đã lưu.
+- Không kiểm luật nghiệp vụ (đơn giá 0, từ chối chưa có lý do… vẫn lưu được). Chỉ chặn chữ trong ô số.
+- Một lần `PUT /quotations/{code}/executor/consolidation`: phần chung + mọi SKU; SKU đã sửa gửi `includesExecutorDetail: true`, SKU khác `false`.
+
+## Hoàn thành
+
+- Nút Hoàn thành hiện khi task `in_progress`, chỉ bật khi form hợp lệ; dưới form liệt kê lỗi còn lại («Dòng n — …»).
+- Bấm: lưu thay đổi (nếu có), rồi `POST …/tasks/executor_consolidation/complete`. Backend kiểm lại cùng luật (400, nhiều lỗi xuống dòng).
+- Không yêu cầu tệp đính kèm.
+- Kết quả: ≥ 1 SKU có đơn giá → `approved` (Sales cập nhật kết quả); mọi SKU bị từ chối → `rejected`. Không qua bước Giám đốc.

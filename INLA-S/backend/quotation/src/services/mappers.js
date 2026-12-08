@@ -161,10 +161,6 @@ function mapQuotation(row) {
     createdBy: row.created_by ?? undefined,
     cancelledAt: row.cancelled_at ?? undefined,
     cancelledBy: row.cancelled_by ?? undefined,
-    finalQuotationValue:
-      row.consolidation_final_quotation_value != null
-        ? Number(row.consolidation_final_quotation_value)
-        : undefined,
   };
   if (row.id != null) mapped.id = row.id;
   return mapped;
@@ -260,7 +256,6 @@ function mapExecutorConsolidation(row) {
     consolidationNote: row.consolidation_note,
     paymentTerms: row.payment_terms,
     vatRate: row.vat_rate != null ? Number(row.vat_rate) : 10,
-    finalQuotationValue: row.final_quotation_value != null ? Number(row.final_quotation_value) : null,
   };
 }
 

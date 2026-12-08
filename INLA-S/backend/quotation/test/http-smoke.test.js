@@ -1,12 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { updateExecutorIntake } = require("../src/services/payloads");
+const payloads = require("../src/services/payloads");
+const payloadHandlers = require("../src/handlers/payloads");
 const { parseAttachmentId } = require("../src/services/attachments");
 
-test("updateExecutorIntake returns 403", async () => {
-  const res = await updateExecutorIntake();
-  assert.equal(res.statusCode, 403);
-  assert.match(res.body, /no longer supported/);
+test("executor intake is gone (route, handler, service)", () => {
+  assert.equal(payloads.updateExecutorIntake, undefined);
+  assert.equal(payloadHandlers.putExecutorIntake, undefined);
+  const src = require("node:fs").readFileSync(require.resolve("../src/index.js"), "utf8");
+  assert.doesNotMatch(src, /executor\/intake/);
 });
 
 test("parseAttachmentId round-trip shape", () => {

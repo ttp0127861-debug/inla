@@ -23,7 +23,7 @@ description: Quotation domain — line items, cycles, revisions, attachments (st
 - This module never touches files: S3 presign/upload/download/delete-object are `backend/s3` only.
 - Flow: client presigns + uploads via `backend/s3` → `POST …/attachments/confirm` with client-derived `storageKey`
   `quotations/{code}/{lineNumber}/{section}/{fileName}` (format owned by `backend/s3` skill `s3-storage-access` § Storage key conventions); list/delete here only add/remove the `storageKey` reference; max 5 per line+section; no `cycle_id` on attachment rows.
-- Optional minimum attachment counts when `ATTACHMENTS_ENABLED=true` on certain task completes.
+- R&D complete needs ≥ 1 living `rnd` file per SKU; executor complete has no file minimum.
 
 ## Similar quotations & customer tab
 

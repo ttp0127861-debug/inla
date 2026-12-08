@@ -5,7 +5,8 @@ const { WORKFLOW_BY_TASK_COMPLETE, taskTypesForStatus } = require("./workflow");
 const { computeSlaAlertState, slaHoursForTask } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
-const { validateConsolidationLinePrices } = require("./lineItems");
+const { fetchExecutorLinesForQuotation, evaluateExecutorComplete } = require("./lineItemExecutor");
+const { mapExecutorConsolidation } = require("./mappers");
 const { validateQaCompleteForQuotation, validateRndCompleteForQuotation } = require("./qaRndLinePayload");
 const { assertTaskStage, assertTaskNotCompleted } = require("../lib/workflowLocks");
 const { quotationCode } = require("../lib/quotationKey");
@@ -15,19 +16,6 @@ const STATUS_FOR_TASK = {
   executor_consolidation: "executor_consolidation",
   director_review: "director_review",
 };
-
-/** Executor consolidation: file minimum only when `ATTACHMENTS_ENABLED=true`. R&D files are always checked. */
-const ATT_SECTION_BY_TASK = {
-  executor_consolidation: { section: "executor_consolidation", role: "EXECUTOR" },
-};
-
-function attachmentsEnforced() {
-  return process.env.ATTACHMENTS_ENABLED === "true";
-}
-
-function nonEmptyText(value) {
-  return typeof value === "string" && value.trim().length > 0;
-}
 
 async function loadTask(cycleId, taskType) {
   const result = await query(
@@ -76,16 +64,6 @@ function captureCycleRndAttachments(txn, code, cycleId, username) {
   );
 }
 
-async function countAttachments(code, section, role) {
-  const result = await query(
-    `SELECT count(*)::int AS n FROM quotation_attachments
-     WHERE quotation_code = $1 AND section = $2::attachment_section_enum
-       AND deleted_at IS NULL`,
-    [code, section]
-  );
-  return result.rows[0].n;
-}
-
 async function startTask(event, row, taskType) {
   const stageErr = assertTaskStage(row.workflow_status, taskType);
   if (stageErr) return stageErr;
@@ -118,57 +96,58 @@ async function startTask(event, row, taskType) {
   return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
 }
 
+/**
+ * Kiểm trước khi Hoàn thành. `qa_rnd_review`: QA + R&D mọi dòng và ≥ 1 file R&D mỗi SKU.
+ * `executor_consolidation` (QUO-08, `054`): VAT 0–100, mỗi SKU có đơn giá > 0 hoặc bị từ chối kèm lý do; không kiểm file.
+ * Lỗi → `{ error }` (400); hợp lệ → `{ executor }` (kết quả executor) hoặc `{}`.
+ */
 async function validateComplete(row, taskType) {
-  const attRule = ATT_SECTION_BY_TASK[taskType];
-  if (attRule && attachmentsEnforced()) {
-    const n = await countAttachments(quotationCode(row), attRule.section, attRule.role);
-    if (n < 1) {
-      return fail(400, "VALIDATION_ERROR", `At least one ${attRule.role} attachment is required.`);
-    }
-  }
-
   // Shared task: only R&D completes it. QA data (every line, QA rules), R&D data (every line, R&D rules)
-  // and at least one living R&D file per line (always, not behind ATTACHMENTS_ENABLED).
+  // and at least one living R&D file per line.
   if (taskType === "qa_rnd_review") {
     const qaErr = await validateQaCompleteForQuotation(quotationCode(row));
-    if (qaErr) return qaErr;
+    if (qaErr) return { error: qaErr };
     const rndErr = await validateRndCompleteForQuotation(quotationCode(row));
-    if (rndErr) return rndErr;
+    if (rndErr) return { error: rndErr };
     const missing = await linesWithoutRndAttachment(quotationCode(row));
     if (missing.length) {
-      return fail(
-        400,
-        "VALIDATION_ERROR",
-        missing.map((n) => `Dòng ${n} — Cần ít nhất 1 tệp đính kèm R&D`).join("\n")
-      );
+      return {
+        error: fail(
+          400,
+          "VALIDATION_ERROR",
+          missing.map((n) => `Dòng ${n} — Cần ít nhất 1 tệp đính kèm R&D`).join("\n")
+        ),
+      };
     }
   }
 
   if (taskType === "executor_consolidation") {
-    const lineErr = await validateConsolidationLinePrices(quotationCode(row));
-    if (lineErr) return lineErr;
-    const data = await query(
-      `SELECT final_quotation_value FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`,
-      [row.current_cycle_id]
-    );
-    const val = data.rows[0]?.final_quotation_value;
-    if (val == null || Number(val) < 0) {
-      return fail(400, "VALIDATION_ERROR", "finalQuotationValue is required to complete consolidation.");
-    }
+    const [header, lines] = await Promise.all([
+      query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [row.current_cycle_id]),
+      fetchExecutorLinesForQuotation(quotationCode(row)),
+    ]);
+    const result = evaluateExecutorComplete(mapExecutorConsolidation(header.rows[0]), lines);
+    if (result.error) return { error: result.error };
+    return { executor: result };
   }
 
-  return null;
+  return {};
 }
+
+/** Created `in_progress` on entry (task and SLA start together), like the shared QA + R&D task (`054`). */
+const IN_PROGRESS_ON_ENTRY = new Set(["executor_consolidation"]);
 
 /** Task row for the stage that `moved` just entered; the SLA clock starts on entry. */
 function nextTaskCte(taskType, cycleParam, hoursParam) {
+  const status = IN_PROGRESS_ON_ENTRY.has(taskType) ? "in_progress" : "pending";
+  const startedAt = status === "in_progress" ? "now()" : "NULL";
   return `next_task AS (
              INSERT INTO quotation_tasks (
-               quotation_code, cycle_id, task_type, task_status, sla_duration_hours,
+               quotation_code, cycle_id, task_type, task_status, started_at, sla_duration_hours,
                sla_started_at, sla_deadline_at
              )
-             SELECT moved.quotation_code, $${cycleParam}, '${taskType}'::task_type_enum, 'pending'::task_status_enum,
-               $${hoursParam}::numeric, now(), now() + ($${hoursParam}::numeric * interval '1 hour')
+             SELECT moved.quotation_code, $${cycleParam}, '${taskType}'::task_type_enum, '${status}'::task_status_enum,
+               ${startedAt}, $${hoursParam}::numeric, now(), now() + ($${hoursParam}::numeric * interval '1 hour')
              FROM moved
              ON CONFLICT (cycle_id, task_type) DO NOTHING
            )`;
@@ -191,7 +170,7 @@ async function completeTask(event, row, taskType) {
   if (completedErr) return completedErr;
 
   const validation = await validateComplete(row, taskType);
-  if (validation) return validation;
+  if (validation.error) return validation.error;
 
   const { username, role } = getPrincipal(event);
   const alert = computeSlaAlertState(task.sla_started_at, task.sla_deadline_at, null, new Date());
@@ -242,6 +221,38 @@ async function completeTask(event, row, taskType) {
              'task_complete'::workflow_action_type_enum, $2, $4
            FROM moved`,
           [quotationCode(row), username, row.current_cycle_id, role, slaHoursForTask("executor_consolidation", row.cycle_type)]
+        )
+      );
+    } else if (taskType === "executor_consolidation") {
+      // QUO-08 (`054`): EXECUTOR Hoàn thành kết thúc chu kỳ. ≥ 1 SKU có giá → approved (outcome not_updated);
+      // mọi SKU bị từ chối → rejected. Không tạo task director.
+      const { outcome, firstRejectionReason } = validation.executor;
+      stmts.push(
+        txn.query(
+          `WITH moved AS (
+             UPDATE quotations q SET
+               workflow_status = $3::workflow_status_enum,
+               business_outcome = CASE WHEN $3::text = 'approved' THEN 'not_updated'::business_outcome_enum
+                 ELSE q.business_outcome END
+             WHERE q.quotation_code = $1
+               AND q.workflow_status = 'executor_consolidation'::workflow_status_enum
+             RETURNING q.quotation_code AS quotation_code
+           )
+           INSERT INTO quotation_workflow_events (
+             quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
+           )
+           SELECT $1, $4, 'executor_consolidation'::workflow_status_enum, $3::workflow_status_enum,
+             $5::workflow_action_type_enum, $2, $6, $7
+           FROM moved`,
+          [
+            quotationCode(row),
+            username,
+            outcome,
+            row.current_cycle_id,
+            outcome === "approved" ? "approve" : "reject",
+            role,
+            firstRejectionReason,
+          ]
         )
       );
     } else if (nextStatus) {

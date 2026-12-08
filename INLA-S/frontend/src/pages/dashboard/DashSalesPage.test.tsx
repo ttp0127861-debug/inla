@@ -15,7 +15,7 @@ vi.mock("../../auth/AuthContext", () => ({
 
 vi.mock("../../api/reports", () => ({
   fetchOperationsReport: () => Promise.resolve({ total: 0, byWorkflowStatus: [] }),
-  fetchBusinessReport: () => Promise.resolve({ sent: 0, won: 0, lost: 0, winRate: null, totalWonValue: 0 }),
+  fetchBusinessReport: () => Promise.resolve({ sent: 0, won: 0, lost: 0, winRate: null }),
 }));
 
 vi.mock("../../api/quotations", async (importOriginal) => {

@@ -29,7 +29,6 @@ export type TaskInboxRow = {
   slaBadge: string;
   slaState: string;
   actionHref: string;
-  valueLabel: string;
   sortKey: number;
 };
 
@@ -93,10 +92,6 @@ function slaAlertStateQuery(filter: SlaFilter): "overdue" | "warning" | "normal"
 export function mapTaskInboxItem(item: TaskInboxItem): TaskInboxRow {
   const { quotation, task } = item;
   const slaState = task.slaAlertState ?? "normal";
-  const valueLabel =
-    quotation.finalQuotationValue != null
-      ? `${quotation.finalQuotationValue.toLocaleString("vi-VN")} VNĐ`
-      : "—";
   return {
     quotationCode: quotation.code,
     customerName: quotationDisplayCustomerName(quotation),
@@ -107,7 +102,6 @@ export function mapTaskInboxItem(item: TaskInboxItem): TaskInboxRow {
     slaBadge: slaBadgeText(task),
     slaState,
     actionHref: taskTabHref(quotation.code, task.taskType),
-    valueLabel,
     sortKey: slaSortPriority(slaState, task.slaDeadlineAt),
   };
 }

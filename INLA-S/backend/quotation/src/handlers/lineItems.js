@@ -4,6 +4,7 @@ const { loadQuotationForRead } = require("../services/access");
 const { loadLineItemSales, loadLineItemSalesAttachments, lineItemExists } = require("../services/lineItemSales");
 const { loadLineItemQa } = require("../services/lineItemQa");
 const { loadLineItemRnd, loadLineItemRndAttachments } = require("../services/lineItemRnd");
+const { loadLineItemExecutor } = require("../services/lineItemExecutor");
 const {
   parseQuotationCodeParam,
   parseLineNumberPathParam,
@@ -79,4 +80,22 @@ async function getRnd(event) {
   return json(200, { ...rnd, attachments });
 }
 
-module.exports = { getSales, getQa, getRnd };
+/** QUO-08: dữ liệu EXECUTOR một SKU + chi phí bản in/khuôn của R&D (chỉ đọc). Ai đọc được báo giá thì đọc được. */
+async function getExecutor(event) {
+  const code = parseQuotationCodeParam(pathParam(event, "code"));
+  const lineNumberParsed = parseLineNumber(event);
+  if (lineNumberParsed.error) return lineNumberParsed.error;
+  const lineNumber = lineNumberParsed;
+
+  const loaded = await loadQuotationForRead(event, code);
+  if (loaded.response) return loaded.response;
+
+  const exists = await lineItemExists(code, lineNumber);
+  if (!exists) {
+    return fail(404, "NOT_FOUND", "Line item not found.");
+  }
+
+  return json(200, await loadLineItemExecutor(code, lineNumber));
+}
+
+module.exports = { getSales, getQa, getRnd, getExecutor };

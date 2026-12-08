@@ -47,10 +47,6 @@ function formatPercentFraction(value: number | null | undefined): string {
   return `${(value * 100).toFixed(1).replace(".", ",")}%`;
 }
 
-function formatVnd(value: number): string {
-  return value.toLocaleString("vi-VN");
-}
-
 function formatDecimal(value: number | null | undefined, suffix = ""): string {
   if (value == null || Number.isNaN(value)) return "—";
   const text = value.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -131,7 +127,7 @@ function formatReportDate(iso: string): string {
 }
 
 export function mapBusinessReport(response: BusinessReportResponse): BusinessReportView {
-  const { sent, won, lost, winRate, totalWonValue, recentLostOutcomes } = response;
+  const { sent, won, lost, winRate, recentLostOutcomes } = response;
   const sentOnly = Math.max(0, sent - won - lost);
   const lostRows =
     recentLostOutcomes?.map((row) => ({
@@ -156,7 +152,6 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
         hint: sent > 0 ? `báo giá · ${formatPercentFraction(lost / sent)}` : "báo giá",
         tone: "danger",
       },
-      { label: "Tổng giá trị Won", value: formatVnd(totalWonValue), hint: "VNĐ", tone: "neutral" },
     ],
     outcomeSplit: [
       { label: "Thành công", value: won, color: "#047857" },

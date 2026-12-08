@@ -27,7 +27,7 @@ After `enrichPrincipal`, the principal is stored on `event.__principal` (`userna
 
 ## Attachments
 
-`src/handlers/attachments.js` → `src/services/attachments.js` (list, confirm metadata, soft-delete). S3 presign is `backend/s3`. Task complete may check `ATTACHMENTS_ENABLED` and ATT rules (see `tasks.js` / README).
+`src/handlers/attachments.js` → `src/services/attachments.js` (list, confirm metadata, soft-delete). S3 presign is `backend/s3`. Task complete checks R&D files on `qa_rnd_review` (see `tasks.js`); executor complete has no file minimum.
 
 ## Reports & inbox
 

@@ -13,7 +13,7 @@ Single module spec: `openapi.yaml` at workspace root (OpenAPI 3.0.3).
 - Request/response JSON: **camelCase**
 - Document read scope (SALES own vs department-wide vs ADMIN) and write gates per operation
 - Security: `cognitoAccessToken` (JWT)
-- Describe env: `ATTACHMENTS_ENABLED` (ATT minimums on task complete). S3 presign paths belong in `backend/s3` OpenAPI.
+- S3 presign paths belong in `backend/s3` OpenAPI.
 
 ## Change workflow
 

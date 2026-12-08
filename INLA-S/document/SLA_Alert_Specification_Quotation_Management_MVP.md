@@ -57,7 +57,7 @@ QA_RND_REVIEW
 R&D hoàn thành (QA lưu dữ liệu QA)
 Trưởng phòng Kế hoạch tổng hợp
 EXECUTOR_CONSOLIDATION
-4 giờ
+2 giờ
 2 giờ
 EXECUTOR
 Kế toán xử lý
@@ -108,8 +108,8 @@ QA_RND_REVIEW (task chung QA + R&D)
 Sales Submit thành công và task được tạo (IN_PROGRESS).
 R&D bấm Hoàn thành.
 EXECUTOR_CONSOLIDATION
-R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp được tạo.
-EXECUTOR bấm Hoàn thành.
+R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp được tạo (IN_PROGRESS).
+EXECUTOR bấm Hoàn thành (kết thúc chu kỳ ở APPROVED / REJECTED).
 ACCOUNTING_REVIEW
 EXECUTOR tổng hợp hoàn thành; task Kế toán được tạo.
 Kế toán bấm Hoàn thành.

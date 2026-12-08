@@ -29,6 +29,7 @@ async function route(event) {
       return lineItems.getSales(event);
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/qa") return lineItems.getQa(event);
     if (key === "GET /quotations/{code}/line-items/{lineNumber}/rnd") return lineItems.getRnd(event);
+    if (key === "GET /quotations/{code}/line-items/{lineNumber}/executor") return lineItems.getExecutor(event);
     if (key === "PUT /quotations/{code}") return quotations.updateDraft(event);
     if (key === "DELETE /quotations/{code}") return quotations.removeDraft(event);
     if (key === "POST /quotations/{code}/cancel") return quotations.cancelDraft(event);
@@ -43,7 +44,6 @@ async function route(event) {
 
     if (key === "PUT /quotations/{code}/qa") return payloads.putQa(event);
     if (key === "PUT /quotations/{code}/rnd") return payloads.putRnd(event);
-    if (key === "PUT /quotations/{code}/executor/intake") return payloads.putExecutorIntake(event);
     if (key === "PUT /quotations/{code}/executor/consolidation") return payloads.putExecutorConsolidation(event);
     if (key === "POST /quotations/{code}/director/decision") return payloads.postDirectorDecision(event);
 

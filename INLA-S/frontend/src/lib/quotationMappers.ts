@@ -176,8 +176,6 @@ export function mapQuotationTableListResponse(raw: unknown): QuotationTableListR
 export function mapQuotationFromApi(raw: unknown): Quotation {
   const r = asRecord(raw);
   const table = mapQuotationTableRowFromApi(r);
-  const finalQuotationValue =
-    r.finalQuotationValue ?? r.final_quotation_value;
   return {
     id: pickString(r, "id") ?? table.code,
     code: table.code,
@@ -204,12 +202,6 @@ export function mapQuotationFromApi(raw: unknown): Quotation {
     createdBy: table.createdBy,
     cancelledAt: table.cancelledAt,
     cancelledBy: table.cancelledBy,
-    finalQuotationValue:
-      finalQuotationValue == null
-        ? undefined
-        : typeof finalQuotationValue === "number"
-          ? finalQuotationValue
-          : Number(finalQuotationValue),
     businessOutcomeReason: pickString(r, "businessOutcomeReason", "business_outcome_reason") ?? undefined,
     lostReason: pickString(r, "lostReason", "lost_reason") ?? undefined,
   };

@@ -445,7 +445,7 @@ Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business
 | Table | Key fields |
 |-------|------------|
 | `quotation_executor_intake` | `intake_note` optional. Stays on the cycle, not on the line. |
-| `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note`, and since `046` `payment_terms`, `vat_rate` default 10, `final_quotation_value`. EXECUTOR enters all of them; `final_quotation_value` is never computed from unit price and quantity. **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_rnd`**. |
+| `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note`, and since `046` `payment_terms`, `vat_rate` default 10 (app: 0–100). EXECUTOR enters all of them. `final_quotation_value` was **dropped in `054`**: a quotation only has a unit price per SKU (`quotation_line_execution.unit_price`). **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_items_rnd`**. |
 | `quotation_accounting_data` | **History only since `046`** (accounting left the workflow; the application no longer reads or writes it). One row per cycle: `payment_terms`, `vat_rate` default 10, `financial_adjustment`, `final_quotation_value`, `accounting_note`. `final_quotation_value` is not recalculated from line decisions. |
 
 **API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `runBurstStandard`, `runCompressionStandard`, `runWeightLimitStandard`, `runEdgeCrushStandard`, `runSlipAngleStandard`, `runMoistureResistance`, `runMoistureResistanceTc`, `runQaNote`, `runPaperStructures` (§4.13.2.0.1, `052`); R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
@@ -515,8 +515,10 @@ One row per line. PK/FK **`(quotation_code, line_number)`** → `quotation_line_
 
 | DB column | API path | Notes |
 |-----------|----------|-------|
-| `unit_price` | `unitPrice` | EXECUTOR; NULL until consolidation |
+| `unit_price` | `unitPrice` | EXECUTOR; NULL until consolidation. Must be > 0 at consolidation complete unless the SKU is rejected (app) |
 | `line_remark` | `lineRemark` | optional |
+| `executor_rejected` | `rejected` | `boolean NOT NULL DEFAULT false` (`054`). EXECUTOR rejects the SKU (QUO-08). At complete: rejected → `unit_price` NULL and reason required (app) |
+| `executor_rejection_reason` | `rejectionReason` | `text` (`054`), ≤ 4000 chars (app). Required at complete when `executor_rejected` |
 
 Index `(quotation_code)`. `touch_updated_at`.
 
@@ -614,7 +616,7 @@ Index: `quotation_line_director_quotation_code_idx` on `(quotation_code)`. `quot
 
 UNIQUE `(cycle_id, task_type)`.
 
-Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`.
+Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`. Entering `executor_consolidation` inserts the `executor_consolidation` task `in_progress` with `started_at` = entry time (`054`). EXECUTOR complete ends the cycle at `approved` / `rejected`; no `director_review` task is created for it.
 
 ---
 
@@ -861,7 +863,7 @@ Optional later: `audit.emit_event()` SECURITY DEFINER for non-row events.
 | `rejection_reason` on reject | App requires a non-blank `rejection_reason` on **new** `rejected` lines. No DB CHECK: a historical row may have `director_decision` set and `rejection_reason` null. |
 | Line child rows | Creating a line in draft inserts the line header, one `quotation_line_items_sales` row, one `quotation_line_execution` row, one empty `quotation_line_items_qa`, one empty `quotation_line_items_rnd`, seven `quotation_line_items_rnd_print_plates`, and one `quotation_line_director` in the same transaction. Deleting a draft line deletes all children first (`ON DELETE RESTRICT`). |
 | Quotation business rules (`043`) | DB, only when `workflow_status <> draft`: layer/flute, paper prefix, dimensions, quantity, quantity unit, production volume pair, BM02 moisture/lamination/print/weight/bundle, R&D pallet bounds, and required `item_name` / `flute_type`. `assert_quotation_submitted_rules` runs on child writes and again when `workflow_status` leaves `draft`. Draft skips these. PK/FK, `line_number`, `plate_no`, username lowercase, draft/snapshot pair, and cancelled pair stay on every status. `cancelled` is not draft, so those rules apply. |
-| `final_quotation_value` | On `quotation_executor_consolidation`, entered by EXECUTOR. Not computed, and not recalculated from director line decisions. |
+| Executor consolidation complete (`054`) | App. Every SKU is either priced (`unit_price > 0`, not rejected) or rejected with a reason and no price. At least one priced SKU → `quotations.workflow_status = approved` (`business_outcome = not_updated`); every SKU rejected → `rejected`. No `director_review` task is created. |
 
 ---
 
@@ -923,8 +925,9 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 52 | `052_qa_form_logic.sql` | QUO-06: add `quotation_line_items_qa.run_moisture_resistance` (text) and `run_moisture_resistance_tc` (`numeric(18,2)`), no CHECK (app validates); drop 45 unused QA columns (sample/KCG/quality, flat and `run_*` flat paper layers). `run_paper_structures` is the only QA paper source. No data rewrite. Forward-only. |
 
 | 53 | `053_rnd_form_logic.sql` | QUO-07: drop `quotation_development_minutes` (no meeting content in the software) and remove it from `audit.capture_row_change()`; add INSERT-only `quotation_cycle_attachments` (file versions a cycle used, written at R&D complete). Forward-only. |
+| 54 | `054_executor_consolidation_logic.sql` | QUO-08: drop `quotation_executor_consolidation.final_quotation_value`; add `quotation_line_execution.executor_rejected` / `executor_rejection_reason`; open `executor_consolidation` tasks `pending` → `in_progress`. Forward-only. |
 
-Next migration: `054` (when needed).
+Next migration: `055` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 

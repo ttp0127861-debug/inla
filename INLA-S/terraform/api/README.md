@@ -40,7 +40,7 @@ Storage route (S3 presign Lambda, JWT-protected):
 
 See `backend/quotation/README.md` and `backend/s3/README.md` for route and env details.
 
-**Quotation Lambda env:** `DATABASE_URL`, `ATTACHMENTS_ENABLED=true` (no `ATTACHMENTS_BUCKET`; presign moved to the S3 Lambda).
+**Quotation Lambda env:** `DATABASE_URL`, `S3_LAMBDA_NAME` (no `ATTACHMENTS_BUCKET`; presign moved to the S3 Lambda).
 
 **S3 Lambda env:** `ATTACHMENTS_BUCKET` (quotation attachments bucket id), `ALLOWED_KEY_PREFIXES` (Terraform variable `s3_allowed_key_prefixes`, default `quotations/`). Optional `PRESIGN_EXPIRES_SECONDS` in application config.
 

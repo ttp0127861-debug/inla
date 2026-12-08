@@ -94,6 +94,7 @@ flowchart LR
   subgraph wf [Theo workflowStatus + task]
     D[qa_rnd_review] --> QA[QA/R&D tabs]
     E[executor_consolidation] --> EX[EXECUTOR]
+    EX -->|Hoàn thành| AR[approved / rejected]
     G[director_review] --> DIR[DIRECTOR]
   end
   C --> D

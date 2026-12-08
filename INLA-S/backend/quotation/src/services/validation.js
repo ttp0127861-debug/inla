@@ -108,34 +108,6 @@ function cleanBool(value) {
   return null;
 }
 
-function parseConsolidationLineItemPatch(item, index) {
-  if (!item || typeof item !== "object" || Array.isArray(item)) {
-    throw invalid(`lineItems[${index}]`);
-  }
-  const id = cleanUuid(item.id);
-  const lineNumber = cleanInt(item.lineNumber, 1);
-  if (item.id !== undefined && item.id !== null && item.id !== "" && !id) {
-    throw invalid(`lineItems[${index}].id`);
-  }
-  if (item.lineNumber !== undefined && lineNumber === null) {
-    throw invalid(`lineItems[${index}].lineNumber`);
-  }
-  if (!id && lineNumber === undefined) {
-    throw invalid(`lineItems[${index}]`);
-  }
-  const unitPrice =
-    item.unitPrice === undefined ? undefined : cleanDecimal(item.unitPrice, 0);
-  if (item.unitPrice !== undefined && unitPrice === null) {
-    throw invalid(`lineItems[${index}].unitPrice`);
-  }
-  return {
-    id,
-    lineNumber,
-    unitPrice,
-    lineRemark: cleanOptionalText(item.lineRemark, 4000),
-  };
-}
-
 const DRAFT_MAX_LINES = 200;
 const DRAFT_MAX_ATTACHMENTS = 5;
 const DRAFT_FILE_NAME_FORBIDDEN = /[\/\\?#%*:|"<>]/;
@@ -517,26 +489,6 @@ function parseRndSavePayload(body) {
   return { lineItems: body.lineItems };
 }
 
-function parseExecutorIntake(body) {
-  return { intakeNote: cleanOptionalText(body.intakeNote, 4000) };
-}
-
-function parseExecutorConsolidation(body) {
-  let lineItems;
-  if (body.lineItems !== undefined) {
-    if (!Array.isArray(body.lineItems)) throw invalid("lineItems");
-    lineItems = body.lineItems.map((item, index) => parseConsolidationLineItemPatch(item, index));
-  }
-  return {
-    deliveryTerms: cleanOptionalText(body.deliveryTerms, 500),
-    consolidationNote: cleanOptionalText(body.consolidationNote, 4000),
-    paymentTerms: cleanOptionalText(body.paymentTerms, 500),
-    vatRate: cleanDecimal(body.vatRate, 0),
-    finalQuotationValue: cleanDecimal(body.finalQuotationValue, 0),
-    lineItems,
-  };
-}
-
 module.exports = {
   parseDraftSave,
   isValidStorageFileName,
@@ -555,8 +507,6 @@ module.exports = {
   parseConfirmAttachment,
   parseQaPayload,
   parseRndSavePayload,
-  parseExecutorIntake,
-  parseExecutorConsolidation,
   TASK_TYPES,
   ATTACHMENT_SECTIONS,
 };

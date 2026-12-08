@@ -2,7 +2,6 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { buildQuotationDetail } = require("./aggregate");
-const { consolidationLinePatchQueries } = require("./lineItems");
 const { fetchQuotationRow } = require("./access");
 const {
   fetchLineNumbersOrdered,
@@ -19,6 +18,13 @@ const { qaLineUpdateAssignments, qaLineUpdateParams } = require("./qaLineColumns
 const { rndLineUpdateAssignments, rndLineUpdateParams } = require("./rndLineColumns");
 const { quotationCode } = require("../lib/quotationKey");
 const { assertRolePayloadEditable } = require("./rolePayloadGate");
+const { mapExecutorConsolidation } = require("./mappers");
+const {
+  fetchExecutorLinesForQuotation,
+  assertExecutorSavePayload,
+  executorLineCompareKey,
+  executorHeaderCompareKey,
+} = require("./lineItemExecutor");
 
 /**
  * `PUT /quotations/{code}/qa` — QA lưu mọi dòng trong một lần (khuôn chung của các node workflow).
@@ -124,47 +130,76 @@ function printPlatesToDb(plates) {
   }));
 }
 
-async function updateExecutorIntake() {
-  return fail(403, "FORBIDDEN", "Executor intake is no longer supported.");
-}
-
-async function updateExecutorConsolidation(event, row, data) {
+/**
+ * `PUT /quotations/{code}/executor/consolidation` — EXECUTOR lưu phần chung + mọi dòng trong một lần (QUO-08,
+ * cùng khuôn QA/R&D). Thứ tự: cổng trạng thái + task mở (409) → body + tập dòng (400) → ghi.
+ * Lưu không kiểm luật nghiệp vụ (chỉ kiểu, độ dài); luật đủ chạy khi Hoàn thành. Ghi đè (null = xóa), chỉ UPDATE
+ * dòng `includesExecutorDetail: true` khác DB và phần chung khi khác DB, một transaction. Người lưu sau thắng.
+ * Trả `{ consolidation, lineItems }`: phần chung đã lưu + dữ liệu EXECUTOR của các dòng gửi `true`.
+ */
+async function updateExecutorConsolidation(event, row, body) {
   const gate = await assertRolePayloadEditable(row, "executor_consolidation");
   if (gate) return gate;
   const qc = quotationCode(row);
-  const patches = data.lineItems?.length ? data.lineItems : [];
-  if (patches.length) {
-    const known = new Set(await fetchLineNumbersOrdered(qc));
-    if (patches.some((p) => !known.has(p.lineNumber))) {
-      return fail(400, "VALIDATION_ERROR", "One or more consolidation lineItems do not match this quotation.");
-    }
-  }
-  const results = await runWithRequestContext(event, (txn) => [
-    txn.query(
-      `UPDATE quotation_executor_consolidation SET
-         delivery_terms = COALESCE($3, delivery_terms),
-         consolidation_note = COALESCE($4, consolidation_note),
-         payment_terms = COALESCE($5, payment_terms),
-         vat_rate = COALESCE($6, vat_rate),
-         final_quotation_value = COALESCE($7, final_quotation_value)
-       WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
-      [
-        row.current_cycle_id,
-        qc,
-        data.deliveryTerms,
-        data.consolidationNote,
-        data.paymentTerms,
-        data.vatRate,
-        data.finalQuotationValue,
-      ]
-    ),
-    ...consolidationLinePatchQueries(txn, qc, patches),
+  const check = assertExecutorSavePayload(body, await fetchLineNumbersOrdered(qc));
+  if (check.statusCode) return check;
+  const { header, detailLines } = check;
+
+  const [currentLines, currentHeaderRow] = await Promise.all([
+    fetchExecutorLinesForQuotation(qc),
+    fetchConsolidationRow(row.current_cycle_id),
   ]);
-  // Race with line deletion: a patch matched no row after the pre-check.
-  if (results && results.slice(1).some((r) => r.rowCount === 0)) {
-    return fail(400, "VALIDATION_ERROR", "One or more consolidation lineItems do not match this quotation.");
+  const current = new Map(currentLines.map((l) => [l.lineNumber, l]));
+  const changed = detailLines.filter(
+    (line) => executorLineCompareKey(line) !== executorLineCompareKey(current.get(line.lineNumber))
+  );
+  const headerChanged =
+    executorHeaderCompareKey(header) !== executorHeaderCompareKey(mapExecutorConsolidation(currentHeaderRow));
+
+  if (changed.length || headerChanged) {
+    await runWithRequestContext(event, (txn) => {
+      const stmts = changed.map((line) =>
+        txn.query(
+          `UPDATE quotation_line_execution SET
+             unit_price = $3,
+             line_remark = $4,
+             executor_rejected = $5,
+             executor_rejection_reason = $6,
+             updated_at = now()
+           WHERE quotation_code = $1 AND line_number = $2`,
+          [qc, line.lineNumber, line.unitPrice, line.lineRemark, line.rejected, line.rejectionReason]
+        )
+      );
+      if (headerChanged) {
+        stmts.push(
+          txn.query(
+            `UPDATE quotation_executor_consolidation SET
+               delivery_terms = $3,
+               consolidation_note = $4,
+               payment_terms = $5,
+               vat_rate = $6
+             WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
+            [row.current_cycle_id, qc, header.deliveryTerms, header.consolidationNote, header.paymentTerms, header.vatRate]
+          )
+        );
+      }
+      return stmts;
+    });
   }
-  return buildQuotationDetail(await fetchQuotationRow(qc));
+
+  const sent = new Set(detailLines.map((l) => l.lineNumber));
+  const [savedLines, savedHeaderRow] = changed.length || headerChanged
+    ? await Promise.all([fetchExecutorLinesForQuotation(qc), fetchConsolidationRow(row.current_cycle_id)])
+    : [currentLines, currentHeaderRow];
+  return {
+    consolidation: mapExecutorConsolidation(savedHeaderRow),
+    lineItems: savedLines.filter((l) => sent.has(l.lineNumber)),
+  };
+}
+
+async function fetchConsolidationRow(cycleId) {
+  const result = await query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [cycleId]);
+  return result.rows[0] || null;
 }
 
 function assertDirectorLinesForSubmit(lines, lineNumbers) {
@@ -266,7 +301,6 @@ async function directorDecision(event, row, { lines }) {
 module.exports = {
   updateQa,
   updateRnd,
-  updateExecutorIntake,
   updateExecutorConsolidation,
   directorDecision,
 };

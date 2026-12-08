@@ -1168,7 +1168,7 @@ function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
       `UPDATE quotation_executor_consolidation SET
          delivery_terms = 'Giao tại kho KH',
          consolidation_note = 'Seed dev — tổng hợp Executor hoàn tất',
-         payment_terms = 'Net 30', vat_rate = 10, final_quotation_value = 98500000
+         payment_terms = 'Net 30', vat_rate = 10
        WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
       [cycleId, quotationCode]
     ),
@@ -1176,6 +1176,7 @@ function fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal) {
 }
 
 const SEED_RND_UPLOADER = "test.rnd@inla.vn";
+const SEED_REJECTION_REASON = "Từ chối seed dev — giá/vật tư chưa phù hợp";
 
 /**
  * Mỗi SKU một file R&D (`ban-ve-rnd.pdf`), chụp version ngay (không đợi trigger deferred lúc commit) rồi ghi
@@ -1247,25 +1248,22 @@ function advanceToTarget(txn, ids, row) {
 
   stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(3, 5));
   stmts.push(setTaskStatus(txn, cycleId, "executor_consolidation", "completed"));
-  stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "director_review"));
 
   if (target === "director_review") {
+    // Trạng thái cũ (trước `054`): báo giá đã sang Director vẫn còn trong dữ liệu.
+    stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "director_review"));
     stmts.push(setTaskStatus(txn, cycleId, "director_review", "pending"));
     return stmts;
   }
 
+  // `054`: EXECUTOR Hoàn thành kết thúc chu kỳ, không qua Director (không có task director).
+  stmts.push(
+    txn.query(`DELETE FROM quotation_tasks WHERE cycle_id = $1 AND task_type = 'director_review'::task_type_enum`, [
+      cycleId,
+    ])
+  );
+
   if (target === "approved") {
-    stmts.push(
-      txn.query(
-        `UPDATE quotation_line_director ldir SET director_decision = 'approved'::director_decision_enum,
-           approval_note = 'Phê duyệt seed dev', rejection_reason = NULL, decision_at = now()
-         FROM quotation_line_items li
-         WHERE ldir.quotation_code = li.quotation_code AND ldir.line_number = li.line_number
-           AND li.quotation_code = $1`,
-        [quotationCode]
-      )
-    );
-    stmts.push(setTaskStatus(txn, cycleId, "director_review", "completed"));
     stmts.push(
       txn.query(
         `UPDATE quotations SET workflow_status = 'approved'::workflow_status_enum,
@@ -1276,7 +1274,7 @@ function advanceToTarget(txn, ids, row) {
       txn.query(
         `INSERT INTO quotation_workflow_events (
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
-         ) VALUES ($1, $2, 'director_review'::workflow_status_enum, 'approved'::workflow_status_enum,
+         ) VALUES ($1, $2, 'executor_consolidation'::workflow_status_enum, 'approved'::workflow_status_enum,
            'approve'::workflow_action_type_enum, $3, 'SYSTEM')`,
         [quotationCode, cycleId, CREATED_BY]
       )
@@ -1285,18 +1283,14 @@ function advanceToTarget(txn, ids, row) {
   }
 
   if (target === "rejected") {
+    // EXECUTOR từ chối mọi SKU: không đơn giá, có lý do.
     stmts.push(
       txn.query(
-        `UPDATE quotation_line_director ldir SET director_decision = 'rejected'::director_decision_enum,
-           rejection_reason = $2, approval_note = NULL, decision_at = now()
-         FROM quotation_line_items li
-         WHERE ldir.quotation_code = li.quotation_code AND ldir.line_number = li.line_number
-           AND li.quotation_code = $1`,
-        [quotationCode, "Từ chối seed dev — giá/vật tư chưa phù hợp"]
-      )
-    );
-    stmts.push(setTaskStatus(txn, cycleId, "director_review", "completed"));
-    stmts.push(
+        `UPDATE quotation_line_execution SET unit_price = NULL, executor_rejected = true,
+           executor_rejection_reason = $2
+         WHERE quotation_code = $1`,
+        [quotationCode, SEED_REJECTION_REASON]
+      ),
       txn.query(
         `UPDATE quotations SET workflow_status = 'rejected'::workflow_status_enum WHERE quotation_code = $1`,
         [quotationCode]
@@ -1304,9 +1298,9 @@ function advanceToTarget(txn, ids, row) {
       txn.query(
         `INSERT INTO quotation_workflow_events (
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
-         ) VALUES ($1, $2, 'director_review'::workflow_status_enum, 'rejected'::workflow_status_enum,
+         ) VALUES ($1, $2, 'executor_consolidation'::workflow_status_enum, 'rejected'::workflow_status_enum,
            'reject'::workflow_action_type_enum, $3, 'SYSTEM', $4)`,
-        [quotationCode, cycleId, CREATED_BY, "Từ chối seed dev — giá/vật tư chưa phù hợp"]
+        [quotationCode, cycleId, CREATED_BY, SEED_REJECTION_REASON]
       )
     );
   }

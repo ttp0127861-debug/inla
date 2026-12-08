@@ -25,7 +25,6 @@ export type BusinessReportResponse = ReportPeriodMeta & {
   won: number;
   lost: number;
   winRate: number | null;
-  totalWonValue: number;
   /** Optional until backend adds to GET /reports/business */
   recentLostOutcomes?: RecentLostOutcome[];
 };

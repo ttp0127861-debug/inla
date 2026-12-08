@@ -427,6 +427,8 @@ export function flattenQuotationLineItem(item: QuotationLineItem): LineItemFlatV
     noShrinkWrap: packaging.noShrinkWrap,
     unitPrice: execution.unitPrice,
     lineRemark: execution.lineRemark,
+    rejected: execution.rejected === true,
+    rejectionReason: execution.rejectionReason ?? null,
   };
 }
 

@@ -5,8 +5,6 @@ const { loadQuotationForRead } = require("../services/access");
 const payloadService = require("../services/payloads");
 const {
   parseQuotationCodeParam,
-  parseExecutorIntake,
-  parseExecutorConsolidation,
   parseDirectorDecision,
 } = require("../services/validation");
 
@@ -32,32 +30,13 @@ async function putRnd(event) {
   return json(200, result);
 }
 
-async function putExecutorIntake(event) {
-  const denied = requireRole(event, "EXECUTOR");
-  if (denied) return denied;
-  const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const loaded = await loadQuotationForRead(event, code);
-  if (loaded.response) return loaded.response;
-  const result = await payloadService.updateExecutorIntake(
-    event,
-    loaded.row,
-    parseExecutorIntake(readBody(event))
-  );
-  if (result.statusCode) return result;
-  return json(200, result);
-}
-
 async function putExecutorConsolidation(event) {
   const denied = requireRole(event, "EXECUTOR");
   if (denied) return denied;
   const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
-  const result = await payloadService.updateExecutorConsolidation(
-    event,
-    loaded.row,
-    parseExecutorConsolidation(readBody(event))
-  );
+  const result = await payloadService.updateExecutorConsolidation(event, loaded.row, readBody(event));
   if (result.statusCode) return result;
   return json(200, result);
 }
@@ -80,7 +59,6 @@ async function postDirectorDecision(event) {
 module.exports = {
   putQa,
   putRnd,
-  putExecutorIntake,
   putExecutorConsolidation,
   postDirectorDecision,
 };

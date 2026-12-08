@@ -304,35 +304,26 @@ export async function completeAsRnd(browser: Browser, code: string, count: numbe
   expect(done.status, `complete qa_rnd_review: ${JSON.stringify(done.json)}`).toBe(200);
 }
 
-/** EXECUTOR nhập giá từng dòng + giá trị cuối, tải 1 tệp tổng hợp, Hoàn thành → `director_review`. */
-export async function completeAsExecutor(browser: Browser, code: string, count: number): Promise<void> {
+/**
+ * EXECUTOR Hoàn thành (QUO-08, `054`): `approved` → nhập đơn giá > 0 mọi SKU; `rejected` → từ chối mọi SKU kèm lý do.
+ * Hoàn thành kết thúc chu kỳ ở `approved` / `rejected` (không qua Director, không cần tệp).
+ */
+export async function completeAsExecutor(
+  browser: Browser,
+  code: string,
+  count: number,
+  outcome: "approved" | "rejected" = "approved",
+): Promise<void> {
   const page = await rolePage(browser, "executor");
-  {
-    const put = await apiCall(page, "PUT", `/quotations/${code}/executor/consolidation`, {
-      finalQuotationValue: 1_000_000,
-      lineItems: Array.from({ length: count }, (_, i) => ({ lineNumber: i + 1, unitPrice: 1000 + i })),
-    });
-    expect(put.status, `PUT executor/consolidation: ${JSON.stringify(put.json)}`).toBe(200);
-    const file = await uploadFile(page, code, 1, "tong-hop.pdf", "executor_consolidation");
-    expect(file.status, `confirm executor_consolidation: ${JSON.stringify(file.json)}`).toBe(201);
-    const done = await apiCall(page, "POST", `/quotations/${code}/tasks/executor_consolidation/complete`, {});
-    expect(done.status, `complete executor_consolidation: ${JSON.stringify(done.json)}`).toBe(200);
-  }
-}
-
-/** DIRECTOR quyết định mọi dòng → `approved` hoặc `rejected`. */
-export async function decideAsDirector(browser: Browser, code: string, count: number, decision: "approved" | "rejected"): Promise<void> {
-  const page = await rolePage(browser, "director");
-  {
-    const res = await apiCall(page, "POST", `/quotations/${code}/director/decision`, {
-      lines: Array.from({ length: count }, (_, i) => ({
-        lineNumber: i + 1,
-        decision,
-        ...(decision === "rejected" ? { rejectionReason: "SIT từ chối" } : { approvalNote: "SIT duyệt" }),
-      })),
-    });
-    expect(res.status, `director decision: ${JSON.stringify(res.json)}`).toBe(200);
-  }
+  const lineItems = Array.from({ length: count }, (_, i) =>
+    outcome === "approved"
+      ? { lineNumber: i + 1, unitPrice: 1000 + i }
+      : { lineNumber: i + 1, rejected: true, rejectionReason: "SIT từ chối" },
+  );
+  const put = await apiCall(page, "PUT", `/quotations/${code}/executor/consolidation`, { vatRate: 10, lineItems });
+  expect(put.status, `PUT executor/consolidation: ${JSON.stringify(put.json)}`).toBe(200);
+  const done = await apiCall(page, "POST", `/quotations/${code}/tasks/executor_consolidation/complete`, {});
+  expect(done.status, `complete executor_consolidation: ${JSON.stringify(done.json)}`).toBe(200);
 }
 
 /** Đưa báo giá `qa_rnd_review` (QA hợp lệ sẵn) tới trạng thái `target`. */
@@ -340,7 +331,7 @@ export async function advanceTo(
   browser: Browser,
   code: string,
   count: number,
-  target: "executor_consolidation" | "director_review" | "approved" | "rejected" | "cancelled",
+  target: "executor_consolidation" | "approved" | "rejected" | "cancelled",
 ): Promise<void> {
   if (target === "cancelled") {
     const res = await apiCall(await rolePage(browser, "admin"), "POST", `/quotations/${code}/cancel`, {});
@@ -349,9 +340,7 @@ export async function advanceTo(
   }
   await completeAsRnd(browser, code, count);
   if (target === "executor_consolidation") return;
-  await completeAsExecutor(browser, code, count);
-  if (target === "director_review") return;
-  await decideAsDirector(browser, code, count, target);
+  await completeAsExecutor(browser, code, count, target);
 }
 
 /** Mọi role (sales2 chỉ khi có tài khoản thì do test tự thêm). */
@@ -362,7 +351,6 @@ export const STATUSES = [
   "draft",
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
   "approved",
   "rejected",
   "cancelled",
@@ -371,7 +359,7 @@ export type Status = (typeof STATUSES)[number];
 
 /**
  * Báo giá 1 dòng (3 lớp) ở trạng thái `status`: nháp tạo bằng Sales; còn lại gửi, QA lưu hợp lệ, rồi đi tiếp luồng
- * thật (R&D Hoàn thành, EXECUTOR Hoàn thành, DIRECTOR quyết định, hoặc ADMIN cancel). Mã vào `tracked` để dọn.
+ * thật (R&D Hoàn thành, EXECUTOR Hoàn thành, hoặc ADMIN cancel). `director_review` không còn tới được từ luồng mới (`054`). Mã vào `tracked` để dọn.
  */
 export async function quotationAt(
   browser: Browser,

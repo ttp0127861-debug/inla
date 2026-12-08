@@ -31,8 +31,7 @@ Task start/complete and role-specific PUT routes must enforce the matching role 
 |---------------|----------------|
 | `PUT …/qa` | QA, every line in one call (`lineItems` + `includesQaDetail`) |
 | `PUT …/rnd` | R&D line payloads |
-| `PUT …/executor/intake` | Executor intake |
-| `PUT …/executor/consolidation` | Unit price / remarks per line; final value (typed, never computed), VAT, payment terms |
+| `PUT …/executor/consolidation` | EXECUTOR, every line in one call (`lineItems` + `includesExecutorDetail`): unit price / remark / reject + reason per SKU; VAT, payment terms, delivery terms, note. No business rule on save; complete → `approved` / `rejected` |
 | `POST …/director/decision` | Director |
 
 QA `lineItems` must hold exactly the quotation's lines, each once (OpenAPI `QaSaveRequest`); bulk R&D `rndLineData` must match current `lineItems` length (OpenAPI `RndDataPut`).

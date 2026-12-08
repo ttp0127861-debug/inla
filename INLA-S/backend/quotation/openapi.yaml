@@ -14,10 +14,12 @@ info:
     **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/outcome; department roles edit at matching stages only (QA and R&D data: whole `qa_rnd_review` status; later stages: open task);
     **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only, non-draft (a draft is **404** for ADMIN). **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
     Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with one shared QA + R&D task `qa_rnd_review`, created `in_progress` (no `executor_intake`).
-    **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `director_review` → `approved` / `rejected`. Each stage opens its task with an SLA on entry.
+    **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `approved` / `rejected` (since `054` EXECUTOR complete ends the cycle;
+    quotations already in `director_review` still finish with `POST …/director/decision`). Each stage opens its task with an SLA on entry;
+    `qa_rnd_review` and `executor_consolidation` tasks are created `in_progress`.
     **ACCOUNTING** is a read-only role with no workflow task.
 
-    **Env:** optional `ATTACHMENTS_ENABLED=true` for ATT minimums on task complete. File upload presign is **not** served by this module.
+    File upload presign is **not** served by this module.
 servers:
   - url: https://{apiHost}
     variables:
@@ -279,6 +281,33 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/line-items/{lineNumber}/executor:
+    parameters:
+      - $ref: "#/components/parameters/QuotationCode"
+      - name: lineNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: getQuotationLineItemExecutor
+      tags: [Quotations]
+      summary: EXECUTOR data of one SKU (QUO-08, migration 054)
+      description: |
+        EXECUTOR data of one line (`quotation_line_execution`) plus the R&D printing plate and die costs of that line
+        (read-only, from `quotation_line_items_rnd`). Anyone who can read the quotation can read it. Write with
+        `PUT /quotations/{code}/executor/consolidation` (no per-line PUT). **404** when the line is missing.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationLineItemExecutor"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/cancel:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
@@ -483,13 +512,23 @@ paths:
           Chống thấm + TC, 1–5 paper structures of exactly N layers).
         - R&D: each line must pass the same rules as an R&D save (`RndLineItemData`): costs ≥ 0, `productionPlan`,
           pallet 10–16 / 4–7 / 0–10, print plates Trame / Anilox.
-        - Files: each line needs at least one living `rnd` attachment (always, not behind `ATTACHMENTS_ENABLED`).
+        - Files: each line needs at least one living `rnd` attachment.
           On success the latest version of every living `rnd` file is recorded for the cycle in
           `quotation_cycle_attachments` (same transaction).
 
-        Consolidation: **unitPrice on every line item** (LIN-07) and `finalQuotationValue`; completing it moves to `director_review`.
-        Executor file minimum on consolidation applies when `ATTACHMENTS_ENABLED=true`; QA has no files.
-        Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event).
+        Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event) and opens the
+        `executor_consolidation` task `in_progress`.
+
+        **Consolidation (`executor_consolidation`, EXECUTOR, QUO-08):** checks the stored data (`PUT …/executor/consolidation`
+        does not check business rules), every error on its own line (400 `VALIDATION_ERROR`, nothing written):
+
+        - `vatRate` 0–100.
+        - Every SKU is either **priced** (`unitPrice` > 0, `rejected` false, no `rejectionReason`) or **rejected**
+          (`rejected` true, non-blank `rejectionReason` ≤ 4000 chars, no `unitPrice`).
+        - No file minimum.
+
+        On success the cycle ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
+        every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No `director_review` task is created.
       responses:
         "200":
           content:
@@ -588,36 +627,40 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
-  /quotations/{code}/executor/intake:
-    parameters:
-      - $ref: "#/components/parameters/QuotationCode"
-    put:
-      operationId: updateExecutorIntake
-      tags: [RoleData]
-      summary: Deprecated — always rejected (intake payload removed in DB migration 031)
-      responses:
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/executor/consolidation:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
     put:
       operationId: updateExecutorConsolidation
       tags: [RoleData]
-      summary: EXECUTOR consolidation header (EXC-05/06, final value, VAT, payment terms) and per-line price/remark (LIN-07/09)
+      summary: EXECUTOR saves the consolidation header and every SKU in one call (QUO-08)
+      description: |
+        **EXECUTOR** only (others 403), while `workflow_status = executor_consolidation` and its task is open (409 otherwise).
+        Same bulk shape as `PUT …/qa` and `PUT …/rnd`:
+
+        - `lineItems` = the exact line set of the quotation (missing / unknown / duplicate `lineNumber` → 400).
+        - `includesExecutorDetail` (default `true`): `true` replaces the EXECUTOR data of the line with the fields sent
+          (missing or `null` = cleared); `false` keeps the stored line and ignores its other fields.
+        - Header fields (`deliveryTerms`, `consolidationNote`, `paymentTerms`, `vatRate`) are replaced the same way;
+          `vatRate` missing or `null` stores 10.
+        - **No business rule on save** (user decision 2026-12-08): any price, rejection without reason or VAT is stored.
+          Only type and length limits → 400: numbers finite and |n| < 1e16, `rejected` boolean, `lineRemark` /
+          `rejectionReason` / `consolidationNote` ≤ 4000, `deliveryTerms` / `paymentTerms` ≤ 500. The full rules run on
+          `POST …/tasks/executor_consolidation/complete`.
+        - Atomic (one transaction, nothing written on 400); unchanged lines and header are not updated; last write wins.
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ExecutorConsolidationPayload"
+              $ref: "#/components/schemas/ExecutorSaveRequest"
       responses:
         "200":
+          description: "Saved header and the EXECUTOR data of the lines sent with `includesExecutorDetail: true`."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                $ref: "#/components/schemas/ExecutorSaveResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -885,7 +928,6 @@ paths:
       description: |
         Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`).
         **`sent`** = `sent_to_customer` + `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
-        **`totalWonValue`** sums `finalQuotationValue` from the latest **approved** workflow cycle per won quotation (OQ-RPT-06 assumption).
         SALES scope: own quotations only.
       parameters:
         - $ref: "#/components/parameters/ReportFromDate"
@@ -1083,7 +1125,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"
         - type: object
-          required: [sent, won, lost, totalWonValue]
+          required: [sent, won, lost]
           properties:
             sent:
               type: integer
@@ -1096,9 +1138,6 @@ components:
               type: number
               nullable: true
               description: won / sent when sent > 0 (OQ-RPT-05 pending)
-            totalWonValue:
-              type: number
-              description: VNĐ; latest approved cycle per won quotation (OQ-RPT-06)
     DepartmentReportRow:
       type: object
       required: [taskType, departmentLabel, completedTasks, overSlaCount]
@@ -1241,10 +1280,6 @@ components:
         cancelledBy:
           type: string
           nullable: true
-        finalQuotationValue:
-          type: number
-          nullable: true
-          description: From current cycle `quotation_executor_consolidation` when the read joins it.
     SalesData:
       type: object
       description: |
@@ -1475,12 +1510,19 @@ components:
           $ref: "#/components/schemas/LineItemSalesPackageSpec"
     LineItemExecutionData:
       type: object
-      description: EXECUTOR per-line (LIN-07); placeholder until fully split from cycle payloads.
+      description: EXECUTOR per-line (LIN-07, QUO-08). Full read model with R&D costs is `GET …/line-items/{lineNumber}/executor`.
       properties:
+        rejected:
+          type: boolean
+          description: EXECUTOR rejected this SKU (`054`)
+        rejectionReason:
+          type: string
+          nullable: true
+          maxLength: 4000
         unitPrice:
           type: number
           nullable: true
-          description: LIN-07 / EXC-01 — required on complete consolidation
+          description: LIN-07 / EXC-01 — > 0 on complete consolidation unless the SKU is rejected
         lineRemark:
           type: string
           nullable: true
@@ -1664,7 +1706,7 @@ components:
         unitPrice:
           type: number
           nullable: true
-          description: LIN-07 / EXC-01 — EXECUTOR; required on complete consolidation
+          description: LIN-07 / EXC-01 — EXECUTOR; > 0 on complete consolidation unless the SKU is rejected
         lineRemark:
           type: string
           nullable: true
@@ -1798,21 +1840,6 @@ components:
           $ref: "#/components/schemas/InkCoverageBand"
         lineRemark:
           type: string
-    LineItemConsolidationPatch:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        lineNumber:
-          type: integer
-          minimum: 1
-        unitPrice:
-          type: number
-          minimum: 0
-        lineRemark:
-          type: string
-      description: Identify row by `id` or `lineNumber`.
     ExecutorConsolidationData:
       type: object
       properties:
@@ -1828,22 +1855,115 @@ components:
           maxLength: 500
         vatRate:
           type: number
-          minimum: 0
-          description: Percent; defaults to 10.
-        finalQuotationValue:
+          description: Percent; defaults to 10. Must be 0–100 to complete consolidation (not checked on save).
+    QuotationLineItemExecutor:
+      type: object
+      required: [lineNumber, rejected]
+      description: EXECUTOR data of one SKU (`quotation_line_execution`, `054`) plus the R&D costs of that SKU (read-only).
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        unitPrice:
           type: number
           nullable: true
-          minimum: 0
-          description: Entered by EXECUTOR; required to complete consolidation. Never computed from unit price and quantity.
-    ExecutorConsolidationPayload:
-      allOf:
-        - $ref: "#/components/schemas/ExecutorConsolidationData"
-        - type: object
-          properties:
-            lineItems:
-              type: array
-              items:
-                $ref: "#/components/schemas/LineItemConsolidationPatch"
+          description: LIN-07 — VNĐ per box. Entering it approves the SKU.
+        lineRemark:
+          type: string
+          nullable: true
+          maxLength: 4000
+        rejected:
+          type: boolean
+          description: EXECUTOR rejected the SKU.
+        rejectionReason:
+          type: string
+          nullable: true
+          maxLength: 4000
+        printingPlateCost:
+          type: number
+          nullable: true
+          readOnly: true
+          description: From R&D (`quotation_line_items_rnd.printing_plate_cost`).
+        dieCost:
+          type: number
+          nullable: true
+          readOnly: true
+          description: From R&D (`quotation_line_items_rnd.die_cost`).
+    ExecutorLineItemInput:
+      type: object
+      required: [lineNumber]
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        includesExecutorDetail:
+          type: boolean
+          default: true
+          description: "`false` keeps the stored line and ignores the other fields."
+        unitPrice:
+          type: number
+          nullable: true
+        lineRemark:
+          type: string
+          nullable: true
+          maxLength: 4000
+        rejected:
+          type: boolean
+          default: false
+        rejectionReason:
+          type: string
+          nullable: true
+          maxLength: 4000
+    ExecutorSaveRequest:
+      type: object
+      required: [lineItems]
+      description: Body of `PUT /quotations/{code}/executor/consolidation` — header plus every line of the quotation, each exactly once.
+      properties:
+        deliveryTerms:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: EXC-05
+        consolidationNote:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: EXC-06
+        paymentTerms:
+          type: string
+          nullable: true
+          maxLength: 500
+        vatRate:
+          type: number
+          nullable: true
+          description: Percent; missing or null stores 10.
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExecutorLineItemInput"
+      example:
+        vatRate: 10
+        paymentTerms: Net 30
+        lineItems:
+          - lineNumber: 1
+            unitPrice: 5200
+            lineRemark: Giá đã gồm bản in
+          - lineNumber: 2
+            rejected: true
+            rejectionReason: Không đủ năng lực máy sóng E
+          - lineNumber: 3
+            includesExecutorDetail: false
+    ExecutorSaveResponse:
+      type: object
+      required: [consolidation, lineItems]
+      properties:
+        consolidation:
+          $ref: "#/components/schemas/ExecutorConsolidationData"
+        lineItems:
+          type: array
+          description: "Saved EXECUTOR data (same shape as `GET …/line-items/{lineNumber}/executor`) of the lines sent with `includesExecutorDetail: true`."
+          items:
+            $ref: "#/components/schemas/QuotationLineItemExecutor"
     QuotationDraftSaveRequest:
       type: object
       required: [customerId, contactId, lineItems]
