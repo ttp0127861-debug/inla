@@ -263,6 +263,13 @@ async function insertDraftQuotation(event, data, username, clientRequestId) {
          WHERE quotation_code = $1`,
         [code]
       ),
+      // Task «Soạn nháp» (`061`): không SLA; đóng khi submit (`submit.js`).
+      txn.query(
+        `INSERT INTO quotation_tasks (quotation_code, cycle_id, task_type, task_status, started_at)
+         SELECT quotation_code, id, 'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now()
+         FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`,
+        [code]
+      ),
       txn.query(
         `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code)
          SELECT id, quotation_code FROM workflow_cycles
@@ -374,6 +381,12 @@ async function prepareResubmit(event, row) {
          INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
          SELECT cycle_id, quotation_code FROM upd
        ),
+       ins_draft_task AS (
+         -- Vòng gửi lại bắt đầu bằng nháp: task «Soạn nháp» (061), không SLA.
+         INSERT INTO quotation_tasks (quotation_code, cycle_id, task_type, task_status, started_at)
+         SELECT quotation_code, cycle_id, 'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now()
+         FROM upd
+       ),
        evt AS (
          INSERT INTO quotation_workflow_events (
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
@@ -461,6 +474,12 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
        ins_cons AS (
          INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
          SELECT cycle_id, new_code FROM link
+       ),
+       ins_draft_task AS (
+         -- Bản clone là nháp mới: task «Soạn nháp» (061), không SLA.
+         INSERT INTO quotation_tasks (quotation_code, cycle_id, task_type, task_status, started_at)
+         SELECT new_code, cycle_id, 'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now()
+         FROM link
        ),
        evt AS (
          INSERT INTO quotation_workflow_events (

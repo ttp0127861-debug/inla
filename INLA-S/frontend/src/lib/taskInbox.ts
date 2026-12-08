@@ -20,6 +20,8 @@ export type TaskInboxRow = {
   slaBadge: string;
   slaState: string;
   actionHref: string;
+  /** false: task không có SLA (`sales_draft`) hoặc không có task — cột Cảnh báo SLA hiện «—». */
+  hasSla?: boolean;
 };
 
 export function workflowPhaseLabel(status: WorkflowStatus): string {
@@ -40,6 +42,7 @@ export function taskTabHref(code: string, taskType: TaskType): string {
     qa_rnd_review: "qa",
     executor_consolidation: "consolidation",
     sales_closing: "closing",
+    sales_draft: "edit",
   };
   const path = segment[taskType];
   return path ? quoteHref(code, path) : quoteHref(code);
@@ -68,6 +71,21 @@ export function slaBadgeText(task: QuotationTask): string {
 
 export function mapTaskInboxItem(item: TaskInboxItem): TaskInboxRow {
   const { quotation, task } = item;
+  // ACCOUNTING, DIRECTOR, ADMIN: báo giá chưa có task trong vòng hiện tại.
+  if (!task) {
+    return {
+      quotationCode: quotation.code,
+      customerName: quotationDisplayCustomerName(quotation),
+      cycleLabel: `${workflowPhaseLabel(quotation.workflowStatus)} · ${cycleTypeLabel(quotation.currentCycleType)}`,
+      workflowStatus: quotation.workflowStatus,
+      stepLabel: "—",
+      deadlineLabel: "—",
+      slaBadge: "—",
+      slaState: "normal",
+      actionHref: quoteHref(quotation.code),
+      hasSla: false,
+    };
+  }
   const slaState = task.slaAlertState ?? "normal";
   return {
     quotationCode: quotation.code,
@@ -79,6 +97,7 @@ export function mapTaskInboxItem(item: TaskInboxItem): TaskInboxRow {
     slaBadge: slaBadgeText(task),
     slaState,
     actionHref: taskTabHref(quotation.code, task.taskType),
+    hasSla: task.taskType !== "sales_draft",
   };
 }
 

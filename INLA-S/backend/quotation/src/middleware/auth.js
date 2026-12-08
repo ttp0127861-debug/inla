@@ -14,6 +14,8 @@ const TASK_ROLE = {
   executor_consolidation: "EXECUTOR",
   /** Sales owner closes with `POST /quotations/{code}/close` (QUO-13); generic start/complete answer 409. */
   sales_closing: "SALES",
+  /** Task «Soạn nháp» (`061`): mở/đóng tự động theo tạo nháp và submit; generic start/complete answer 409. */
+  sales_draft: "SALES",
 };
 
 function claimsOf(event) {

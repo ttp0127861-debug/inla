@@ -186,7 +186,7 @@ test("a draft is readable by its SALES owner only", () => {
   assert.equal(canReadQuotation(eventFor("SALES", "other@example.com"), row("draft")), false);
 });
 
-test("ACCOUNTING and DIRECTOR (read-only) have no workflow task in the inbox", () => {
+test("ACCOUNTING and DIRECTOR (read-only) own no workflow task type (inbox lists quotations instead)", () => {
   assert.deepEqual(inboxTaskTypes(eventFor("ACCOUNTING")), []);
   assert.deepEqual(inboxTaskTypes(eventFor("DIRECTOR")), []);
 });

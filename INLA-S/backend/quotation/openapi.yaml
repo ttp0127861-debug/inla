@@ -21,6 +21,9 @@ info:
     (migration `057`; managed by `backend/configuration`, `/sla-configurations`) and are snapshotted on the task, except
     `sales_closing`, which has fixed hours (24 h `approved`, 2 h `rejected`). `qa_rnd_review`, `executor_consolidation`
     and `sales_closing` tasks are created `in_progress`.
+    **`sales_draft`** (migration `061`): every draft opens a `sales_draft` task `in_progress` with **no SLA** (deadline,
+    hours and configuration NULL; always `normal`) when it is created, cloned, or a re-submit cycle opens; submit completes
+    it. Drafts created before `061` have no task. `sales_draft` is not counted in reports.
     **ACCOUNTING** and **DIRECTOR** are read-only on quotations: no workflow task, no quotation write, no file upload/delete
     (reports unchanged).
 
@@ -48,12 +51,23 @@ paths:
       tags: [Tasks]
       summary: Task inbox (open tasks on active workflow stages)
       description: |
-        Replaces client N+1 (`GET /quotations` + `GET /quotations/{code}` per row).
-        Returns open tasks (`pending` / `in_progress`) on the **current cycle** for quotations in active workflow stages.
-        Task types are scoped by JWT role (ADMIN = all types; QA and R&D both get the shared `qa_rnd_review` task;
-        SALES = owner quotations, all task types like FE fallback).
-        `slaAlertState` is computed on read (50% elapsed → `warning`, past deadline → `overdue`).
-        Sort: overdue → warning → normal, then `slaDeadlineAt` ascending.
+        Replaces client N+1 (`GET /quotations` + `GET /quotations/{code}` per row). Scope by JWT role
+        (user decision 2026-12-08):
+
+        | Role | Rows |
+        |------|------|
+        | SALES | Own quotations only (`salesOwnerUsername`). `draft` with its open `sales_draft` task; `approved` / `rejected` with its open `sales_closing` task |
+        | QA, R&D | `qa_rnd_review` with the open shared `qa_rnd_review` task |
+        | EXECUTOR | `executor_consolidation` with the open `executor_consolidation` task |
+        | ACCOUNTING, DIRECTOR, ADMIN | **One row per quotation**, every status except `draft` (company-wide), with the latest task of the current cycle (stage order `sales_closing` > `executor_consolidation` > `qa_rnd_review` > `sales_draft`), **completed tasks included**; `task` is `null` when the cycle has no task |
+        | Other roles | Empty list |
+
+        SALES, QA, R&D, EXECUTOR rows are open tasks (`pending` / `in_progress`) on the **current cycle** whose type
+        matches the quotation status.
+        `slaAlertState` is computed on read (50% elapsed → `warning`, past deadline → `overdue`; no deadline → `normal`).
+        `closed` / `cancelled` quotations and rows without a task are always `normal`.
+        Sort: overdue → warning → normal, then `slaDeadlineAt` ascending (NULL last), then `createdAt` descending (newest
+        first), then code.
       parameters:
         - $ref: "#/components/parameters/SlaAlertState"
         - $ref: "#/components/parameters/Page"
@@ -496,7 +510,7 @@ paths:
       summary: Start workflow task (matching role)
       description: |
         The shared QA + R&D task `qa_rnd_review` is created `in_progress` at Sales submit, so starting it changes
-        nothing; only `R&D` may call it (QA gets 403). `sales_closing` → 409 (close with `POST …/close`).
+        nothing; only `R&D` may call it (QA gets 403). `sales_closing` → 409 (close with `POST …/close`). `sales_draft` → 409 (closes on submit).
       responses:
         "200":
           content:
@@ -546,6 +560,7 @@ paths:
         2 h (`rejected`) (QUO-13, `059`).
 
         **`sales_closing`:** → 409; the SALES owner closes with `POST /quotations/{code}/close`.
+        **`sales_draft`:** → 409; the draft task closes on `POST /quotations/{code}/submit`.
       responses:
         "200":
           description: "`qa_rnd_review` → `QaRndCompleteResponse`; `executor_consolidation` → `QuotationDetailResponse`."
@@ -1044,6 +1059,7 @@ components:
           - qa_rnd_review
           - executor_consolidation
           - sales_closing
+          - sales_draft
     Query:
       name: q
       in: query
@@ -2538,10 +2554,12 @@ components:
           format: uuid
         taskType:
           type: string
+          description: "`sales_draft` (`061`): draft task, no SLA (`slaDeadlineAt`, `slaDurationHours` null)."
           enum:
             - qa_rnd_review
             - executor_consolidation
             - sales_closing
+            - sales_draft
         taskStatus:
           type: string
           enum: [pending, in_progress, completed]
@@ -2577,7 +2595,12 @@ components:
         quotation:
           $ref: "#/components/schemas/Quotation"
         task:
-          $ref: "#/components/schemas/QuotationTask"
+          description: |
+            Always set for SALES, QA, R&D, EXECUTOR. `null` for ACCOUNTING, DIRECTOR, ADMIN when the quotation's current
+            cycle has no task.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/QuotationTask"
     TaskInboxResponse:
       type: object
       required: [tasks, total, page, pageSize]

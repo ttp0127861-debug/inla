@@ -84,6 +84,7 @@ export function taskTypeLabel(taskType: TaskType): string {
     qa_rnd_review: "QA / R&D đánh giá",
     executor_consolidation: "Tổng hợp báo giá",
     sales_closing: "Chốt kết quả",
+    sales_draft: "Soạn nháp",
   };
   return map[taskType] ?? taskType;
 }
@@ -120,7 +121,9 @@ export function slaAlertTone(state: string | null | undefined): BadgeTone {
 }
 
 export function activeSlaTask(tasks: QuotationTask[] | undefined): QuotationTask | null {
-  if (!tasks?.length) return null;
-  const open = tasks.filter((t) => t.taskStatus === "in_progress" && t.slaAlertState && t.slaAlertState !== "none");
-  return open[0] ?? tasks.find((t) => t.taskStatus === "in_progress") ?? null;
+  // `sales_draft` (`061`) không có SLA: nháp không hiện chỉ báo SLA.
+  const withSla = tasks?.filter((t) => t.taskType !== "sales_draft") ?? [];
+  if (!withSla.length) return null;
+  const open = withSla.filter((t) => t.taskStatus === "in_progress" && t.slaAlertState && t.slaAlertState !== "none");
+  return open[0] ?? withSla.find((t) => t.taskStatus === "in_progress") ?? null;
 }

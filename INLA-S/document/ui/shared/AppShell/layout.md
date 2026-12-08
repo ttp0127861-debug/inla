@@ -104,7 +104,7 @@ Lọc: `sectionsFor(role)` trong `auth/cognito.ts` — chỉ giữ item có `id`
 | QA, R&D | overview, tasks |
 | ACCOUNTING | overview, reports |
 
-«Công việc» (`tasks`, route `/tasks`) chỉ có ở SALES, QA, R&D, EXECUTOR; ADMIN, ACCOUNTING, DIRECTOR không có menu và không mở được route (`routeAccess.ts`). Màn này đọc `GET /tasks` (task inbox của role), mỗi lần một trang 20 dòng, giữ nguyên thứ tự API trả về; cuộn tới đáy danh sách mới gọi trang kế. SALES có thêm bộ lọc SLA (Tất cả / Quá hạn / Gần đến hạn / Trong hạn), đổi bộ lọc thì tải lại từ trang 1.
+«Công việc» (`tasks`, route `/tasks`) chỉ có ở SALES, QA, R&D, EXECUTOR; ADMIN, ACCOUNTING, DIRECTOR không có menu và không mở được route (`routeAccess.ts`). Màn này đọc `GET /tasks` (task inbox của role), mỗi lần một trang 20 dòng, giữ nguyên thứ tự API trả về; cuộn tới đáy danh sách mới gọi trang kế. SALES có thêm bộ lọc SLA (Tất cả / Quá hạn / Gần đến hạn / Trong hạn), đổi bộ lọc thì tải lại từ trang 1. Dòng nháp của SALES (task `sales_draft`): Công đoạn «Soạn nháp», Hạn xử lý và Cảnh báo SLA «—», mở `/quotations/{code}/edit`. Phạm vi dữ liệu theo role: [spec-deltas/2026-12-08-task-inbox-by-role.md](../../../spec-deltas/2026-12-08-task-inbox-by-role.md).
 
 Role lấy từ `user.role` (đã resolve từ Cognito groups).
 

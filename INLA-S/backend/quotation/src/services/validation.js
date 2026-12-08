@@ -9,7 +9,10 @@ const WORKFLOW_STATUSES = [
 ];
 const BUSINESS_OUTCOMES = ["not_updated", "won", "lost"];
 const CYCLE_TYPES = ["new", "re_submit"];
+/** Loại task tính vào báo cáo theo phòng (`department`). `sales_draft` (`061`) không thuộc báo cáo. */
 const TASK_TYPES = ["qa_rnd_review", "executor_consolidation", "sales_closing"];
+/** Mọi loại task nhận ở path `…/tasks/{taskType}/start|complete` (`sales_draft` → 409 ở service). */
+const PATH_TASK_TYPES = [...TASK_TYPES, "sales_draft"];
 const ATTACHMENT_SECTIONS = [
   "sales",
   "qa",
@@ -377,7 +380,7 @@ function parseCustomerCodeParam(code) {
 }
 
 function parseTaskTypeParam(taskType) {
-  const t = cleanEnum(taskType, TASK_TYPES);
+  const t = cleanEnum(taskType, PATH_TASK_TYPES);
   if (!t) throw invalid("taskType");
   return t;
 }

@@ -31,7 +31,7 @@ Module.prototype.require = function patched(id) {
 
 const { closeQuotation, evaluateApprovedClose } = require("../src/services/closing");
 const { completeTask, startTask } = require("../src/services/tasks");
-const { inboxTaskTypes, ACTIVE_WORKFLOW } = require("../src/services/taskInbox");
+const { inboxTaskTypes, inboxScope, TASK_SCOPES } = require("../src/services/taskInbox");
 const { salesClosingHours, TASK_TYPES } = require("../src/services/sla");
 const { mapLineItemSummaryRow } = require("../src/services/mappers");
 const quotationHandlers = require("../src/handlers/quotations");
@@ -69,12 +69,12 @@ test("SLA task Sales chốt: approved 24 giờ, rejected 2 giờ; sales_closing 
   assert.ok(!TASK_TYPES.includes("sales_closing"));
 });
 
-test("hộp việc: SALES thấy sales_closing; ADMIN thấy mọi task; approved/rejected là trạng thái có việc", () => {
-  assert.deepEqual(inboxTaskTypes(event("SALES")), ["sales_closing"]);
-  assert.ok(inboxTaskTypes(event("ADMIN")).includes("sales_closing"));
+test("hộp việc: SALES thấy sales_draft + sales_closing; approved/rejected là trạng thái có việc; ADMIN chỉ đọc", () => {
+  assert.deepEqual(inboxTaskTypes(event("SALES")), ["sales_draft", "sales_closing"]);
+  assert.deepEqual(TASK_SCOPES.SALES.workflowStatuses, ["draft", "approved", "rejected"]);
+  assert.ok(!TASK_SCOPES.SALES.workflowStatuses.includes("closed"));
   assert.deepEqual(inboxTaskTypes(event("EXECUTOR")), ["executor_consolidation"]);
-  assert.ok(ACTIVE_WORKFLOW.includes("approved") && ACTIVE_WORKFLOW.includes("rejected"));
-  assert.ok(!ACTIVE_WORKFLOW.includes("closed"));
+  assert.equal(inboxScope(event("ADMIN")).mode, "quotations");
 });
 
 test("approved: SKU có giá chốt won (giá > 0) hoặc lost (lý do); có SKU won → outcome won", () => {

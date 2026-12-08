@@ -159,7 +159,7 @@ Create Postgres enums (names fixed until renamed in a later migration):
 | `workflow_status_enum` | `draft`, `cancelled`, **`qa_rnd_review`**, `executor_consolidation`, `approved`, `rejected`, `closed` (`058`, terminal: Sales closed the result) (`executor_intake` dropped in `031`; `accounting_review`, `director_review` dropped in `055`) | **Workflow State Machine §4** — single gate while QA and R&D run in parallel (not separate `qa_review` / `rnd_review` workflow statuses). |
 | `business_outcome_enum` | `not_updated`, `sent_to_customer`, `won`, `lost` | SYS-04. `sent_to_customer` is kept in the enum but forbidden by CHECK `quotations_business_outcome_no_sent_chk` (`059`). Set only when Sales closes an approved quotation: `won` if at least one SKU is won, else `lost`. A closed rejected quotation keeps `not_updated`. |
 | `cycle_type_enum` | `new`, `re_submit` | SYS-05 |
-| `task_type_enum` | `qa_review` (legacy, no rows since `051`), **`qa_rnd_review`**, `executor_consolidation`, `sales_closing` (`058`) (`accounting_review`, `director_review` dropped in `055`) | SLA / permission matrix — **one shared task** `qa_rnd_review` for QA and R&D under status `qa_rnd_review` (`051`: `rnd_review` renamed, `qa_review` rows removed). `executor_intake` dropped in `031`. |
+| `task_type_enum` | `qa_review` (legacy, no rows since `051`), **`qa_rnd_review`**, `executor_consolidation`, `sales_closing` (`058`), `sales_draft` (`061`) (`accounting_review`, `director_review` dropped in `055`) | SLA / permission matrix — **one shared task** `qa_rnd_review` for QA and R&D under status `qa_rnd_review` (`051`: `rnd_review` renamed, `qa_review` rows removed). `executor_intake` dropped in `031`. |
 | `task_status_enum` | `pending`, `in_progress`, `completed` | State machine §5 |
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SLA spec §10.1 |
@@ -605,9 +605,11 @@ Index: `quotation_line_items_rnd_print_plates_quotation_code_idx` on `(quotation
 
 UNIQUE `(cycle_id, task_type)`.
 
-Task inserts take `sla_duration_hours` / `sla_configuration_id` from `public.sla_task_hours(task_type, cycle_type, now())` inside the transition transaction (§4.14.1); deadline = start + hours. Exception: `sales_closing` (`059`) uses fixed hours (24 h approved / 2 h rejected) and leaves `sla_configuration_id` NULL.
+Task inserts take `sla_duration_hours` / `sla_configuration_id` from `public.sla_task_hours(task_type, cycle_type, now())` inside the transition transaction (§4.14.1); deadline = start + hours. Exception: `sales_closing` (`059`) uses fixed hours (24 h approved / 2 h rejected) and leaves `sla_configuration_id` NULL. `sales_draft` (`061`) has **no SLA**: `sla_duration_hours`, `sla_configuration_id`, `sla_started_at`, `sla_deadline_at` stay NULL (alert state always `normal`).
 
 Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`. Entering `executor_consolidation` inserts the `executor_consolidation` task `in_progress` with `started_at` = entry time (`054`). EXECUTOR complete moves the quotation to `approved` / `rejected` and, in the same statement, inserts the `sales_closing` task `in_progress` for the Sales owner (`059`): SLA 24h when approved, 2h when rejected. `sales_closing` is completed only by `POST /quotations/{code}/close` (task start/complete return 409), which sets `closed`.
+
+Draft task `sales_draft` (`061`, user decision 2026-12-08): the app inserts it `in_progress` (`started_at` = now, no SLA) on the cycle of a new draft (create, clone) and of a re-submit cycle; Sales submit completes it in the submit transaction (before inserting `qa_rnd_review`). Task start/complete return 409. Drafts created before `061` have no `sales_draft` row (no backfill); submit simply updates no row. Draft delete removes it with the other tasks. Reports by task type exclude `sales_draft`.
 
 #### 4.14.1 `sla_configurations` (`057`, INSERT-only)
 
@@ -931,6 +933,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 58 | `058_sales_closing_enums.sql` | Add enum values `closed` (`workflow_status_enum`), `sales_closing` (`task_type_enum`), `close` (`workflow_action_type_enum`). Separate file because new enum values can only be used after commit; `npm run migrate` runs with `--no-single-transaction`. Forward-only. |
 | 59 | `059_sales_closing.sql` | QUO-13: add `quotation_line_execution.sales_won`, `sales_actual_unit_price`, `sales_lost_reason` with CHECK `quotation_line_execution_sales_result_chk`; `sent_to_customer` → `not_updated` and CHECK `quotations_business_outcome_no_sent_chk`; approved quotations with `won` / `lost` → `closed` (event `close`); other approved and all rejected quotations get a `sales_closing` task `in_progress` (24h / 2h from migrate time). Forward-only. |
 | 60 | `060_drop_executor_intake.sql` | Executor intake removed from the product (user decision 2026-12-08): drop table `quotation_executor_intake`; delete `executor_intake` attachments (rows, snapshots, cycle captures; objects stay in the bucket); recreate `attachment_section_enum` without `executor_intake` (snapshot FKs and functions recreated as in `055`); `audit.capture_row_change()` without the table; delete its audit rows. Forward-only. |
+| 61 | `061_sales_draft_task_type.sql` | Add enum value `sales_draft` (`task_type_enum`) for the Sales draft task (no SLA, user decision 2026-12-08). Enum only: no backfill of existing drafts. Forward-only. |
 
 Next migration: `060` (when needed).
 

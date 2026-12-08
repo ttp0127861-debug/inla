@@ -7,7 +7,7 @@
  * Ngoại lệ: task Sales chốt kết quả `sales_closing` (QUO-13, `059`) có SLA cố định theo kết quả EXECUTOR,
  * không nằm trong cấu hình Admin (`SALES_CLOSING_HOURS`).
  */
-/** Loại task Admin cấu hình SLA (`sla_configurations`). `sales_closing` không thuộc danh sách này. */
+/** Loại task Admin cấu hình SLA (`sla_configurations`). `sales_closing` (SLA cố định) và `sales_draft` (`061`, không SLA) không thuộc danh sách này. */
 const TASK_TYPES = [
   "qa_rnd_review",
   "executor_consolidation",

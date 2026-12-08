@@ -328,3 +328,19 @@ test("transaction ném 23505 → service ném lỗi, handler trả 409 qua mapEr
   assert.equal(errorOf(res).code, "CONFLICT");
   assert.equal(txnCalls.length, 1);
 });
+
+test("submit đóng task «Soạn nháp» (061) cùng transaction, trước khi mở qa_rnd_review", async () => {
+  setup();
+  await submitQuotation(event, draftRow(), {});
+  const calls = txnCalls[0];
+  const closeIdx = calls.findIndex((c) => /UPDATE quotation_tasks SET task_status = 'completed'/.test(c.text));
+  const openIdx = calls.findIndex((c) => /INSERT INTO quotation_tasks/.test(c.text));
+  assert.ok(closeIdx >= 0, "có câu đóng sales_draft");
+  assert.ok(closeIdx < openIdx, "đóng nháp trước khi mở qa_rnd_review");
+  const close = calls[closeIdx];
+  assert.match(close.text, /task_type = 'sales_draft'::task_type_enum/);
+  assert.match(close.text, /completed_at = now\(\)/);
+  // Nháp tạo trước 061 không có task: câu UPDATE chỉ không đổi dòng nào, submit vẫn chạy.
+  assert.match(close.text, /task_status <> 'completed'/);
+  assert.deepEqual(close.params, [CYCLE]);
+});

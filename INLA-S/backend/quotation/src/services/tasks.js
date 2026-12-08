@@ -74,8 +74,14 @@ function salesClosingViaClose() {
   return fail(409, "CONFLICT", "Use POST /quotations/{code}/close to close the quotation.");
 }
 
+/** `sales_draft` (`061`) mở khi tạo nháp và đóng khi submit; không start/complete tay. */
+function salesDraftViaSubmit() {
+  return fail(409, "CONFLICT", "Use POST /quotations/{code}/submit to finish the draft.");
+}
+
 async function startTask(event, row, taskType) {
   if (taskType === "sales_closing") return salesClosingViaClose();
+  if (taskType === "sales_draft") return salesDraftViaSubmit();
   const stageErr = assertTaskStage(row.workflow_status, taskType);
   if (stageErr) return stageErr;
   const task = await loadTask(row.current_cycle_id, taskType);
@@ -188,6 +194,7 @@ function salesClosingTaskCte(cycleParam, hoursParam) {
 
 async function completeTask(event, row, taskType) {
   if (taskType === "sales_closing") return salesClosingViaClose();
+  if (taskType === "sales_draft") return salesDraftViaSubmit();
   const stageErr = assertTaskStage(row.workflow_status, taskType);
   if (stageErr) return stageErr;
   const task = await loadTask(row.current_cycle_id, taskType);

@@ -157,7 +157,7 @@ export function TaskPriorityTable({
         row.customerName,
         taskRowStepCell(row, salesTaskSteps),
         row.deadlineLabel,
-        <SlaIndicatorBadge key={`${row.quotationCode}-sla`} state={row.slaState} />,
+        row.hasSla === false ? "—" : <SlaIndicatorBadge key={`${row.quotationCode}-sla`} state={row.slaState} />,
       ])}
     />
   );

@@ -170,3 +170,20 @@ test("lỗi unique khác (không phải client_request_id) vẫn ném ra", async
   txError = Object.assign(new Error("duplicate key"), { code: "23505", constraint: "quotations_pkey" });
   await assert.rejects(createDraftQuotation(event, withReq()), /duplicate key/);
 });
+
+test("tạo nháp mở task «Soạn nháp» (061) in_progress, không SLA, sau khi gắn cycle", async () => {
+  setup();
+  const data = parseDraftSave({ customerId: C, contactId: K, lineItems: [{ lineNumber: 1, includesSalesDetail: false }] });
+  await createDraftQuotation(event, data);
+  const sqls = rwrCalls[0];
+  const linkIdx = sqls.findIndex((c) => /UPDATE quotations SET current_cycle_id/.test(c.text));
+  const taskIdx = sqls.findIndex((c) => /INSERT INTO quotation_tasks/.test(c.text));
+  assert.ok(taskIdx > linkIdx && linkIdx >= 0);
+  const task = sqls[taskIdx];
+  assert.match(task.text, /'sales_draft'::task_type_enum/);
+  assert.match(task.text, /'in_progress'::task_status_enum/);
+  assert.match(task.text, /cycle_number = 1/);
+  assert.doesNotMatch(task.text, /sla_deadline_at|sla_duration_hours|sla_task_hours/);
+  assert.deepEqual(task.params, [CODE]);
+  assert.equal(sqls.filter((c) => /INSERT INTO quotation_tasks/.test(c.text)).length, 1);
+});

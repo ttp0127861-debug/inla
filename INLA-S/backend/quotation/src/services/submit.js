@@ -73,6 +73,13 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
       ),
       // Gộp chụp snapshot khách/liên hệ + đổi trạng thái draft → qa_rnd_review (xem headerSnapshots.js).
       captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy, "qa_rnd_review"),
+      // Đóng task «Soạn nháp» (`061`). Nháp tạo trước `061` không có task: câu này không đổi dòng nào.
+      txn.query(
+        `UPDATE quotation_tasks SET task_status = 'completed'::task_status_enum, completed_at = now()
+         WHERE cycle_id = $1 AND task_type = 'sales_draft'::task_type_enum
+           AND task_status <> 'completed'::task_status_enum`,
+        [row.current_cycle_id]
+      ),
     ];
     for (const taskType of SUBMIT_TASK_TYPES) {
       // SLA theo phiên bản cấu hình đang hiệu lực (`057`); thiếu cấu hình → DB lỗi, cả submit rollback.

@@ -69,13 +69,13 @@ function quotation(n: number): QuotationTableRow {
   };
 }
 
-type TaskSpec = { n: number; sla?: string; deadline?: string | null };
+type TaskSpec = { n: number; sla?: string; deadline?: string | null; type?: string; status?: string };
 
 function taskPage(specs: TaskSpec[], pageNumber: number, total: number): TaskInboxResponse {
   return {
-    tasks: specs.map(({ n, sla = "normal", deadline = null }) => ({
-      quotation: quotation(n) as never,
-      task: { id: `t-${n}`, taskType: "qa_rnd_review", slaDeadlineAt: deadline, slaAlertState: sla } as never,
+    tasks: specs.map(({ n, sla = "normal", deadline = null, type = "qa_rnd_review", status }) => ({
+      quotation: { ...quotation(n), workflowStatus: status ?? quotation(n).workflowStatus } as never,
+      task: { id: `t-${n}`, taskType: type, slaDeadlineAt: deadline, slaAlertState: sla } as never,
     })),
     page: pageNumber,
     pageSize: 20,
@@ -275,5 +275,69 @@ describe("Danh sách ưu tiên SLA — Sales (GET /tasks)", () => {
     await waitFor(() => expect(tableCodes()).toHaveLength(40));
     expect(listTaskInbox).toHaveBeenLastCalledWith({ page: 2, pageSize: 20, slaAlertState: "overdue" });
     expect(listTaskInbox).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("Danh sách ưu tiên SLA — dòng «Soạn nháp» (sales_draft)", () => {
+  function rowOf(codeText: string): HTMLElement {
+    const link = within(screen.getByRole("table")).getByRole("link", { name: codeText });
+    return link.closest("tr") as HTMLElement;
+  }
+
+  it("shows «Soạn nháp», links to the edit page, and shows «—» for deadline and SLA", async () => {
+    listTaskInbox.mockResolvedValue(
+      taskPage(
+        [
+          { n: 1, type: "sales_closing", status: "approved", sla: "warning", deadline: "2026-12-09T00:00:00.000Z" },
+          { n: 2, type: "sales_draft", status: "draft" },
+        ],
+        1,
+        2,
+      ),
+    );
+
+    renderPage("SALES");
+    await waitFor(() => expect(tableCodes()).toEqual([code(1), code(2)]));
+
+    const draft = rowOf(code(2));
+    expect(within(draft).getByRole("link", { name: code(2) })).toHaveAttribute("href", `/quotations/${code(2)}/edit`);
+    expect(within(draft).getByText("Soạn nháp")).toBeInTheDocument();
+    const cells = within(draft).getAllByRole("cell");
+    expect(cells[3]).toHaveTextContent("—");
+    expect(cells[4]).toHaveTextContent("—");
+    expect(within(draft).queryByText("Trong hạn")).not.toBeInTheDocument();
+
+    const closing = rowOf(code(1));
+    expect(within(closing).getByRole("link", { name: code(1) })).toHaveAttribute("href", `/quotations/${code(1)}/closing`);
+    expect(within(closing).getByText("Chốt kết quả")).toBeInTheDocument();
+  });
+
+  it("appends draft rows from page 2 after the closing rows of page 1, in API order", async () => {
+    listTaskInbox.mockImplementation((params: { page: number }) =>
+      Promise.resolve(
+        params.page === 1
+          ? taskPage(
+              Array.from({ length: 20 }, (_, i) => ({ n: i + 1, type: "sales_closing", status: "approved" })),
+              1,
+              23,
+            )
+          : taskPage(
+              [21, 22, 23].map((n) => ({ n, type: "sales_draft", status: "draft" })),
+              2,
+              23,
+            ),
+      ),
+    );
+
+    renderPage("SALES");
+    await waitFor(() => expect(tableCodes()).toHaveLength(20));
+    expect(screen.queryByText("Soạn nháp")).not.toBeInTheDocument();
+
+    await scrollToBottom();
+    await waitFor(() => expect(tableCodes()).toHaveLength(23));
+    expect(tableCodes()).toEqual(Array.from({ length: 23 }, (_, i) => code(i + 1)));
+    expect(screen.getAllByText("Soạn nháp")).toHaveLength(3);
+    expect(listTaskInbox).toHaveBeenLastCalledWith({ page: 2, pageSize: 20, slaAlertState: undefined });
+    await waitFor(() => expect(screen.queryByTestId("task-list-more")).not.toBeInTheDocument());
   });
 });

@@ -26,7 +26,8 @@ export type BusinessOutcome = "not_updated" | "won" | "lost";
 export type CycleType = "new" | "re_submit";
 export type DimensionType = "inner" | "outer";
 
-export type TaskType = "qa_rnd_review" | "executor_consolidation" | "sales_closing";
+/** `sales_draft` (`061`): task «Soạn nháp» của Sales, không SLA; mở khi tạo nháp, đóng khi submit. */
+export type TaskType = "qa_rnd_review" | "executor_consolidation" | "sales_closing" | "sales_draft";
 
 export type TaskStatus = "pending" | "in_progress" | "completed" | "skipped";
 
@@ -72,7 +73,8 @@ export type TaskInboxSlaQuery =
 
 export type TaskInboxItem = {
   quotation: Quotation;
-  task: QuotationTask;
+  /** `null` chỉ với ACCOUNTING, DIRECTOR, ADMIN khi vòng hiện tại của báo giá chưa có task. */
+  task: QuotationTask | null;
 };
 
 export type TaskInboxResponse = {

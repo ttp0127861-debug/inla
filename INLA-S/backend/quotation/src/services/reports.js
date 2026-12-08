@@ -184,6 +184,8 @@ async function getDepartmentsReport(event, filters) {
      JOIN quotations q ON q.quotation_code = t.quotation_code
      WHERE ${whereSql}
        AND t.task_status = 'completed'::task_status_enum
+       -- Thời gian soạn nháp không tính vào thời gian xử lý (061, user decision 2026-12-08).
+       AND t.task_type <> 'sales_draft'::task_type_enum
        AND t.completed_at >= $${fromIdx}::date
        AND t.completed_at < ($${toIdx}::date + interval '1 day')
        ${taskTypeSql}
