@@ -31,6 +31,7 @@ import {
   mapDepartmentsReport,
   mapOperationsReport,
   mapResubmitReport,
+  OUTCOME_COLORS,
 } from "./reportMappers";
 import { useReportQuery } from "./useReportQuery";
 
@@ -122,7 +123,14 @@ export function ReportBusinessPage() {
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             {data.outcomeSplit.length > 0 ? (
               <ReportSection title="Tỷ lệ SKU thành công / thất bại">
-                <DonutChart segments={data.outcomeSplit} centerValue={String(data.skuSent)} centerLabel="SKU đã chốt" />
+                <DonutChart
+                  segments={data.outcomeSplit}
+                  centerValue={data.skuWinRateLabel}
+                  centerLabel="Tỷ lệ thắng"
+                  centerHint={data.skuSentLabel}
+                  centerValueColor={OUTCOME_COLORS.won.color}
+                  unit="SKU"
+                />
               </ReportSection>
             ) : null}
             <ReportSection title="5 lý do thất bại gần nhất">

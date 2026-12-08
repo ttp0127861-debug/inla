@@ -45,7 +45,7 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 |---|---|
 | `api/reports.ts` | Kiểu response, `buildReportQuery`, `fetch*Report`, `reportsErrorMessage` |
 | `pages/reports/ReportPages.tsx` | 4 trang `ReportOpsPage`, `ReportBusinessPage`, `ReportDeptPage`, `ReportResubmitPage` |
-| `pages/reports/ReportShared.tsx` | `ReportNav`, `KpiCard`, `ReportSection`, trạng thái tải / rỗng / lỗi, biểu đồ SVG tự vẽ (`DonutChart`, `VerticalBarChart`, `RevenueBarChart`, `LineTrendChart`, `SlaDepartmentBars`), `OperationsDetailTable` |
+| `pages/reports/ReportShared.tsx` | `ReportNav`, `KpiCard`, `ReportSection`, trạng thái tải / rỗng / lỗi, biểu đồ SVG tự vẽ (`DonutChart` (hình học ở `donutGeometry.ts`), `VerticalBarChart`, `RevenueBarChart`, `LineTrendChart`, `SlaDepartmentBars`), `OperationsDetailTable` |
 | `pages/reports/ReportFilters.tsx` | Bộ lọc theo `variant` (`ops`, `business`, `departments`, `resubmit`) và role |
 | `pages/reports/reportConstants.ts` | `ReportFilterState`, khoảng ngày mặc định, `REPORT_NAV`, danh sách phòng ban |
 | `pages/reports/reportMappers.ts` | Response → view model, định dạng số, kiểm «rỗng» |
@@ -62,7 +62,7 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 6. Không có thư viện biểu đồ; mọi biểu đồ là SVG tự vẽ.
 7. Đặc tả màn: có `INLA-S/document/ui/RPT/01/`, `RPT/02/`; RPT-03, 04 chưa có.
 8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.
-9. RPT-02: tỷ lệ thắng theo SKU (hàng KPI «Theo SKU» + «Theo báo giá» chỉ số lượng), làm ngày 2026-12-08. Khối «5 lý do thất bại gần nhất» vẫn chờ `recentLostOutcomes`.
+9. RPT-02: tỷ lệ thắng theo SKU (hàng KPI «Theo SKU» + «Theo báo giá» chỉ số lượng), làm ngày 2026-12-08. Donut phương án A (khúc bo tròn có khe, màu badge chuyển sáng → đậm, giữa là tỷ lệ thắng). Khối «5 lý do thất bại gần nhất» vẫn chờ `recentLostOutcomes`.
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 

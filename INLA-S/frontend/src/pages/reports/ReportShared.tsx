@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
@@ -11,6 +11,15 @@ import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
 import { workflowStatusVariantClass } from "../../lib/quotationLabels";
 import type { OpsDetailRow } from "./reportMappers";
+import {
+  DONUT_CENTER,
+  DONUT_CIRCUMFERENCE,
+  DONUT_RADIUS,
+  DONUT_SIZE,
+  DONUT_STROKE,
+  donutArcs,
+  type DonutSegment,
+} from "./donutGeometry";
 import { SkeletonBar } from "../../components/ui/Skeleton";
 import { TabRow } from "../../components/ui/Tabs";
 import { REPORT_NAV } from "./reportConstants";
@@ -112,48 +121,140 @@ export function OperationsDetailTable({ rows, loading }: { rows: OpsDetailRow[];
   );
 }
 
-type DonutSegment = { label: string; value: number; color: string };
+const donutCountFormatter = new Intl.NumberFormat("vi-VN");
+
+function donutPercent(value: number, total: number): string {
+  return `${((value / total) * 100).toFixed(1).replace(".", ",")}%`;
+}
 
 export function DonutChart({
   segments,
   centerValue,
   centerLabel,
+  centerHint,
+  centerValueColor,
+  unit = "",
 }: {
   segments: DonutSegment[];
   centerValue: string;
   centerLabel: string;
+  centerHint?: string;
+  /** Màu số ở giữa vòng; mặc định màu chữ đậm. */
+  centerValueColor?: string;
+  /** Đơn vị sau số lượng ở chú giải, ví dụ «SKU». */
+  unit?: string;
 }) {
+  const id = useId().replace(/:/g, "");
   const total = segments.reduce((sum, item) => sum + item.value, 0) || 1;
-  const gradient = segments
-    .map((segment, index) => {
-      const before = segments.slice(0, index).reduce((sum, item) => sum + item.value, 0);
-      const start = (before / total) * 100;
-      const end = ((before + segment.value) / total) * 100;
-      return `${segment.color} ${start}% ${end}%`;
-    })
-    .join(", ");
+  const arcs = donutArcs(segments);
+  const countLabel = (value: number) => `${donutCountFormatter.format(value)}${unit ? ` ${unit}` : ""}`;
+  const ariaLabel = [
+    `${centerLabel} ${centerValue}`,
+    ...segments.map((segment) => `${segment.label}: ${countLabel(segment.value)} (${donutPercent(segment.value, total)})`),
+    centerHint,
+  ]
+    .filter(Boolean)
+    .join(". ");
 
   return (
-    <div className="flex flex-wrap items-center gap-8">
-      <div
-        className="relative size-44 shrink-0 rounded-full"
-        style={{ background: `conic-gradient(${gradient})` }}
+    <div className="flex flex-wrap items-center gap-x-9 gap-y-6">
+      <svg
+        width={DONUT_SIZE}
+        height={DONUT_SIZE}
+        viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
         role="img"
-        aria-label={centerLabel}
+        aria-label={ariaLabel}
+        className="shrink-0"
+        data-testid="donut-chart"
       >
-        <div className="absolute inset-5 flex flex-col items-center justify-center rounded-full bg-white text-center">
-          <p className="text-2xl font-bold text-[var(--color-text-strong)]">{centerValue}</p>
-          <p className="text-xs text-[var(--color-text-muted)]">{centerLabel}</p>
-        </div>
-      </div>
-      <ul className="space-y-2 text-sm">
+        <defs>
+          {segments.map((segment, index) => (
+            <linearGradient key={segment.label} id={`${id}-seg-${index}`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor={segment.lightColor} />
+              <stop offset="1" stopColor={segment.color} />
+            </linearGradient>
+          ))}
+          <filter id={`${id}-shadow`} x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="6" stdDeviation="7" style={{ floodColor: "var(--color-text-strong)" }} floodOpacity="0.18" />
+          </filter>
+          <radialGradient id={`${id}-hole`} cx="0.5" cy="0.35" r="0.7">
+            <stop offset="0" style={{ stopColor: "var(--color-surface-base)" }} />
+            <stop offset="1" style={{ stopColor: "var(--color-surface-background)" }} />
+          </radialGradient>
+        </defs>
+        <circle
+          cx={DONUT_CENTER}
+          cy={DONUT_CENTER}
+          r={DONUT_RADIUS}
+          fill="none"
+          strokeWidth={DONUT_STROKE}
+          style={{ stroke: "var(--color-text-button-hover)" }}
+        />
+        <g filter={`url(#${id}-shadow)`} transform={`rotate(-90 ${DONUT_CENTER} ${DONUT_CENTER})`}>
+          {segments.map((segment, index) => {
+            const arc = arcs[index]!;
+            if (arc.dash <= 0) return null;
+            return (
+              <circle
+                key={segment.label}
+                data-testid="donut-segment"
+                cx={DONUT_CENTER}
+                cy={DONUT_CENTER}
+                r={DONUT_RADIUS}
+                fill="none"
+                stroke={`url(#${id}-seg-${index})`}
+                strokeWidth={DONUT_STROKE}
+                strokeLinecap={arc.round ? "round" : "butt"}
+                strokeDasharray={`${arc.dash} ${DONUT_CIRCUMFERENCE}`}
+                strokeDashoffset={arc.offset}
+              />
+            );
+          })}
+        </g>
+        <circle cx={DONUT_CENTER} cy={DONUT_CENTER} r={DONUT_RADIUS - DONUT_STROKE / 2 - 7} fill={`url(#${id}-hole)`} />
+        <text
+          x={DONUT_CENTER}
+          y={centerHint ? 112 : 120}
+          textAnchor="middle"
+          fontSize="30"
+          fontWeight="700"
+          style={{ fill: centerValueColor ?? "var(--color-text-strong)" }}
+        >
+          {centerValue}
+        </text>
+        <text x={DONUT_CENTER} y={centerHint ? 134 : 142} textAnchor="middle" fontSize="12" style={{ fill: "var(--color-text-muted)" }}>
+          {centerLabel}
+        </text>
+        {centerHint ? (
+          <text x={DONUT_CENTER} y={152} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
+            {centerHint}
+          </text>
+        ) : null}
+      </svg>
+      <ul className="flex min-w-56 flex-1 flex-col gap-4 text-sm">
         {segments.map((segment) => (
-          <li key={segment.label} className="flex items-center gap-2">
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: segment.color }} />
-            <span className="text-[var(--color-text-strong)]">{segment.label}</span>
-            <span className="text-[var(--color-text-muted)]">
-              {segment.value} · {((segment.value / total) * 100).toFixed(1).replace(".", ",")}%
-            </span>
+          <li key={segment.label} className="flex flex-col gap-2" data-testid="donut-legend-item">
+            <div className="flex items-center justify-between gap-3">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                style={{ backgroundColor: segment.softColor, color: segment.color }}
+              >
+                <span className="size-2 rounded-full" style={{ backgroundColor: segment.color }} aria-hidden="true" />
+                {segment.label}
+              </span>
+              <span className="text-[var(--color-text-body)]">
+                <b className="text-[var(--color-text-strong)]">{countLabel(segment.value)}</b> · {donutPercent(segment.value, total)}
+              </span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: segment.softColor }} aria-hidden="true">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${(segment.value / total) * 100}%`,
+                  backgroundImage: `linear-gradient(90deg, ${segment.lightColor}, ${segment.color})`,
+                }}
+              />
+            </div>
           </li>
         ))}
       </ul>
