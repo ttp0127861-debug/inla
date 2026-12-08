@@ -134,7 +134,7 @@ export type LoadTaskInboxResult = {
 };
 
 export const QUOTATION_LIST_FORBIDDEN_HINT =
-  "API chưa cấp quyền liệt kê toàn bộ báo giá (GET /quotations). Đang hiển thị task inbox.";
+  "Bạn chưa có quyền xem toàn bộ báo giá — đang hiển thị các công việc được giao cho bạn.";
 
 export async function loadTaskInbox(
   user: AuthUser | null | undefined,

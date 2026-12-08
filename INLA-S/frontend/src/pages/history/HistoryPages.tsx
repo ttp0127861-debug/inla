@@ -4,7 +4,7 @@ import { DataTable, PageTitle } from "../../components/ui/DataTable";
 import { TaskPriorityTable } from "../dashboard/dashboardShared";
 import { quotationsErrorMessage } from "../../api/quotations";
 import { viewerIsSales } from "../../lib/quotationAccess";
-import { loadTaskInbox, type SlaFilter, type TaskInboxRow } from "../../lib/taskInbox";
+import { loadTaskInbox, QUOTATION_LIST_FORBIDDEN_HINT, type SlaFilter, type TaskInboxRow } from "../../lib/taskInbox";
 import { QuoteChrome } from "../quotation/QuotePages";
 
 const SLA_FILTERS: { id: SlaFilter; label: string }[] = [
@@ -45,7 +45,7 @@ export function TaskListPage() {
         if (!active) return;
         setRows(result.rows);
         if (result.quotationListForbidden) {
-          setError("API chưa cấp quyền liệt kê toàn bộ báo giá — đang hiển thị task inbox.");
+          setError(QUOTATION_LIST_FORBIDDEN_HINT);
         }
         setLoading(false);
       })
@@ -62,7 +62,7 @@ export function TaskListPage() {
   return (
     <>
       <PageTitle
-        title={salesOnly ? "Danh sách ưu tiên SLA" : "Danh sách báo giá"}
+        title={salesOnly ? "Danh sách ưu tiên SLA" : "Công việc"}
         aside={
           salesOnly ? (
             <div className="flex flex-wrap gap-2 text-sm">
@@ -89,7 +89,7 @@ export function TaskListPage() {
         rows={rows ?? []}
         loading={loading}
         salesTaskSteps={salesOnly}
-        emptyHint={salesOnly ? "Không có task đang mở phù hợp vai trò của bạn." : "Không có báo giá (trừ nháp)."}
+        emptyHint={salesOnly ? "Không có công việc đang mở phù hợp vai trò của bạn." : "Không có báo giá (trừ nháp)."}
       />
     </>
   );
