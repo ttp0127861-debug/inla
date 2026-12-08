@@ -65,9 +65,9 @@ export function prepared<T>(fn: (browser: Browser, codes: string[]) => Promise<T
   };
 }
 
-/** Dựng `count` báo giá cùng lúc bằng `make(i)`. */
+/** Dựng `count` báo giá bằng `make(i)`, tối đa 4 cùng lúc (nhiều hơn thì Lambda dev bị giới hạn đồng thời, API Gateway 503). */
 export const inParallel = <T>(count: number, make: (i: number) => Promise<T>): Promise<T[]> =>
-  Promise.all(Array.from({ length: count }, (_, i) => make(i)));
+  inPool(Array.from({ length: count }, (_, i) => i), 4, make);
 
 /** Chạy `fn` cho từng phần tử, tối đa `limit` việc cùng lúc (giữ thứ tự kết quả). Dùng khi dựng nhiều báo giá một lúc. */
 export async function inPool<T, R>(items: readonly T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {

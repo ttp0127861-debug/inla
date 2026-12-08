@@ -2,6 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import { apiCall, pageAs } from "./fixtures.ts";
 import { createDraftFor, expect, submittableLine, submitViaApi, type SitCustomer } from "./sale-submit.ts";
 import { RUN_TAG } from "./app.ts";
+import { inPool } from "./prepare.ts";
 import type { AuditEvent, HistoryResponse, QaLineItemInput, QaSaveResponse, QuotationLineItemQa } from "./api/index.ts";
 
 /**
@@ -207,6 +208,7 @@ export async function createQaQuotations(
   specs: Record<string, readonly number[]>,
 ): Promise<Record<string, string>> {
   const keys = Object.keys(specs);
-  const list = await Promise.all(keys.map((key) => createQaQuotation(browser, customer, codes, `${RUN_TAG} ${key}`, specs[key])));
+  // Tối đa 4 báo giá cùng lúc: dựng nhiều hơn làm Lambda dev bị giới hạn đồng thời (API Gateway 503).
+  const list = await inPool(keys, 4, (key) => createQaQuotation(browser, customer, codes, `${RUN_TAG} ${key}`, specs[key]));
   return Object.fromEntries(keys.map((key, i) => [key, list[i]]));
 }

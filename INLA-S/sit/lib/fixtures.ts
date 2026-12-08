@@ -69,7 +69,32 @@ export async function parkOnBlank(page: Page): Promise<void> {
 }
 
 /** Gọi API bằng access token của phiên trong page (như frontend), trả status + JSON. */
+/**
+ * 503/429 do API Gateway trả (body chỉ có `message`, ví dụ `{"message":"Service Unavailable"}`): Lambda chưa chạy
+ * (bị giới hạn đồng thời khi SIT dựng nhiều báo giá song song), gửi lại an toàn. Lỗi do handler trả có `error.code`
+ * nên không bị gửi lại.
+ */
+function isGatewayBusy(res: { status: number; json: unknown }): boolean {
+  if (res.status !== 503 && res.status !== 429) return false;
+  const json = res.json as { message?: unknown; error?: unknown } | null;
+  return !!json && typeof json === "object" && "message" in json && !("error" in json);
+}
+
 export async function apiCall(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: unknown }> {
+  let res = await apiCallOnce(page, method, path, body);
+  for (let attempt = 1; attempt <= 4 && isGatewayBusy(res); attempt += 1) {
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+    res = await apiCallOnce(page, method, path, body);
+  }
+  return res;
+}
+
+async function apiCallOnce(
   page: Page,
   method: string,
   path: string,
