@@ -17,17 +17,17 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 ## Bảng SKU
 
-- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C phủ bì (mm) (chỉ phủ bì, không hiện lọt lòng; chưa nhập → «—»), Qty, Chi phí bản in (VNĐ), Chi phí khuôn bế (VNĐ), Price (VNĐ) — EXECUTOR nhập đơn giá ngay trên hàng SKU, không cần mở dòng; role khác thấy số (chỉ đọc); SKU bị từ chối hiện «Đã từ chối». Hai cột chi phí lấy từ `GET /quotations/{code}` (`lineItems[].printingPlateCost`, `dieCost`), hiện ngay khi mở tab, không cần mở dòng; R&D chưa nhập → «—». Giá, từ chối, lý do và Remark đã lưu cũng lấy từ landing (`lineItems[].closingData`), nên sửa giá trên hàng chưa mở rồi Lưu không ghi đè Remark.
-- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở gồm: Remark (không còn ô Price và nút Từ chối), tệp đính kèm EXECUTOR, ô «Lý do từ chối» (nhiều dòng) khi SKU bị từ chối.
-- Nhập đơn giá là duyệt SKU. Cột cuối hàng SKU («Từ chối», chỉ EXECUTOR được sửa): icon «−» Từ chối bỏ đơn giá của SKU và tự mở dòng để nhập lý do; SKU đã từ chối có icon «+» Bỏ từ chối, xóa lý do. Ô Price của SKU chưa từ chối mà thiếu giá hoặc giá ≤ 0 tô kiểu lỗi (viền và nền đỏ, `aria-invalid`, tooltip lý do); chỉ là gợi ý, form dirty vẫn Lưu được, Hoàn thành vẫn tắt.
+- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C phủ bì (mm) (chỉ phủ bì, không hiện lọt lòng; chưa nhập → «—»), Qty, Chi phí bản in (VNĐ), Chi phí khuôn bế (VNĐ), Price (VNĐ) — EXECUTOR nhập đơn giá ngay trên hàng SKU, không cần mở dòng; role khác thấy số (chỉ đọc). SKU bị từ chối: với EXECUTOR, ô Price biến mất và ô «Lý do từ chối» (một dòng) hiện đúng chỗ đó trên hàng SKU; role khác thấy «Đã từ chối» kèm lý do dạng chữ. Hai cột chi phí lấy từ `GET /quotations/{code}` (`lineItems[].printingPlateCost`, `dieCost`), hiện ngay khi mở tab, không cần mở dòng; R&D chưa nhập → «—». Giá, từ chối, lý do và Remark đã lưu cũng lấy từ landing (`lineItems[].closingData`), nên sửa giá trên hàng chưa mở rồi Lưu không ghi đè Remark. Form không còn ô nhập Remark; Remark đã lưu được giữ nguyên khi Lưu.
+- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở chỉ còn tệp đính kèm EXECUTOR (không còn ô Price, Remark, Lý do từ chối và nút Từ chối).
+- Nhập đơn giá là duyệt SKU. Cột cuối hàng SKU («Từ chối», chỉ EXECUTOR được sửa): icon «−» Từ chối bỏ đơn giá của SKU, thay ô Price bằng ô «Lý do từ chối» và đưa con trỏ vào ô đó (không mở dòng); ô lý do còn trống tô kiểu lỗi như ô Price; SKU đã từ chối có icon «+» Bỏ từ chối, xóa lý do. Ô Price của SKU chưa từ chối mà thiếu giá hoặc giá ≤ 0 tô kiểu lỗi (viền và nền đỏ, `aria-invalid`, tooltip lý do); chỉ là gợi ý, form dirty vẫn Lưu được, Hoàn thành vẫn tắt.
 
 ## Field
 
 | Field | Quy tắc |
 |-------|---------|
 | Price (VNĐ) theo SKU | Ô chỉ nhận chữ số 0–9 (tối đa 15): gõ hoặc dán chữ, «e», dấu chấm/phẩy, khoảng trắng đều bị bỏ (dán «1.500.000 VNĐ» → «1500000»). Khi Hoàn thành: bắt buộc và > 0 với SKU không bị từ chối; SKU bị từ chối không có đơn giá. Không tính từ đơn giá × số lượng. |
-| Remark theo SKU | Tùy chọn, tối đa 4000 ký tự. |
-| Lý do từ chối theo SKU | Bắt buộc khi Hoàn thành nếu SKU bị từ chối; nhiều dòng; tối đa 4000 ký tự. |
+| Remark theo SKU | Không còn ô nhập trên form; giá trị đã lưu giữ nguyên khi Lưu. API vẫn nhận tối đa 4000 ký tự. |
+| Lý do từ chối theo SKU | Bắt buộc khi Hoàn thành nếu SKU bị từ chối; một dòng, nằm ở cột Price trên hàng SKU; tối đa 4000 ký tự. |
 | Chi phí bản in / khuôn bế | Chỉ đọc, lấy từ R&D; hiện trên hàng SKU. |
 | Thuế VAT (%) | Mặc định `"10"`. Khi Hoàn thành: 0–100. |
 | Điều khoản thanh toán | Tùy chọn, tối đa 500 ký tự. |

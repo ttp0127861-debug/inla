@@ -270,17 +270,18 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     renderPage();
     await openLine(2);
     fireEvent.click(screen.getByTestId("executor-reject-2"));
-    expect(screen.getByTestId("executor-rejected-badge-2")).toBeInTheDocument();
+    expect(screen.queryByTestId("executor-unit-price-2")).toBeNull();
+    expect(within(screen.getByTestId("executor-line-2")).getByTestId("executor-rejection-reason-2")).toBeInTheDocument();
     expect(completeButton()!.disabled).toBe(true);
     expect(completeButton()!.disabled).toBe(true);
     // Không còn danh sách «Chưa hoàn thành được» dưới form.
     expect(screen.queryByTestId("executor-complete-hint")).toBeNull();
     expect(screen.queryByText(/Chưa hoàn thành được/)).toBeNull();
-    fireEvent.change(input("executor-rejection-reason-2"), { target: { value: "Không đủ máy\nsóng E" } });
+    fireEvent.change(input("executor-rejection-reason-2"), { target: { value: "Không đủ máy sóng E" } });
     expect(completeButton()!.disabled).toBe(false);
     state.save.mockResolvedValue({
       consolidation: { vatRate: 8, paymentTerms: "Net 30" },
-      lineItems: [lineRow(2, { rejected: true, rejectionReason: "Không đủ máy\nsóng E" })],
+      lineItems: [lineRow(2, { rejected: true, rejectionReason: "Không đủ máy sóng E" })],
     });
     fireEvent.click(completeButton()!);
     await waitFor(() => expect(state.complete).toHaveBeenCalledWith("QUO-261201-963-001", "executor_consolidation"));
@@ -290,7 +291,7 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
       unitPrice: null,
       lineRemark: null,
       rejected: true,
-      rejectionReason: "Không đủ máy\nsóng E",
+      rejectionReason: "Không đủ máy sóng E",
     });
     expect(state.save.mock.invocationCallOrder[0]).toBeLessThan(state.complete.mock.invocationCallOrder[0]);
   });
@@ -408,14 +409,17 @@ describe("QUO-08 ô Price nằm trên hàng SKU", () => {
     const form = screen.getByTestId("executor-line-form-1");
     expect(within(form).queryByTestId("executor-unit-price-1")).toBeNull();
     expect(within(form).queryByText("Price (VNĐ)")).toBeNull();
-    expect(within(form).getByTestId("executor-line-remark-1")).toBeInTheDocument();
+    // Phần mở rộng không còn ô Remark và ô Lý do từ chối.
+    expect(screen.queryByTestId("executor-line-remark-1")).toBeNull();
+    expect(within(form).queryByRole("textbox")).toBeNull();
     expect(screen.getAllByTestId("executor-unit-price-1")).toHaveLength(1);
   });
 
   it("giá / từ chối đã lưu (landing closingData) hiện trên hàng ngay, không GET dòng", () => {
     renderPage();
     expect(input("executor-unit-price-1").value).toBe("5200");
-    expect(screen.getByTestId("executor-rejected-badge-2")).toHaveTextContent("Đã từ chối");
+    // SKU đã từ chối: ô Lý do từ chối nằm đúng chỗ ô Price trên hàng.
+    expect(input("executor-rejection-reason-2").value).toBe("Hết khuôn");
     expect(screen.queryByTestId("executor-unit-price-2")).toBeNull();
     expect(state.getLine).not.toHaveBeenCalled();
   });
@@ -464,14 +468,33 @@ describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
     expect(screen.getAllByTestId("executor-reject-1")).toHaveLength(1);
   });
 
-  it("bấm «−» trên dòng chưa mở: SKU thành «Đã từ chối», tự mở dòng (GET đúng 1 lần) để nhập lý do", async () => {
+  it("bấm «−»: ô Price biến mất, ô «Lý do từ chối» hiện đúng chỗ đó trên hàng (tô đỏ, focus), không mở dòng / không GET", () => {
     renderPage();
     fireEvent.click(screen.getByTestId("executor-reject-1"));
-    expect(screen.getByTestId("executor-rejected-badge-1")).toHaveTextContent("Đã từ chối");
-    await waitFor(() => expect(state.getLine).toHaveBeenCalledTimes(1));
-    expect(state.getLine).toHaveBeenCalledWith("QUO-261201-963-001", 1);
-    expect(await screen.findByTestId("executor-rejection-reason-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("executor-unit-price-1")).toBeNull();
+    const reason = within(screen.getByTestId("executor-line-1")).getByTestId("executor-rejection-reason-1") as HTMLInputElement;
+    expect(reason.tagName).toBe("INPUT");
+    expect(reason).toHaveAccessibleName("Lý do từ chối dòng 1");
+    expect(reason).toHaveAttribute("aria-invalid", "true");
+    expect(document.activeElement).toBe(reason);
+    expect(screen.queryByTestId("executor-line-form-1")).toBeNull();
+    expect(state.getLine).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: "Hết giấy" } });
+    expect(reason).not.toHaveAttribute("aria-invalid");
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it("mở trang có SKU đã từ chối: ô lý do không tự giành focus", () => {
+    renderPage();
+    expect(document.activeElement).not.toBe(screen.getByTestId("executor-rejection-reason-2"));
+  });
+
+  it.each(["SALES", "QA", "DIRECTOR"])("%s: SKU đã từ chối hiện «Đã từ chối» kèm lý do dạng chữ", (group) => {
+    state.groups = [group];
+    renderPage();
+    expect(screen.getByTestId("executor-rejected-badge-2")).toHaveTextContent("Đã từ chối");
+    expect(screen.getByTestId("executor-rejection-reason-2").tagName).toBe("SPAN");
+    expect(screen.getByTestId("executor-rejection-reason-2")).toHaveTextContent("Hết khuôn");
   });
 
   it("SKU đã từ chối: icon «+» Bỏ từ chối trên hàng đưa SKU về ô nhập giá", () => {
@@ -480,7 +503,7 @@ describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
     expect(unreject).toHaveAccessibleName("Bỏ từ chối SKU 2");
     expect(unreject).toHaveTextContent("+");
     fireEvent.click(unreject);
-    expect(screen.queryByTestId("executor-rejected-badge-2")).toBeNull();
+    expect(screen.queryByTestId("executor-rejection-reason-2")).toBeNull();
     expect(input("executor-unit-price-2").tagName).toBe("INPUT");
     expect(screen.getByTestId("executor-reject-2")).toBeInTheDocument();
   });
@@ -560,10 +583,11 @@ describe("QUO-08 tô đỏ ô Price còn thiếu giá, vẫn Lưu được", () 
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
   });
 
-  it("SKU đã từ chối không có ô Price nên không tô đỏ", () => {
+  it("SKU đã từ chối không có ô Price; ô lý do đã có giá trị thì không tô đỏ", () => {
     state.detail = landingDetail();
     renderPage();
     expect(screen.queryByTestId("executor-unit-price-2")).toBeNull();
-    expect(screen.getByTestId("executor-rejected-badge-2")).toBeInTheDocument();
+    // Có lý do → ô Lý do từ chối không tô đỏ.
+    expect(screen.getByTestId("executor-rejection-reason-2")).not.toHaveAttribute("aria-invalid");
   });
 });

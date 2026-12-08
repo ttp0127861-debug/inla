@@ -2108,6 +2108,8 @@ function QuoteConsolidationPageBody() {
   );
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
   const [lineLoad, setLineLoad] = useState<Record<number, ExecutorLineLoad>>({});
+  /** SKU vừa bấm «−»: ô «Lý do từ chối» trên hàng nhận focus (không tự focus khi mở trang). */
+  const [justRejected, setJustRejected] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -2271,9 +2273,46 @@ function QuoteConsolidationPageBody() {
       cell: (line) => {
         const state = lines.find((l) => l.lineNumber === line.lineNumber);
         if (state?.rejected) {
+          // QUO-08: SKU từ chối — ô Price nhường chỗ cho ô «Lý do từ chối» ngay trên hàng SKU.
+          if (canEdit) {
+            const missing = !state.rejectionReason.trim();
+            return (
+              <div
+                className={`flex h-8 min-w-[7rem] items-center rounded border ${
+                  missing
+                    ? "border-[var(--color-semantic-error)] bg-[var(--color-semantic-error-soft)] focus-within:border-[var(--color-semantic-error-hover)]"
+                    : "border-[var(--color-border)] bg-white focus-within:border-[var(--color-action-primary)]"
+                }`}
+                title={missing ? "Nhập lý do từ chối" : undefined}
+              >
+                <input
+                  className="min-w-0 flex-1 border-0 bg-transparent px-1.5 text-xs outline-none"
+                  aria-label={`Lý do từ chối dòng ${line.lineNumber}`}
+                  placeholder="Lý do từ chối"
+                  data-testid={`executor-rejection-reason-${line.lineNumber}`}
+                  aria-invalid={missing ? true : undefined}
+                  ref={(el) => {
+                    if (el && justRejected === line.lineNumber) {
+                      el.focus();
+                      setJustRejected(null);
+                    }
+                  }}
+                  value={state.rejectionReason}
+                  onChange={(e) => patchLine(line.lineNumber, (l) => ({ ...l, rejectionReason: e.target.value }))}
+                />
+              </div>
+            );
+          }
           return (
-            <span className="font-medium text-[#b91c1c]" data-testid={`executor-rejected-badge-${line.lineNumber}`}>
-              Đã từ chối
+            <span className="flex flex-col">
+              <span className="font-medium text-[var(--color-semantic-error)]" data-testid={`executor-rejected-badge-${line.lineNumber}`}>
+                Đã từ chối
+              </span>
+              {state.rejectionReason.trim() ? (
+                <span className="text-xs text-[var(--color-text-muted)]" data-testid={`executor-rejection-reason-${line.lineNumber}`}>
+                  {state.rejectionReason}
+                </span>
+              ) : null}
             </span>
           );
         }
@@ -2346,8 +2385,8 @@ function QuoteConsolidationPageBody() {
                 testId={`executor-reject-${n}`}
                 onClick={() => {
                   patchLine(n, (l) => setLineRejected(l, true));
-                  // Mở dòng để nhập «Lý do từ chối» (bắt buộc khi Hoàn thành).
-                  if (!expanded.has(n)) toggleLine(n);
+                  // Ô «Lý do từ chối» hiện ngay chỗ ô Price trên hàng SKU.
+                  setJustRejected(n);
                 }}
               />
             );
@@ -2368,27 +2407,6 @@ function QuoteConsolidationPageBody() {
                       Thử lại
                     </Button>
                   </div>
-                ) : null}
-                <EditableOrViewField
-                  viewOnly={!canEdit}
-                  label="Remark"
-                  iconKind="note"
-                  value={state.lineRemark}
-                  onChange={(v) => patchLine(n, (l) => ({ ...l, lineRemark: v }))}
-                  testId={`executor-line-remark-${n}`}
-                />
-                {state.rejected ? (
-                  <EditableOrViewField
-                    viewOnly={!canEdit}
-                    label="Lý do từ chối"
-                    iconKind="note"
-                    as="textarea"
-                    rows={3}
-                    required
-                    value={state.rejectionReason}
-                    onChange={(v) => patchLine(n, (l) => ({ ...l, rejectionReason: v }))}
-                    testId={`executor-rejection-reason-${n}`}
-                  />
                 ) : null}
                 {load.state === "loaded" ? (
                   <LineAttachmentsBlock

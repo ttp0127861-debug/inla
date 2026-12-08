@@ -70,9 +70,9 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       // Từ chối là icon «−» trên hàng SKU, không còn trong phần mở rộng.
       await expect.soft(exec.page.getByTestId("executor-line-1").getByTestId("executor-reject-1"), "Từ chối trên hàng SKU").toHaveText("−");
       await expect.soft(exec.page.getByTestId("executor-line-form-1").getByRole("button", { name: /Từ chối/ }), "phần mở rộng không có Từ chối").toHaveCount(0);
-      for (const id of ["executor-line-remark-1"]) {
-        await expect.soft(exec.page.getByTestId(id), id).toBeVisible();
-      }
+      // Phần mở rộng không còn ô Remark / Lý do từ chối (chỉ còn tệp đính kèm).
+      await expect.soft(exec.page.getByTestId("executor-line-remark-1"), "không còn ô Remark").toHaveCount(0);
+      await expect.soft(exec.page.getByTestId("executor-line-form-1").getByRole("textbox"), "phần mở rộng không có ô nhập chữ").toHaveCount(0);
       for (const id of ["executor-vat-rate", "executor-payment-terms", "executor-delivery-terms", "executor-consolidation-note"]) {
         await expect.soft(exec.page.getByTestId(id), id).toBeVisible();
       }
@@ -97,9 +97,9 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       await expect(complete, "chưa có giá → Hoàn thành tắt").toBeDisabled();
       await expect(page.getByText("Chưa hoàn thành được"), "không còn danh sách lỗi dưới form").toHaveCount(0);
 
-      await page.getByTestId("executor-line-remark-1").fill("E2 ghi chú");
+      await page.getByTestId("executor-unit-price-1").fill("123");
       await expect(save).toBeEnabled();
-      await page.getByTestId("executor-line-remark-1").fill("");
+      await page.getByTestId("executor-unit-price-1").fill("");
       await expect(save, "về giá trị cũ → hết dirty").toBeDisabled();
 
       await page.getByTestId("executor-unit-price-1").fill("0");
@@ -127,7 +127,7 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
     }
   });
 
-  test("EXEC-E3 Từ chối → Hoàn thành tắt (gợi ý thiếu lý do) → nhập lý do → bật → Hoàn thành → approved, về danh sách; Bỏ từ chối được", async ({ browser }) => {
+  test("EXEC-E3 Từ chối → ô Price thành ô Lý do từ chối trên hàng (tô đỏ, Hoàn thành tắt) → nhập lý do → bật → Hoàn thành → approved, về danh sách; Bỏ từ chối được", async ({ browser }) => {
     const code = q("e3");
     const exec = await pageAs(browser, "executor");
     try {
@@ -140,8 +140,10 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
 
       await page.getByTestId("executor-unit-price-2").fill("100");
       await page.getByTestId("executor-reject-2").click();
-      await expect(page.getByTestId("executor-rejected-badge-2")).toHaveText("Đã từ chối");
-      await expect(page.getByTestId("executor-rejection-reason-2")).toBeVisible();
+      await expect(page.getByTestId("executor-unit-price-2"), "từ chối → ô Price biến mất").toHaveCount(0);
+      await expect(page.getByTestId("executor-line-2").getByTestId("executor-rejection-reason-2"), "ô lý do trên hàng SKU").toBeVisible();
+      await expect(page.getByTestId("executor-rejection-reason-2"), "thiếu lý do → tô đỏ").toHaveAttribute("aria-invalid", "true");
+      await expect(page.getByTestId("executor-line-form-2").getByTestId("executor-rejection-reason-2"), "không nằm trong phần mở rộng").toHaveCount(0);
       await expect(complete, "từ chối thiếu lý do → tắt").toBeDisabled();
 
       // Bỏ từ chối rồi từ chối lại: giá bị xóa khi từ chối, lý do bị xóa khi bỏ từ chối.
@@ -152,7 +154,7 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       await page.getByTestId("executor-reject-2").click();
       await expect(page.getByTestId("executor-rejection-reason-2"), "lý do cũ đã xóa").toHaveValue("");
 
-      await page.getByTestId("executor-rejection-reason-2").fill("E3 không đủ năng lực\ndòng hai");
+      await page.getByTestId("executor-rejection-reason-2").fill("E3 không đủ năng lực dòng hai");
       await expect(complete).toBeEnabled();
       await expect(page.getByTestId("executor-complete-hint")).toHaveCount(0);
       const put = page.waitForResponse((r) => r.request().method() === "PUT" && PUT_CONSOLIDATION.test(new URL(r.url()).pathname));
@@ -164,7 +166,7 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       const api = await rolePage(browser, "executor");
       expect(await workflowStatusOf(api, code)).toBe("approved");
       expect.soft(await readExecutor(api, code, 1)).toMatchObject({ unitPrice: 5200, rejected: false });
-      expect.soft(await readExecutor(api, code, 2)).toMatchObject({ rejected: true, rejectionReason: "E3 không đủ năng lực\ndòng hai" });
+      expect.soft(await readExecutor(api, code, 2)).toMatchObject({ rejected: true, rejectionReason: "E3 không đủ năng lực dòng hai" });
       // Hoàn thành xong → về danh sách báo giá; mở lại tab Tổng hợp thì chỉ đọc.
       await expect(page, "về danh sách báo giá").toHaveURL(/\/quotations$/);
       await page.goto(`/quotations/${code}/consolidation`);
