@@ -138,6 +138,15 @@ export function executorLineError(line: ExecutorLineState): string | null {
   return null;
 }
 
+/** Lỗi đơn giá của SKU chưa từ chối (để tô đỏ ô Price trên hàng SKU); null khi giá hợp lệ hoặc SKU đã từ chối. */
+export function executorPriceError(line: ExecutorLineState): string | null {
+  if (line.rejected) return null;
+  const price = parseMoneyText(line.unitPrice);
+  if (price == null) return "Nhập đơn giá";
+  if (!Number.isFinite(price) || price <= 0) return "Đơn giá phải lớn hơn 0";
+  return null;
+}
+
 export function executorHeaderErrors(h: ExecutorHeaderState): string[] {
   const out: string[] = [];
   const vat = parseMoneyText(h.vatRate);

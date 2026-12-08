@@ -516,3 +516,54 @@ describe("QUO-08 tiêu đề và kích thước trên hàng SKU", () => {
     expect(screen.getByTestId("executor-outer-dims-2")).toHaveTextContent("—");
   });
 });
+
+describe("QUO-08 tô đỏ ô Price còn thiếu giá, vẫn Lưu được", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    state.groups = ["EXECUTOR"];
+    state.detail = detail();
+    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail]) fn.mockReset();
+    state.getDetail.mockResolvedValue(detail());
+  });
+
+  const invalid = (n: number) => input(`executor-unit-price-${n}`).getAttribute("aria-invalid") === "true";
+  const shell = (n: number) => input(`executor-unit-price-${n}`).parentElement!;
+
+  it("SKU chưa có giá: ô Price kiểu lỗi (viền / nền đỏ, aria-invalid, title lý do); SKU có giá thì không", () => {
+    renderPage();
+    expect(invalid(2)).toBe(true);
+    expect(shell(2).className).toContain("border-[var(--color-semantic-error)]");
+    expect(shell(2).className).toContain("bg-[var(--color-semantic-error-soft)]");
+    expect(shell(2)).toHaveAttribute("title", "Nhập đơn giá");
+    expect(invalid(1)).toBe(false);
+    expect(shell(1).className).not.toContain("semantic-error");
+  });
+
+  it("nhập giá > 0 thì hết đỏ; giá 0 vẫn đỏ", () => {
+    renderPage();
+    fireEvent.change(input("executor-unit-price-2"), { target: { value: "0" } });
+    expect(invalid(2)).toBe(true);
+    expect(shell(2)).toHaveAttribute("title", "Đơn giá phải lớn hơn 0");
+    fireEvent.change(input("executor-unit-price-2"), { target: { value: "100" } });
+    expect(invalid(2)).toBe(false);
+  });
+
+  it("còn ô đỏ nhưng form dirty: Lưu vẫn bật và gửi PUT; Hoàn thành tắt", async () => {
+    renderPage();
+    fireEvent.change(input("executor-unit-price-1"), { target: { value: "15" } });
+    expect(invalid(2)).toBe(true);
+    expect(completeButton()!.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(false);
+    state.save.mockResolvedValue({ consolidation: { vatRate: 8, paymentTerms: "Net 30" }, lineItems: [] });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
+  });
+
+  it("SKU đã từ chối không có ô Price nên không tô đỏ", () => {
+    state.detail = landingDetail();
+    renderPage();
+    expect(screen.queryByTestId("executor-unit-price-2")).toBeNull();
+    expect(screen.getByTestId("executor-rejected-badge-2")).toBeInTheDocument();
+  });
+});

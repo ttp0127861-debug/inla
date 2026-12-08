@@ -6,6 +6,7 @@ import {
   executorLineError,
   executorLineFromSaved,
   executorLineSignature,
+  executorPriceError,
   executorPriceInput,
   executorSaveBody,
   executorSaveTypeErrors,
@@ -126,5 +127,16 @@ describe("executorPriceInput — ô Price (VNĐ) chỉ nhận chữ số", () =>
 
   it("cắt ở 15 chữ số (dưới giới hạn 1e16 của backend)", () => {
     expect(executorPriceInput("1234567890123456789")).toBe("123456789012345");
+  });
+});
+
+describe("executorPriceError (tô đỏ ô Price trên hàng SKU)", () => {
+  it("thiếu giá / giá 0 → lỗi; giá > 0 → null", () => {
+    expect(executorPriceError(line({ unitPrice: "" }))).toBe("Nhập đơn giá");
+    expect(executorPriceError(line({ unitPrice: "0" }))).toBe("Đơn giá phải lớn hơn 0");
+    expect(executorPriceError(line({ unitPrice: "5200" }))).toBeNull();
+  });
+  it("SKU đã từ chối → không tô đỏ ô giá", () => {
+    expect(executorPriceError(line({ rejected: true, unitPrice: "" }))).toBeNull();
   });
 });

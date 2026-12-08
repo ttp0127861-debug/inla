@@ -103,7 +103,8 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       await expect(save, "về giá trị cũ → hết dirty").toBeDisabled();
 
       await page.getByTestId("executor-unit-price-1").fill("0");
-      await expect(save).toBeEnabled();
+      await expect(page.getByTestId("executor-unit-price-1"), "giá 0 → ô Price tô đỏ").toHaveAttribute("aria-invalid", "true");
+      await expect(save, "ô đỏ vẫn Lưu được").toBeEnabled();
       await expect(complete, "giá 0 → Hoàn thành vẫn tắt").toBeDisabled();
       const net = new NetLog(page);
       const response = page.waitForResponse((r) => r.request().method() === "PUT" && PUT_CONSOLIDATION.test(new URL(r.url()).pathname));

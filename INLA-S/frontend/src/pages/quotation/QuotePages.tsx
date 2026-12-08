@@ -120,6 +120,7 @@ import {
   executorHeaderFromSaved,
   executorHeaderSignature,
   executorLineFromSaved,
+  executorPriceError,
   executorPriceInput,
   executorLineSignature,
   executorLinesFromItems,
@@ -2280,13 +2281,23 @@ function QuoteConsolidationPageBody() {
         const shown = price != null && Number.isFinite(price) ? price.toLocaleString("vi-VN") : "";
         // QUO-08: EXECUTOR nhập đơn giá ngay trên hàng SKU (không còn ô Price trong phần mở rộng).
         if (canEdit && state) {
+          // Tô đỏ ô còn thiếu / sai giá (luật Hoàn thành); chỉ là gợi ý, Lưu vẫn được khi form dirty.
+          const priceError = executorPriceError(state);
           return (
-            <div className="flex h-8 min-w-[7rem] items-center rounded border border-[var(--color-border)] bg-white focus-within:border-[var(--color-action-primary)]">
+            <div
+              className={`flex h-8 min-w-[7rem] items-center rounded border ${
+                priceError
+                  ? "border-[var(--color-semantic-error)] bg-[var(--color-semantic-error-soft)] focus-within:border-[var(--color-semantic-error-hover)]"
+                  : "border-[var(--color-border)] bg-white focus-within:border-[var(--color-action-primary)]"
+              }`}
+              title={priceError ?? undefined}
+            >
               <input
                 className="min-w-0 flex-1 border-0 bg-transparent px-1.5 text-right text-xs tabular-nums outline-none"
                 inputMode="numeric"
                 aria-label={`Price (VNĐ) dòng ${line.lineNumber}`}
                 data-testid={`executor-unit-price-${line.lineNumber}`}
+                aria-invalid={priceError ? true : undefined}
                 value={state.unitPrice}
                 onChange={(e) => patchLine(line.lineNumber, (l) => ({ ...l, unitPrice: executorPriceInput(e.target.value) }))}
               />
