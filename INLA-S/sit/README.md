@@ -20,11 +20,12 @@ cd INLA-S/sit
 npm ci
 npx playwright install chromium
 export SIT_USER_PWD='<mật khẩu dùng chung>'   # PowerShell: $env:SIT_USER_PWD = '...'
-npx playwright test                 # tất cả các bộ (draft, sale-submit, qa, rnd, ux)
+npx playwright test                 # tất cả các bộ (draft, sale-submit, qa, rnd, executor, ux)
 npx playwright test --project draft        # chỉ Lưu nháp
 npx playwright test --project sale-submit  # chỉ sale-submit
 npx playwright test --project qa           # chỉ QA lưu tiêu chuẩn kỹ thuật
 npx playwright test --project rnd          # chỉ R&D (dữ liệu theo SKU, tệp R&D, Hoàn thành)
+npx playwright test --project executor     # chỉ EXECUTOR (đơn giá theo SKU, từ chối SKU, Hoàn thành)
 npx playwright test --grep "A2|F1"  # một số case
 npx playwright test --grep @role    # ma trận quyền theo role
 npx playwright test --grep-invert @gap  # bỏ case đang chờ sửa lệch rule/đặc tả
@@ -32,7 +33,7 @@ npx playwright show-report          # xem báo cáo HTML
 npm run ux                          # chụp màn hình cho Claude UX Scan, ra ux-shots/
 ```
 
-`npm test` chạy bốn bộ SIT (draft, sale-submit, qa, rnd). `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
+`npm test` chạy năm bộ SIT (draft, sale-submit, qa, rnd, executor). `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
 
 Biến môi trường (đều tùy chọn):
 
@@ -228,3 +229,18 @@ R&D lưu mọi dòng bằng một `PUT /quotations/{code}/rnd` (`RndSaveRequest`
 | RND-E | Form R&D trên UI: đủ field theo SKU, dirty và một PUT, điền mới qua UI, lỗi trước khi lưu (kể cả dòng chưa mở) và Trame / Anilox gom một test (E4/E5), đang tải (shimmer, ⓘ tắt), lỗi tải + Thử lại, đóng/mở giữ chữ, ⓘ Loại sóng, ảnh pallet, tải / xóa tệp, toast quá 10 tệp (đã có 8, chọn 3), Hoàn thành trên UI (lưu trước rồi complete), role khác chỉ xem, In form R&D |
 
 Ngoài bộ này: snapshot `quotation_cycle_attachments` (không có API đọc), tệp của chu kỳ trước khi gửi lại, chi phí R&D ở bảng giá Executor (làm trong SIT executor). Tab Files chưa kiểm vì backend chưa có `GET /quotations/{code}/attachments`.
+
+## executor: EXECUTOR tổng hợp đơn giá theo SKU, Hoàn thành (QUO-08)
+
+EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàng, ghi chú) và mọi SKU bằng một `PUT /quotations/{code}/executor/consolidation` (`ExecutorSaveRequest`, cờ `includesExecutorDetail`), đọc từng SKU qua `GET …/line-items/{n}/executor` (kèm chi phí bản in / khuôn của R&D, chỉ đọc), rồi Hoàn thành `POST …/tasks/executor_consolidation/complete`. Nhập giá = duyệt SKU; từ chối SKU cần lý do. Hoàn thành kết thúc chu kỳ: ≥ 1 SKU có giá → `approved`, mọi SKU từ chối → `rejected` (không qua Giám đốc). Kiểm qua API đọc, không truy vấn DB. Helper ở `lib/executor.ts`.
+
+- **Dữ liệu dựng một lần mỗi file** (`prepared`: `beforeAll`, song song): báo giá 3 SKU (UI: 2 SKU) đi luồng thật QA → R&D Hoàn thành (`createExecutorQuotation`), mỗi case một báo giá; EXEC-A dùng 6 báo giá 1 dòng, mỗi trạng thái một báo giá. Mỗi lần chạy để lại khoảng 20 báo giá trên dev; báo giá đã `approved` / `rejected` không cancel được nên giữ nguyên.
+- Mỗi case API tối đa **20 giây**; case UI (EXEC-E) 45 giây.
+
+| Nhóm | Nội dung |
+|---|---|
+| EXEC-A | Quyền và trạng thái: ma trận 7 role × 6 trạng thái cho PUT và Hoàn thành (`@role`; role khác kể cả ADMIN 403, nháp 404, trạng thái khác 409); đọc `GET …/executor` mọi role, nháp chỉ Sales chủ, dòng 99 → 404; sau R&D Hoàn thành task executor `in_progress` có `startedAt`; route `…/executor/intake`, `…/director/decision` → 404 |
+| EXEC-B | Dữ liệu: response chỉ dòng `true`, dòng `false` giữ nguyên, header ghi đè (thiếu field = xóa); `null` xóa, VAT null → 10, dòng vắng cờ = `true`; chi phí R&D đúng; lưu sau ghi đè lưu trước |
+| EXEC-C | Lưu: sai tập dòng / kiểu / độ dài → 400, không ghi gì; đúng biên 4000 / 500 ký tự lưu được; giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500 vẫn lưu được |
+| EXEC-D | Hoàn thành: sai luật → 400 liệt kê mọi lỗi, không đổi trạng thái; 1 giá + 2 từ chối → `approved` (`not_updated`, sự kiện `approve`, không còn task mở); mọi SKU từ chối → `rejected` (ghi chú = lý do SKU đầu); Hoàn thành lần 2 / Lưu sau Hoàn thành → 409 |
+| EXEC-E | Form UI: mở dòng mới GET dòng đó, chi phí R&D hiển thị; Lưu chỉ bật khi dirty, giá 0 lưu được, một PUT (dòng sửa `true`, dòng khác `false`); Từ chối → Hoàn thành tắt + gợi ý, Bỏ từ chối, nhập lý do → Hoàn thành → `approved`; role khác chỉ đọc; báo cáo không còn «Tổng giá trị Won» |

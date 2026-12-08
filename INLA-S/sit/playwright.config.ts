@@ -34,7 +34,7 @@ export default defineConfig({
     {
       name: "draft",
       testDir: "tests",
-      testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/ux/**"],
+      testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/executor/**", "**/ux/**"],
       grepInvert: process.env.SIT_SLOW ? undefined : /@slow/,
       use: browser,
     },
@@ -55,6 +55,10 @@ export default defineConfig({
       grepInvert: process.env.SIT_SLOW ? undefined : /@slow/,
       use: browser,
     },
+    // EXECUTOR Tổng hợp (QUO-08): báo giá executor_consolidation (đi luồng thật qua R&D Hoàn thành) dựng một lần mỗi file
+    // trong beforeAll, song song; case API tối đa 20 giây, case UI đặt 45 giây trong file. ADMIN cancel khi dọn
+    // (báo giá đã approved / rejected không cancel được thì giữ lại).
+    { name: "executor", testDir: "tests/executor", timeout: 20_000, use: browser },
     // Mỗi test chụp mọi màn của một role ở một cỡ màn hình nên cho 5 phút.
     { name: "ux", testDir: "tests/ux", timeout: 300_000, use: browser },
   ],

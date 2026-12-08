@@ -45,3 +45,13 @@ export type CustomerListResponse = CS["CustomerListResponse"];
 export type ContactListResponse = CS["ContactListResponse"];
 export type CustomerResponse = CS["CustomerResponse"];
 export type ContactResponse = CS["ContactResponse"];
+/** `GET …/line-items/{n}/executor` và từng phần tử `lineItems` của response `PUT …/executor/consolidation` (QUO-08). */
+export type QuotationLineItemExecutor = QS["QuotationLineItemExecutor"];
+/** Một dòng của `ExecutorSaveRequest`; `includesExecutorDetail` (vắng = true) và `rejected` (vắng = false) tùy chọn. */
+export type ExecutorLineItemInput = Omit<QS["ExecutorLineItemInput"], "includesExecutorDetail" | "rejected"> & {
+  includesExecutorDetail?: boolean;
+  rejected?: boolean;
+};
+export type ExecutorSaveRequest = Omit<QS["ExecutorSaveRequest"], "lineItems"> & { lineItems: ExecutorLineItemInput[] };
+export type ExecutorSaveResponse = QS["ExecutorSaveResponse"];
+export type ExecutorConsolidationData = QS["ExecutorConsolidationData"];
