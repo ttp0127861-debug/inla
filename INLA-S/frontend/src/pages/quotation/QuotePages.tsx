@@ -1298,6 +1298,15 @@ function LineAttachmentsBlock({
           Đã đủ {maxFiles} files. Xóa bớt để tải thêm.
         </p>
       ) : null}
+      {!canUpload && files.length === 0 && !error ? (
+        // Chỉ xem, chưa có tệp: không có wizard, không có thẻ → nói rõ thay vì để trống.
+        <p
+          className="text-sm text-[var(--color-text-muted)]"
+          data-testid={`${testIdPrefix}-attachments-empty-${lineNumber}`}
+        >
+          Chưa có tệp đính kèm.
+        </p>
+      ) : null}
       {files.length > 0 ? (
         // Cùng thẻ tệp với form Sales (`AttachmentItemCard`): sửa được → dung lượng + Tải xuống / Xóa;
         // chỉ xem → dung lượng + thời gian tải lên + Tải xuống.

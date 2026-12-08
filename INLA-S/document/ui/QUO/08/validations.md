@@ -46,7 +46,7 @@ Không còn «Giá trị báo giá cuối»: báo giá chỉ có đơn giá theo
 ## Tệp đính kèm EXECUTOR
 
 - Mỗi dòng SKU mở có khung tệp EXECUTOR (tối đa 3 tệp, không có dòng tiêu đề «Tệp đính kèm EXECUTOR (n/3)»). Mỗi tệp hiện bằng thẻ tệp chung với form Sales (`AttachmentItemCard`): biểu tượng tệp có nhãn đuôi, tên, dung lượng, nút icon Tải xuống và Xóa (Xóa chỉ khi được tải lên); người chỉ xem thấy thêm thời gian tải lên, không có Xóa. Đang tải: shimmer cùng khung thẻ. Danh sách lấy từ `GET /quotations/{code}/attachments` (lọc `section = executor_consolidation` và `lineNumber`); tải lên / xóa xong thì đọc lại danh sách này. API `GET …/line-items/{n}/executor` vẫn giữ nhưng màn hình không gọi.
-- Tối đa 3 tệp mỗi SKU (section `executor_consolidation`). Chỉ EXECUTOR, khi báo giá ở `executor_consolidation` và task mở, được tải lên / xóa tệp của mình; role khác chỉ xem và tải xuống.
+- Tối đa 3 tệp mỗi SKU (section `executor_consolidation`). Chỉ EXECUTOR, khi báo giá ở `executor_consolidation` và task mở, được tải lên / xóa tệp của mình; role khác chỉ xem và tải xuống. Người chỉ xem mà SKU chưa có tệp thấy câu «Chưa có tệp đính kèm.» (không để khung trống).
 - Tải lên / xóa ghi ngay (không chờ Lưu), xong thì đọc lại danh sách của SKU. Backend: quá 3 → 409; role khác → 403; ngoài `executor_consolidation` → 409.
 - Xem [spec-delta tệp đính kèm](../../../spec-deltas/2026-12-08-attachment-sections.md).
 

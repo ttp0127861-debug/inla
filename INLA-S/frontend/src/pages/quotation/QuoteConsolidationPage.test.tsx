@@ -418,6 +418,14 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(completeButton()).toBeNull();
     await openLine(1);
     expect(screen.queryByTestId("executor-reject-1")).toBeNull();
+    // Chưa có tệp: không wizard, không thẻ → câu trạng thái trống (khối tệp không rỗng / ẩn).
+    expect(screen.getByTestId("executor-attachments-empty-1")).toHaveTextContent("Chưa có tệp đính kèm.");
+  });
+
+  it("EXECUTOR sửa được, chưa có tệp: có ô tải lên, không hiện câu trạng thái trống", async () => {
+    renderPage();
+    await openLine(1);
+    expect(screen.queryByTestId("executor-attachments-empty-1")).toBeNull();
   });
 });
 
