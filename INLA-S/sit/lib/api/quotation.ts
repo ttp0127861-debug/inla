@@ -1448,6 +1448,11 @@ export interface components {
             unitPrice?: number | null;
             executorRejected: boolean;
             executorRejectionReason?: string | null;
+            /**
+             * @description EXECUTOR remark of the SKU. Lets the consolidation tab edit the price on the SKU row and save
+             *     the line without loading `GET .../executor` first (the save overwrites the whole execution row).
+             */
+            lineRemark?: string | null;
             won?: boolean | null;
             /** @description Actual selling price (VNĐ per box) when won. */
             actualUnitPrice?: number | null;

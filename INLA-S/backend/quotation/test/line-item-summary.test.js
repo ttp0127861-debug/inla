@@ -62,6 +62,8 @@ test("landing summary: Loại thùng / Kiểu dáng thùng từ quotation_line_i
   const { LINE_ITEMS_SUMMARY_SQL } = require("../src/services/quotationLanding");
   assert.match(LINE_ITEMS_SUMMARY_SQL, /LEFT JOIN quotation_line_items_sales s/);
   assert.match(LINE_ITEMS_SUMMARY_SQL, /s\.box_category,\s+s\.box_style/);
+  // QUO-08: Remark EXECUTOR có trên landing để sửa giá trên hàng SKU không ghi đè Remark chưa tải.
+  assert.match(LINE_ITEMS_SUMMARY_SQL, /ex.line_remark/);
   const mapped = mapLineItemSummaryRow({ line_number: 1, item_name: "A", box_category: "Thùng", box_style: "Thùng A1" });
   assert.equal(mapped.boxCategory, "Thùng");
   assert.equal(mapped.boxStyle, "Thùng A1");

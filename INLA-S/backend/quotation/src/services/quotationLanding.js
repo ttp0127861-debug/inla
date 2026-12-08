@@ -23,6 +23,7 @@ const LINE_ITEMS_SUMMARY_SQL = `
     ex.unit_price,
     ex.executor_rejected,
     ex.executor_rejection_reason,
+    ex.line_remark,
     ex.sales_won,
     ex.sales_actual_unit_price,
     ex.sales_lost_reason,

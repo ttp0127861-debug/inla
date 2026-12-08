@@ -17,8 +17,8 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 ## Bảng SKU
 
-- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C (mm), Qty, Chi phí bản in (VNĐ), Chi phí khuôn bế (VNĐ), Price (VNĐ) — SKU bị từ chối hiện «Đã từ chối». Hai cột chi phí lấy từ `GET /quotations/{code}` (`lineItems[].printingPlateCost`, `dieCost`), hiện ngay khi mở tab, không cần mở dòng; R&D chưa nhập → «—».
-- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở gồm: Price (VNĐ), Remark, tệp đính kèm EXECUTOR, nút «Từ chối» / «Bỏ từ chối», ô «Lý do từ chối» (nhiều dòng) khi SKU bị từ chối.
+- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C (mm), Qty, Chi phí bản in (VNĐ), Chi phí khuôn bế (VNĐ), Price (VNĐ) — EXECUTOR nhập đơn giá ngay trên hàng SKU, không cần mở dòng; role khác thấy số (chỉ đọc); SKU bị từ chối hiện «Đã từ chối». Hai cột chi phí lấy từ `GET /quotations/{code}` (`lineItems[].printingPlateCost`, `dieCost`), hiện ngay khi mở tab, không cần mở dòng; R&D chưa nhập → «—». Giá, từ chối, lý do và Remark đã lưu cũng lấy từ landing (`lineItems[].closingData`), nên sửa giá trên hàng chưa mở rồi Lưu không ghi đè Remark.
+- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở gồm: Remark (không còn ô Price), tệp đính kèm EXECUTOR, nút «Từ chối» / «Bỏ từ chối», ô «Lý do từ chối» (nhiều dòng) khi SKU bị từ chối.
 - Nhập đơn giá là duyệt SKU. «Từ chối» bỏ đơn giá của SKU; «Bỏ từ chối» xóa lý do.
 
 ## Field

@@ -153,6 +153,7 @@ function mapLineClosingData(row) {
     unitPrice: numOrNull(row.unit_price),
     executorRejected: row.executor_rejected === true,
     executorRejectionReason: row.executor_rejection_reason ?? null,
+    lineRemark: row.line_remark ?? null,
     won: typeof row.sales_won === "boolean" ? row.sales_won : null,
     actualUnitPrice: numOrNull(row.sales_actual_unit_price),
     lostReason: row.sales_lost_reason ?? null,

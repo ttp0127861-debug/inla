@@ -2275,7 +2275,23 @@ function QuoteConsolidationPageBody() {
           );
         }
         const price = state ? parseMoneyText(state.unitPrice) : null;
-        return price != null && Number.isFinite(price) ? price.toLocaleString("vi-VN") : "—";
+        const shown = price != null && Number.isFinite(price) ? price.toLocaleString("vi-VN") : "";
+        // QUO-08: EXECUTOR nhập đơn giá ngay trên hàng SKU (không còn ô Price trong phần mở rộng).
+        if (canEdit && state) {
+          return (
+            <div className="flex h-8 min-w-[7rem] items-center rounded border border-[var(--color-border)] bg-white focus-within:border-[var(--color-action-primary)]">
+              <input
+                className="min-w-0 flex-1 border-0 bg-transparent px-1.5 text-right text-xs tabular-nums outline-none"
+                inputMode="numeric"
+                aria-label={`Price (VNĐ) dòng ${line.lineNumber}`}
+                data-testid={`executor-unit-price-${line.lineNumber}`}
+                value={state.unitPrice}
+                onChange={(e) => patchLine(line.lineNumber, (l) => ({ ...l, unitPrice: executorPriceInput(e.target.value) }))}
+              />
+            </div>
+          );
+        }
+        return <span data-testid={`executor-unit-price-${line.lineNumber}`}>{shown || "—"}</span>;
       },
     },
   ];
@@ -2314,26 +2330,14 @@ function QuoteConsolidationPageBody() {
                     </Button>
                   </div>
                 ) : null}
-                <div className="form-grid form-grid--2">
-                  <EditableOrViewField
-                    viewOnly={!canEdit || state.rejected}
-                    label="Price (VNĐ)"
-                    iconKind="money"
-                    required
-                    value={state.rejected ? "" : state.unitPrice}
-                    inputMode="numeric"
-                    onChange={(v) => patchLine(n, (l) => ({ ...l, unitPrice: executorPriceInput(v) }))}
-                    testId={`executor-unit-price-${n}`}
-                  />
-                  <EditableOrViewField
-                    viewOnly={!canEdit}
-                    label="Remark"
-                    iconKind="note"
-                    value={state.lineRemark}
-                    onChange={(v) => patchLine(n, (l) => ({ ...l, lineRemark: v }))}
-                    testId={`executor-line-remark-${n}`}
-                  />
-                </div>
+                <EditableOrViewField
+                  viewOnly={!canEdit}
+                  label="Remark"
+                  iconKind="note"
+                  value={state.lineRemark}
+                  onChange={(v) => patchLine(n, (l) => ({ ...l, lineRemark: v }))}
+                  testId={`executor-line-remark-${n}`}
+                />
                 {state.rejected ? (
                   <EditableOrViewField
                     viewOnly={!canEdit}

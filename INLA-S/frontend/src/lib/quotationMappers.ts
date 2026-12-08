@@ -302,6 +302,7 @@ function mapLineClosingDataFromApi(raw: unknown): LineClosingData | null {
     unitPrice: pickNullableNumber(r, "unitPrice", "unit_price"),
     executorRejected: pickNullableBool(r, "executorRejected", "executor_rejected") === true,
     executorRejectionReason: pickNullableString(r, "executorRejectionReason", "executor_rejection_reason"),
+    lineRemark: pickNullableString(r, "lineRemark", "line_remark"),
     won: pickNullableBool(r, "won"),
     actualUnitPrice: pickNullableNumber(r, "actualUnitPrice", "actual_unit_price"),
     lostReason: pickNullableString(r, "lostReason", "lost_reason"),

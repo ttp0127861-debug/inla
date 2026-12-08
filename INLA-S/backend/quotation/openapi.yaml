@@ -2207,6 +2207,12 @@ components:
         executorRejectionReason:
           type: string
           nullable: true
+        lineRemark:
+          type: string
+          nullable: true
+          description: |
+            EXECUTOR remark of the SKU. Lets the consolidation tab edit the price on the SKU row and save
+            the line without loading `GET .../executor` first (the save overwrites the whole execution row).
         won:
           type: boolean
           nullable: true

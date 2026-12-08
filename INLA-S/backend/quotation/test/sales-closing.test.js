@@ -293,6 +293,7 @@ test("landing: mỗi SKU có closingData (giá EXECUTOR, từ chối, kết qu�
     unit_price: "5200.00",
     executor_rejected: false,
     executor_rejection_reason: null,
+    line_remark: "Giao gấp",
     sales_won: true,
     sales_actual_unit_price: "5100.00",
     sales_lost_reason: null,
@@ -301,6 +302,7 @@ test("landing: mỗi SKU có closingData (giá EXECUTOR, từ chối, kết qu�
     unitPrice: 5200,
     executorRejected: false,
     executorRejectionReason: null,
+    lineRemark: "Giao gấp",
     won: true,
     actualUnitPrice: 5100,
     lostReason: null,
@@ -308,4 +310,5 @@ test("landing: mỗi SKU có closingData (giá EXECUTOR, từ chối, kết qu�
   const open = mapLineItemSummaryRow({ line_number: 2, item_name: "B", flute_type: "C" });
   assert.equal(open.closingData.won, null);
   assert.equal(open.closingData.executorRejected, false);
+  assert.equal(open.closingData.lineRemark, null);
 });

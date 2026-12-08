@@ -50,14 +50,16 @@ export function executorLineFromSaved(
 export function executorLinesFromItems(items: LineItem[]): ExecutorLineState[] {
   return [...items]
     .sort((a, b) => a.lineNumber - b.lineNumber)
-    .map((item) =>
-      executorLineFromSaved(item.lineNumber, {
-        unitPrice: item.unitPrice ?? null,
-        lineRemark: item.lineRemark ?? null,
-        rejected: item.rejected === true,
-        rejectionReason: item.rejectionReason ?? null,
-      }),
-    );
+    .map((item) => {
+      // Landing (`GET /quotations/{code}`) đặt giá / từ chối / Remark của EXECUTOR trong `closingData`.
+      const c = item.closingData;
+      return executorLineFromSaved(item.lineNumber, {
+        unitPrice: item.unitPrice ?? c?.unitPrice ?? null,
+        lineRemark: item.lineRemark ?? c?.lineRemark ?? null,
+        rejected: item.rejected === true || c?.executorRejected === true,
+        rejectionReason: item.rejectionReason ?? c?.executorRejectionReason ?? null,
+      });
+    });
 }
 
 export function executorHeaderFromSaved(data: ExecutorConsolidationData | null | undefined): ExecutorHeaderState {

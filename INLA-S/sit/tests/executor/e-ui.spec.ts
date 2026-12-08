@@ -64,7 +64,10 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       expect.soft(net.api("GET", GET_LINE(1)), "GET dòng 1").toHaveLength(1);
       expect.soft(net.api("GET", GET_LINE(2)), "dòng 2 chưa mở").toHaveLength(0);
       await expect.soft(exec.page.getByTestId("executor-line-form-1"), "phần mở rộng không lặp chi phí").not.toContainText("Chi phí");
-      for (const id of ["executor-unit-price-1", "executor-line-remark-1", "executor-reject-1"]) {
+      // Ô Price nằm trên hàng SKU, phần mở rộng không còn ô Price.
+      await expect.soft(exec.page.getByTestId("executor-line-1").getByTestId("executor-unit-price-1"), "Price trên hàng SKU").toBeVisible();
+      await expect.soft(exec.page.getByTestId("executor-line-form-1").getByTestId("executor-unit-price-1"), "phần mở rộng không có Price").toHaveCount(0);
+      for (const id of ["executor-line-remark-1", "executor-reject-1"]) {
         await expect.soft(exec.page.getByTestId(id), id).toBeVisible();
       }
       for (const id of ["executor-vat-rate", "executor-payment-terms", "executor-delivery-terms", "executor-consolidation-note"]) {

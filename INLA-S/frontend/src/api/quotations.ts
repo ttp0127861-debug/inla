@@ -456,6 +456,8 @@ export type LineClosingData = {
   unitPrice: number | null;
   executorRejected: boolean;
   executorRejectionReason: string | null;
+  /** Remark EXECUTOR của SKU; landing cũ không có → undefined. */
+  lineRemark?: string | null;
   won: boolean | null;
   actualUnitPrice: number | null;
   lostReason: string | null;
