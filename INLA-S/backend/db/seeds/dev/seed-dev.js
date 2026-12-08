@@ -290,7 +290,6 @@ function purgeQuotationsForSeedCustomers(txn) {
     byCode("quotation_line_items"),
     byCode("quotation_sales_data"),
     byCode("quotation_development_minutes"),
-    byCode("quotation_executor_intake"),
     byCode("quotation_executor_consolidation"),
     txn.query(
       `UPDATE quotations SET current_cycle_id = NULL WHERE quotation_code IN (${SEED_CUSTOMER_QUOTATION_CODES})`

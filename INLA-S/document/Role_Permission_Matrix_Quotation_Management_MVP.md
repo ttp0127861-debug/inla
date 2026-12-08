@@ -760,7 +760,7 @@ A Owner
 -
 Không copy mặc định.
 
-R&D (task chung QA_RND_REVIEW) bắt buộc có ít nhất một tệp R&D mỗi SKU trước Complete. Chỉ SALES, R&D và EXECUTOR tải tệp; QA không upload (section qa, executor_intake: presign get → 404, put/delete và confirm/xóa → 403). EXECUTOR tải tối đa 3 tệp mỗi SKU khi EXECUTOR_CONSOLIDATION, không bắt buộc.
+R&D (task chung QA_RND_REVIEW) bắt buộc có ít nhất một tệp R&D mỗi SKU trước Complete. Chỉ SALES, R&D và EXECUTOR tải tệp; QA không upload (section qa: presign get → 404, put/delete và confirm/xóa → 403). Không còn section executor_intake (migration 060). EXECUTOR tải tối đa 3 tệp mỗi SKU khi EXECUTOR_CONSOLIDATION, không bắt buộc.
 Sales attachment tùy chọn. Kế toán, Giám đốc và Admin không upload, không xóa tệp. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
 Frontend và backend cùng validate; backend là lớp kiểm soát cuối.
 10. History, Dashboard và Reporting Permissions

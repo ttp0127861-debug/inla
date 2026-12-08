@@ -7,13 +7,13 @@ const { findQuotationHeaderByCode, canReadQuotation } = require("./access");
  * s3 không kết nối DB; quyền với báo giá cha chỉ quyết ở đây. Trả `false` thì s3 trả 404.
  */
 const OPERATIONS = new Set(["put", "get", "delete"]);
-const SECTIONS = new Set(["sales", "qa", "rnd", "executor_intake", "executor_consolidation"]);
+const SECTIONS = new Set(["sales", "qa", "rnd", "executor_consolidation"]);
 const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 /** Báo giá đã chốt hoặc đã hủy: không ai upload/xóa file. */
 const CLOSED_STATUSES = new Set(["approved", "rejected", "closed", "cancelled"]);
 /**
  * Section có tệp: SALES (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`, user decision 2026-12-08).
- * Section khác (`qa`, `executor_intake`): get → 404, put/delete → 403.
+ * Section `qa` (tệp cũ): get → 404, put/delete → 403.
  */
 const FILE_SECTIONS = new Set(["sales", "rnd", "executor_consolidation"]);
 
@@ -44,7 +44,7 @@ async function attachmentExists({ quotationCode, lineNumber, section, fileName }
 }
 
 /**
- * Chỉ section `sales`, `rnd`, `executor_consolidation` có tệp; section khác (`qa`, `executor_intake`): get → 404,
+ * Chỉ section `sales`, `rnd`, `executor_consolidation` có tệp; section `qa` (tệp cũ): get → 404,
  * put/delete → 403 (forbidden).
  * - get: mọi role đọc được báo giá (SALES chỉ báo giá của mình; role khác không thấy nháp)
  *   và có dòng `quotation_attachments` khớp code, line, section, tên file (kể cả đã xóa mềm).

@@ -270,14 +270,9 @@ async function insertDraftQuotation(event, data, username, clientRequestId) {
         [code]
       ),
     ];
-    for (const table of [
-      "quotation_executor_intake",
-      "quotation_executor_consolidation",
-    ]) {
-      stmts.push(
-        txn.query(`INSERT INTO ${table} (workflow_cycle_id, quotation_code) ${cycleSelect}`, [code])
-      );
-    }
+    stmts.push(
+      txn.query(`INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code) ${cycleSelect}`, [code])
+    );
     for (const line of data.lineItems) {
       const flat = { lineNumber: line.lineNumber, ...line.header, ...(line.includesSalesDetail ? line.sales : {}) };
       stmts.push(txn.query(lineHeaderInsertSql(), lineHeaderInsertParams(code, flat)));
@@ -375,10 +370,6 @@ async function prepareResubmit(event, row) {
        ),
        ${resubmitCopyLineItemsSql().trim()},
        ${lineChildInsertCtes()},
-       ins_intake AS (
-         INSERT INTO quotation_executor_intake (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, quotation_code FROM upd
-       ),
        ins_cons AS (
          INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
          SELECT cycle_id, quotation_code FROM upd
@@ -467,10 +458,6 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
        ),
        ${copyLineItemsInsertSql(1).trim()},
        ${lineChildInsertCtes()},
-       ins_intake AS (
-         INSERT INTO quotation_executor_intake (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, new_code FROM link
-       ),
        ins_cons AS (
          INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
          SELECT cycle_id, new_code FROM link

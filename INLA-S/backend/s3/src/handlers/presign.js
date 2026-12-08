@@ -9,8 +9,8 @@ async function handle(event) {
   const body = readBody(event);
   const input = parsePresignRequest(body);
   const key = parseQuotationKey(input.objectKey);
-  // Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section khác (`qa`,
-  // `executor_intake`): GET → 404, PUT/DELETE → 403, không hỏi quotation. File cũ vẫn nằm trong bucket.
+  // Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section `qa` (tệp cũ):
+  // GET → 404, PUT/DELETE → 403, không hỏi quotation. File cũ vẫn nằm trong bucket.
   if (!FILE_SECTIONS.has(key.section)) {
     return input.action === "get"
       ? fail(404, "NOT_FOUND", "File not found.")

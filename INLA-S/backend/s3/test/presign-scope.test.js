@@ -153,12 +153,18 @@ for (const [label, objectKey] of [
 }
 
 test("parseQuotationKey tách code, line, section, tên file", () => {
-  assert.deepEqual(parseQuotationKey("quotations/QUO-261204-123-01/12/executor_intake/a.png"), {
+  assert.deepEqual(parseQuotationKey("quotations/QUO-261204-123-01/12/executor_consolidation/a.png"), {
     quotationCode: "QUO-261204-123-01",
     lineNumber: 12,
-    section: "executor_intake",
+    section: "executor_consolidation",
     fileName: "a.png",
   });
+});
+
+test("section executor_intake đã bỏ (060): presign key đó → 400, không hỏi quotation", async () => {
+  const res = await handler(presignEvent({ action: "get", objectKey: "quotations/QUO-261204-123-01/1/executor_intake/kq.pdf" }));
+  assert.equal(res.statusCode, 400);
+  assert.equal(invokes.length, 0);
 });
 
 test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và không gọi quotation", async () => {
@@ -170,7 +176,7 @@ test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và k
 
 // Chỉ SALES (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`) có tệp: section khác GET → 404,
 // PUT/DELETE → 403, không hỏi quotation.
-for (const section of ["qa", "executor_intake"]) {
+for (const section of ["qa"]) {
   for (const action of ["get", "put", "delete"]) {
     for (const group of ["QA", "R&D", "EXECUTOR", "ADMIN", "SALES"]) {
       test(`section ${section} → ${action === "get" ? 404 : 403} cho ${group} (${action}), không hỏi quotation`, async () => {

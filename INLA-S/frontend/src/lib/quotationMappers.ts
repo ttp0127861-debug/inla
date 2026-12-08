@@ -3,7 +3,6 @@ import type {
   CustomerSnapshot,
   CycleType,
   ExecutorConsolidationData,
-  ExecutorIntakeData,
   LineClosingData,
   LineItemFlatView,
   QaData,
@@ -351,8 +350,6 @@ export function mapQuotationDetailResponse(raw: unknown): QuotationDetailRespons
     salesData: (r.salesData as SalesData | null) ?? (r.sales_data as SalesData | null) ?? null,
     qaData: (r.qaData as QaData | null) ?? (r.qa_data as QaData | null) ?? null,
     rndData: (r.rndData as RndData | null) ?? (r.rnd_data as RndData | null) ?? null,
-    executorIntake:
-      (r.executorIntake as ExecutorIntakeData | null) ?? (r.executor_intake as ExecutorIntakeData | null) ?? null,
     executorConsolidation:
       (r.executorConsolidation as ExecutorConsolidationData | null) ??
       (r.executor_consolidation as ExecutorConsolidationData | null) ??

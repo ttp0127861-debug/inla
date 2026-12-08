@@ -34,7 +34,6 @@ export type AttachmentSection =
   | "sales"
   | "qa"
   | "rnd"
-  | "executor_intake"
   | "executor_consolidation";
 
 export type Quotation = {
@@ -240,7 +239,6 @@ export type RndData = {
   rndLineData?: RndLineDataRow[];
 };
 
-export type ExecutorIntakeData = { intakeNote?: string | null };
 
 export type LineItemSalesProductSpec = {
   itemCode?: string | null;
@@ -596,7 +594,6 @@ export type QuotationDetailResponse = {
   salesData: SalesData | null;
   qaData: QaData | null;
   rndData: RndData | null;
-  executorIntake: ExecutorIntakeData | null;
   executorConsolidation: ExecutorConsolidationData | null;
   customerSnapshot: CustomerSnapshot | null;
   lineItems?: QuotationDetailLineItem[];

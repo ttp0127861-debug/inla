@@ -248,11 +248,6 @@ function mapRndData(rows) {
   return { rndLineData: rows.map(mapRndLineRow) };
 }
 
-function mapExecutorIntake(row) {
-  if (!row) return null;
-  return { intakeNote: row.intake_note };
-}
-
 function mapExecutorConsolidation(row) {
   if (!row) return null;
   return {
@@ -394,7 +389,6 @@ module.exports = {
   mapSalesData,
   mapQaData,
   mapRndData,
-  mapExecutorIntake,
   mapExecutorConsolidation,
   mapLineItem,
   mapQaLineRow,

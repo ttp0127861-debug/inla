@@ -11,7 +11,7 @@
 
 Chỉ SALES (section `sales`), R&D (section `rnd`) và EXECUTOR (section `executor_consolidation`) tải tệp. Mọi user đọc được báo giá đều xem / tải xuống tệp `sales`, `rnd`, `executor_consolidation`.
 
-| Thao tác | `sales` | `rnd` | `executor_consolidation` | Section khác (`qa`, `executor_intake`) |
+| Thao tác | `sales` | `rnd` | `executor_consolidation` | `qa` (tệp cũ) |
 |--|--|--|--|--|
 | Presign `get` | Ai đọc được báo giá (SALES: báo giá của mình; role khác: trừ nháp) | Như `sales` | Như `sales` | **404**, mọi role |
 | Presign `put` / `delete` | SALES chủ, khi còn nháp (khác → 404) | R&D, khi `qa_rnd_review` (role khác / trạng thái khác → 403) | EXECUTOR, khi `executor_consolidation` (role khác / trạng thái khác → 403) | **403**, mọi role |
@@ -20,7 +20,8 @@ Chỉ SALES (section `sales`), R&D (section `rnd`) và EXECUTOR (section `execut
 | Tối đa mỗi SKU | 5 | 10 | 3 | — |
 
 - S3 chặn section khác `sales` / `rnd` / `executor_consolidation` trước khi hỏi quotation; quotation chặn lại lần nữa.
-- Tệp cũ ở section `qa`, `executor_intake` vẫn nằm trong DB và bucket, không hiển thị ở tab Tệp.
+- Tệp cũ ở section `qa` vẫn nằm trong DB và bucket, không hiển thị ở tab Tệp.
+- Bỏ hẳn khái niệm Executor intake (user decision 2026-12-08, migration `060`): không còn section `executor_intake` (key / section đó → 400), tệp cũ của section này bị xóa khỏi DB (object còn trong bucket), bảng `quotation_executor_intake` bị bỏ, landing không còn `executorIntake`.
 - Hoàn thành tổng hợp không yêu cầu tệp (như [2026-12-08-executor-consolidation](2026-12-08-executor-consolidation.md)).
 - Tệp EXECUTOR theo SKU: `GET …/line-items/{n}/executor` trả `attachments` (tệp `executor_consolidation` đang sống của SKU).
 

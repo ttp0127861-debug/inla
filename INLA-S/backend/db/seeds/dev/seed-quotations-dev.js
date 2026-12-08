@@ -552,10 +552,6 @@ async function resolveCustomer(customerName, salesUsername) {
 function emptyPayloadStatements(txn, cycleId, quotationCode) {
   return [
     txn.query(
-      `INSERT INTO quotation_executor_intake (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
-      [cycleId, quotationCode]
-    ),
-    txn.query(
       `INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code) VALUES ($1, $2)`,
       [cycleId, quotationCode]
     ),
@@ -1809,7 +1805,6 @@ async function removeSeed() {
     txn.query(`DELETE FROM quotation_line_items_sales WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_line_items WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_sales_data WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
-    txn.query(`DELETE FROM quotation_executor_intake WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_executor_consolidation WHERE quotation_code IN (${codeSubquery})`, [
       CREATED_BY,
     ]),

@@ -31,7 +31,7 @@ function assertExecutorSectionOpen(section, row) {
 
 /**
  * ATT-007/008: chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp.
- * Section khác (`qa`, `executor_intake`): mọi role → 403.
+ * Section `qa` (tệp cũ): mọi role → 403.
  */
 const SECTION_ROLE = {
   sales: "SALES",

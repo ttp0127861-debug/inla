@@ -129,7 +129,6 @@ erDiagram
   quotation_line_items ||--|| quotation_line_items_rnd : rnd
   quotation_line_items ||--o{ quotation_line_items_rnd_print_plates : print_plates
   workflow_cycles ||--o{ quotation_cycle_attachments : files_used
-  workflow_cycles ||--|| quotation_executor_intake : intake
   workflow_cycles ||--|| quotation_executor_consolidation : consolidation
   workflow_cycles ||--o{ quotation_tasks : sla
   quotations ||--o{ quotation_attachments : files
@@ -164,7 +163,7 @@ Create Postgres enums (names fixed until renamed in a later migration):
 | `task_status_enum` | `pending`, `in_progress`, `completed` | State machine §5 |
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SLA spec §10.1 |
-| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation` (`accounting` dropped in `055`). App writes and lists only `sales`, `rnd` and `executor_consolidation` (EXECUTOR, max 3 per line) ([spec-delta](../../document/spec-deltas/2026-12-08-attachment-sections.md)); other values stay for legacy rows | ATT-08/09 |
+| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_consolidation` (`accounting` dropped in `055`, `executor_intake` dropped in `060` with its rows). App writes and lists only `sales`, `rnd` and `executor_consolidation` (EXECUTOR, max 3 per line) ([spec-delta](../../document/spec-deltas/2026-12-08-attachment-sections.md)); `qa` stays for legacy rows | ATT-08/09 |
 | `workflow_action_type_enum` | `submit`, `cancel`, `task_start`, `task_complete`, `approve`, `reject`, `outcome_update`, `resubmit_open`, `clone`, `close` (`058`) | HIS-06. `outcome_update` is no longer written (the business-outcome PATCH was removed in `059`); `close` = Sales closes the quotation. |
 | `ink_coverage_band_enum` | `le_30`, `le_50`, `le_70`, `le_100` | BM02 LIN-24 (`022`) |
 
@@ -442,7 +441,6 @@ Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business
 
 | Table | Key fields |
 |-------|------------|
-| `quotation_executor_intake` | `intake_note` optional. Stays on the cycle, not on the line. |
 | `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note`, and since `046` `payment_terms`, `vat_rate` default 10 (app: 0–100). EXECUTOR enters all of them. `final_quotation_value` was **dropped in `054`**: a quotation only has a unit price per SKU (`quotation_line_execution.unit_price`). **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_items_rnd`**. |
 
 **API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `runBurstStandard`, `runCompressionStandard`, `runWeightLimitStandard`, `runEdgeCrushStandard`, `runSlipAngleStandard`, `runMoistureResistance`, `runMoistureResistanceTc`, `runQaNote`, `runPaperStructures` (§4.13.2.0.1, `052`); R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
@@ -762,7 +760,6 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `quotation_line_items_qa`
 - `quotation_line_items_rnd`
 - `quotation_line_items_rnd_print_plates`
-- `quotation_executor_intake`
 - `quotation_executor_consolidation`
 - `quotation_tasks`
 - `quotation_attachments` (soft-delete = UPDATE when `deleted_at` set)
@@ -778,7 +775,7 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `customer_contacts`, `customer_sales_relations` → `customer_id` from row
 - Any quotation-domain row with `quotation_code` column → set `audit_events.quotation_code`
 - `quotations` → `entity_id = quotation_code`; also set `customer_id` from row when draft
-- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_executor_intake`, `quotation_executor_consolidation`) use `workflow_cycle_id::text` as `entity_id`
+- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_executor_consolidation`) use `workflow_cycle_id::text` as `entity_id`
 - Line header and line children → `entity_id = quotation_code || ':' || line_number` (`quotation_line_items_rnd_print_plates` appends `:` || `plate_no`)
 - `quotation_attachments` → `entity_id = quotation_code:line_number:section:attachment`
 - Child rows without `customer_id` → resolve `customer_id` from `quotations` via `quotation_code` when non-draft snapshot path does not apply
@@ -825,7 +822,6 @@ SELECT set_config('audit.request_id', :request_id, true);
 | quotation_line_items_qa INSERT/UPDATE/DELETE | `quotation.line_items_qa.created` / `.updated` / `.deleted` |
 | quotation_line_items_rnd INSERT/UPDATE/DELETE | `quotation.line_items_rnd.created` / `.updated` / `.deleted` |
 | quotation_line_items_rnd_print_plates INSERT/UPDATE/DELETE | `quotation.line_rnd_print_plate.created` / `.updated` / `.deleted` |
-| quotation_executor_intake UPDATE | `quotation.executor_intake.updated` |
 | quotation_executor_consolidation UPDATE | `quotation.executor_consolidation.updated` |
 | quotation_tasks UPDATE (status → completed) | `quotation.task.completed` when detectable, else `quotation.task.updated` |
 | quotation_attachments INSERT | `quotation.attachment.added` |
@@ -934,6 +930,7 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 57 | `057_sla_configurations.sql` | Admin SLA configuration: INSERT-only versioned `sla_configurations` (hours per task type for new / re-submit cycles, `effective_from`), seeded with the former app constants (5 / 2 h, 2 / 2 h); `public.sla_task_hours(task_type, cycle_type, at)` (missing → `SLA_CONFIGURATION_MISSING`); `quotation_tasks.sla_configuration_id` FK. Forward-only. |
 | 58 | `058_sales_closing_enums.sql` | Add enum values `closed` (`workflow_status_enum`), `sales_closing` (`task_type_enum`), `close` (`workflow_action_type_enum`). Separate file because new enum values can only be used after commit; `npm run migrate` runs with `--no-single-transaction`. Forward-only. |
 | 59 | `059_sales_closing.sql` | QUO-13: add `quotation_line_execution.sales_won`, `sales_actual_unit_price`, `sales_lost_reason` with CHECK `quotation_line_execution_sales_result_chk`; `sent_to_customer` → `not_updated` and CHECK `quotations_business_outcome_no_sent_chk`; approved quotations with `won` / `lost` → `closed` (event `close`); other approved and all rejected quotations get a `sales_closing` task `in_progress` (24h / 2h from migrate time). Forward-only. |
+| 60 | `060_drop_executor_intake.sql` | Executor intake removed from the product (user decision 2026-12-08): drop table `quotation_executor_intake`; delete `executor_intake` attachments (rows, snapshots, cycle captures; objects stay in the bucket); recreate `attachment_section_enum` without `executor_intake` (snapshot FKs and functions recreated as in `055`); `audit.capture_row_change()` without the table; delete its audit rows. Forward-only. |
 
 Next migration: `060` (when needed).
 

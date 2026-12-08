@@ -98,7 +98,7 @@ const QUOTATION_KEY = "quotations/QUO-261201-963-01/3/sales/bao-gia.pdf";
 
 test("assertSafeObjectKey accepts quotation-style path", () => {
   assert.equal(assertSafeObjectKey(QUOTATION_KEY), true);
-  assert.equal(assertSafeObjectKey("quotations/QUO-261201-963-02/12/executor_intake/line item (2).pdf"), true);
+  assert.equal(assertSafeObjectKey("quotations/QUO-261201-963-02/12/executor_consolidation/line item (2).pdf"), true);
 });
 
 test("assertSafeObjectKey rejects traversal and bad separators", () => {

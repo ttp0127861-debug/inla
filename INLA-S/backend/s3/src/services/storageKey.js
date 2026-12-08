@@ -3,7 +3,7 @@
  * Chỉ có miền quotation; key khác định dạng thì không kiểm được báo giá cha → 400.
  */
 const QUOTATION_KEY_RE =
-  /^quotations\/(QUO-\d{6}-\d{3}-\d{2,3})\/([1-9]\d*)\/(sales|qa|rnd|executor_intake|executor_consolidation)\/([^/]+)$/;
+  /^quotations\/(QUO-\d{6}-\d{3}-\d{2,3})\/([1-9]\d*)\/(sales|qa|rnd|executor_consolidation)\/([^/]+)$/;
 
 function validationError(message) {
   const error = new Error(message);
@@ -23,7 +23,7 @@ function parseQuotationKey(objectKey) {
 
 /**
  * Section có tệp: SALES (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`, QUO-08).
- * Section khác (`qa`, `executor_intake`) vẫn là key hợp lệ nhưng bị chặn ở presign.
+ * Section `qa` (tệp cũ) vẫn là key hợp lệ nhưng bị chặn ở presign. `executor_intake` đã bỏ (`060`): key sai → 400.
  */
 const FILE_SECTIONS = new Set(["sales", "rnd", "executor_consolidation"]);
 

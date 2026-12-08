@@ -20,8 +20,8 @@ info:
 
     **Key format:** `objectKey` must be exactly
     `quotations/{quotationCode}/{lineNumber}/{section}/{fileName}` — `quotationCode` `QUO-YYMMDD-XXX-NNN`,
-    `lineNumber` ≥ 1, `section` one of `sales`, `qa`, `rnd`, `executor_intake`,
-    `executor_consolidation` (`accounting` removed with migration `055`); otherwise **400**.
+    `lineNumber` ≥ 1, `section` one of `sales`, `qa`, `rnd`,
+    `executor_consolidation` (`accounting` removed with migration `055`, `executor_intake` with `060`); otherwise **400**.
 
     **Parent scope check:** before signing, this Lambda asks the quotation Lambda (synchronous Lambda
     invoke, not HTTP) whether the caller may perform `action` on that quotation's file. This Lambda does
@@ -35,8 +35,8 @@ info:
     - `put` / `delete` section `executor_consolidation` (QUO-08): only EXECUTOR while the quotation is in
       `executor_consolidation`; any other caller who can read the quotation → **403** `FORBIDDEN`.
 
-    **Only `sales`, `rnd` and `executor_consolidation` hold files** (only SALES, R&D and EXECUTOR upload). Other
-    sections (`qa`, `executor_intake`): `get` → **404** `NOT_FOUND`, `put` / `delete` → **403** `FORBIDDEN`, for every role,
+    **Only `sales`, `rnd` and `executor_consolidation` hold files** (only SALES, R&D and EXECUTOR upload). Section
+    `qa` (old objects only): `get` → **404** `NOT_FOUND`, `put` / `delete` → **403** `FORBIDDEN`, for every role,
     before the quotation check. Old objects stay in the bucket.
 servers:
   - url: https://{apiHost}

@@ -117,7 +117,7 @@ test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không p
 test("chỉ sales/rnd/executor_consolidation có tệp: section khác get → 404 (allowed false), put/delete → forbidden (403), mọi role", async () => {
   for (const status of ["qa_rnd_review", "executor_consolidation", "approved"]) {
     quotationRow.workflow_status = status;
-    for (const section of ["qa", "executor_intake"]) {
+    for (const section of ["qa"]) {
       for (const role of ["SALES", "QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
         assert.deepEqual(await storageAccessDecision(input("get", role, { section })), { allowed: false }, `${role} get ${section}`);
         for (const op of ["put", "delete"]) {
@@ -130,8 +130,9 @@ test("chỉ sales/rnd/executor_consolidation có tệp: section khác get → 40
       }
     }
   }
-  // Section `accounting` bị bỏ (migration 055): không còn là key hợp lệ.
+  // Section `accounting` (055) và `executor_intake` (060) đã bỏ: không còn là key hợp lệ.
   assert.equal(await checkStorageAccess(input("get", "ACCOUNTING", { section: "accounting" })), false);
+  assert.equal(parseInput(input("get", "EXECUTOR", { section: "executor_intake" })), null);
 });
 
 test("get sales/rnd/executor_consolidation: mọi role đọc được báo giá đều tải được", async () => {

@@ -3,7 +3,6 @@ const {
   mapQuotation,
   mapCycle,
   mapSalesData,
-  mapExecutorIntake,
   mapExecutorConsolidation,
   mapTask,
   mapCustomerSnapshot,
@@ -13,14 +12,12 @@ const { loadLineItems } = require("./lineItems");
 const { quotationCode } = require("../lib/quotationKey");
 
 async function loadCyclePayloads(cycleId) {
-  const [sales, intake, consolidation] = await Promise.all([
+  const [sales, consolidation] = await Promise.all([
       query(`SELECT * FROM quotation_sales_data WHERE workflow_cycle_id = $1`, [cycleId]),
-      query(`SELECT * FROM quotation_executor_intake WHERE workflow_cycle_id = $1`, [cycleId]),
       query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [cycleId]),
     ]);
   return {
     salesData: mapSalesData(sales.rows[0]),
-    executorIntake: mapExecutorIntake(intake.rows[0]),
     executorConsolidation: mapExecutorConsolidation(consolidation.rows[0]),
   };
 }

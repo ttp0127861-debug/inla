@@ -14,7 +14,6 @@ const ATTACHMENT_SECTIONS = [
   "sales",
   "qa",
   "rnd",
-  "executor_intake",
   "executor_consolidation",
 ];
 const {

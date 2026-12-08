@@ -571,7 +571,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 3 for `executor_consolidation`, 5 for `sales`. Only SALES (section `sales`), R&D (section `rnd`) and EXECUTOR (section `executor_consolidation`) upload; section must match the caller role (403). Other sections (`qa`, `executor_intake`): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise). Section `executor_consolidation` (QUO-08): only EXECUTOR, only while the quotation is in `executor_consolidation` (409 otherwise). The same rules apply to deleting. */
+        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 3 for `executor_consolidation`, 5 for `sales`. Only SALES (section `sales`), R&D (section `rnd`) and EXECUTOR (section `executor_consolidation`) upload; section must match the caller role (403). Section `qa` (old rows only): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise). Section `executor_consolidation` (QUO-08): only EXECUTOR, only while the quotation is in `executor_consolidation` (409 otherwise). The same rules apply to deleting. */
         post: operations["confirmAttachment"];
         delete?: never;
         options?: never;
@@ -1511,7 +1511,6 @@ export interface components {
             currentCycle?: components["schemas"]["WorkflowCycle"] | null;
             salesData?: components["schemas"]["SalesData"];
             lineItems?: components["schemas"]["QuotationLineItem"][];
-            executorIntake?: Record<string, never>;
             executorConsolidation?: components["schemas"]["ExecutorConsolidationData"];
             /**
              * @description Snapshot khách + liên hệ chụp lúc Sales submit: `quotation_customer_snapshot` (`customer_snapshot_id`)
@@ -1894,12 +1893,12 @@ export interface components {
             anilox?: string | null;
         };
         /**
-         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. Only `sales`, `rnd` and
-         *     `executor_consolidation` hold files; `qa`, `executor_intake` stay in the enum for old rows only: confirm, delete and
-         *     presign put/delete → 403, presign get → 404, for every role.
+         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS` (`executor_intake` dropped in `060`).
+         *     Only `sales`, `rnd` and `executor_consolidation` hold files; `qa` stays in the enum for old rows only: confirm,
+         *     delete and presign put/delete → 403, presign get → 404, for every role.
          * @enum {string}
          */
-        AttachmentSection: "sales" | "qa" | "rnd" | "executor_intake" | "executor_consolidation";
+        AttachmentSection: "sales" | "qa" | "rnd" | "executor_consolidation";
         ConfirmAttachmentRequest: {
             /** @description Must exist on the quotation's current cycle (`quotation_line_items.line_number`). */
             lineNumber: number;

@@ -94,7 +94,6 @@ test("tạo nháp: đúng thứ tự câu lệnh, cùng một code, không ghi a
     idx(/INSERT INTO workflow_cycles/),
     idx(/UPDATE quotations SET current_cycle_id/),
     idx(/INSERT INTO quotation_sales_data/),
-    idx(/INSERT INTO quotation_executor_intake/),
     idx(/INSERT INTO quotation_executor_consolidation/),
     idx(/INSERT INTO quotation_line_items \(/, (c) => c.params[1] === 1),
     idx(/INSERT INTO quotation_line_items_sales/, (c) => c.params[1] === 1),
@@ -106,7 +105,7 @@ test("tạo nháp: đúng thứ tự câu lệnh, cùng một code, không ghi a
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 
   for (const c of sqls) {
-    assert.doesNotMatch(c.text, /quotation_accounting_data|quotation_workflow_events|quotation_development_minutes/);
+    assert.doesNotMatch(c.text, /quotation_accounting_data|quotation_workflow_events|quotation_development_minutes|quotation_executor_intake/);
     assert.equal(c.params[0], CODE);
   }
 });

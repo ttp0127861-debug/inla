@@ -2432,8 +2432,8 @@ function QuoteConsolidationPageBody() {
   );
 }
 
-// Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section khác (`qa`,
-// `executor_intake`) không tải lên, không hiển thị: presign get trả 404, put/delete trả 403 (dữ liệu cũ vẫn giữ).
+// Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section `qa` (tệp cũ) không tải
+// lên, không hiển thị: presign get trả 404, put/delete trả 403 (dữ liệu cũ vẫn giữ).
 type UploadSection = "rnd" | "sales" | "executor_consolidation";
 const FILE_SECTIONS: readonly string[] = ["sales", "rnd", "executor_consolidation"];
 

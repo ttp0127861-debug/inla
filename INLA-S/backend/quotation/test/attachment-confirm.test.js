@@ -97,9 +97,9 @@ test("rnd: xóa file R&D — role khác R&D → 403, R&D ngoài qa_rnd_review �
   assert.equal(closed.statusCode, 409);
 });
 
-test("chỉ sales/rnd/executor_consolidation có tệp: confirm section qa / executor_intake → 403 với mọi role", async () => {
+test("chỉ sales/rnd/executor_consolidation có tệp: confirm section qa → 403 với mọi role", async () => {
   liveCount = 0;
-  for (const section of ["qa", "executor_intake"]) {
+  for (const section of ["qa"]) {
     const b = { ...body, storageKey: `quotations/QUO-1/1/${section}/a.png`, section };
     for (const role of ["EXECUTOR", "QA", "SALES", "R&D", "ADMIN", "DIRECTOR", "ACCOUNTING"]) {
       const r = await confirmUpload(rndEvent(role), rndRow("executor_consolidation"), b);
@@ -108,9 +108,9 @@ test("chỉ sales/rnd/executor_consolidation có tệp: confirm section qa / exe
   }
 });
 
-test("xóa tệp section qa / executor_intake → 403; tệp sales chỉ SALES khi còn nháp", async () => {
+test("xóa tệp section qa → 403; tệp sales chỉ SALES khi còn nháp", async () => {
   const { softDeleteAttachment } = require("../src/services/attachments");
-  for (const section of ["qa", "executor_intake"]) {
+  for (const section of ["qa"]) {
     const r = await softDeleteAttachment(rndEvent("EXECUTOR"), rndRow("executor_consolidation"), `1:${section}:a.png`);
     assert.equal(r.statusCode, 403, section);
   }
@@ -152,4 +152,10 @@ test("executor_consolidation: xóa — role khác EXECUTOR → 403, EXECUTOR ngo
   }
   const early = await softDeleteAttachment(rndEvent("EXECUTOR"), rndRow("qa_rnd_review"), id);
   assert.equal(early.statusCode, 409);
+});
+
+test("section executor_intake đã bỏ (060): confirm → 400 (validation), không còn là section hợp lệ", () => {
+  const { parseConfirmAttachment } = require("../src/services/validation");
+  assert.throws(() => parseConfirmAttachment({ ...body, section: "executor_intake", storageKey: "quotations/QUO-1/1/executor_intake/a.png" }));
+  assert.equal(parseConfirmAttachment(exBody).section, "executor_consolidation");
 });
