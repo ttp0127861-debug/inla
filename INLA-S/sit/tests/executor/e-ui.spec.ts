@@ -95,7 +95,7 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       const complete = page.getByTestId("executor-complete");
       await expect(save, "chưa sửa → tắt").toBeDisabled();
       await expect(complete, "chưa có giá → Hoàn thành tắt").toBeDisabled();
-      await expect(page.getByTestId("executor-complete-hint")).toContainText("Chưa hoàn thành được");
+      await expect(page.getByText("Chưa hoàn thành được"), "không còn danh sách lỗi dưới form").toHaveCount(0);
 
       await page.getByTestId("executor-line-remark-1").fill("E2 ghi chú");
       await expect(save).toBeEnabled();
@@ -142,7 +142,6 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       await expect(page.getByTestId("executor-rejected-badge-2")).toHaveText("Đã từ chối");
       await expect(page.getByTestId("executor-rejection-reason-2")).toBeVisible();
       await expect(complete, "từ chối thiếu lý do → tắt").toBeDisabled();
-      await expect(page.getByTestId("executor-complete-hint")).toContainText("Dòng 2");
 
       // Bỏ từ chối rồi từ chối lại: giá bị xóa khi từ chối, lý do bị xóa khi bỏ từ chối.
       await page.getByTestId("executor-rejection-reason-2").fill("tạm");

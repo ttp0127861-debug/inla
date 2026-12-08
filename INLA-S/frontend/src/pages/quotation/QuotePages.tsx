@@ -2432,11 +2432,6 @@ function QuoteConsolidationPageBody() {
           testId="executor-consolidation-note"
         />
       </div>
-      {canComplete && completeErrors.length > 0 ? (
-        <p className="mt-4 whitespace-pre-line text-sm text-[var(--color-text-muted)]" data-testid="executor-complete-hint">
-          {`Chưa hoàn thành được:\n${completeErrors.join("\n")}`}
-        </p>
-      ) : null}
       <RoleActionBar
         onSave={() => void save()}
         onComplete={() => void complete()}

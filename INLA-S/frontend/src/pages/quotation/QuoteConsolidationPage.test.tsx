@@ -249,7 +249,10 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     renderPage();
     expect(completeButton()).not.toBeNull();
     expect(completeButton()!.disabled).toBe(true);
-    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 2 — Nhập đơn giá");
+    expect(completeButton()!.disabled).toBe(true);
+    // Không còn danh sách «Chưa hoàn thành được» dưới form.
+    expect(screen.queryByTestId("executor-complete-hint")).toBeNull();
+    expect(screen.queryByText(/Chưa hoàn thành được/)).toBeNull();
   });
 
   it("đơn giá 0 không hợp lệ khi Hoàn thành", async () => {
@@ -257,7 +260,10 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     await openLine(2);
     fireEvent.change(input("executor-unit-price-2"), { target: { value: "0" } });
     expect(completeButton()!.disabled).toBe(true);
-    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 2 — Đơn giá phải lớn hơn 0");
+    expect(completeButton()!.disabled).toBe(true);
+    // Không còn danh sách «Chưa hoàn thành được» dưới form.
+    expect(screen.queryByTestId("executor-complete-hint")).toBeNull();
+    expect(screen.queryByText(/Chưa hoàn thành được/)).toBeNull();
   });
 
   it("Từ chối SKU cần lý do; có lý do thì Hoàn thành bật, lưu thay đổi rồi hoàn thành", async () => {
@@ -266,7 +272,10 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     fireEvent.click(screen.getByTestId("executor-reject-2"));
     expect(screen.getByTestId("executor-rejected-badge-2")).toBeInTheDocument();
     expect(completeButton()!.disabled).toBe(true);
-    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 2 — Nhập lý do từ chối");
+    expect(completeButton()!.disabled).toBe(true);
+    // Không còn danh sách «Chưa hoàn thành được» dưới form.
+    expect(screen.queryByTestId("executor-complete-hint")).toBeNull();
+    expect(screen.queryByText(/Chưa hoàn thành được/)).toBeNull();
     fireEvent.change(input("executor-rejection-reason-2"), { target: { value: "Không đủ máy\nsóng E" } });
     expect(completeButton()!.disabled).toBe(false);
     state.save.mockResolvedValue({
@@ -293,7 +302,10 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     await openLine(1);
     fireEvent.click(screen.getByTestId("executor-unreject-1"));
     expect(screen.queryByTestId("executor-rejection-reason-1")).toBeNull();
-    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Dòng 1 — Nhập đơn giá");
+    expect(completeButton()!.disabled).toBe(true);
+    // Không còn danh sách «Chưa hoàn thành được» dưới form.
+    expect(screen.queryByTestId("executor-complete-hint")).toBeNull();
+    expect(screen.queryByText(/Chưa hoàn thành được/)).toBeNull();
   });
 
   it("mọi SKU đã có giá: Hoàn thành bật ngay, không cần Lưu trước", async () => {
@@ -313,7 +325,10 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     renderPage();
     fireEvent.change(input("executor-vat-rate"), { target: { value: "101" } });
     expect(completeButton()!.disabled).toBe(true);
-    expect(screen.getByTestId("executor-complete-hint").textContent).toContain("Thuế VAT phải từ 0 đến 100");
+    expect(completeButton()!.disabled).toBe(true);
+    // Không còn danh sách «Chưa hoàn thành được» dưới form.
+    expect(screen.queryByTestId("executor-complete-hint")).toBeNull();
+    expect(screen.queryByText(/Chưa hoàn thành được/)).toBeNull();
   });
 
   it("task chưa in_progress: không có nút Hoàn thành", () => {
