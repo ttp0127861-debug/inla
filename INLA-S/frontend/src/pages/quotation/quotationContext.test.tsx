@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
 import { QuotationLayout } from "./QuotationLayout";
@@ -125,5 +125,40 @@ describe("QuotationLayout view guard", () => {
     expect(screen.getByText("Nội dung báo giá")).toBeInTheDocument();
     expect(getQuotation).toHaveBeenCalledWith("QUO-261201-963-01");
     expect(screen.queryByText("Không tìm thấy")).not.toBeInTheDocument();
+  });
+});
+
+describe("QuotationLayout tải chi tiết", () => {
+  afterEach(() => {
+    cleanup();
+    auth.user = null;
+    getQuotation.mockReset();
+  });
+
+  it("chuyển tab trong cùng báo giá không GET /quotations/{code} lại (mỗi tab một route, như App)", async () => {
+    auth.user = user(["DIRECTOR"]);
+    const detail = draftDetail("sales@example.com");
+    detail.quotation.workflowStatus = "approved";
+    getQuotation.mockResolvedValue(detail);
+    const tab = (label: string, to: string, body: string) => (
+      <QuotationLayout>
+        <Link to={to}>{label}</Link>
+        <p>{body}</p>
+      </QuotationLayout>
+    );
+    render(
+      <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01"]}>
+        <Routes>
+          <Route path="/quotations/:code" element={tab("Sang File", "/quotations/QUO-261201-963-01/files", "Tab Sales")} />
+          <Route path="/quotations/:code/files" element={tab("Về Sales", "/quotations/QUO-261201-963-01", "Tab File")} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Tab Sales")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Sang File"));
+    expect(await screen.findByText("Tab File")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Về Sales"));
+    expect(await screen.findByText("Tab Sales")).toBeInTheDocument();
+    expect(getQuotation).toHaveBeenCalledTimes(1);
   });
 });

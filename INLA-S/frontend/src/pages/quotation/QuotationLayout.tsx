@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { getQuotation, quotationsErrorMessage, type QuotationDetailResponse } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
@@ -54,6 +54,10 @@ export function QuotationLayout({ children, code: codeOverride }: { children: Re
     setDetail(next);
   }, [code]);
 
+  // Đọc `navigateApiError` mới nhất mà không tải lại: hàm này đổi theo URL (`useNavigate` của BrowserRouter), nên
+  // nếu nằm trong deps thì mỗi lần chuyển tab cùng báo giá lại GET `/quotations/{code}` thêm một lần.
+  const navigateLoadError = useEffectEvent((err: unknown) => navigateApiError(err));
+
   useEffect(() => {
     if (!code) return;
     let active = true;
@@ -66,7 +70,7 @@ export function QuotationLayout({ children, code: codeOverride }: { children: Re
       })
       .catch((err: unknown) => {
         if (!active) return;
-        if (navigateApiError(err)) return;
+        if (navigateLoadError(err)) return;
         setLoadError({ code, message: quotationsErrorMessage(err) });
         setDetail(null);
         setLoadedCode(code);
@@ -74,7 +78,7 @@ export function QuotationLayout({ children, code: codeOverride }: { children: Re
     return () => {
       active = false;
     };
-  }, [code, navigateApiError]);
+  }, [code]);
 
   if (!code) {
     return <Navigate to="/shared/not-found" replace />;
