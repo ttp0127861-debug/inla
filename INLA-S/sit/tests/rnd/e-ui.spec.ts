@@ -6,12 +6,14 @@ import { NetLog } from "../../lib/net.ts";
 import { RUN_TAG, toast } from "../../lib/app.ts";
 import type { Role } from "../../lib/accounts.ts";
 import {
-  asRole,
   createRndQuotation,
   fullRnd,
   listFiles,
+  confirmOnly,
+  prepared,
   readRnd,
   rndBody,
+  rolePage,
   RND_MAX_FILES,
   saveRndOk,
   TRAME_VALUES,
@@ -25,13 +27,55 @@ import type { RndLineItemInput } from "../../lib/api/index.ts";
  * Đếm request bằng `NetLog`, chờ response thay vì chờ thời gian.
  */
 const sit = useSitCustomer();
+
+/** Mỗi case một báo giá riêng (UI dễ ảnh hưởng nhau), dựng song song một lần trong `beforeAll` kèm dữ liệu tiền đề. */
+const SPECS = {
+  e1: { layers: [3] },
+  e2: { layers: [3, 5], rnd: true },
+  e3: { layers: [3] },
+  e4: { layers: [3, 5] },
+  e5: { layers: [3] },
+  e6: { layers: [3], rnd: true },
+  e7: { layers: [3, 5], rnd: true },
+  e8: { layers: [3], rnd: true },
+  e9: { layers: [3] },
+  e10: { layers: [3] },
+  e10b: { layers: [3] },
+  e11: { layers: [3], qa: true, rnd: true },
+  e12: { layers: [3], rnd: true },
+  e13: { layers: [3], rnd: true },
+} as const satisfies Record<string, { layers: readonly number[]; qa?: boolean; rnd?: boolean }>;
+type Key = keyof typeof SPECS;
+
+const data = prepared(async (browser, codes) => {
+  const rnd = await rolePage(browser, "rnd");
+  const keys = Object.keys(SPECS) as Key[];
+  const list = await Promise.all(
+    keys.map(async (key) => {
+      const spec: { layers: readonly number[]; qa?: boolean; rnd?: boolean } = SPECS[key];
+      const code = await createRndQuotation(browser, sit(), codes, `${RUN_TAG} RND-${key.toUpperCase()}`, spec.layers, { qa: spec.qa === true });
+      const count = spec.layers.length;
+      const tag = key === "e12" ? "E12" : key === "e13" ? "E13" : "R";
+      if (spec.rnd) await saveRndOk(rnd, code, rndBody(count, Array.from({ length: count }, (_, i) => fullRnd(i + 1, { tag }))));
+      return code;
+    }),
+  );
+  const at = Object.fromEntries(keys.map((k, i) => [k, list[i]])) as Record<Key, string>;
+  await Promise.all([
+    uploadRndOk(rnd, at.e12, 1, "e12.pdf"),
+    // E10b: đã có 8 tệp (chỉ confirm), UI chọn thêm 3 → toast, tải 2.
+    ...Array.from({ length: RND_MAX_FILES - 2 }, (_, i) => confirmOnly(rnd, at.e10b, 1, `e10b-${i + 1}.pdf`)),
+  ]);
+  return at;
+});
+const q = (key: Key) => data()[key];
 const PUT_RND = /\/quotations\/[^/]+\/rnd$/;
 const GET_RND = (n: number) => new RegExp(`/line-items/${n}/rnd$`);
 const COMPLETE = /\/tasks\/qa_rnd_review\/complete$/;
 
 async function openPage(page: Page, code: string): Promise<void> {
   await page.goto(`/quotations/${code}/qa`);
-  await expect(page.getByTestId("qa-line-1")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
 }
 
 /** Mở dòng `n` và «Phân tích R&D»; chờ dữ liệu R&D tải xong (hết `aria-busy`, không lỗi tải). */
@@ -40,7 +84,7 @@ async function openLine(page: Page, n: number): Promise<Locator> {
   const body = page.getByTestId(`rnd-line-body-${n}`);
   await expect(body).toBeVisible();
   await page.getByTestId(`rnd-analysis-toggle-${n}`).click();
-  await expect(body, `dòng ${n} tải xong`).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+  await expect(body, `dòng ${n} tải xong`).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
   await expect(page.getByTestId(`rnd-line-error-${n}`), `dòng ${n} không lỗi tải`).toHaveCount(0);
   await expect(page.getByTestId(`rnd-field-productionPlan-${n}`)).toBeVisible();
   return body;
@@ -75,8 +119,8 @@ async function fillRequired(page: Page, n: number, tag: string): Promise<void> {
 }
 
 test.describe("RND-E. Form R&D trên UI", () => {
-  test("RND-E1 R&D thấy đủ field theo SKU: chi phí, phương án, Sóng, P1–P7, Thành phẩm, pallet, khối tệp 0/10", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E1`, [3], { qa: false });
+  test("RND-E1 R&D thấy đủ field theo SKU: chi phí, phương án, Sóng, P1–P7, Thành phẩm, pallet, khối tệp 0/10", async ({ browser }) => {
+    const code = q("e1");
     const rnd = await pageAs(browser, "rnd");
     try {
       await openPage(rnd.page, code);
@@ -106,9 +150,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E2 dirty: sửa → Lưu bật, sửa về cũ → tắt; một PUT (dòng sửa true, dòng khác false, dòng chưa mở được GET); tải lại còn", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E2`, [3, 5], { qa: false });
-    await asRole(browser, "rnd", (page) => saveRndOk(page, code, rndBody(2, [fullRnd(1), fullRnd(2)])));
+  test("RND-E2 dirty: sửa → Lưu bật, sửa về cũ → tắt; một PUT (dòng sửa true, dòng khác false, dòng chưa mở được GET); tải lại còn", async ({ browser }) => {
+    const code = q("e2");
     const rnd = await pageAs(browser, "rnd");
     try {
       const net = new NetLog(rnd.page);
@@ -136,7 +179,7 @@ test.describe("RND-E. Form R&D trên UI", () => {
       expect((await readRnd(rnd.page, code, 2)).rndNote, "dòng 2 không đổi").toBe("R rndNote 2");
 
       await rnd.page.reload();
-      await expect(rnd.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 30_000 });
+      await expect(rnd.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
       await openLine(rnd.page, 1);
       await expect(f(rnd.page, "rndNote", 1)).toHaveValue("E2 ghi chú");
       await expect(save).toBeDisabled();
@@ -145,8 +188,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E3 điền mới qua UI (chi phí, pallet, bảng in, Sóng, Thành phẩm) → API khớp", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E3`, [3], { qa: false });
+  test("RND-E3 điền mới qua UI (chi phí, pallet, bảng in, Sóng, Thành phẩm) → API khớp", async ({ browser }) => {
+    const code = q("e3");
     const rnd = await pageAs(browser, "rnd");
     try {
       await openPage(rnd.page, code);
@@ -177,8 +220,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E4 dữ liệu sai (kể cả dòng chưa mở) → bấm Lưu hiện lỗi, 0 PUT, API không đổi", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E4`, [3, 5], { qa: false });
+  test("RND-E4 dữ liệu sai (kể cả dòng chưa mở) → bấm Lưu hiện lỗi, 0 PUT, API không đổi", async ({ browser }) => {
+    const code = q("e4");
     const rnd = await pageAs(browser, "rnd");
     try {
       const net = new NetLog(rnd.page);
@@ -200,8 +243,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E5 Trame chỉ 50…100; Anilox chỉ nhận số, tối đa 4", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E5`, [3], { qa: false });
+  test("RND-E5 Trame chỉ 50…100; Anilox chỉ nhận số, tối đa 4", async ({ browser }) => {
+    const code = q("e5");
     const rnd = await pageAs(browser, "rnd");
     try {
       await openPage(rnd.page, code);
@@ -217,9 +260,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E6 đang tải: shimmer từng field, không ô nhập, ⓘ Loại sóng tắt; tải xong mới gõ được", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E6`, [3], { qa: false });
-    await asRole(browser, "rnd", (page) => saveRndOk(page, code, rndBody(1, [fullRnd(1)])));
+  test("RND-E6 đang tải: shimmer từng field, không ô nhập, ⓘ Loại sóng tắt; tải xong mới gõ được", async ({ browser }) => {
+    const code = q("e6");
     const rnd = await pageAs(browser, "rnd");
     try {
       let release!: () => void;
@@ -244,7 +286,7 @@ test.describe("RND-E. Form R&D trên UI", () => {
       await expect(rnd.page.getByTestId("rnd-field-fluteKind-1-info"), "ⓘ chưa bấm được").toBeDisabled();
       await expect(rnd.page.getByTestId("rnd-attachments-1")).toHaveAttribute("aria-busy", "true");
       release();
-      await expect(body).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+      await expect(body).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
       await expect(f(rnd.page, "productionPlan", 1)).toHaveValue("R productionPlan 1");
       await expect(rnd.page.getByTestId("rnd-field-fluteKind-1-info")).toBeEnabled();
     } finally {
@@ -252,9 +294,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E7 lỗi tải dòng R&D → banner dòng + Thử lại; bấm Lưu báo «Không tải được…», 0 PUT", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E7`, [3, 5], { qa: false });
-    await asRole(browser, "rnd", (page) => saveRndOk(page, code, rndBody(2, [fullRnd(1), fullRnd(2)])));
+  test("RND-E7 lỗi tải dòng R&D → banner dòng + Thử lại; bấm Lưu báo «Không tải được…», 0 PUT", async ({ browser }) => {
+    const code = q("e7");
     const rnd = await pageAs(browser, "rnd");
     try {
       let fail = true;
@@ -286,9 +327,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E8 đóng rồi mở lại dòng đang sửa: giữ chữ đã gõ, không GET lại", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E8`, [3], { qa: false });
-    await asRole(browser, "rnd", (page) => saveRndOk(page, code, rndBody(1, [fullRnd(1)])));
+  test("RND-E8 đóng rồi mở lại dòng đang sửa: giữ chữ đã gõ, không GET lại", async ({ browser }) => {
+    const code = q("e8");
     const rnd = await pageAs(browser, "rnd");
     try {
       const net = new NetLog(rnd.page);
@@ -307,8 +347,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E9 ⓘ Loại sóng hiện sóng của Sales; ảnh pallet đổi theo số thùng/lớp và số lớp", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E9`, [3], { qa: false });
+  test("RND-E9 ⓘ Loại sóng hiện sóng của Sales; ảnh pallet đổi theo số thùng/lớp và số lớp", async ({ browser }) => {
+    const code = q("e9");
     const rnd = await pageAs(browser, "rnd");
     try {
       await openPage(rnd.page, code);
@@ -328,26 +368,37 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E10 tải lên và xóa tệp trong khối R&D; chọn quá 10 tệp → toast, không tải phần thừa", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E10`, [3], { qa: false });
+  test("RND-E10 tải lên và xóa tệp trong khối R&D → danh sách và API khớp", async ({ browser }) => {
+    const code = q("e10");
     const rnd = await pageAs(browser, "rnd");
     try {
       await openPage(rnd.page, code);
       await openLine(rnd.page, 1);
       const block = rnd.page.getByTestId("rnd-attachments-1");
       await block.locator('input[type="file"]').setInputFiles([makeFile("e10-a.pdf"), makeFile("e10-b.png")]);
-      await expect(rnd.page.getByTestId("rnd-file-1")).toHaveCount(2, { timeout: 60_000 });
+      await expect(rnd.page.getByTestId("rnd-file-1")).toHaveCount(2);
       await expect(block).toContainText(`(2/${RND_MAX_FILES})`);
       expect((await listFiles(rnd.page, code, 1)).map((x) => x.fileName).sort()).toEqual(["e10-a.pdf", "e10-b.png"]);
 
       await rnd.page.getByTestId("rnd-file-1").filter({ hasText: "e10-a.pdf" }).getByTestId("rnd-file-delete-1").click();
       await expect(rnd.page.getByTestId("rnd-file-1")).toHaveCount(1);
       expect((await listFiles(rnd.page, code, 1)).map((x) => x.fileName)).toEqual(["e10-b.png"]);
+    } finally {
+      await rnd.close();
+    }
+  });
 
-      const many = Array.from({ length: RND_MAX_FILES }, (_, i) => makeFile(`e10-many-${i + 1}.pdf`));
-      await block.locator('input[type="file"]').setInputFiles(many);
+  test("RND-E10b đã có 8 tệp, chọn thêm 3 → toast giới hạn 10, chỉ tải 2, khung báo đã đủ", async ({ browser }) => {
+    const code = q("e10b");
+    const rnd = await pageAs(browser, "rnd");
+    try {
+      await openPage(rnd.page, code);
+      await openLine(rnd.page, 1);
+      const block = rnd.page.getByTestId("rnd-attachments-1");
+      await expect(block).toContainText(`(${RND_MAX_FILES - 2}/${RND_MAX_FILES})`);
+      await block.locator('input[type="file"]').setInputFiles([1, 2, 3].map((i) => makeFile(`e10b-new-${i}.pdf`)));
       await expect(toast(rnd.page, `Chỉ được upload tối đa ${RND_MAX_FILES} files!`)).toBeVisible();
-      await expect(rnd.page.getByTestId("rnd-file-1")).toHaveCount(RND_MAX_FILES, { timeout: 120_000 });
+      await expect(rnd.page.getByTestId("rnd-file-1")).toHaveCount(RND_MAX_FILES);
       await expect(block).toContainText(`Đã đủ ${RND_MAX_FILES} files`);
       expect(await listFiles(rnd.page, code, 1)).toHaveLength(RND_MAX_FILES);
     } finally {
@@ -355,10 +406,10 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E11 Hoàn thành trên UI: thiếu tệp → banner lỗi; form dirty → PUT rồi complete; đủ → chỉ xem", async ({ browser, tracked }) => {
-    test.setTimeout(180_000);
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E11`, [3]);
-    await asRole(browser, "rnd", (page) => saveRndOk(page, code, rndBody(1, [fullRnd(1)])));
+  test("RND-E11 Hoàn thành trên UI: thiếu tệp → banner lỗi; form dirty → PUT rồi complete; đủ → chỉ xem", async ({ browser }) => {
+    // Hai lần complete qua UI và tải lại trang: cho 30 giây.
+    test.setTimeout(30_000);
+    const code = q("e11");
     const rnd = await pageAs(browser, "rnd");
     try {
       const net = new NetLog(rnd.page);
@@ -383,7 +434,7 @@ test.describe("RND-E. Form R&D trên UI", () => {
       expect(await workflowStatusOf(rnd.page, code)).toBe("executor_consolidation");
 
       await rnd.page.reload();
-      await expect(rnd.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 30_000 });
+      await expect(rnd.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
       await openLine(rnd.page, 1);
       await expect(rnd.page.getByTestId("rnd-line-body-1").locator("input, select, textarea"), "chỉ xem").toHaveCount(0);
       await expect(rnd.page.getByTestId("rnd-complete")).toHaveCount(0);
@@ -394,34 +445,28 @@ test.describe("RND-E. Form R&D trên UI", () => {
   });
 
   const VIEWERS: Role[] = ["qa", "sales", "admin", "director", "executor", "accounting"];
-  test("RND-E12 @role role khác R&D chỉ xem form R&D: không ô nhập R&D, không tải tệp, không Hoàn thành", async ({ browser, tracked }) => {
-    test.setTimeout(240_000);
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E12`, [3], { qa: false });
-    await asRole(browser, "rnd", async (page) => {
-      await saveRndOk(page, code, rndBody(1, [fullRnd(1, { tag: "E12" })]));
-      await uploadRndOk(page, code, 1, "e12.pdf");
-    });
-    for (const role of VIEWERS) {
+  for (const role of VIEWERS) {
+    test(`RND-E12 @role ${role} chỉ xem form R&D: không ô nhập R&D, không tải / xóa tệp, không Lưu R&D, không Hoàn thành`, async ({ browser }) => {
+      const code = q("e12");
       const as = await pageAs(browser, role);
       try {
         await openPage(as.page, code);
         const body = await openLine(as.page, 1);
-        await expect.soft(body.locator("input:not([type=file]), select, textarea"), `${role}: không ô nhập R&D`).toHaveCount(0);
-        await expect.soft(f(as.page, "productionPlan", 1), `${role}: thấy giá trị`).toContainText("E12 productionPlan 1");
-        await expect.soft(as.page.getByTestId("rnd-file-1"), `${role}: thấy tệp`).toContainText("e12.pdf");
-        await expect.soft(as.page.getByTestId("rnd-file-delete-1"), `${role}: không xóa`).toHaveCount(0);
-        await expect.soft(as.page.getByTestId("rnd-attachments-1").locator('input[type="file"]'), `${role}: không tải`).toBeDisabled();
-        await expect.soft(as.page.getByTestId("rnd-complete"), `${role}: không Hoàn thành`).toHaveCount(0);
-        await expect.soft(as.page.getByTestId("rnd-save"), `${role}: không Lưu R&D`).toHaveCount(0);
+        await expect.soft(body.locator("input:not([type=file]), select, textarea"), "không ô nhập R&D").toHaveCount(0);
+        await expect.soft(f(as.page, "productionPlan", 1), "thấy giá trị").toContainText("E12 productionPlan 1");
+        await expect.soft(as.page.getByTestId("rnd-file-1"), "thấy tệp").toContainText("e12.pdf");
+        await expect.soft(as.page.getByTestId("rnd-file-delete-1"), "không xóa").toHaveCount(0);
+        await expect.soft(as.page.getByTestId("rnd-attachments-1").locator('input[type="file"]'), "không tải").toBeDisabled();
+        await expect.soft(as.page.getByTestId("rnd-complete"), "không Hoàn thành").toHaveCount(0);
+        await expect.soft(as.page.getByTestId("rnd-save"), "không Lưu R&D").toHaveCount(0);
       } finally {
         await as.close();
       }
-    }
-  });
+    });
+  }
 
-  test("RND-E13 In form R&D của một dòng: mở đủ mục, có tiêu đề in", async ({ browser, tracked }) => {
-    const code = await createRndQuotation(browser, sit(), tracked, `${RUN_TAG} RND-E13`, [3], { qa: false });
-    await asRole(browser, "rnd", (page) => saveRndOk(page, code, rndBody(1, [fullRnd(1, { tag: "E13" })])));
+  test("RND-E13 In form R&D của một dòng: mở đủ mục, có tiêu đề in", async ({ browser }) => {
+    const code = q("e13");
     const rnd = await pageAs(browser, "rnd");
     try {
       // window.print() chặn trình duyệt: thay bằng no-op, ghi lại lúc gọi và trạng thái trang khi đó.

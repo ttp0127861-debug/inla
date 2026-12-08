@@ -1,27 +1,18 @@
-import { test, expect, useSitCustomer, cleanupAfterAll } from "../../lib/sale-submit.ts";
+import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
 import { RUN_TAG } from "../../lib/app.ts";
-import { asRole, createRndQuotation, fullPlates, fullRnd, keepRnd, putRnd, readAllRnd, saveRndOk } from "../../lib/rnd.ts";
-import type { QuotationLineItemRnd } from "../../lib/api/index.ts";
+import { asRole, createRndQuotation, fullPlates, fullRnd, keepRnd, prepared, putRnd, readAllRnd, saveRndOk } from "../../lib/rnd.ts";
 
 /**
  * RND-C. Validation của `PUT /quotations/{code}/rnd` (luật `rndLineRules.js` + kiểu trong `qaRndLinePayload.js` + tập
  * dòng): mỗi case → 400 VALIDATION_ERROR và dữ liệu R&D của mọi dòng không đổi. Một báo giá 2 dòng dùng chung cho
- * cả file (không case nào ghi được), đã lưu hợp lệ trước.
+ * cả file (không case nào ghi được), dựng và lưu hợp lệ trong `beforeAll`.
  */
-test.describe.configure({ mode: "serial" });
 const sit = useSitCustomer();
-const shared: string[] = [];
-cleanupAfterAll(shared);
-
-let code = "";
-let stored: QuotationLineItemRnd[] = [];
-
-test.beforeAll(async ({ browser }) => {
-  test.setTimeout(120_000);
-  code = await createRndQuotation(browser, sit(), shared, `${RUN_TAG} RND-C`, [3, 5], { qa: false });
-  await asRole(browser, "rnd", async (page) => {
+const data = prepared(async (browser, codes) => {
+  const code = await createRndQuotation(browser, sit(), codes, `${RUN_TAG} RND-C`, [3, 5], { qa: false });
+  return asRole(browser, "rnd", async (page) => {
     await saveRndOk(page, code, { lineItems: [fullRnd(1), fullRnd(2)] });
-    stored = await readAllRnd(page, code, 2);
+    return { code, stored: await readAllRnd(page, code, 2) };
   });
 });
 
@@ -91,6 +82,7 @@ test.describe("RND-C. Validation → 400, không ghi", () => {
   for (const [index, [label, body]] of CASES.entries()) {
     test(`RND-C${index + 1} ${label}`, async ({ browser }) => {
       await asRole(browser, "rnd", async (page) => {
+        const { code, stored } = data();
         const res = await putRnd(page, code, body);
         expect(res.status, JSON.stringify(res.json)).toBe(400);
         expect((res.json as { error?: { code?: string } }).error?.code).toBe("VALIDATION_ERROR");
@@ -101,7 +93,7 @@ test.describe("RND-C. Validation → 400, không ghi", () => {
 
   test("RND-C-msg luật R&D trả message tiếng Việt theo dòng", async ({ browser }) => {
     await asRole(browser, "rnd", async (page) => {
-      const msg = async (body: unknown) => ((await putRnd(page, code, body)).json as { error?: { message?: string } }).error?.message ?? "";
+      const msg = async (body: unknown) => ((await putRnd(page, data().code, body)).json as { error?: { message?: string } }).error?.message ?? "";
       expect.soft(await msg(line1({ printingPlateCost: null }))).toBe("Dòng 1 — Nhập Chi phí bản in (số ≥ 0)");
       expect.soft(await msg(line1({ dieCost: null }))).toBe("Dòng 1 — Nhập Chi phí khuôn bế (số ≥ 0)");
       expect.soft(await msg(line1({ productionPlan: "" }))).toBe("Dòng 1 — Nhập Phương án sản xuất");

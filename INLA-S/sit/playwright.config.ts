@@ -35,9 +35,16 @@ export default defineConfig({
     { name: "sale-submit", testDir: "tests/sale-submit", timeout: 120_000, use: browser },
     // QA lưu tiêu chuẩn kỹ thuật (QUO-06): mỗi case dựng báo giá đã gửi (qa_rnd_review) qua API và ADMIN cancel khi dọn.
     { name: "qa", testDir: "tests/qa", timeout: 120_000, use: browser },
-    // R&D (QUO-07): mỗi case dựng báo giá qa_rnd_review (QA hợp lệ sẵn) qua API; case cần trạng thái sau đó đi tiếp luồng
-    // thật (R&D, EXECUTOR, DIRECTOR) nên cho 3 phút. ADMIN cancel khi dọn.
-    { name: "rnd", testDir: "tests/rnd", timeout: 180_000, use: browser },
+    // R&D (QUO-07): dữ liệu (báo giá qa_rnd_review, trạng thái sau đó qua luồng thật) dựng một lần mỗi file trong beforeAll,
+    // song song, timeout riêng; mỗi case chỉ còn phần kiểm nên tối đa 20 giây. ADMIN cancel khi dọn.
+    // Case `@slow` (báo giá 200 dòng) chỉ chạy khi đặt SIT_SLOW=1.
+    {
+      name: "rnd",
+      testDir: "tests/rnd",
+      timeout: 20_000,
+      grepInvert: process.env.SIT_SLOW ? undefined : /@slow/,
+      use: browser,
+    },
     // Mỗi test chụp mọi màn của một role ở một cỡ màn hình nên cho 5 phút.
     { name: "ux", testDir: "tests/ux", timeout: 300_000, use: browser },
   ],

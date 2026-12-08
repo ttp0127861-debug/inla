@@ -200,17 +200,24 @@ R&D lưu mọi dòng bằng một `PUT /quotations/{code}/rnd` (`RndSaveRequest`
 
 **Điều kiện chạy**
 - Dùng khách SIT «SIT sale-submit» như bộ sale-submit (`useSitCustomer`).
-- **Dữ liệu:** mỗi case nhóm A, B, D, E dựng một báo giá đã gửi qua API, mặc định QA đã lưu dữ liệu hợp lệ (Hoàn thành cần). Case cần trạng thái sau đó (`executor_consolidation`, `director_review`, `approved`, `rejected`) đi tiếp luồng thật: R&D Hoàn thành, EXECUTOR nhập giá + tệp tổng hợp + Hoàn thành, DIRECTOR quyết định. Nhóm C dùng chung một báo giá 2 dòng và chạy tuần tự. RND-B11 tạo một báo giá 200 dòng. Cuối case ADMIN `cancel`: mỗi lần chạy để lại khoảng 60 báo giá và tốn chừng ấy mã trong quota 999.
+- **Dữ liệu dựng một lần mỗi file** (`prepared` trong `lib/rnd.ts`: `beforeAll`, chạy song song, timeout riêng 10 phút), mỗi case chỉ còn phần kiểm:
+  - RND-A: 7 báo giá 1 dòng, mỗi trạng thái một báo giá, đi luồng thật (R&D Hoàn thành, EXECUTOR nhập giá + tệp tổng hợp + Hoàn thành, DIRECTOR quyết định, ADMIN cancel). Ma trận quyền, 401/404 và case chỉ đọc dùng chung.
+  - RND-B: một báo giá 3 dòng dùng chung; mỗi case tự ghi rồi tự đọc lại.
+  - RND-C: một báo giá 2 dòng đã lưu hợp lệ; mọi case bị chặn nên không đổi dữ liệu.
+  - RND-D: một báo giá 7 dòng cho các case tệp (mỗi case dòng riêng), một nháp, và mỗi case Hoàn thành một báo giá có sẵn điều kiện tiền đề (QA, R&D, tệp).
+  - RND-E: mỗi case UI một báo giá riêng, dựng song song cùng lúc.
+- Gọi API bằng phiên dùng lại theo role (`rolePage`/`asRole`/`eachRole`: mỗi role một context mở sẵn), không mở context cho từng lần gọi. Case UI vẫn mở page riêng.
+- Mỗi lần chạy để lại khoảng 32 báo giá (ADMIN cancel khi dọn) và tốn chừng ấy mã trong quota 999. Case fail làm worker khởi động lại nên `beforeAll` của file đó dựng lại dữ liệu.
 - Case đếm giới hạn tệp và luật loại / dung lượng chỉ gọi confirm (`confirmOnly`), không tải tệp thật; case luồng chính tải thật lên S3.
 - **Chọn ô trên form R&D:** theo `data-testid` `rnd-…`. Trước khi gõ, test chờ dòng tải xong (`aria-busy` của `rnd-line-body-{n}` hết) và không có lỗi tải `rnd-line-error-{n}`.
-- Mỗi case tối đa 3 phút (RND-B11 10 phút).
+- Mỗi case tối đa **20 giây** (RND-E11 30 giây: hai lần Hoàn thành qua UI và tải lại trang). Case `@slow` (RND-B11, báo giá 200 dòng) không chạy mặc định; chạy bằng `SIT_SLOW=1 npx playwright test --project rnd --grep @slow`.
 
 | Nhóm | Nội dung |
 |---|---|
-| RND-A | Quyền và trạng thái: ma trận 7 role × 7 trạng thái cho `PUT /rnd` (`@role`); không token → 401; đọc `GET …/rnd` theo role (nháp chỉ Sales chủ), dòng lạ 404, `lineNumber` sai 400; QA và R&D không ghi đè nhau; route cũ (`PUT …/line-items/{n}/rnd`, `development-minutes`) → 404; presign / confirm / xóa tệp `rnd` chỉ R&D (ADMIN 403), sau Hoàn thành 403/409; Hoàn thành: role khác 403, lần hai 409, nháp 404 |
-| RND-B | Dữ liệu: đủ field + 7 bảng in, audit chỉ dòng đổi và đúng người R&D, ghi đè toàn bộ, `includesRndDetail` false/vắng, response = dữ liệu đã lưu, chi phí 0 / thập phân / chuỗi số, nhiều SKU không lẫn, biên pallet / Trame / Anilox, chữ (khoảng trắng, tiếng Việt, xuống dòng, 5000 ký tự), bảng in thiếu / lộn thứ tự, 200 dòng, EXECUTOR / DIRECTOR / ACCOUNTING đọc được sau Hoàn thành, 400 không ghi gì |
+| RND-A | Quyền và trạng thái: ma trận 7 role × 7 trạng thái cho `PUT /rnd` (`@role`); không token → 401; đọc `GET …/rnd` theo role (nháp chỉ Sales chủ), dòng lạ 404, `lineNumber` sai 400; QA và R&D không ghi đè nhau; route cũ (`PUT …/line-items/{n}/rnd`, `development-minutes`) → 404; presign / confirm / xóa tệp `rnd` chỉ R&D (ADMIN 403), sau Hoàn thành 403/409; Hoàn thành: role khác 403, lần hai 409, nháp 404; EXECUTOR / DIRECTOR / ACCOUNTING đọc được dữ liệu và tệp R&D sau Hoàn thành |
+| RND-B | Dữ liệu: đủ field + 7 bảng in, audit chỉ dòng đổi và đúng người R&D, ghi đè toàn bộ, `includesRndDetail` false/vắng, response = dữ liệu đã lưu, chi phí 0 / thập phân / chuỗi số, nhiều SKU không lẫn, biên pallet / Trame / Anilox, chữ (khoảng trắng, tiếng Việt, xuống dòng, 5000 ký tự), bảng in thiếu / lộn thứ tự, 200 dòng (`@slow`), 400 không ghi gì |
 | RND-C | Validation: khoảng 50 body sai → 400 và không ghi (chi phí, phương án SX, NUL, pallet, Anilox, Trame, bảng in, tập dòng, `includesRndDetail`, atomic), kèm message tiếng Việt theo dòng |
 | RND-D | Tệp: tải thật và tải về, tối đa 10 mỗi SKU (tệp 11 → 409, tính riêng từng SKU), phân vùng khác 5, loại / dung lượng tệp, xóa và tải lại cùng tên. Hoàn thành: đủ điều kiện → `executor_consolidation` + sự kiện + hộp việc + QA/R&D 409; thiếu tệp (gộp nhiều dòng), tệp đã xóa không tính, QA sai, R&D sai, thứ tự kiểm QA → R&D → tệp |
-| RND-E | Form R&D trên UI: đủ field theo SKU, dirty và một PUT, điền mới qua UI, lỗi trước khi lưu (kể cả dòng chưa mở), Trame / Anilox, đang tải (shimmer, ⓘ tắt), lỗi tải + Thử lại, đóng/mở giữ chữ, ⓘ Loại sóng, ảnh pallet, tải / xóa tệp và toast quá 10 tệp, Hoàn thành trên UI (lưu trước rồi complete), role khác chỉ xem, In form R&D |
+| RND-E | Form R&D trên UI: đủ field theo SKU, dirty và một PUT, điền mới qua UI, lỗi trước khi lưu (kể cả dòng chưa mở), Trame / Anilox, đang tải (shimmer, ⓘ tắt), lỗi tải + Thử lại, đóng/mở giữ chữ, ⓘ Loại sóng, ảnh pallet, tải / xóa tệp, toast quá 10 tệp (đã có 8, chọn 3), Hoàn thành trên UI (lưu trước rồi complete), role khác chỉ xem, In form R&D |
 
 Ngoài bộ này: snapshot `quotation_cycle_attachments` (không có API đọc), tệp của chu kỳ trước khi gửi lại, chi phí R&D ở bảng giá Executor (làm trong SIT executor). Tab Files chưa kiểm vì backend chưa có `GET /quotations/{code}/attachments`.

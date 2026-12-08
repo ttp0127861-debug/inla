@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { apiCall, ATTACHMENTS_BUCKET, pageAs } from "./fixtures.ts";
-import { createDraftFor, expect, type SitCustomer } from "./sale-submit.ts";
+import { cleanupAfterAll, createDraftFor, expect, test, type SitCustomer } from "./sale-submit.ts";
 import { bodyFor as qaBodyFor, createQaQuotation, fullQa, qaSalesLine, saveQaOk } from "./qa.ts";
 import type { Role } from "./accounts.ts";
 import type {
@@ -173,12 +173,7 @@ export async function createRndQuotation(
 ): Promise<string> {
   const code = await createQaQuotation(browser, customer, tracked, name, layers);
   if (opts.qa !== false) {
-    const qa = await pageAs(browser, "qa");
-    try {
-      await saveQaOk(qa.page, code, qaBodyFor(layers.length, layers.map((n, i) => fullQa(i + 1, n))));
-    } finally {
-      await qa.close();
-    }
+    await saveQaOk(await rolePage(browser, "qa"), code, qaBodyFor(layers.length, layers.map((n, i) => fullQa(i + 1, n))));
   }
   return code;
 }
@@ -299,40 +294,34 @@ export async function uploadOnePerLine(page: Page, code: string, count: number, 
 
 /** R&D lưu đủ dữ liệu, tải 1 tệp mỗi dòng rồi Hoàn thành → `executor_consolidation`. QA phải hợp lệ sẵn. */
 export async function completeAsRnd(browser: Browser, code: string, count: number): Promise<void> {
-  const rnd = await pageAs(browser, "rnd");
-  try {
-    await saveRndOk(rnd.page, code, rndBody(count, Array.from({ length: count }, (_, i) => fullRnd(i + 1))));
-    await uploadOnePerLine(rnd.page, code, count);
-    const done = await completeRnd(rnd.page, code);
-    expect(done.status, `complete qa_rnd_review: ${JSON.stringify(done.json)}`).toBe(200);
-  } finally {
-    await rnd.close();
-  }
+  const page = await rolePage(browser, "rnd");
+  await saveRndOk(page, code, rndBody(count, Array.from({ length: count }, (_, i) => fullRnd(i + 1))));
+  await uploadOnePerLine(page, code, count);
+  const done = await completeRnd(page, code);
+  expect(done.status, `complete qa_rnd_review: ${JSON.stringify(done.json)}`).toBe(200);
 }
 
 /** EXECUTOR nhập giá từng dòng + giá trị cuối, tải 1 tệp tổng hợp, Hoàn thành → `director_review`. */
 export async function completeAsExecutor(browser: Browser, code: string, count: number): Promise<void> {
-  const ex = await pageAs(browser, "executor");
-  try {
-    const put = await apiCall(ex.page, "PUT", `/quotations/${code}/executor/consolidation`, {
+  const page = await rolePage(browser, "executor");
+  {
+    const put = await apiCall(page, "PUT", `/quotations/${code}/executor/consolidation`, {
       finalQuotationValue: 1_000_000,
       lineItems: Array.from({ length: count }, (_, i) => ({ lineNumber: i + 1, unitPrice: 1000 + i })),
     });
     expect(put.status, `PUT executor/consolidation: ${JSON.stringify(put.json)}`).toBe(200);
-    const file = await uploadFile(ex.page, code, 1, "tong-hop.pdf", "executor_consolidation");
+    const file = await uploadFile(page, code, 1, "tong-hop.pdf", "executor_consolidation");
     expect(file.status, `confirm executor_consolidation: ${JSON.stringify(file.json)}`).toBe(201);
-    const done = await apiCall(ex.page, "POST", `/quotations/${code}/tasks/executor_consolidation/complete`, {});
+    const done = await apiCall(page, "POST", `/quotations/${code}/tasks/executor_consolidation/complete`, {});
     expect(done.status, `complete executor_consolidation: ${JSON.stringify(done.json)}`).toBe(200);
-  } finally {
-    await ex.close();
   }
 }
 
 /** DIRECTOR quyết định mọi dòng → `approved` hoặc `rejected`. */
 export async function decideAsDirector(browser: Browser, code: string, count: number, decision: "approved" | "rejected"): Promise<void> {
-  const dir = await pageAs(browser, "director");
-  try {
-    const res = await apiCall(dir.page, "POST", `/quotations/${code}/director/decision`, {
+  const page = await rolePage(browser, "director");
+  {
+    const res = await apiCall(page, "POST", `/quotations/${code}/director/decision`, {
       lines: Array.from({ length: count }, (_, i) => ({
         lineNumber: i + 1,
         decision,
@@ -340,8 +329,6 @@ export async function decideAsDirector(browser: Browser, code: string, count: nu
       })),
     });
     expect(res.status, `director decision: ${JSON.stringify(res.json)}`).toBe(200);
-  } finally {
-    await dir.close();
   }
 }
 
@@ -353,13 +340,8 @@ export async function advanceTo(
   target: "executor_consolidation" | "director_review" | "approved" | "rejected" | "cancelled",
 ): Promise<void> {
   if (target === "cancelled") {
-    const admin = await pageAs(browser, "admin");
-    try {
-      const res = await apiCall(admin.page, "POST", `/quotations/${code}/cancel`, {});
-      expect(res.status, "ADMIN cancel").toBe(200);
-    } finally {
-      await admin.close();
-    }
+    const res = await apiCall(await rolePage(browser, "admin"), "POST", `/quotations/${code}/cancel`, {});
+    expect(res.status, "ADMIN cancel").toBe(200);
     return;
   }
   await completeAsRnd(browser, code, count);
@@ -373,26 +355,37 @@ export async function advanceTo(
 export const ALL_ROLES: Role[] = ["sales", "qa", "rnd", "admin", "director", "executor", "accounting"];
 export const NON_RND_ROLES: Role[] = ALL_ROLES.filter((r) => r !== "rnd");
 
-/** Chạy `fn` lần lượt với phiên của từng role (đóng phiên sau mỗi role). */
-export async function eachRole(browser: Browser, roles: readonly Role[], fn: (page: Page, role: Role) => Promise<void>): Promise<void> {
-  for (const role of roles) {
-    const as = await pageAs(browser, role);
-    try {
-      await fn(as.page, role);
-    } finally {
-      await as.close();
-    }
+/**
+ * Phiên API theo role, dùng lại trong cả worker: mỗi role một context mở sẵn ở `/dashboard` (token trong localStorage),
+ * không mở / đóng context cho từng lần gọi. Chỉ dùng để gọi API (`apiCall`), không dùng cho thao tác UI.
+ * Playwright đóng các context này khi worker kết thúc (đóng browser).
+ */
+const rolePages = new WeakMap<Browser, Map<Role, Promise<Page>>>();
+
+export function rolePage(browser: Browser, role: Role): Promise<Page> {
+  let byRole = rolePages.get(browser);
+  if (!byRole) rolePages.set(browser, (byRole = new Map()));
+  let page = byRole.get(role);
+  if (!page) {
+    page = (async () => {
+      const opened = await pageAs(browser, role);
+      await opened.page.goto("/dashboard");
+      return opened.page;
+    })();
+    page.catch(() => byRole!.delete(role));
+    byRole.set(role, page);
   }
+  return page;
 }
 
-/** Chạy `fn` với phiên của một role. */
+/** Chạy `fn` lần lượt với phiên API của từng role. */
+export async function eachRole(browser: Browser, roles: readonly Role[], fn: (page: Page, role: Role) => Promise<void>): Promise<void> {
+  for (const role of roles) await fn(await rolePage(browser, role), role);
+}
+
+/** Chạy `fn` với phiên API của một role. */
 export async function asRole<T>(browser: Browser, role: Role, fn: (page: Page) => Promise<T>): Promise<T> {
-  const as = await pageAs(browser, role);
-  try {
-    return await fn(as.page);
-  } finally {
-    await as.close();
-  }
+  return fn(await rolePage(browser, role));
 }
 
 export const STATUSES = [
@@ -428,3 +421,26 @@ export async function quotationAt(
   expect(got, `${code} ở ${status}`).toBe(status);
   return code;
 }
+
+/**
+ * Dữ liệu dùng chung của một file, dựng một lần trong `beforeAll` (timeout riêng, không tính vào 20 giây của mỗi case).
+ * Mã báo giá đẩy vào `codes` được dọn (ADMIN cancel / xóa nháp) trong `afterAll`. Các bước độc lập nên chạy song song
+ * bằng `Promise.all` để rút thời gian dựng.
+ */
+export function prepared<T>(fn: (browser: Browser, codes: string[]) => Promise<T>, timeout = 600_000): () => T {
+  const codes: string[] = [];
+  cleanupAfterAll(codes);
+  let box: { value: T } | undefined;
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(timeout);
+    box = { value: await fn(browser, codes) };
+  });
+  return () => {
+    if (!box) throw new Error("Chưa dựng xong dữ liệu dùng chung (beforeAll lỗi).");
+    return box.value;
+  };
+}
+
+/** Dựng `count` báo giá cùng lúc bằng `make(i)`. */
+export const inParallel = <T>(count: number, make: (i: number) => Promise<T>): Promise<T[]> =>
+  Promise.all(Array.from({ length: count }, (_, i) => make(i)));

@@ -7,7 +7,7 @@ name: SIT
 # Mỗi test tự xóa nháp nó tạo (Lưu nháp) hoặc ADMIN cancel báo giá đã gửi (sale-submit), nhưng vẫn tốn số NNN trong quota 999 mã/Sales/ngày (mã không dùng lại).
 # sale-submit để lại khoảng 40 báo giá cancelled mỗi lần chạy trên dev và cần tài khoản test.sales2 (nhóm SALES) cho các case Sales thứ hai.
 # qa để lại khoảng 28 báo giá cancelled mỗi lần chạy trên dev (mỗi case nhóm A, B, D một báo giá đã gửi, nhóm C dùng chung một; ADMIN cancel khi dọn).
-# rnd để lại khoảng 60 báo giá cancelled mỗi lần chạy trên dev (mỗi case nhóm A, B, D, E một báo giá; nhóm C dùng chung một; RND-B11 một báo giá 200 dòng).
+# rnd để lại khoảng 32 báo giá cancelled mỗi lần chạy trên dev (dữ liệu dựng một lần mỗi file; case @slow 200 dòng không chạy ở đây).
 on:
   # Full suite hằng tuần: 19:17 UTC thứ 5 = 02:17 sáng thứ 6 giờ Việt Nam (UTC+7). Phút lẻ để tránh giờ chẵn GitHub hay dồn lịch.
   # Lần chạy theo lịch không có inputs: bật bốn bộ draft, sale-submit, qa, rnd, base_url mặc định, grep và grep_invert trống (không bỏ @gap).
