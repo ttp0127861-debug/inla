@@ -87,7 +87,7 @@ export function ReportBusinessPage() {
       <ReportNav />
       <PageTitle kicker="Hiệu quả kinh doanh" title="Báo cáo kết quả kinh doanh" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Theo dõi tỷ lệ chuyển đổi của báo giá Sales đã chốt kết quả (won / lost).
+        Tỷ lệ thắng tính theo từng SKU Sales đã chốt kết quả (won / lost), kèm số báo giá đã chốt.
       </p>
       <ReportFilters variant="business" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -95,15 +95,34 @@ export function ReportBusinessPage() {
       {!loading && !error && empty ? <ReportEmptyState /> : null}
       {!loading && !error && data && !empty ? (
         <>
-          <div className="mb-6 grid gap-4 md:grid-cols-3">
-            {data.kpis.map((kpi) => (
-              <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} hint={kpi.hint} tone={kpi.tone} />
-            ))}
-          </div>
+          <section aria-labelledby="business-sku-heading" className="mb-6">
+            <h2 id="business-sku-heading" className="text-sm font-semibold text-[var(--color-text-strong)]">
+              Theo SKU
+            </h2>
+            <p className="mb-3 mt-1 text-xs text-[var(--color-text-muted)]">
+              Chỉ gồm SKU Sales đã chốt thành công hoặc thất bại. Không gồm SKU bị từ chối ở bước Tổng hợp báo giá và
+              báo giá chốt trước khi có kết quả theo từng SKU.
+            </p>
+            <div className="grid gap-4 md:grid-cols-3">
+              {data.skuKpis.map((kpi) => (
+                <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} hint={kpi.hint} tone={kpi.tone} />
+              ))}
+            </div>
+          </section>
+          <section aria-labelledby="business-quotation-heading" className="mb-6">
+            <h2 id="business-quotation-heading" className="mb-3 text-sm font-semibold text-[var(--color-text-strong)]">
+              Theo báo giá
+            </h2>
+            <div className="grid gap-4 md:grid-cols-3">
+              {data.quotationKpis.map((kpi) => (
+                <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} hint={kpi.hint} tone={kpi.tone} />
+              ))}
+            </div>
+          </section>
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             {data.outcomeSplit.length > 0 ? (
-              <ReportSection title="Tỷ lệ Won / Lost / Sent">
-                <DonutChart segments={data.outcomeSplit} centerValue={String(data.sent)} centerLabel="Đã kết thúc" />
+              <ReportSection title="Tỷ lệ SKU thành công / thất bại">
+                <DonutChart segments={data.outcomeSplit} centerValue={String(data.skuSent)} centerLabel="SKU đã chốt" />
               </ReportSection>
             ) : null}
             <ReportSection title="5 lý do thất bại gần nhất">

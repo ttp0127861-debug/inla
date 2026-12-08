@@ -474,10 +474,10 @@ Business Owner
 Trước dashboard final.
 OQ-RPT-05
 Định nghĩa mẫu số tỷ lệ Won/Lost?
-Cần chốt công thức báo cáo; không ảnh hưởng outcome workflow.
+Đã chốt 2026-12-08: tỷ lệ thắng tính theo SKU = SKU won / (SKU won + SKU lost) của báo giá `closed` có kết quả; không đếm SKU bị EXECUTOR từ chối; báo giá chốt trước khi có kết quả theo SKU (trước QUO-13) không được đếm. Số báo giá đã chốt / won / lost vẫn hiện kèm. Không ảnh hưởng outcome workflow.
 Metric correctness.
 Business Owner/BA
-Trước report implementation.
+Đã chốt.
 OQ-RPT-06
 Tổng giá trị Won dùng finalQuotationValue của cycle nào?
 Dùng cycle được APPROVED và outcome WON gần nhất là giả định.

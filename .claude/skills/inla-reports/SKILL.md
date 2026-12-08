@@ -25,7 +25,7 @@ Mục **Hiện trạng** dưới đây là ảnh chụp ngày 2026-12-08. Đọc
 | Màn | Route frontend | API | Nội dung |
 |---|---|---|---|
 | RPT-01 Báo cáo vận hành | `/reports` | `GET /reports/operations` | `total`, `byWorkflowStatus[]` theo thứ tự draft → qa_rnd_review → executor_consolidation → approved → rejected → closed → cancelled |
-| RPT-02 Kết quả kinh doanh | `/reports/business` | `GET /reports/business` | `sent = won + lost` (báo giá `closed` có kết quả), `won`, `lost`, `winRate = won / sent` (null khi sent = 0) |
+| RPT-02 Kết quả kinh doanh | `/reports/business` | `GET /reports/business` | Theo báo giá: `sent = won + lost` (báo giá `closed` có kết quả), `won`, `lost`, `winRate`. Theo SKU (tỷ lệ thắng chính, OQ-RPT-05 chốt 2026-12-08): `skuSent`, `skuWon`, `skuLost`, `skuWinRate` từ `quotation_line_execution.sales_won`, bỏ SKU EXECUTOR từ chối và báo giá chốt trước `059` |
 | RPT-03 Hiệu suất phòng ban | `/reports/departments` | `GET /reports/departments` | Mỗi loại task đã hoàn thành: `completedTasks`, `avgDurationHours` (started → completed), `avgSlaHours`, `overSlaCount` (hoàn thành sau deadline) |
 | RPT-04 Tỷ lệ Re-submit | `/reports/resubmit` | `GET /reports/resubmit` | `submittedQuotations`, `quotationsWithResubmit`, `avgResubmitRate`, `avgCyclesPerQuotation`, `monthlySeries[]` theo tháng `submitted_at` |
 
@@ -60,12 +60,13 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 4. `ReportTableFooter` có `totalPages = 4` mặc định: kiểm xem có phải phân trang giả không.
 5. Biểu đồ dùng màu hex cứng (ví dụ `#1d4ed8`), chưa có token màu biểu đồ (xem `inla-ux-design`).
 6. Không có thư viện biểu đồ; mọi biểu đồ là SVG tự vẽ.
-7. Đặc tả màn: mới có `INLA-S/document/ui/RPT/01/`; RPT-02..04 chưa có.
+7. Đặc tả màn: có `INLA-S/document/ui/RPT/01/`, `RPT/02/`; RPT-03, 04 chưa có.
 8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.
+9. RPT-02: tỷ lệ thắng theo SKU (hàng KPI «Theo SKU» + «Theo báo giá» chỉ số lượng), làm ngày 2026-12-08. Khối «5 lý do thất bại gần nhất» vẫn chờ `recentLostOutcomes`.
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 
-- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-05 mẫu số tỷ lệ thắng; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ báo cáo (`created_at` hay `submitted_at`); thêm hay bỏ chỉ số.
+- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ báo cáo (`created_at` hay `submitted_at`); thêm hay bỏ chỉ số.
 - Thêm thư viện biểu đồ (ảnh hưởng bundle) hay giữ SVG tự vẽ.
 - **API báo cáo mới:** hỏi đặt ở module nào (đang ở `backend/quotation`; có thể tách module riêng như `configuration`), kèm phương án. Không tự xếp.
 

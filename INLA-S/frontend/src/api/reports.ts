@@ -25,6 +25,12 @@ export type BusinessReportResponse = ReportPeriodMeta & {
   won: number;
   lost: number;
   winRate: number | null;
+  /** SKU đã chốt (won + lost) của các báo giá trên; không gồm SKU bị EXECUTOR từ chối và báo giá chốt trước `059`. */
+  skuSent: number;
+  skuWon: number;
+  skuLost: number;
+  /** skuWon / skuSent; null khi skuSent = 0. Tỷ lệ thắng chính (OQ-RPT-05, user chốt 2026-12-08). */
+  skuWinRate: number | null;
   /** Optional until backend adds to GET /reports/business */
   recentLostOutcomes?: RecentLostOutcome[];
 };

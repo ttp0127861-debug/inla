@@ -954,7 +954,9 @@ paths:
       description: |
         Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`), counted on
         `closed` quotations with a result (QUO-13, `059`; `sent_to_customer` no longer exists).
-        **`sent`** = `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
+        **`sent`** = `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0`.
+        Per-SKU (OQ-RPT-05, user decision 2026-12-08): **`skuWon`** / **`skuLost`** count the Sales result of each SKU
+        of those quotations; **`skuWinRate`** = `skuWon / skuSent` is the main win rate.
         SALES scope: own quotations only.
       parameters:
         - $ref: "#/components/parameters/ReportFromDate"
@@ -1152,7 +1154,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"
         - type: object
-          required: [sent, won, lost]
+          required: [sent, won, lost, skuSent, skuWon, skuLost]
           properties:
             sent:
               type: integer
@@ -1164,7 +1166,21 @@ components:
             winRate:
               type: number
               nullable: true
-              description: won / sent when sent > 0 (OQ-RPT-05 pending)
+              description: won / sent when sent > 0 (quotation level; a quotation is won when ≥ 1 SKU is won)
+            skuSent:
+              type: integer
+              description: |
+                skuWon + skuLost. SKUs (`quotation_line_execution.sales_won` not null) of the same closed quotations
+                with a result. Excludes SKUs rejected by EXECUTOR and quotations closed before migration `059`
+                (no per-SKU result).
+            skuWon:
+              type: integer
+            skuLost:
+              type: integer
+            skuWinRate:
+              type: number
+              nullable: true
+              description: skuWon / skuSent when skuSent > 0, else null (main win rate, user decision 2026-12-08)
     DepartmentReportRow:
       type: object
       required: [taskType, departmentLabel, completedTasks, overSlaCount]
