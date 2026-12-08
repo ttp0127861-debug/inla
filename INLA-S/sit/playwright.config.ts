@@ -31,8 +31,10 @@ export default defineConfig({
   // `ux` không phải SIT: chụp màn hình cho Claude UX Scan (`npm run ux`), chỉ chạy khi gọi `--project ux`.
   projects: [
     { name: "draft", testDir: "tests", testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/ux/**"], use: browser },
-    // Điền đủ form BM02 qua UI và dọn (ADMIN cancel) nên cho mỗi case 2 phút.
-    { name: "sale-submit", testDir: "tests/sale-submit", timeout: 120_000, use: browser },
+    // Gửi xử lý của Sales (QUO-02): nháp và báo giá dùng chung dựng song song một lần mỗi file trong beforeAll, gọi API qua
+    // phiên dùng lại theo role, dọn (ADMIN cancel / xóa nháp) trong afterAll. Case API tối đa 20 giây; case điền form BM02
+    // qua UI đặt 45 giây ngay trong file (describe.configure hoặc test.setTimeout).
+    { name: "sale-submit", testDir: "tests/sale-submit", timeout: 20_000, use: browser },
     // QA lưu tiêu chuẩn kỹ thuật (QUO-06): báo giá đã gửi (qa_rnd_review) của mọi case dựng song song một lần mỗi file
     // trong beforeAll; mỗi case chỉ còn phần kiểm nên tối đa 20 giây. ADMIN cancel khi dọn.
     { name: "qa", testDir: "tests/qa", timeout: 20_000, use: browser },

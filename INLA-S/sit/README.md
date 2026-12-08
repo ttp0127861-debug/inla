@@ -152,12 +152,12 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 **Điều kiện chạy**
 - Tài khoản `sales2=test.sales2@inla.vn` (nhóm SALES) trong `env/dev/.accounts`, tạo trước khi chạy. Thiếu thì chỉ các case dùng Sales thứ hai báo lỗi rõ ràng.
 - **Khách SIT riêng** «SIT sale-submit» (2 liên hệ, quan hệ với `sales`): ADMIN tạo ở lần chạy đầu, các lần sau dùng lại và đưa về trạng thái chuẩn trước mỗi file. Khách không xóa được.
-- **Liên hệ của khách SIT:** liên hệ đã khóa không mở lại được (API không có activate), nên SS-E contact-inactive và no-primary khóa một **liên hệ tạm** «SIT tạm …» tạo trong case, không khóa hai liên hệ cố định. Mỗi lần chạy để lại 3 liên hệ tạm đã khóa (thêm 1 của SS-E contact-move-blocked).
+- **Liên hệ của khách SIT:** liên hệ đã khóa không mở lại được (API không có activate), nên SS-E contact-inactive và no-primary khóa một **liên hệ tạm** «SIT tạm …» (tạo trong `beforeAll` hoặc trong case), không khóa hai liên hệ cố định. Mỗi lần chạy để lại 3 liên hệ tạm đã khóa (thêm 1 của SS-E contact-move-blocked).
 - **Khách SIT thứ hai** «SIT sale-submit khác» (MST `9999000002`, 1 liên hệ chính, không gán cho Sales): ADMIN tạo ở lần chạy đầu rồi dùng lại; chỉ để có liên hệ thuộc khách khác cho SS-E contact-*.
 - **Khách inline theo ngày** «SIT inline-submit {yymmdd}», MST `9999{yymmdd}` (SS-A7, giờ VN): lần chạy đầu trong ngày tạo bằng drawer trên form; chạy lại cùng ngày thì case bỏ qua (skip), vì combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được. Khách này không có liên hệ nên «Lưu & xử lý» và «Lưu nháp» khóa. Mỗi ngày có chạy thêm tối đa 1 khách.
 - **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Banner lỗi của form là `quote-error` (role `alert`). Đổi tên trường ở frontend phải giữ id.
-- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi test (hoặc cuối file với dữ liệu dùng chung) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
-- Mỗi case tối đa **20 giây** (phần dựng dữ liệu nằm trong `beforeAll`, timeout riêng). QA-D9 tách một case cho mỗi role.
+- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi file (`afterAll`, song song) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
+- **Thời gian:** nháp và báo giá dùng chung của mỗi file (B, C, D, E, F, G, H, I) dựng song song một lần trong `beforeAll` (timeout riêng); case gọi API qua phiên dùng lại theo role (`lib/prepare.ts`). Case API tối đa **20 giây**, case điền form qua UI tối đa **45 giây**.
 
 | Nhóm | Nội dung |
 |---|---|

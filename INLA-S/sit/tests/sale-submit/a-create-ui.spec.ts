@@ -8,15 +8,17 @@ import {
   submitAndWait,
   expectSubmitted,
 } from "../../lib/sale-submit.ts";
-import { apiCall, pageAs } from "../../lib/fixtures.ts";
+import { apiCall } from "../../lib/fixtures.ts";
 import { RUN_TAG, addLine, attachToOpenLine, dashboardQuotationRow, lineField, lineNumberOf, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
 import { makeFile } from "../../lib/files.ts";
+import { codesCleanedAfterAll, rolePage } from "../../lib/prepare.ts";
 
 /**
  * A. Tạo mới rồi bấm «Lưu & xử lý», điền form BM02 hoàn toàn qua UI.
- * Mỗi case xong để lại một báo giá `qa_rnd_review`: ADMIN cancel ở bước dọn (fixture `tracked`).
+ * Mỗi case xong để lại một báo giá `qa_rnd_review`: ADMIN cancel một lần trong afterAll. Mỗi case tối đa 45 giây.
  */
 const sit = useSitCustomer();
+const tracked = codesCleanedAfterAll();
 /** yymmdd theo giờ Việt Nam (UTC+7). */
 const VN_DAY = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(2, 10).replace(/-/g, "");
 const INLINE_CUSTOMER_NAME = `SIT inline-submit ${VN_DAY}`;
@@ -25,7 +27,8 @@ const INLINE_CUSTOMER_TAX_ID = `9999${VN_DAY}`;
 const TOOLTIP = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
 test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
-  test("SS-A1 điền đủ 1 dòng qua UI: 1 POST tạo rồi 1 POST submit, không PUT/presign, sang màn xem qa_rnd_review", async ({ page, net, tracked }) => {
+  test.describe.configure({ timeout: 45_000 });
+  test("SS-A1 điền đủ 1 dòng qua UI: 1 POST tạo rồi 1 POST submit, không PUT/presign, sang màn xem qa_rnd_review", async ({ page, net }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A1`));
     await expect(submitButton(page)).toBeEnabled();
@@ -49,7 +52,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     expect(detail.lineItems).toHaveLength(1);
   });
 
-  test("SS-A2 ba dòng với tổ hợp lớp và sóng khác nhau (3, 5, 7 lớp)", async ({ page, tracked }) => {
+  test("SS-A2 ba dòng với tổ hợp lớp và sóng khác nhau (3, 5, 7 lớp)", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await addLine(page);
     await addLine(page);
@@ -66,7 +69,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     expect(detail.lineItems.map((l) => l.fluteType)).toEqual(["B", "BC", "CBE"]);
   });
 
-  test("SS-A3a nhánh có điều kiện: in màu kèm band mực, chống thấm kèm TC, cán màng kèm spec, lớp phủ kèm TC", async ({ page, tracked }) => {
+  test("SS-A3a nhánh có điều kiện: in màu kèm band mực, chống thấm kèm TC, cán màng kèm spec, lớp phủ kèm TC", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(
       page,
@@ -90,7 +93,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     expect(detail.lineItems).toHaveLength(1);
   });
 
-  test("SS-A3b chỉ 2 chiều phủ bì (chiều thứ ba trống) vẫn gửi được; không nhập lọt lòng", async ({ page, tracked }) => {
+  test("SS-A3b chỉ 2 chiều phủ bì (chiều thứ ba trống) vẫn gửi được; không nhập lọt lòng", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3b`, { outer: ["320", "220", ""] }));
     const code = await submitAndWait(page);
@@ -104,7 +107,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(submitButton(page)).toBeDisabled();
   });
 
-  test("SS-A3c chất pallet: Bó/pallet bắt buộc (bỏ trống thì khóa nút), nhập thì gửi được", async ({ page, tracked }) => {
+  test("SS-A3c chất pallet: Bó/pallet bắt buộc (bỏ trống thì khóa nút), nhập thì gửi được", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3c`, { strapped: true, bundlesPerPallet: "10" }));
     await expect(submitButton(page)).toBeEnabled();
@@ -117,7 +120,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-A4 khách có 2 liên hệ: chọn liên hệ phụ thì snapshot đúng người đó", async ({ page, tracked }) => {
+  test("SS-A4 khách có 2 liên hệ: chọn liên hệ phụ thì snapshot đúng người đó", async ({ page }) => {
     await openNewFormForSitCustomer(page, "SIT Liên hệ phụ");
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A4`));
     const code = await submitAndWait(page);
@@ -127,7 +130,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     expect(detail.quotation.contactFullName).toBe("SIT Liên hệ phụ");
   });
 
-  test("SS-A5 bấm đúp «Lưu & xử lý»: đúng 1 POST tạo và 1 POST submit", async ({ page, net, tracked }) => {
+  test("SS-A5 bấm đúp «Lưu & xử lý»: đúng 1 POST tạo và 1 POST submit", async ({ page, net }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A5`));
     const mark = net.mark();
@@ -140,8 +143,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     expect(net.api("POST", /\/submit$/, mark)).toHaveLength(1);
   });
 
-  test("SS-A6 bật/tắt nút: khóa kèm tooltip khi thiếu; xóa từng trường bắt buộc thì khóa, điền lại thì mở", async ({ page, tracked }) => {
-    void tracked;
+  test("SS-A6 bật/tắt nút: khóa kèm tooltip khi thiếu; xóa từng trường bắt buộc thì khóa, điền lại thì mở", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await expect(submitButton(page)).toBeDisabled();
     await submitButton(page).locator("xpath=..").hover();
@@ -200,16 +202,13 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
   test("SS-A7 khách tạo từ drawer (mỗi ngày 1 khách): khách được chọn sẵn, chưa có liên hệ nên nút khóa", async ({ page, browser }) => {
     // Khách không xóa được, và combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được khách chưa có liên hệ.
     // Vì vậy tên và MST theo ngày (giờ VN): lần chạy đầu trong ngày tạo qua drawer; chạy lại cùng ngày thì bỏ qua.
-    const admin = await pageAs(browser, "admin");
-    try {
-      const found = await apiCall(admin.page, "GET", `/customers?q=${encodeURIComponent(INLINE_CUSTOMER_NAME)}&pageSize=50`);
+    {
+      const found = await apiCall(await rolePage(browser, "admin"), "GET", `/customers?q=${encodeURIComponent(INLINE_CUSTOMER_NAME)}&pageSize=50`);
       expect(found.status).toBe(200);
       const exists = (found.json as { customers: { name: string; taxId?: string | null }[] }).customers.some(
         (c) => c.name === INLINE_CUSTOMER_NAME || c.taxId === INLINE_CUSTOMER_TAX_ID,
       );
       test.skip(exists, `Khách «${INLINE_CUSTOMER_NAME}» đã tạo qua drawer trong hôm nay; drawer đã được kiểm ở lần chạy đầu ngày.`);
-    } finally {
-      await admin.close();
     }
 
     await page.goto("/quotations/new");
@@ -226,7 +225,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(saveDraftButton(page)).toBeDisabled();
   });
 
-  test("SS-A8 sau khi gửi: F5 giữ trạng thái, mở /edit không sửa được, dashboard có dòng báo giá", async ({ page, tracked }) => {
+  test("SS-A8 sau khi gửi: F5 giữ trạng thái, mở /edit không sửa được, dashboard có dòng báo giá", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A8`));
     const code = await submitAndWait(page);

@@ -58,10 +58,14 @@ export async function cleanupTracked(browser: Browser, codes: string[]): Promise
   const sales = await pageAs(browser, "sales");
   const admin = await pageAs(browser, "admin");
   try {
-    for (const code of [...new Set(codes.splice(0))]) {
+    // Dọn song song (tối đa 6 mã cùng lúc): mỗi mã là 1 GET + 1 DELETE/cancel. Mở trang trước để các lệnh song song
+    // không cùng điều hướng (apiCall tự mở /dashboard khi trang còn trống).
+    await Promise.all([sales.page.goto("/dashboard"), admin.page.goto("/dashboard")]);
+    const queue = [...new Set(codes.splice(0))];
+    const one = async (code: string) => {
       try {
         const got = await apiCall(sales.page, "GET", `/quotations/${code}`);
-        if (got.status === 404) continue;
+        if (got.status === 404) return;
         const status = (got.json as { quotation?: { workflowStatus?: string } })?.quotation?.workflowStatus;
         if (status === "draft") {
           await apiCall(sales.page, "DELETE", `/quotations/${code}`);
@@ -72,7 +76,12 @@ export async function cleanupTracked(browser: Browser, codes: string[]): Promise
       } catch (error) {
         console.warn(`Không dọn được ${code}:`, error instanceof Error ? error.message : error);
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(6, queue.length) }, async () => {
+        for (let code = queue.shift(); code; code = queue.shift()) await one(code);
+      }),
+    );
   } finally {
     await sales.close();
     await admin.close();
@@ -524,6 +533,7 @@ export async function submitAndWait(page: Page, timeout = 45_000): Promise<strin
 export function useSitCustomer(): () => SitCustomer {
   let value: SitCustomer | undefined;
   test.beforeAll(async ({ browser }) => {
+    test.setTimeout(60_000);
     const admin = await pageAs(browser, "admin");
     try {
       value = await ensureSitCustomer(admin.page);
@@ -540,6 +550,8 @@ export function useSitCustomer(): () => SitCustomer {
 /** Dọn các mã dùng chung giữa nhiều test của một file (tạo trong beforeAll). */
 export function cleanupAfterAll(codes: string[]): void {
   test.afterAll(async ({ browser }) => {
+    // Hook dùng timeout của case (20 giây ở qa, rnd); dọn nhiều mã cần lâu hơn.
+    test.setTimeout(300_000);
     await cleanupTracked(browser, codes);
   });
 }

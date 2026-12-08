@@ -27,14 +27,37 @@ import {
   submitButton,
 } from "../../lib/app.ts";
 import { makeFile } from "../../lib/files.ts";
+import { codesCleanedAfterAll, prepared, rolePage } from "../../lib/prepare.ts";
 
-/** SS-B. Sửa nháp rồi bấm «Lưu & xử lý» (nháp tạo qua API hoặc qua Lưu nháp; thao tác gửi luôn qua UI). */
+/**
+ * SS-B. Sửa nháp rồi bấm «Lưu & xử lý» (nháp tạo qua API hoặc qua Lưu nháp; thao tác gửi luôn qua UI).
+ * Nháp tạo qua API của B1, B2, B3, B6 dựng song song một lần trong beforeAll; mỗi case chỉ còn phần thao tác UI (45 giây).
+ */
 const sit = useSitCustomer();
+const uiCodes = codesCleanedAfterAll();
+const draft = prepared(async (browser, codes) => {
+  const sales = await rolePage(browser, "sales");
+  const specs = {
+    B1: [uiReadyLine(1, `${RUN_TAG} B1`)],
+    B2: [uiReadyLine(1, `${RUN_TAG} B2 cũ`)],
+    B3: [{ lineNumber: 1, itemName: `${RUN_TAG} B3` }],
+    B6: [uiReadyLine(1, `${RUN_TAG} B6-1`), uiReadyLine(2, `${RUN_TAG} B6-2`)],
+  };
+  const entries = await Promise.all(
+    Object.entries(specs).map(async ([key, lines]) => {
+      const code = await createDraftFor(sales, sit(), lines);
+      codes.push(code);
+      return [key, code] as const;
+    }),
+  );
+  return Object.fromEntries(entries) as Record<keyof typeof specs, string>;
+});
 
 test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
-  test("SS-B1 nháp đủ dữ liệu, không sửa gì: nút bật (không đòi dirty); 1 PUT rồi 1 submit", async ({ page, net, tracked }) => {
-    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} B1`)]);
-    tracked.push(code);
+  test.describe.configure({ timeout: 45_000 });
+
+  test("SS-B1 nháp đủ dữ liệu, không sửa gì: nút bật (không đòi dirty); 1 PUT rồi 1 submit", async ({ page, net }) => {
+    const code = draft().B1;
     await openEdit(page, code);
     await expect(saveDraftButton(page)).toBeDisabled();
     await expect(submitButton(page)).toBeEnabled();
@@ -50,9 +73,8 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-B2 sửa tên SP rồi gửi: PUT mang giá trị mới, REV-01 chứa giá trị mới", async ({ page, net, tracked }) => {
-    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} B2 cũ`)]);
-    tracked.push(code);
+  test("SS-B2 sửa tên SP rồi gửi: PUT mang giá trị mới, REV-01 chứa giá trị mới", async ({ page, net }) => {
+    const code = draft().B2;
     await openEdit(page, code);
     await lineField(page, await lineNumberOf(page, 0), "itemName").fill(`${RUN_TAG} B2 mới`);
     const mark = net.mark();
@@ -66,9 +88,8 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     expect(JSON.stringify(rev.json)).toContain(`${RUN_TAG} B2 mới`);
   });
 
-  test("SS-B3 nháp thiếu dữ liệu: nút khóa; điền đủ qua UI thì gửi được", async ({ page, tracked }) => {
-    const code = await createDraftFor(page, sit(), [{ lineNumber: 1, itemName: `${RUN_TAG} B3` }]);
-    tracked.push(code);
+  test("SS-B3 nháp thiếu dữ liệu: nút khóa; điền đủ qua UI thì gửi được", async ({ page }) => {
+    const code = draft().B3;
     await openEdit(page, code);
     await expect(submitButton(page)).toBeDisabled();
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} B3`));
@@ -77,12 +98,12 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-B4 nháp có file đã lưu: sau khi gửi file vẫn gắn và tải được", async ({ page, tracked }) => {
+  test("SS-B4 nháp có file đã lưu: sau khi gửi file vẫn gắn và tải được", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} B4`));
     await attachToOpenLine(page, [makeFile("b4.png")]);
     const code = await saveDraftAndWait(page);
-    tracked.push(code);
+    uiCodes.push(code);
     const url = await presignGetUrl(page, `quotations/${code}/1/sales/b4.png`);
     await openEdit(page, code);
     await expect(submitButton(page)).toBeEnabled();
@@ -91,12 +112,12 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     expect(await urlStatus(page, url)).toBe(200);
   });
 
-  test("SS-B5 xóa file đã lưu: nút khóa (file chờ xóa); Lưu nháp rồi mới gửi được", async ({ page, tracked }) => {
+  test("SS-B5 xóa file đã lưu: nút khóa (file chờ xóa); Lưu nháp rồi mới gửi được", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} B5`));
     await attachToOpenLine(page, [makeFile("b5.png")]);
     const code = await saveDraftAndWait(page);
-    tracked.push(code);
+    uiCodes.push(code);
     await openEdit(page, code);
     await expandLine(page, 0);
     await page.getByRole("listitem").filter({ hasText: "b5.png" }).getByRole("button", { name: "Xóa" }).click();
@@ -110,9 +131,8 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     expect((await readLineSales(page, code, 1)).files).toEqual([]);
   });
 
-  test("SS-B6 hai dòng: xóa dòng 2, thêm dòng mới rồi gửi: số dòng là 1 và 3, snapshot khớp", async ({ page, tracked }) => {
-    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} B6-1`), uiReadyLine(2, `${RUN_TAG} B6-2`)]);
-    tracked.push(code);
+  test("SS-B6 hai dòng: xóa dòng 2, thêm dòng mới rồi gửi: số dòng là 1 và 3, snapshot khớp", async ({ page }) => {
+    const code = draft().B6;
     await openEdit(page, code);
     await removeLine(page, 1);
     await addLine(page);

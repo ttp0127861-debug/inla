@@ -64,6 +64,30 @@ export function prepared<T>(fn: (browser: Browser, codes: string[]) => Promise<T
 export const inParallel = <T>(count: number, make: (i: number) => Promise<T>): Promise<T[]> =>
   Promise.all(Array.from({ length: count }, (_, i) => make(i)));
 
+/** Chạy `fn` cho từng phần tử, tối đa `limit` việc cùng lúc (giữ thứ tự kết quả). Dùng khi dựng nhiều báo giá một lúc. */
+export async function inPool<T, R>(items: readonly T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/**
+ * Mã báo giá do case UI tạo trong lúc chạy: đẩy vào mảng này thay vì fixture `tracked`, để việc dọn (ADMIN cancel / xóa nháp)
+ * chạy một lần trong `afterAll` thay vì tính vào timeout của từng case.
+ */
+export function codesCleanedAfterAll(): string[] {
+  const codes: string[] = [];
+  cleanupAfterAll(codes);
+  return codes;
+}
+
 /** Phiên API dùng lại của `role` theo dạng `{ page, close }` của `pageAs` (close không làm gì: phiên dùng lại). */
 export async function apiSession(browser: Browser, role: Role): Promise<{ page: Page; close: () => Promise<void> }> {
   return { page: await rolePage(browser, role), close: async () => {} };

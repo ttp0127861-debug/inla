@@ -1,14 +1,21 @@
 import { test, expect, useSitCustomer, createDraftFor, uiReadyLine, revisionsOf, readDetail, errorBanner, openTasksOf, eventsOf } from "../../lib/sale-submit.ts";
 import { API_URL, apiCall } from "../../lib/fixtures.ts";
 import { RUN_TAG, openEdit, submitButton } from "../../lib/app.ts";
+import { prepared, rolePage } from "../../lib/prepare.ts";
 
-/** SS-I. Song song và idempotency. */
+/** SS-I. Song song và idempotency. Nháp của hai case dựng song song trong beforeAll. */
 const sit = useSitCustomer();
+const draft = prepared(async (browser, codes) => {
+  const sales = await rolePage(browser, "sales");
+  const [I1, I2] = await Promise.all(["I1", "I2"].map((key) => createDraftFor(sales, sit(), [uiReadyLine(1, `${RUN_TAG} ${key}`)])));
+  codes.push(I1!, I2!);
+  return { I1: I1!, I2: I2! };
+});
 
 test.describe("SS-I. Song song", () => {
-  test("SS-I1 hai submit song song: một 200, một 409; đúng 1 task chung và 1 revision", async ({ page, tracked }) => {
-    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} I1`)]);
-    tracked.push(code);
+  test("SS-I1 hai submit song song: một 200, một 409; đúng 1 task chung và 1 revision", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
+    const code = draft().I1;
     const statuses = await page.evaluate(
       async ({ url }) => {
         const key = Object.keys(localStorage).find((k) => k.startsWith("CognitoIdentityServiceProvider.") && k.endsWith(".accessToken"));
@@ -26,9 +33,9 @@ test.describe("SS-I. Song song", () => {
     expect((await eventsOf(page, code)).filter((e) => e.actionType === "submit")).toHaveLength(1);
   });
 
-  test("SS-I2 hai tab: tab A gửi trước, tab B bấm «Lưu & xử lý» → PUT 409, banner, trạng thái không đổi thêm", async ({ page, context, tracked }) => {
-    const code = await createDraftFor(page, sit(), [uiReadyLine(1, `${RUN_TAG} I2`)]);
-    tracked.push(code);
+  test("SS-I2 hai tab: tab A gửi trước, tab B bấm «Lưu & xử lý» → PUT 409, banner, trạng thái không đổi thêm", async ({ page, context }) => {
+    test.setTimeout(45_000);
+    const code = draft().I2;
     const tabB = await context.newPage();
     try {
       await openEdit(page, code);
