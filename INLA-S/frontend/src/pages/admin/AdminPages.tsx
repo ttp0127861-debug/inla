@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   createUser,
   disableUser,
@@ -654,51 +654,6 @@ export function ReplaceUserPage() {
           <Button type="button" onClick={() => void submit()} loading={saving} disabled={!current || !roles}>Lưu thay thế</Button>
         </div>
       </Modal>
-    </>
-  );
-}
-
-const sla = [
-  ["Tiếp nhận", "EXECUTOR", "2,0", "1,0", "01/01/2026"],
-  ["Đánh giá chất lượng", "QA", "4,0", "2,0", "01/01/2026"],
-  ["Kỹ thuật & Chi phí", "R&D", "5,0", "3,0", "01/01/2026"],
-  ["Tổng hợp báo giá", "EXECUTOR", "2,0", "1,0", "01/01/2026"],
-];
-
-export function SlaConfigPage({ modal }: { modal?: "edit" | "history" }) {
-  return (
-    <>
-      <PageTitle title="Cấu hình SLA (thời hạn xử lý công việc)" />
-      <p className="mb-4 text-sm text-[var(--color-text-muted)]">Ngưỡng cảnh báo Gần đến hạn cố định ở mức 50% thời gian định mức.</p>
-      <div className="mb-3 flex justify-end">
-        <Button to="/admin/sla/history" variant="secondary">Lịch sử cấu hình</Button>
-      </div>
-      <DataTable
-        columns={["Tên công đoạn", "Vai trò phụ trách", "Thời gian luồng Mới (giờ)", "Thời gian luồng Re-submit (giờ)", "Ngày hiệu lực", "Thao tác"]}
-        rows={sla.map((row) => [
-          row[0], row[1], row[2], row[3], row[4],
-          <Link key="edit" to="/admin/sla/edit" className="font-semibold text-[var(--color-action-primary)]">Sửa</Link>,
-        ])}
-      />
-      {modal === "edit" ? (
-        <Modal title="Sửa cấu hình SLA — Đánh giá chất lượng (QA)" closeTo="/admin/sla">
-          <p className="mb-4 text-sm">Cấu hình mới chỉ áp dụng cho các task/báo giá được tạo sau thời điểm lưu.</p>
-          <div className="form-stack">
-            <Field label="Thời gian luồng Mới (giờ)" required value="4.0" />
-            <Field label="Thời gian luồng Re-submit (giờ)" required value="2.0" />
-          </div>
-          <div className="mt-6 flex justify-end gap-3">
-            <Button to="/admin/sla" variant="text">Hủy</Button>
-            <Button to="/admin/sla">Lưu</Button>
-          </div>
-        </Modal>
-      ) : null}
-      {modal === "history" ? (
-        <Modal title="Lịch sử cấu hình SLA" closeTo="/admin/sla">
-          <p className="mb-3 text-sm text-[var(--color-text-muted)]">14/10/2026 10:30 bởi Admin Trần Văn B</p>
-          <p className="text-sm">Công đoạn Đánh giá chất lượng (QA): luồng Mới 4,0 giờ, Re-submit 2,0 giờ.</p>
-        </Modal>
-      ) : null}
     </>
   );
 }

@@ -596,12 +596,32 @@ Index: `quotation_line_items_rnd_print_plates_quotation_code_idx` on `(quotation
 | `task_status` | `task_status_enum` | |
 | `started_at`, `completed_at` | `timestamptz` | |
 | `sla_started_at`, `sla_deadline_at`, `sla_completed_at` | `timestamptz` | SLA spec |
-| `sla_duration_hours` | `numeric(10,2)` | snapshot at task creation (RES-011) |
+| `sla_duration_hours` | `numeric(10,2)` | snapshot at task creation (RES-011): hours of the SLA configuration version effective then, by cycle type |
+| `sla_configuration_id` | `bigint` | NULL; FK → `sla_configurations(id)` RESTRICT — version used at creation (`057`; NULL for tasks created before) |
 | `sla_alert_state` | `sla_alert_state_enum` | NORMAL/WARNING/OVERDUE from SLA §10.1 |
 
 UNIQUE `(cycle_id, task_type)`.
 
+Task inserts take `sla_duration_hours` / `sla_configuration_id` from `public.sla_task_hours(task_type, cycle_type, now())` inside the transition transaction (§4.14.1); deadline = start + hours.
+
 Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`. Entering `executor_consolidation` inserts the `executor_consolidation` task `in_progress` with `started_at` = entry time (`054`). EXECUTOR complete ends the cycle at `approved` / `rejected`; there is no later task (no director / accounting step, `055`).
+
+#### 4.14.1 `sla_configurations` (`057`, INSERT-only)
+
+Admin SLA configuration (SLA spec §8, ADM-06..08). Every save is a new version; versions are never updated or deleted (trigger `sla_configurations_reject_mutation`), so the table is also the configuration history. No audit trigger.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | `bigint` | PK, identity |
+| `task_type` | `task_type_enum` | NOT NULL; CHECK `qa_rnd_review` or `executor_consolidation` |
+| `new_hours`, `resubmit_hours` | `numeric(10,2)` | NOT NULL, CHECK `> 0` (24/7 hours for `new` / `re_submit` cycles) |
+| `effective_from` | `timestamptz` | NOT NULL — chosen by ADMIN (app stores `max(chosen, now())`) |
+| `created_at` | `timestamptz` | NOT NULL default `now()` |
+| `created_by` | `text` | NOT NULL — ADMIN username (`system:migration-057` for the initial rows) |
+
+Index `(task_type, effective_from DESC, id DESC)`. Initial rows (`057`): `qa_rnd_review` 5 / 2 h, `executor_consolidation` 2 / 2 h, effective at migration time.
+
+**Effective version at T:** for a task type, the row with the latest `effective_from <= T` (tie → larger `id`). **`public.sla_task_hours(p_task_type, p_cycle_type, p_at)`** returns `(configuration_id, duration_hours)` of that version (`resubmit_hours` when `p_cycle_type = 're_submit'`, else `new_hours`); no version → `RAISE EXCEPTION 'SLA_CONFIGURATION_MISSING: …'` (SQLSTATE P0001), so the whole transition rolls back (SLA §9.1). The «Gần đến hạn» threshold is fixed at 50 % and not stored (ADM-008).
 
 ---
 
@@ -905,8 +925,9 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 54 | `054_executor_consolidation_logic.sql` | QUO-08: drop `quotation_executor_consolidation.final_quotation_value`; add `quotation_line_execution.executor_rejected` / `executor_rejection_reason`; open `executor_consolidation` tasks `pending` → `in_progress`. Forward-only. |
 | 55 | `055_remove_director_accounting.sql` | DIRECTOR and ACCOUNTING read-only on quotations; workflow ends at consolidation. Quotations in `director_review` / `accounting_review` back to `executor_consolidation` (Executor task reopened `in_progress`, SLA restarts). Delete director/accounting tasks, workflow events, `accounting` attachments and audit rows; drop `quotation_line_director`, `quotation_accounting_data`, `director_decision_enum`; recreate `workflow_status_enum`, `task_type_enum`, `attachment_section_enum` without the removed values (attachment snapshot FKs and functions recreated). Forward-only. |
 | 56 | `056_recompile_submitted_rules_after_enum_swap.sql` | `CREATE OR REPLACE` `assert_quotation_submitted_rules` with the unchanged body so pooled backends recompile it after the `055` enum swap (stale type OID → "cache lookup failed for type"). No behaviour change. Forward-only. |
+| 57 | `057_sla_configurations.sql` | Admin SLA configuration: INSERT-only versioned `sla_configurations` (hours per task type for new / re-submit cycles, `effective_from`), seeded with the former app constants (5 / 2 h, 2 / 2 h); `public.sla_task_hours(task_type, cycle_type, at)` (missing → `SLA_CONFIGURATION_MISSING`); `quotation_tasks.sla_configuration_id` FK. Forward-only. |
 
-Next migration: `057` (when needed).
+Next migration: `058` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 
@@ -919,7 +940,6 @@ Next migration: `057` (when needed).
 - **Customer list search (`q`) including phone** — UI placeholder mentions SĐT; DB has btree on `phone` only. Extend **`backend/customer`** list handler (e.g. add `phone ILIKE` or enable `pg_trgm` on Neon and add GIN index) — not this migration.
 - **`pg_trgm` extension** — not created in `002`–`019`; fuzzy/substring phone search deferred until product enables extension on Neon.
 - Similarity scoring / ranking persistence
-- SLA admin configuration tables (hours live in app constants per SLA doc until config service)
 - S3 / malware scan
 - Row-level security (RLS)
 - Province master data

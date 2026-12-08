@@ -2,7 +2,7 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { WORKFLOW_BY_TASK_COMPLETE, taskTypesForStatus } = require("./workflow");
-const { computeSlaAlertState, slaHoursForTask } = require("./sla");
+const { computeSlaAlertState, slaSourceSql, slaColumnsSql } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
 const { fetchExecutorLinesForQuotation, evaluateExecutorComplete } = require("./lineItemExecutor");
@@ -137,17 +137,22 @@ async function validateComplete(row, taskType) {
 const IN_PROGRESS_ON_ENTRY = new Set(["executor_consolidation"]);
 
 /** Task row for the stage that `moved` just entered; the SLA clock starts on entry. */
-function nextTaskCte(taskType, cycleParam, hoursParam) {
+/**
+ * CTE tạo task kế tiếp khi `moved` có dòng. SLA lấy từ phiên bản cấu hình đang hiệu lực (`057`) theo loại chu kỳ
+ * `$${cycleTypeParam}`; thiếu cấu hình → DB lỗi `SLA_CONFIGURATION_MISSING`, cả transition rollback.
+ */
+function nextTaskCte(taskType, cycleParam, cycleTypeParam) {
   const status = IN_PROGRESS_ON_ENTRY.has(taskType) ? "in_progress" : "pending";
   const startedAt = status === "in_progress" ? "now()" : "NULL";
   return `next_task AS (
              INSERT INTO quotation_tasks (
-               quotation_code, cycle_id, task_type, task_status, started_at, sla_duration_hours,
-               sla_started_at, sla_deadline_at
+               quotation_code, cycle_id, task_type, task_status, started_at,
+               sla_duration_hours, sla_configuration_id, sla_started_at, sla_deadline_at
              )
              SELECT moved.quotation_code, $${cycleParam}, '${taskType}'::task_type_enum, '${status}'::task_status_enum,
-               ${startedAt}, $${hoursParam}::numeric, now(), now() + ($${hoursParam}::numeric * interval '1 hour')
+               ${startedAt}, ${slaColumnsSql()}
              FROM moved
+             CROSS JOIN LATERAL ${slaSourceSql(`'${taskType}'`, `$${cycleTypeParam}`)}
              ON CONFLICT (cycle_id, task_type) DO NOTHING
            )`;
 }
@@ -211,7 +216,7 @@ async function completeTask(event, row, taskType) {
            SELECT $1, $3, 'qa_rnd_review'::workflow_status_enum, 'executor_consolidation'::workflow_status_enum,
              'task_complete'::workflow_action_type_enum, $2, $4
            FROM moved`,
-          [quotationCode(row), username, row.current_cycle_id, role, slaHoursForTask("executor_consolidation", row.cycle_type)]
+          [quotationCode(row), username, row.current_cycle_id, role, row.cycle_type]
         )
       );
     } else if (taskType === "executor_consolidation") {
@@ -269,7 +274,7 @@ async function completeTask(event, row, taskType) {
             nextStatus,
             row.current_cycle_id,
             role,
-            slaHoursForTask(nextTaskType, row.cycle_type),
+            row.cycle_type,
           ]
         )
       );

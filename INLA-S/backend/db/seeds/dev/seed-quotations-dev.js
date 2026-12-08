@@ -14,11 +14,6 @@ const ACTOR = { username: CREATED_BY, role: "SYSTEM", requestId: "seed-quotation
 
 const TASK_TYPES = ["qa_rnd_review", "executor_consolidation"];
 
-const SLA_NEW = {
-  qa_rnd_review: 5,
-  executor_consolidation: 2,
-};
-
 const WORKFLOW_STATUSES = new Set([
   "draft",
   "cancelled",
@@ -798,10 +793,16 @@ function submitStatements(txn, ids, _customer, revisionNumber = 1) {
   for (const taskType of TASK_TYPES) {
     stmts.push(
       txn.query(
-        `INSERT INTO quotation_tasks (quotation_code, cycle_id, task_type, task_status, sla_duration_hours)
-         VALUES ($1, $2, $3::task_type_enum, 'pending', $4)
+        // Số giờ theo cấu hình SLA đang hiệu lực (`057`) và loại chu kỳ, như app khi tạo task.
+        `INSERT INTO quotation_tasks (
+           quotation_code, cycle_id, task_type, task_status, sla_duration_hours, sla_configuration_id
+         )
+         SELECT $1, $2, $3::task_type_enum, 'pending', sla.duration_hours, sla.configuration_id
+         FROM workflow_cycles wc
+         CROSS JOIN LATERAL public.sla_task_hours($3::task_type_enum, wc.cycle_type, now()) sla
+         WHERE wc.id = $2
          ON CONFLICT (cycle_id, task_type) DO NOTHING`,
-        [quotationCode, cycleId, taskType, SLA_NEW[taskType]]
+        [quotationCode, cycleId, taskType]
       )
     );
   }
@@ -884,6 +885,9 @@ function setTaskStatus(txn, cycleId, taskType, status) {
        started_at = CASE WHEN $3::text IN ('in_progress', 'completed') THEN COALESCE(started_at, now()) ELSE started_at END,
        completed_at = CASE WHEN $3::text = 'completed' THEN now() ELSE NULL END,
        sla_started_at = CASE WHEN $3::text IN ('in_progress', 'completed') THEN COALESCE(sla_started_at, now()) ELSE sla_started_at END,
+       sla_deadline_at = CASE WHEN $3::text IN ('in_progress', 'completed')
+         THEN COALESCE(sla_deadline_at, COALESCE(sla_started_at, now()) + sla_duration_hours * interval '1 hour')
+         ELSE sla_deadline_at END,
        sla_completed_at = CASE WHEN $3::text = 'completed' THEN now() ELSE NULL END
      WHERE cycle_id = $1 AND task_type = $2::task_type_enum`,
     [cycleId, taskType, status]

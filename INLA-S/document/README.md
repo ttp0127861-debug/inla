@@ -36,6 +36,7 @@ Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/REA
 | [spec-deltas/2026-12-01-remove-accounting-and-tab-access.md](spec-deltas/2026-12-01-remove-accounting-and-tab-access.md) | Bỏ bước Kế toán; EXECUTOR nhập giá cuối, VAT, điều khoản; nháp chỉ chủ sở hữu; mở mọi tab |
 | [spec-deltas/2026-12-08-executor-consolidation.md](spec-deltas/2026-12-08-executor-consolidation.md) | Bước Tổng hợp: EXECUTOR duyệt/từ chối từng SKU, Hoàn thành → approved/rejected (không qua Giám đốc), bỏ giá trị báo giá cuối, Lưu không kiểm luật |
 | [spec-deltas/2026-12-08-remove-director-accounting.md](spec-deltas/2026-12-08-remove-director-accounting.md) | Bỏ bước Giám đốc (`director_review`, QUO-10, SHR-04/05); xóa dữ liệu Kế toán; DIRECTOR / ACCOUNTING chỉ đọc (migration `055`) |
+| [spec-deltas/2026-12-08-sla-configuration.md](spec-deltas/2026-12-08-sla-configuration.md) | Cấu hình SLA của Admin: 2 công đoạn, phiên bản có thời điểm hiệu lực, ngưỡng 50% cố định, lịch sử (migration `057`, `/sla-configurations`) |
 | [spec-deltas/2026-12-08-attachment-sections.md](spec-deltas/2026-12-08-attachment-sections.md) | Chỉ SALES (`sales`) và R&D (`rnd`) tải tệp; section khác: presign get → 404, put/delete / confirm / xóa → 403 |
 | [annex/](annex/) | BM03, PRICE-FORMAT, **BM02-field-map** |
 | [reference/BM02-QT01-BH/](reference/BM02-QT01-BH/) | Ảnh + catalog biểu mẫu khách YCBG |

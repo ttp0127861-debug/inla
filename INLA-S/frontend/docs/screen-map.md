@@ -58,9 +58,9 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 | ADM-03 — Chi tiết/Sửa người dùng | `/admin/users/:username/edit` | `AdminPages.tsx` → `EditUserPage` | `AccountFormFields`, `ViewOnlyField` | `src/api/users.ts` |
 | ADM-04 — Reset mật khẩu | `/admin/users/:username/reset` | `AdminPages.tsx` → `ResetPasswordPage` | `Modal`, `Field` | `src/api/users.ts` (`resetUserPassword`) |
 | ADM-05 — Thay account cũ | `/admin/users/:username/replace` | `AdminPages.tsx` → `ReplaceUserPage` | `Card`, `Field` | `src/api/users.ts` |
-| ADM-06 — Danh sách cấu hình SLA | `/admin/sla` | `AdminPages.tsx` → `SlaConfigPage` | `DataTable`, `PageTitle` | *(mock rows trong page — chưa `src/api/` SLA)* |
-| ADM-07 — Sửa cấu hình SLA | `/admin/sla/edit` | `AdminPages.tsx` → `SlaConfigPage` (`modal="edit"`) | `Modal`, `Field` | ? |
-| ADM-08 — Lịch sử cấu hình SLA | `/admin/sla/history` | `AdminPages.tsx` → `SlaConfigPage` (`modal="history"`) | `Modal`, `DataTable` | ? |
+| ADM-06 — Danh sách cấu hình SLA | `/admin/sla` | `SlaConfigPage.tsx` → `SlaConfigPage` | `DataTable`, `PageTitle` | `src/api/slaConfig.ts`, `src/lib/slaConfigForm.ts` |
+| ADM-07 — Sửa cấu hình SLA | `/admin/sla/edit?taskType=…` | `SlaConfigPage.tsx` → `SlaConfigPage` (`modal="edit"`) | `Modal`, `Field` | `src/api/slaConfig.ts` (`createSlaConfiguration`) |
+| ADM-08 — Lịch sử cấu hình SLA | `/admin/sla/history` | `SlaConfigPage.tsx` → `SlaConfigPage` (`modal="history"`) | `Modal`, `DataTable` | `src/api/slaConfig.ts` (`fetchSlaConfigurationHistory`) |
 | — — Chỉ mục demo shared | `/shared/states` | `src/pages/shared/SharedPages.tsx` → `SharedIndexPage` | `PageTitle`, `Link` | — |
 | SHR-12 — Loading State | `/shared/loading` | `SharedPages.tsx` → `LoadingPage` | `CustomerListPage`, `PageTitle` | — |
 | SHR-13 — Empty State | `/shared/empty` | `SharedPages.tsx` → `EmptyPage` | `DataTable`, skeleton | — |
@@ -106,6 +106,5 @@ Toàn bộ ID trong bảng (trừ lượt nhắc AUTH-01 và “DASH-02 … DASH
 | QA / R&D | QUO-06 và QUO-07 tab riêng | Một tab `/quotations/:code/qa`; URL `rnd` redirect |
 | Tổng quan báo giá | QUO-04 tab | Chỉ `QuotationLayout`, tab đầu là QUO-05 |
 | SLA báo giá | HIS-04 | Tab mock, chưa API riêng |
-| Admin SLA | ADM-06…08 | UI mock, chưa `src/api/` |
 | SHR-09 | “Xác nhận xóa dữ liệu” | `/shared/toasts` demo toast |
 | `/shared/cancel` | SHR-02 trong inventory | Index demo không gắn nhãn SHR-02 |

@@ -14,6 +14,10 @@ export type Quotation = QS["Quotation"];
 export type QuotationLanding = QS["QuotationLandingResponse"];
 export type QuotationLineItemSales = QS["QuotationLineItemSales"];
 export type QuotationTask = QS["QuotationTask"];
+/** Cấu hình SLA (`/sla-configurations`, ADMIN). */
+export type SlaConfigurationVersion = QS["SlaConfigurationVersion"];
+export type SlaConfigurationListResponse = QS["SlaConfigurationListResponse"];
+export type SlaConfigurationHistoryResponse = QS["SlaConfigurationHistoryResponse"];
 export type TaskInboxResponse = QS["TaskInboxResponse"];
 export type WorkflowCycle = QS["WorkflowCycle"];
 export type Revision = QS["Revision"];

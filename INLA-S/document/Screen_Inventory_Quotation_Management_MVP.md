@@ -556,7 +556,7 @@ ADM-06
 Danh sách cấu hình SLA
 Page
 Admin
-Xem 6 công đoạn với New/Re-submit.
+Xem 2 công đoạn (QA / R&D đánh giá, Tổng hợp báo giá) với New/Re-submit, hiệu lực và thay đổi đã lên lịch.
 Sửa cấu hình.
 MUST
 ADM-07

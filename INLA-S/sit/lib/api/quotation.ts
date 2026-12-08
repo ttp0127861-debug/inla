@@ -807,6 +807,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sla-configurations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ADM-06 — SLA configuration per task type (ADMIN only)
+         * @description One item per task type (`qa_rnd_review`, `executor_consolidation`): the version effective now (`current`) and
+         *     versions scheduled for later (`scheduled`, oldest first). The «Gần đến hạn» threshold is fixed at
+         *     `warningThresholdPercent` = 50 (ADM-008). Role other than ADMIN → 403.
+         */
+        get: operations["listSlaConfigurations"];
+        put?: never;
+        /**
+         * ADM-07 — save a new SLA configuration version (ADMIN only)
+         * @description Every save inserts a new version (versions are never updated or deleted). A task created at time T uses the
+         *     version of its task type with the latest `effectiveFrom` ≤ T (tie → the later save). Tasks already created keep
+         *     their snapshot hours and deadline (ADM-005). To replace a scheduled version, save another one with the same
+         *     `effectiveFrom`. Role other than ADMIN → 403.
+         */
+        post: operations["createSlaConfiguration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sla-configurations/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ADM-08 — SLA configuration history (ADMIN only)
+         * @description Versions newest save first (at most 200). `previous` = the values effective just before this version for the
+         *     same task type (`null` for the first version). Role other than ADMIN → 403.
+         */
+        get: operations["listSlaConfigurationHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1949,14 +1999,76 @@ export interface components {
             pageSize: number;
             total: number;
         };
+        /**
+         * @description Task types that carry an SLA (shared QA + R&D task, EXECUTOR consolidation).
+         * @enum {string}
+         */
+        SlaTaskType: "qa_rnd_review" | "executor_consolidation";
+        SlaConfigurationVersion: {
+            /** Format: int64 */
+            id: number;
+            taskType: components["schemas"]["SlaTaskType"];
+            /** @description Hours for a new quotation cycle (24/7). */
+            newHours: number;
+            /** @description Hours for a re-submit cycle (24/7). */
+            resubmitHours: number;
+            /** Format: date-time */
+            effectiveFrom: string;
+            /** @description Username of the ADMIN who saved it (`system:migration-057` for the initial values). */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SlaConfigurationItem: {
+            taskType: components["schemas"]["SlaTaskType"];
+            /** @description Version effective now; `null` only if none exists (then tasks of this type cannot be created). */
+            current: components["schemas"]["SlaConfigurationVersion"] | null;
+            /** @description Versions with `effectiveFrom` later than now, oldest first. */
+            scheduled: components["schemas"]["SlaConfigurationVersion"][];
+        };
+        SlaConfigurationListResponse: {
+            /** @enum {integer} */
+            warningThresholdPercent: 50;
+            items: components["schemas"]["SlaConfigurationItem"][];
+        };
+        SlaConfigurationCreateRequest: {
+            taskType: components["schemas"]["SlaTaskType"];
+            /** @description > 0, at most 2 decimals, ≤ 8760 (one year). UI messages: empty «Vui lòng nhập thời lượng SLA.»; ≤ 0 «Thời lượng SLA phải lớn hơn 0 giờ.» */
+            newHours: number;
+            /** @description Same rules as `newHours`. */
+            resubmitHours: number;
+            /**
+             * Format: date-time
+             * @description ISO 8601 with time zone. Omitted / null = effective when saved. Must not be more than 5 minutes in the past
+             *     (clock skew; stored as `max(effectiveFrom, now)`) and at most one year ahead.
+             */
+            effectiveFrom?: string | null;
+        };
+        SlaConfigurationHistoryItem: components["schemas"]["SlaConfigurationVersion"] & {
+            /**
+             * @description `active`: effective now; `scheduled`: effectiveFrom later than now; `superseded`: replaced by a later version.
+             * @enum {string}
+             */
+            state: "active" | "scheduled" | "superseded";
+            previous: {
+                newHours: number;
+                resubmitHours: number;
+            } | null;
+        };
+        SlaConfigurationHistoryResponse: {
+            items: components["schemas"]["SlaConfigurationHistoryItem"][];
+        };
         Error: {
             error: {
                 /**
-                 * @description `CUSTOMER_NOT_ASSIGNED` (400): khách không gán cho Sales (không có `customer_sales_relations` active) khi tạo nháp,
+                 * @description `SLA_CONFIGURATION_MISSING` (409): no SLA configuration version is effective for the task being created
+                 *     (submit, re-submit, task complete); the whole transition rolls back. Message:
+                 *     `Không thể tạo công việc vì cấu hình SLA chưa đầy đủ. Vui lòng liên hệ Quản trị viên.`
+                 *     `CUSTOMER_NOT_ASSIGNED` (400): khách không gán cho Sales (không có `customer_sales_relations` active) khi tạo nháp,
                  *     lưu nháp hoặc submit. Message: `Customer not found or not assigned to you.`
                  * @enum {string}
                  */
-                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INTERNAL_ERROR" | "CUSTOMER_NOT_ASSIGNED";
+                code: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INTERNAL_ERROR" | "CUSTOMER_NOT_ASSIGNED" | "SLA_CONFIGURATION_MISSING";
                 message: string;
             };
         };
@@ -1998,7 +2110,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Version mismatch or invalid state */
+        /** @description Version mismatch or invalid state; `SLA_CONFIGURATION_MISSING` when a task cannot get an SLA configuration */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -2987,6 +3099,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResubmitReportResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSlaConfigurations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaConfigurationListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createSlaConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlaConfigurationCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        configuration: components["schemas"]["SlaConfigurationVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSlaConfigurationHistory: {
+        parameters: {
+            query?: {
+                taskType?: components["schemas"]["SlaTaskType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaConfigurationHistoryResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

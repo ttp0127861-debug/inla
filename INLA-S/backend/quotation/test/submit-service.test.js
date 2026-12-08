@@ -136,7 +136,10 @@ test("submit draft hợp lệ → trả detail, ghi đủ câu lệnh trong mộ
   const tasks = txnCalls[0].filter((c) => /INSERT INTO quotation_tasks/.test(c.text));
   assert.equal(tasks.length, 1, "một task chung QA + R&D");
   assert.equal(tasks[0].params[2], "qa_rnd_review");
-  assert.equal(tasks[0].params[3], 5);
+  // SLA lấy từ cấu hình đang hiệu lực (057): truyền loại chu kỳ, DB tra số giờ.
+  assert.equal(tasks[0].params[3], "new");
+  assert.ok(tasks[0].text.includes("public.sla_task_hours($3::task_type_enum, $4::cycle_type_enum, now())"));
+  assert.match(tasks[0].text, /sla_configuration_id/);
   assert.match(tasks[0].text, /'in_progress'/);
   const rev = txnCalls[0].find((c) => /INSERT INTO quotation_revisions/.test(c.text));
   assert.equal(rev.params[3], "REV-01");
