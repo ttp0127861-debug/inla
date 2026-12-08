@@ -11,7 +11,6 @@ import {
   type QuotationTableRow,
   listRevisions,
   quotationsErrorMessage,
-  getQuotationLineItemExecutor,
   saveQuotationExecutor,
   saveQuotationQa,
   saveQuotationRnd,
@@ -2103,21 +2102,21 @@ export function QuoteConsolidationPage() {
   return <QuoteConsolidationPageBody />;
 }
 
-type ExecutorLineLoad =
+/** Tệp EXECUTOR của cả tab (một lần `GET /quotations/{code}/attachments`, lọc section `executor_consolidation`). */
+type ExecutorFilesLoad =
+  | { state: "idle" }
   | { state: "loading" }
-  | {
-      state: "loaded";
-      costs: { printingPlateCost: number | null; dieCost: number | null };
-      /** Tệp EXECUTOR của SKU (GET `…/executor` → `attachments`). */
-      attachments: QuotationAttachment[];
-    }
+  | { state: "loaded"; attachments: QuotationAttachment[] }
   | { state: "error"; message: string };
+
+const executorFilesOf = (all: QuotationAttachment[]) => all.filter((a) => a.section === "executor_consolidation");
 
 const formatMoney = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("vi-VN"));
 
 /**
  * QUO-08 — EXECUTOR tổng hợp: mỗi SKU một dòng, chi phí bản in / khuôn bế của R&D (chỉ đọc) nằm trên hàng SKU;
- * mở dòng mới `GET …/line-items/{n}/executor`.
+ * dữ liệu hiển thị lấy hết từ landing `GET /quotations/{code}`; mở dòng chỉ cần tệp EXECUTOR — lần mở đầu gọi
+ * `GET /quotations/{code}/attachments` một lần cho cả tab, mở dòng khác không gọi lại.
  * Nhập đơn giá = duyệt SKU; «Từ chối» cần lý do. Lưu: không kiểm luật, chỉ bật khi form khác bản đã lưu, gửi
  * `includesExecutorDetail: true` cho SKU đã sửa. Hoàn thành: chỉ bật khi form hợp lệ (mọi SKU có giá > 0 hoặc từ chối
  * kèm lý do, VAT 0–100); lưu thay đổi rồi hoàn thành → `approved` / `rejected`.
@@ -2144,7 +2143,7 @@ function QuoteConsolidationPageBody() {
     executorHeaderSignature(executorHeaderFromSaved(detail.executorConsolidation)),
   );
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
-  const [lineLoad, setLineLoad] = useState<Record<number, ExecutorLineLoad>>({});
+  const [files, setFiles] = useState<ExecutorFilesLoad>({ state: "idle" });
   /** SKU vừa bấm «−»: ô «Lý do từ chối» trên hàng nhận focus (không tự focus khi mở trang). */
   const [justRejected, setJustRejected] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
@@ -2165,7 +2164,7 @@ function QuoteConsolidationPageBody() {
   if (stateForCode !== code) {
     setStateForCode(code);
     setExpanded(new Set());
-    setLineLoad({});
+    setFiles({ state: "idle" });
   }
 
   const codeRef = useRef(code);
@@ -2173,41 +2172,24 @@ function QuoteConsolidationPageBody() {
     codeRef.current = code;
   }, [code]);
 
-  /** Mở dòng: GET dữ liệu EXECUTOR + chi phí R&D. Dòng chưa sửa nhận bản mới nhất từ server. */
-  const loadLine = useCallback(
-    (lineNumber: number) => {
-      const loadCode = code;
-      setLineLoad((prev) => ({ ...prev, [lineNumber]: { state: "loading" } }));
-      getQuotationLineItemExecutor(code, lineNumber).then(
-        (row) => {
-          if (codeRef.current !== loadCode) return;
-          const saved = executorLineFromSaved(lineNumber, row);
-          const sig = executorLineSignature(saved);
-          setLines((prev) =>
-            prev.map((l) => {
-              if (l.lineNumber !== lineNumber) return l;
-              const untouched = executorLineSignature(l) === savedLineSigs[lineNumber];
-              return untouched ? saved : l;
-            }),
-          );
-          setSavedLineSigs((prev) => ({ ...prev, [lineNumber]: sig }));
-          setLineLoad((prev) => ({
-            ...prev,
-            [lineNumber]: {
-              state: "loaded",
-              costs: { printingPlateCost: row.printingPlateCost, dieCost: row.dieCost },
-              attachments: row.attachments ?? [],
-            },
-          }));
-        },
-        (loadError: unknown) => {
-          if (codeRef.current !== loadCode) return;
-          setLineLoad((prev) => ({ ...prev, [lineNumber]: { state: "error", message: quotationsErrorMessage(loadError) } }));
-        },
-      );
-    },
-    [code, savedLineSigs],
-  );
+  /** Đọc tệp EXECUTOR của cả báo giá (một request cho mọi SKU); trả về bản mới để khung tệp của SKU dùng lại. */
+  const loadFiles = useCallback((): Promise<QuotationAttachment[]> => {
+    const loadCode = code;
+    setFiles((prev) => (prev.state === "loaded" ? prev : { state: "loading" }));
+    return listAttachments(code).then(
+      (res) => {
+        const attachments = executorFilesOf(res.attachments ?? []);
+        if (codeRef.current === loadCode) setFiles({ state: "loaded", attachments });
+        return attachments;
+      },
+      (loadError: unknown) => {
+        if (codeRef.current === loadCode) {
+          setFiles((prev) => (prev.state === "loaded" ? prev : { state: "error", message: quotationsErrorMessage(loadError) }));
+        }
+        throw loadError;
+      },
+    );
+  }, [code]);
 
   const toggleLine = (lineNumber: number) => {
     const opening = !expanded.has(lineNumber);
@@ -2217,7 +2199,7 @@ function QuoteConsolidationPageBody() {
       else next.delete(lineNumber);
       return next;
     });
-    if (opening && lineLoad[lineNumber]?.state !== "loaded") loadLine(lineNumber);
+    if (opening && (files.state === "idle" || files.state === "error")) loadFiles().catch(() => undefined);
   };
 
   const patchLine = (lineNumber: number, update: (line: ExecutorLineState) => ExecutorLineState) =>
@@ -2281,11 +2263,8 @@ function QuoteConsolidationPageBody() {
     }
   };
 
-  /** Chi phí R&D chỉ đọc: có sẵn trong landing; dòng đã mở thì dùng bản vừa GET (mới hơn). */
-  const lineCost = (line: LineItem, key: "printingPlateCost" | "dieCost") => {
-    const load = lineLoad[line.lineNumber];
-    return load?.state === "loaded" ? load.costs[key] : line[key];
-  };
+  /** Chi phí R&D chỉ đọc, lấy từ landing (`lineItems[].printingPlateCost`, `dieCost`). */
+  const lineCost = (line: LineItem, key: "printingPlateCost" | "dieCost") => line[key];
 
   const summaryColumns: QaRndSummaryColumn[] = [
     { key: "name", header: CONSOLIDATION_COLUMN_HEADERS.name, cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
@@ -2431,31 +2410,31 @@ function QuoteConsolidationPageBody() {
           renderExpand={(line) => {
             const state = lines.find((l) => l.lineNumber === line.lineNumber);
             if (!state) return null;
-            const load = lineLoad[line.lineNumber] ?? { state: "loading" };
             const n = line.lineNumber;
             return (
               <div className="form-stack" data-testid={`executor-line-form-${n}`}>
-                {load.state === "error" ? (
+                {files.state === "error" ? (
                   <div className="flex items-center gap-3">
                     <Notice tone="error" testId={`executor-line-error-${n}`}>
-                      {load.message}
+                      {files.message}
                     </Notice>
-                    <Button variant="text" onClick={() => loadLine(n)}>
+                    <Button variant="text" onClick={() => void loadFiles().catch(() => undefined)}>
                       Thử lại
                     </Button>
                   </div>
                 ) : null}
-                {load.state === "loaded" ? (
+                {files.state === "loaded" ? (
                   <LineAttachmentsBlock
                     lineNumber={n}
                     section="executor_consolidation"
                     testIdPrefix="executor"
-                    initialFiles={load.attachments}
+                    initialFiles={files.attachments.filter((a) => a.lineNumber === n)}
                     // Chỉ EXECUTOR khi `executor_consolidation` và task mở (backend trả 403 / 409 ngoài phạm vi này).
                     canUpload={canEdit}
-                    load={() => getQuotationLineItemExecutor(code, n).then((row) => row.attachments ?? [])}
+                    // Sau tải lên / xóa: đọc lại tệp của cả báo giá (cập nhật luôn bộ nhớ của tab), lấy phần của SKU này.
+                    load={() => loadFiles().then((all) => all.filter((a) => a.lineNumber === n))}
                   />
-                ) : load.state === "loading" ? (
+                ) : files.state === "loading" || files.state === "idle" ? (
                   <LineAttachmentsBlockLoading lineNumber={n} testIdPrefix="executor" canUpload={canEdit} />
                 ) : null}
               </div>

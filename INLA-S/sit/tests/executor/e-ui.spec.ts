@@ -29,7 +29,8 @@ const data = prepared(async (browser, codes) => {
 });
 const q = (key: Key) => data()[key];
 
-const GET_LINE = (n: number) => new RegExp(`/line-items/${n}/executor$`);
+const GET_LINE_ANY = /\/line-items\/\d+\/executor$/;
+const GET_FILES = /\/quotations\/[^/]+\/attachments$/;
 const PUT_CONSOLIDATION = /\/executor\/consolidation$/;
 const COMPLETE = /\/tasks\/executor_consolidation\/complete$/;
 const money = (n: number) => n.toLocaleString("vi-VN");
@@ -48,7 +49,7 @@ async function openLine(page: Page, n: number): Promise<void> {
 }
 
 test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
-  test("EXEC-E1 mở trang không GET dòng nào, chi phí R&D đã hiện trên hàng SKU; mở dòng nào GET đúng dòng đó một lần", async ({ browser }) => {
+  test("EXEC-E1 chi phí R&D hiện trên hàng SKU ngay khi mở trang; mở dòng không GET dữ liệu dòng, chỉ GET tệp của báo giá một lần cho cả tab", async ({ browser }) => {
     const code = q("e1");
     const exec = await pageAs(browser, "executor");
     try {
@@ -59,10 +60,10 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
         await expect.soft(exec.page.getByTestId(`executor-plate-cost-${n}`), `bản in dòng ${n}`).toHaveText(money(rndPlateCost(n)));
         await expect.soft(exec.page.getByTestId(`executor-die-cost-${n}`), `khuôn bế dòng ${n}`).toHaveText(money(rndDieCost(n)));
       }
-      expect(net.api("GET", /\/line-items\/\d+\/executor$/), "chưa mở dòng → không GET").toHaveLength(0);
+      expect(net.api("GET", GET_LINE_ANY), "chưa mở dòng → không GET dòng").toHaveLength(0);
+      expect(net.api("GET", GET_FILES), "chưa mở dòng → chưa GET tệp").toHaveLength(0);
       await openLine(exec.page, 1);
-      expect.soft(net.api("GET", GET_LINE(1)), "GET dòng 1").toHaveLength(1);
-      expect.soft(net.api("GET", GET_LINE(2)), "dòng 2 chưa mở").toHaveLength(0);
+      expect.soft(net.api("GET", GET_FILES), "mở dòng 1 → GET tệp một lần").toHaveLength(1);
       await expect.soft(exec.page.getByTestId("executor-line-form-1"), "phần mở rộng không lặp chi phí").not.toContainText("Chi phí");
       // Ô Price nằm trên hàng SKU, phần mở rộng không còn ô Price.
       await expect.soft(exec.page.getByTestId("executor-line-1").getByTestId("executor-unit-price-1"), "Price trên hàng SKU").toBeVisible();
@@ -78,7 +79,8 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       }
       await expect.soft(exec.page.getByTestId("executor-vat-rate"), "VAT mặc định 10").toHaveValue("10");
       await openLine(exec.page, 2);
-      expect.soft(net.api("GET", GET_LINE(2)), "GET dòng 2").toHaveLength(1);
+      expect.soft(net.api("GET", GET_FILES), "mở dòng 2 → không GET tệp lại").toHaveLength(1);
+      expect.soft(net.api("GET", GET_LINE_ANY), "mở dòng không GET dữ liệu dòng").toHaveLength(0);
     } finally {
       await exec.close();
     }

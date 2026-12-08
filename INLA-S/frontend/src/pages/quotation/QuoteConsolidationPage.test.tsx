@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   applyDetail: vi.fn(),
   upload: vi.fn(),
   remove: vi.fn(),
+  listFiles: vi.fn(),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
@@ -23,6 +24,7 @@ vi.mock("../../api/quotations", async (original) => ({
   getQuotation: state.getDetail,
   uploadAttachmentFile: state.upload,
   deleteAttachment: state.remove,
+  listAttachments: state.listFiles,
 }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -94,10 +96,28 @@ function renderPage() {
 const saveButton = () => screen.getByTestId("executor-save") as HTMLButtonElement;
 const completeButton = () => screen.queryByTestId("executor-complete") as HTMLButtonElement | null;
 
+/** Mở dòng `n` và chờ khung tệp EXECUTOR (tệp lấy từ `GET /quotations/{code}/attachments`). */
 async function openLine(n: number) {
   fireEvent.click(screen.getByRole("button", { name: `Mở rộng dòng ${n}` }));
-  await waitFor(() => expect(state.getLine).toHaveBeenCalledWith("QUO-261201-963-001", n));
+  await screen.findByTestId(`executor-attachments-${n}`);
 }
+
+type FileSeed = { lineNumber: number; name: string; section?: string };
+const attachment = ({ lineNumber, name, section = "executor_consolidation" }: FileSeed) => ({
+  id: `${lineNumber}:${section}:${name}`,
+  fileName: name,
+  section,
+  lineNumber,
+  uploadedBy: "a@b.vn",
+  uploadedAt: "2026-12-08T00:00:00Z",
+});
+const filesResponse = (seeds: FileSeed[]) => ({ attachments: seeds.map(attachment) });
+
+// Mặc định báo giá chưa có tệp; mỗi test tự đặt lại khi cần.
+beforeEach(() => {
+  state.listFiles.mockReset();
+  state.listFiles.mockResolvedValue(filesResponse([]));
+});
 
 function input(testId: string): HTMLInputElement | HTMLTextAreaElement {
   return screen.getByTestId(testId) as HTMLInputElement;
@@ -128,49 +148,74 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(screen.getByTestId("executor-die-cost-2")).toHaveTextContent("—");
   });
 
-  it("mở dòng: GET dòng đó, chi phí trên hàng lấy bản vừa GET; phần mở rộng không lặp lại chi phí", async () => {
+  it("mở dòng: không GET dữ liệu dòng (đã có trong landing), chi phí trên hàng giữ nguyên; phần mở rộng không lặp lại chi phí", async () => {
     renderPage();
     await openLine(2);
-    expect(state.getLine).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.getByTestId("executor-plate-cost-2")).toHaveTextContent("1.500.000"));
-    expect(screen.getByTestId("executor-die-cost-2")).toHaveTextContent("250.000");
+    expect(state.getLine).not.toHaveBeenCalled();
+    expect(screen.getByTestId("executor-plate-cost-1")).toHaveTextContent("1.500.000");
+    expect(screen.getByTestId("executor-plate-cost-2")).toHaveTextContent("—");
     expect(screen.getByTestId("executor-line-form-2")).not.toHaveTextContent("Chi phí");
   });
 
-  it("thu gọn rồi mở lại dòng đã tải: không GET lại; dòng khác GET riêng một lần", async () => {
+  it("tệp EXECUTOR: mở dòng đầu gọi GET /attachments một lần cho cả tab; mở dòng khác / mở lại không gọi nữa", async () => {
     renderPage();
+    expect(state.listFiles).not.toHaveBeenCalled();
     await openLine(1);
     fireEvent.click(screen.getByRole("button", { name: "Thu gọn dòng 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
-    await screen.findByTestId("executor-line-form-1");
+    await screen.findByTestId("executor-attachments-1");
     await openLine(2);
-    expect(state.getLine.mock.calls).toEqual([
-      ["QUO-261201-963-001", 1],
-      ["QUO-261201-963-001", 2],
-    ]);
+    expect(state.listFiles.mock.calls).toEqual([["QUO-261201-963-001"]]);
+    expect(state.getLine).not.toHaveBeenCalled();
   });
 
-  it("tệp EXECUTOR theo SKU: hiện tệp đã có (n/3), tải lên gửi section executor_consolidation rồi đọc lại SKU, xóa tệp", async () => {
-    const file = (name: string) => ({
-      id: `2:executor_consolidation:${name}`,
-      fileName: name,
-      section: "executor_consolidation",
-      lineNumber: 2,
-      uploadedBy: "a@b.vn",
-      uploadedAt: "2026-12-08T00:00:00Z",
-    });
-    state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, { attachments: [file("bao-gia.pdf")] }));
+  it("tệp EXECUTOR: mỗi SKU chỉ thấy tệp executor_consolidation của mình (bỏ tệp Sales / R&D và SKU khác)", async () => {
+    state.listFiles.mockResolvedValue(
+      filesResponse([
+        { lineNumber: 1, name: "exec-1.pdf" },
+        { lineNumber: 2, name: "exec-2.pdf" },
+        { lineNumber: 1, name: "sales-1.pdf", section: "sales" },
+        { lineNumber: 1, name: "rnd-1.pdf", section: "rnd" },
+      ]),
+    );
+    renderPage();
+    await openLine(1);
+    const block = screen.getByTestId("executor-attachments-1");
+    expect(within(block).getAllByTestId("executor-file-1")).toHaveLength(1);
+    expect(block).toHaveTextContent("exec-1.pdf");
+    for (const other of ["exec-2.pdf", "sales-1.pdf", "rnd-1.pdf"]) expect(block).not.toHaveTextContent(other);
+    await openLine(2);
+    expect(screen.getByTestId("executor-attachments-2")).toHaveTextContent("exec-2.pdf");
+  });
+
+  it("tệp EXECUTOR: GET /attachments lỗi → báo lỗi trong dòng, «Thử lại» gọi lại và hiện tệp", async () => {
+    state.listFiles.mockRejectedValueOnce(new Error("boom"));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    expect(await screen.findByTestId("executor-line-error-1")).toBeInTheDocument();
+    state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 1, name: "exec-1.pdf" }]));
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByTestId("executor-attachments-1")).toHaveTextContent("exec-1.pdf");
+    expect(screen.queryByTestId("executor-line-error-1")).toBeNull();
+    expect(state.listFiles).toHaveBeenCalledTimes(2);
+  });
+
+  it("tệp EXECUTOR theo SKU: hiện tệp đã có, tải lên gửi section executor_consolidation rồi đọc lại tệp, xóa tệp; mở lại dòng thấy bản mới", async () => {
+    state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 2, name: "bao-gia.pdf" }]));
     renderPage();
     await openLine(2);
-    const block = await screen.findByTestId("executor-attachments-2");
+    const block = screen.getByTestId("executor-attachments-2");
     // Không còn dòng tiêu đề «Tệp đính kèm EXECUTOR (n/3)».
     expect(block).not.toHaveTextContent("Tệp đính kèm EXECUTOR");
     expect(block).not.toHaveTextContent("(1/3)");
     expect(block).toHaveTextContent("bao-gia.pdf");
     expect(block).toHaveTextContent("Tối đa 3 files");
 
-    state.getLine.mockImplementation(async (_code: string, n: number) =>
-      lineRow(n, { attachments: [file("bao-gia.pdf"), file("ban-ve.pdf")] }),
+    state.listFiles.mockResolvedValue(
+      filesResponse([
+        { lineNumber: 2, name: "bao-gia.pdf" },
+        { lineNumber: 2, name: "ban-ve.pdf" },
+      ]),
     );
     state.upload.mockResolvedValue(undefined);
     const picked = new File(["x"], "ban-ve.pdf", { type: "application/pdf" });
@@ -179,21 +224,24 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     await waitFor(() => expect(screen.getAllByTestId("executor-file-2")).toHaveLength(2));
 
     state.remove.mockResolvedValue({ ok: true });
-    state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, { attachments: [file("ban-ve.pdf")] }));
+    state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 2, name: "ban-ve.pdf" }]));
     fireEvent.click(screen.getAllByTestId("executor-file-delete-2")[0]);
     await waitFor(() => expect(state.remove).toHaveBeenCalledWith("QUO-261201-963-001", "2:executor_consolidation:bao-gia.pdf"));
     await waitFor(() => expect(screen.getAllByTestId("executor-file-2")).toHaveLength(1));
+
+    // Thu gọn rồi mở lại: thấy bản sau khi xóa (bộ nhớ của tab đã cập nhật), không GET thêm.
+    const calls = state.listFiles.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn dòng 2" }));
+    await openLine(2);
+    expect(screen.getAllByTestId("executor-file-2")).toHaveLength(1);
+    expect(screen.getByTestId("executor-attachments-2")).toHaveTextContent("ban-ve.pdf");
+    expect(state.listFiles.mock.calls.length).toBe(calls);
+    expect(state.getLine).not.toHaveBeenCalled();
   });
 
   it("tệp EXECUTOR: role khác EXECUTOR chỉ xem tệp, không có nút Xóa", async () => {
     state.groups = ["SALES"];
-    state.getLine.mockImplementation(async (_code: string, n: number) =>
-      lineRow(n, {
-        attachments: [
-          { id: "1:executor_consolidation:a.pdf", fileName: "a.pdf", section: "executor_consolidation", lineNumber: 1, uploadedBy: "e@b.vn", uploadedAt: "2026-12-08T00:00:00Z" },
-        ],
-      }),
-    );
+    state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 1, name: "a.pdf" }]));
     renderPage();
     await openLine(1);
     expect(await screen.findByTestId("executor-attachments-1")).toHaveTextContent("a.pdf");
@@ -232,7 +280,8 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     await waitFor(() => expect(state.save).toHaveBeenCalledTimes(1));
     // Lưu = 1 PUT + 1 GET chi tiết để đồng bộ trang; không GET lại SKU.
     await waitFor(() => expect(state.getDetail).toHaveBeenCalledTimes(1));
-    expect(state.getLine).toHaveBeenCalledTimes(1);
+    expect(state.getLine).not.toHaveBeenCalled();
+    expect(state.listFiles).toHaveBeenCalledTimes(1);
     expect(state.save.mock.calls[0][1]).toEqual({
       vatRate: 8,
       paymentTerms: "Net 30",
@@ -512,7 +561,8 @@ describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
     fireEvent.click(screen.getByTestId("executor-unreject-1"));
     expect(screen.getByTestId("executor-line-form-1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thu gọn dòng 1" })).toHaveAttribute("aria-expanded", "true");
-    expect(state.getLine).toHaveBeenCalledTimes(1);
+    expect(state.getLine).not.toHaveBeenCalled();
+    expect(state.listFiles).toHaveBeenCalledTimes(1);
   });
 
   it("SKU đã từ chối: icon «+» Bỏ từ chối trên hàng đưa SKU về ô nhập giá", () => {
@@ -620,8 +670,8 @@ describe("QUO-08 mở dòng: shimmer khung tệp trong lúc tải, không giật
   });
 
   it("EXECUTOR: đang tải → shimmer khung upload + hàng tệp ngay khi mở; dữ liệu về → khung tệp thật, hết shimmer", async () => {
-    let resolve!: (row: ReturnType<typeof lineRow>) => void;
-    state.getLine.mockImplementation(() => new Promise((r) => (resolve = r)));
+    let resolve!: (res: ReturnType<typeof filesResponse>) => void;
+    state.listFiles.mockImplementation(() => new Promise((r) => (resolve = r)));
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
     const loading = screen.getByTestId("executor-attachments-loading-1");
@@ -632,14 +682,14 @@ describe("QUO-08 mở dòng: shimmer khung tệp trong lúc tải, không giật
     expect(within(loading).queryByRole("button")).toBeNull();
     expect(screen.queryByTestId("executor-attachments-1")).toBeNull();
 
-    resolve(lineRow(1, { attachments: [] }));
+    resolve(filesResponse([]));
     expect(await screen.findByTestId("executor-attachments-1")).toBeInTheDocument();
     expect(screen.queryByTestId("executor-attachments-loading-1")).toBeNull();
   });
 
   it("role chỉ xem: đang tải chỉ shimmer hàng tệp, không giữ chỗ khung upload", () => {
     state.groups = ["SALES"];
-    state.getLine.mockImplementation(() => new Promise(() => {}));
+    state.listFiles.mockImplementation(() => new Promise(() => {}));
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
     const loading = screen.getByTestId("executor-attachments-loading-1");
