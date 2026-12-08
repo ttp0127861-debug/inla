@@ -31,7 +31,7 @@ import { codesCleanedAfterAll, prepared, rolePage } from "../../lib/prepare.ts";
 
 /**
  * SS-B. Sửa nháp rồi bấm «Lưu & xử lý» (nháp tạo qua API hoặc qua Lưu nháp; thao tác gửi luôn qua UI).
- * Nháp tạo qua API của B1, B2, B3, B6 dựng song song một lần trong beforeAll; mỗi case chỉ còn phần thao tác UI (45 giây).
+ * Nháp tạo qua API của B1, B2, B6 dựng song song một lần trong beforeAll; mỗi case chỉ còn phần thao tác UI (45 giây).
  */
 const sit = useSitCustomer();
 const uiCodes = codesCleanedAfterAll();
@@ -40,7 +40,6 @@ const draft = prepared(async (browser, codes) => {
   const specs = {
     B1: [uiReadyLine(1, `${RUN_TAG} B1`)],
     B2: [uiReadyLine(1, `${RUN_TAG} B2 cũ`)],
-    B3: [{ lineNumber: 1, itemName: `${RUN_TAG} B3` }],
     B6: [uiReadyLine(1, `${RUN_TAG} B6-1`), uiReadyLine(2, `${RUN_TAG} B6-2`)],
   };
   const entries = await Promise.all(
@@ -86,16 +85,6 @@ test.describe("SS-B. Sửa nháp → Lưu & xử lý", () => {
     const rev = await apiCall(page, "GET", `/quotations/${code}/revisions/REV-01`);
     expect(rev.status).toBe(200);
     expect(JSON.stringify(rev.json)).toContain(`${RUN_TAG} B2 mới`);
-  });
-
-  test("SS-B3 nháp thiếu dữ liệu: nút khóa; điền đủ qua UI thì gửi được", async ({ page }) => {
-    const code = draft().B3;
-    await openEdit(page, code);
-    await expect(submitButton(page)).toBeDisabled();
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} B3`));
-    await expect(submitButton(page)).toBeEnabled();
-    expect(await submitAndWait(page)).toBe(code);
-    await expectSubmitted(page, code);
   });
 
   test("SS-B4 nháp có file đã lưu: sau khi gửi file vẫn gắn và tải được", async ({ page }) => {

@@ -34,7 +34,6 @@ const SPECS = {
   e2: { layers: [3, 5], rnd: true },
   e3: { layers: [3] },
   e4: { layers: [3, 5] },
-  e5: { layers: [3] },
   e6: { layers: [3], rnd: true },
   e7: { layers: [3, 5], rnd: true },
   e8: { layers: [3], rnd: true },
@@ -220,41 +219,40 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E4 dữ liệu sai (kể cả dòng chưa mở) → bấm Lưu hiện lỗi, 0 PUT, API không đổi", async ({ browser }) => {
+  // Gom E4 và E5 (cùng form R&D): mở form một lần, mỗi kiểm tra một `test.step`, không bước nào lưu.
+  test("RND-E4/E5 validation form R&D: dữ liệu sai (kể cả dòng chưa mở) → bấm Lưu hiện lỗi, 0 PUT, API không đổi; Trame chỉ 50…100; Anilox chỉ nhận số, tối đa 4", async ({ browser }) => {
+    test.setTimeout(45_000);
     const code = q("e4");
     const rnd = await pageAs(browser, "rnd");
     try {
       const net = new NetLog(rnd.page);
       await openPage(rnd.page, code);
       await openLine(rnd.page, 1);
-      await fillRequired(rnd.page, 1, "E4");
-      await f(rnd.page, "productionPlan", 1).fill("   ");
       const mark = net.mark();
-      await rnd.page.getByTestId("rnd-save").click();
-      await expect(rnd.page.getByTestId("rnd-error-banner")).toContainText("Dòng 1 — Nhập Phương án sản xuất");
-      await f(rnd.page, "productionPlan", 1).fill("E4 phương án");
-      await rnd.page.getByTestId("rnd-save").click();
-      // Dòng 2 chưa mở, chưa có dữ liệu R&D: luật chạy trên mọi dòng.
-      await expect(rnd.page.getByTestId("rnd-error-banner")).toContainText("Dòng 2 — ");
+
+      await test.step("RND-E5 Trame chỉ 50…100; Anilox chỉ nhận số, tối đa 4", async () => {
+        await rnd.page.getByTestId("rnd-plates-toggle-1").click();
+        const options = await plate(rnd.page, 1, 1, "trame").locator("option").allTextContents();
+        expect.soft(options.filter((o) => o !== "—")).toEqual(TRAME_VALUES);
+        const anilox = plate(rnd.page, 1, 1, "anilox");
+        await anilox.pressSequentially("12a3456");
+        await expect.soft(anilox).toHaveValue("1234");
+        await anilox.fill("");
+      });
+
+      await test.step("RND-E4 dữ liệu sai → bấm Lưu hiện lỗi theo dòng, kể cả dòng chưa mở", async () => {
+        await fillRequired(rnd.page, 1, "E4");
+        await f(rnd.page, "productionPlan", 1).fill("   ");
+        await rnd.page.getByTestId("rnd-save").click();
+        await expect.soft(rnd.page.getByTestId("rnd-error-banner")).toContainText("Dòng 1 — Nhập Phương án sản xuất");
+        await f(rnd.page, "productionPlan", 1).fill("E4 phương án");
+        await rnd.page.getByTestId("rnd-save").click();
+        // Dòng 2 chưa mở, chưa có dữ liệu R&D: luật chạy trên mọi dòng.
+        await expect.soft(rnd.page.getByTestId("rnd-error-banner")).toContainText("Dòng 2 — ");
+      });
+
       expect(net.api("PUT", PUT_RND, mark), "không PUT").toHaveLength(0);
       expect((await readRnd(rnd.page, code, 1)).productionPlan, "API không đổi").toBeNull();
-    } finally {
-      await rnd.close();
-    }
-  });
-
-  test("RND-E5 Trame chỉ 50…100; Anilox chỉ nhận số, tối đa 4", async ({ browser }) => {
-    const code = q("e5");
-    const rnd = await pageAs(browser, "rnd");
-    try {
-      await openPage(rnd.page, code);
-      await openLine(rnd.page, 1);
-      await rnd.page.getByTestId("rnd-plates-toggle-1").click();
-      const options = await plate(rnd.page, 1, 1, "trame").locator("option").allTextContents();
-      expect(options.filter((o) => o !== "—")).toEqual(TRAME_VALUES);
-      const anilox = plate(rnd.page, 1, 1, "anilox");
-      await anilox.pressSequentially("12a3456");
-      await expect(anilox).toHaveValue("1234");
     } finally {
       await rnd.close();
     }

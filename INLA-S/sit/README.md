@@ -76,7 +76,7 @@ Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F
 | 1. Chọn file không gửi request | A1 |
 | 2. Lưu nháp: 1 POST 2 dòng, presign + S3 PUT sau POST, về dashboard ngay, toast, mã mới không cần F5 | A2 |
 | 3. Không trùng | A2, A3 (bấm 2 lần: 1 POST, 1 dòng trên dashboard) |
-| 4. Thiếu khách / liên hệ; giá trị sai rule vẫn lưu | A5, A6, A7 (ô SL chỉ nhận số), A8 (SL 0, tên > 500 ký tự: vẫn lưu, giá trị được giữ) |
+| 4. Thiếu khách / liên hệ; giá trị sai rule vẫn lưu | A5, V1 bước A6 (thiếu liên hệ), V1 bước A7 (ô SL chỉ nhận số), A8 (SL 0, tên > 500 ký tự: vẫn lưu, giá trị được giữ) |
 | 5. Mở dòng: 1 GET sales, 0 GET attachments | B1 |
 | 6. Dòng không mở: `includesSalesDetail:false`, sales còn | B3 |
 | 7. Thay ảnh: PUT DB xong mới presign/upload và DELETE S3 (tuần tự), ảnh cũ xóa mềm; PUT lỗi thì không request S3 nào | B4 (giữ phản hồi PUT 2 giây để chứng minh không có request S3 bắt đầu trước), B4b (PUT 500) |
@@ -85,7 +85,7 @@ Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F
 | 10. Xóa dòng chưa mở: line/attachment không còn, object còn (GAP) | B7 |
 | 11. «Đang lưu bản nháp…», sau đó form có dữ liệu mới | B8 |
 | 12. Đóng tab khi upload video 50 MB: hỏi rời trang | B9 (+ B9b: không job thì không hỏi) |
-| 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | A9, B10 |
+| 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | V1 bước A9 (tạo), V2 bước B10 (sửa) |
 | 14. Tải file ở màn xem và màn sửa | C1 |
 | 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5 (tạo), C9 (sửa, Thử lại), C9b (sửa, «Mở nháp») |
 | 16. 403 không sang `/shared/forbidden` | C6 (xử lý UI, 403 giả lập) + C6b (403/404 thật từ API) |
@@ -96,9 +96,18 @@ Ngoài T19:
 
 | Nhóm | Case |
 |---|---|
-| Lưu nháp | A4 không file: không presign · A10 bỏ file đã stage, Hủy không lưu · B2 chưa đổi: khóa Lưu nháp |
-| File | C2 file thứ 6 bị chặn · C3 50 MB nhận, 50 MB + 1 byte chặn · C4 `.gif` bị chặn · C7 đủ 5 file, tên tiếng Việt được chuẩn hóa trong key · C8 upload lỗi một phần: toast, Thử lại chỉ upload file lỗi |
+| Lưu nháp | A4 không file: không presign · A10 bỏ file đã stage, Hủy không lưu · V2 bước B2 chưa đổi: khóa Lưu nháp |
+| File | V1 bước C2 file thứ 6 bị chặn, C3 50 MB nhận, 50 MB + 1 byte chặn, C4 `.gif` bị chặn · C7 đủ 5 file, tên tiếng Việt được chuẩn hóa trong key · C8 upload lỗi một phần: toast, Thử lại chỉ upload file lỗi |
 | Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn · F2 DIRECTOR/EXECUTOR/QA/R&D/ACCOUNTING: không thấy, DELETE 403 · F3 ADMIN: DELETE 403 · F4 Hủy hộp xác nhận |
+
+### V. Validation UI form BM02 (`tests/v-form-validation-ui.spec.ts`, project `draft`)
+
+Mỗi form một test: mở form một lần, mỗi kiểm tra là một `test.step` (tên bước giữ mã case cũ) dùng `expect.soft`, xong bước thì đưa form về trạng thái hợp lệ. Không bước nào lưu hay gửi; case có gửi request thật vẫn ở nhóm A, B, C và bộ sale-submit. Một bước lỗi cứng thì các bước sau trong cùng test không chạy. Mỗi test tối đa 90 giây.
+
+| Test | Bước |
+|---|---|
+| V1 form tạo mới (khách SIT) | SS-A6 form trống khóa kèm tooltip; SS-A6 xóa từng trường bắt buộc thì khóa, điền lại thì mở; A7 Số lượng chỉ nhận số; SS-A6 phủ bì 1 chiều + SS-A3b2 chỉ lọt lòng thì khóa; SS-A3c Bó/pallet bắt buộc; C4 `.gif`; C2 tệp thứ 6; C3 50 MB; A9/SS-A6b tệp chờ khóa kèm tooltip «Lưu nháp trước…», Lưu nháp vẫn mở; không request nào; A6 thiếu liên hệ |
+| V2 form sửa nháp (nháp thiếu dữ liệu tạo qua API) | B2 chưa đổi khóa Lưu nháp; SS-B3 thiếu dữ liệu khóa kèm tooltip, điền đủ thì mở; B10 tệp chờ khóa kèm tooltip, bỏ tệp thì hết; không PUT |
 
 ## Case bất thường
 
@@ -159,8 +168,8 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 
 | Nhóm | Nội dung |
 |---|---|
-| SS-A | Tạo mới → «Lưu & xử lý»: 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, chỉ lọt lòng (khóa nút, giống backend: phủ bì ≥ 2 chiều là bắt buộc), pallet, liên hệ phụ, bấm đúp, bảng bật/tắt nút theo từng trường bắt buộc + tooltip, file chờ, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
-| SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), nháp thiếu dữ liệu, file đã lưu, xóa file, thêm/xóa dòng |
+| SS-A | Tạo mới → «Lưu & xử lý» (validation UI của form gom ở V1, project draft): 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, pallet, liên hệ phụ, bấm đúp, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
+| SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), file đã lưu, xóa file, thêm/xóa dòng |
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 1 task chung `qa_rnd_review` SLA 5 giờ (in_progress), REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409, 200 dòng (mức tối đa) gửi qua API và REV-01 đủ 200 dòng |
 | SS-D | Chuyển giao: 7 role đọc được; QA, R&D cùng thấy task chung `qa_rnd_review` trong hộp việc; sales2 không thấy; UI chỉ đọc |
 | SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu 8 và nháp sai nhiều rule cùng lúc vẫn lưu 201 (submit mới 400), khách/liên hệ bị khóa, liên hệ thuộc khách khác (tạo nháp 400, PUT 400, chuyển liên hệ đang được nháp dùng 409) |
@@ -187,7 +196,7 @@ QA lưu tiêu chuẩn kỹ thuật cho mọi dòng bằng một `PUT /quotations
 |---|---|
 | QA-A | Quyền: QA lưu `qa_rnd_review` → 200; role khác (kể cả ADMIN) → 403; không token → 401; nháp → 404; đã cancel → 409; presign section `qa` → 403 mọi role; QA start/complete task chung → 403 |
 | QA-B | Dữ liệu: lưu đủ field theo N lớp (2, 3, 5, 7), audit chỉ dòng đổi, ghi đè bộ giấy, 5 bộ đúng thứ tự, Không chống thấm → TC null, payload tối thiểu, field đã bỏ bị bỏ qua, `includesQaDetail` false/vắng, response = dữ liệu đã lưu |
-| QA-C | Validation: 31 body sai → 400 và không ghi (Bục, Nén, Chống thấm, TC, kết cấu giấy, số lớp, `lineNumber`, `lineItems`, `includesQaDetail`, atomic nhiều dòng) |
+| QA-C | Một test, gửi song song: 31 body sai → 400 và không ghi (Bục, Nén, Chống thấm, TC, kết cấu giấy, số lớp, `lineNumber`, `lineItems`, `includesQaDetail`, atomic nhiều dòng) |
 | QA-D | Form QA trên UI: đúng field, N cột lớp giấy, prefill từ Sales, dirty và một PUT, lỗi trước khi lưu, giới hạn 5 bộ, Chống thấm, ⓘ Sales (QA sửa, R&D xem), role khác chỉ xem, dòng đang tải (giữ GET QA: shimmer, chưa có ô nhập, ⓘ chưa bấm được) |
 
 Hiện không có case `@gap` nào trong bộ qa.
@@ -214,8 +223,8 @@ R&D lưu mọi dòng bằng một `PUT /quotations/{code}/rnd` (`RndSaveRequest`
 |---|---|
 | RND-A | Quyền và trạng thái: ma trận 7 role × 7 trạng thái cho `PUT /rnd` (`@role`); không token → 401; đọc `GET …/rnd` theo role (nháp chỉ Sales chủ), dòng lạ 404, `lineNumber` sai 400; QA và R&D không ghi đè nhau; route cũ (`PUT …/line-items/{n}/rnd`, `development-minutes`) → 404; presign / confirm / xóa tệp `rnd` chỉ R&D (ADMIN 403), sau Hoàn thành 403/409; Hoàn thành: role khác 403, lần hai 409, nháp 404; EXECUTOR / DIRECTOR / ACCOUNTING đọc được dữ liệu và tệp R&D sau Hoàn thành |
 | RND-B | Dữ liệu: đủ field + 7 bảng in, audit chỉ dòng đổi và đúng người R&D, ghi đè toàn bộ, `includesRndDetail` false/vắng, response = dữ liệu đã lưu, chi phí 0 / thập phân / chuỗi số, nhiều SKU không lẫn, biên pallet / Trame / Anilox, chữ (khoảng trắng, tiếng Việt, xuống dòng, 5000 ký tự), bảng in thiếu / lộn thứ tự, 200 dòng (`@slow`), 400 không ghi gì |
-| RND-C | Validation: khoảng 50 body sai → 400 và không ghi (chi phí, phương án SX, NUL, pallet, Anilox, Trame, bảng in, tập dòng, `includesRndDetail`, atomic), kèm message tiếng Việt theo dòng |
+| RND-C | Một test (trừ RND-C-msg), gửi song song: khoảng 50 body sai → 400 và không ghi (chi phí, phương án SX, NUL, pallet, Anilox, Trame, bảng in, tập dòng, `includesRndDetail`, atomic), kèm message tiếng Việt theo dòng |
 | RND-D | Tệp: tải thật và tải về, tối đa 10 mỗi SKU (tệp 11 → 409, tính riêng từng SKU), phân vùng khác 5, loại / dung lượng tệp, xóa và tải lại cùng tên. Hoàn thành: đủ điều kiện → `executor_consolidation` + sự kiện + hộp việc + QA/R&D 409; thiếu tệp (gộp nhiều dòng), tệp đã xóa không tính, QA sai, R&D sai, thứ tự kiểm QA → R&D → tệp |
-| RND-E | Form R&D trên UI: đủ field theo SKU, dirty và một PUT, điền mới qua UI, lỗi trước khi lưu (kể cả dòng chưa mở), Trame / Anilox, đang tải (shimmer, ⓘ tắt), lỗi tải + Thử lại, đóng/mở giữ chữ, ⓘ Loại sóng, ảnh pallet, tải / xóa tệp, toast quá 10 tệp (đã có 8, chọn 3), Hoàn thành trên UI (lưu trước rồi complete), role khác chỉ xem, In form R&D |
+| RND-E | Form R&D trên UI: đủ field theo SKU, dirty và một PUT, điền mới qua UI, lỗi trước khi lưu (kể cả dòng chưa mở) và Trame / Anilox gom một test (E4/E5), đang tải (shimmer, ⓘ tắt), lỗi tải + Thử lại, đóng/mở giữ chữ, ⓘ Loại sóng, ảnh pallet, tải / xóa tệp, toast quá 10 tệp (đã có 8, chọn 3), Hoàn thành trên UI (lưu trước rồi complete), role khác chỉ xem, In form R&D |
 
 Ngoài bộ này: snapshot `quotation_cycle_attachments` (không có API đọc), tệp của chu kỳ trước khi gửi lại, chi phí R&D ở bảng giá Executor (làm trong SIT executor). Tab Files chưa kiểm vì backend chưa có `GET /quotations/{code}/attachments`.

@@ -10,7 +10,7 @@ import {
   saveDraftAndWait,
   saveDraftButton,
 } from "../lib/app.ts";
-import { MB, makeFile } from "../lib/files.ts";
+import { makeFile } from "../lib/files.ts";
 import { isS3Host, s3Key, type NetLog } from "../lib/net.ts";
 
 const CODE = /QUO-\d{6}-\d{3}-\d{2,3}/;
@@ -45,34 +45,6 @@ test.describe("C. File và lỗi", () => {
     await page.goto(`/quotations/${code}`);
     await expandLine(page, 0);
     await downloadFrom(page, net, "c1.pdf");
-  });
-
-  test("C2 file thứ 6 bị từ chối: «Chỉ được upload tối đa 5 files!», chỉ giữ 5", async ({ page }) => {
-    await openNewDraft(page);
-    await expandLine(page, 0);
-    await attachToOpenLine(page, [1, 2, 3, 4, 5, 6].map((n) => makeFile(`c2-${n}.png`)));
-    await expect(page.getByText("Chỉ được upload tối đa 5 files!").first()).toBeVisible();
-    for (const n of [1, 2, 3, 4, 5]) await expect(page.getByText(`c2-${n}.png`).first()).toBeVisible();
-    await expect(page.getByText("c2-6.png")).toHaveCount(0);
-  });
-
-  test("C3 tối đa 50 MB: đúng 50 MB nhận, 50 MB + 1 byte từ chối, không gửi request", async ({ page, net }) => {
-    await openNewDraft(page);
-    await expandLine(page, 0);
-    const mark = net.mark();
-    await attachToOpenLine(page, [makeFile("c3-max.pdf", 50 * MB)]);
-    await expect(page.getByText("c3-max.pdf").first()).toBeVisible();
-    await attachToOpenLine(page, [makeFile("c3-big.mp4", 50 * MB + 1)]);
-    await expect(page.getByText(/vượt quá 50 MB/).first()).toBeVisible();
-    await expect(page.getByText("c3-big.mp4")).toHaveCount(0);
-    expect(net.since(mark)).toEqual([]);
-  });
-
-  test("C4 sai định dạng (.gif) bị từ chối", async ({ page }) => {
-    await openNewDraft(page);
-    await expandLine(page, 0);
-    await attachToOpenLine(page, [makeFile("c4.gif")]);
-    await expect(page.getByText(/Loại tệp không được hỗ trợ: c4\.gif/).first()).toBeVisible();
   });
 
   test("C5 (T19 15) mất mạng khi lưu: toast lỗi có «Thử lại»; bật mạng, Thử lại thì lưu được", async ({ page, net, created, context }) => {

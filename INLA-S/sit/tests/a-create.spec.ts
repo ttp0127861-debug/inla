@@ -1,9 +1,8 @@
-import { test, expect, findCustomerWithContacts, readDraft, readLineSales } from "../lib/fixtures.ts";
+import { test, expect, readDraft, readLineSales } from "../lib/fixtures.ts";
 import {
   RUN_TAG,
   addLine,
   attachToOpenLine,
-  contactSelect,
   expandLine,
   fillLine,
   openNewDraft,
@@ -101,32 +100,6 @@ test.describe("A. Tạo nháp", () => {
     await expect(submitButton(page)).toHaveCount(0);
   });
 
-  test("A6 (T19 4) thiếu người liên hệ: khóa Lưu nháp và Lưu & xử lý; chọn người liên hệ thì mở Lưu nháp", async ({ page, net }) => {
-    await page.goto("/dashboard");
-    const customer = await findCustomerWithContacts(page, 2);
-    expect(customer, "Cần dữ liệu: một khách của Sales test có từ 2 người liên hệ đang hoạt động").not.toBeNull();
-    await openNewDraft(page, { customerQuery: customer!.code, pickContact: false });
-    await fillLine(page, 0, { name: `${RUN_TAG} A6` });
-    await expect(contactSelect(page)).toHaveValue("");
-    await expect(saveDraftButton(page)).toBeDisabled();
-    await expect(submitButton(page)).toBeDisabled();
-    const mark = net.mark();
-    await saveDraftButton(page).click({ force: true });
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(0);
-    const value = await contactSelect(page).locator("option").nth(1).getAttribute("value");
-    await contactSelect(page).selectOption(value!);
-    await expect(saveDraftButton(page)).toBeEnabled();
-  });
-
-  test("A7 (T19 4) Số lượng chỉ nhận chữ số (gõ «abc» → trống)", async ({ page }) => {
-    await openNewDraft(page);
-    const qty = page.getByLabel("Số lượng", { exact: true }).first();
-    await qty.fill("abc");
-    await expect(qty).toHaveValue("");
-    await qty.fill("12a3");
-    await expect(qty).toHaveValue("123");
-  });
-
   test("A8 (T19 4) giá trị sai rule (SL = 0, Tên SP > 500 ký tự): nháp vẫn lưu, POST đi, giá trị được giữ nguyên", async ({ page, net, created }) => {
     await openNewDraft(page);
     const longName = "x".repeat(501);
@@ -136,16 +109,6 @@ test.describe("A. Tạo nháp", () => {
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
     const detail = await readDraft(page, created[created.length - 1]);
     expect(detail.lineItems[0]).toMatchObject({ itemName: longName, quantity: 0 });
-  });
-
-  test("A9 (T19 13) có file chờ upload: Lưu & xử lý bị khóa, tooltip «Lưu nháp trước khi gửi xử lý.»", async ({ page }) => {
-    await openNewDraft(page);
-    await fillLine(page, 0, { name: `${RUN_TAG} A9` });
-    await expandLine(page, 0);
-    await attachToOpenLine(page, [makeFile("a9.png")]);
-    await expect(submitButton(page)).toBeDisabled();
-    await submitButton(page).locator("xpath=..").hover();
-    await expect(page.getByText("Lưu nháp trước khi gửi xử lý.").first()).toBeVisible();
   });
 
   test("A10 bỏ file đã stage trước khi lưu: file biến mất, không request; Hủy thì rời form không lưu", async ({ page, net }) => {

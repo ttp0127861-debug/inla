@@ -1,5 +1,6 @@
 import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
 import { RUN_TAG } from "../../lib/app.ts";
+import { inPool } from "../../lib/prepare.ts";
 import { asRole, createRndQuotation, fullPlates, fullRnd, keepRnd, prepared, putRnd, readAllRnd, saveRndOk } from "../../lib/rnd.ts";
 
 /**
@@ -79,17 +80,20 @@ const CASES: [string, unknown][] = [
 ];
 
 test.describe("RND-C. Validation → 400, không ghi", () => {
-  for (const [index, [label, body]] of CASES.entries()) {
-    test(`RND-C${index + 1} ${label}`, async ({ browser }) => {
-      await asRole(browser, "rnd", async (page) => {
-        const { code, stored } = data();
-        const res = await putRnd(page, code, body);
-        expect(res.status, JSON.stringify(res.json)).toBe(400);
-        expect((res.json as { error?: { code?: string } }).error?.code).toBe("VALIDATION_ERROR");
-        expect(await readAllRnd(page, code, 2), "dữ liệu R&D mọi dòng không đổi").toEqual(stored);
+  // Một test cho mọi body sai: gửi song song (tối đa 8 cùng lúc, đều phải bị từ chối, không ghi), `expect.soft` theo nhãn
+  // (giữ mã RND-Cn cũ) để một lần chạy báo đủ; dữ liệu R&D kiểm một lần sau cùng.
+  test(`RND-C1…C${CASES.length} mọi body sai → 400 VALIDATION_ERROR, dữ liệu R&D mọi dòng không đổi`, async ({ browser }) => {
+    await asRole(browser, "rnd", async (page) => {
+      const { code, stored } = data();
+      const results = await inPool(CASES, 8, ([, body]) => putRnd(page, code, body));
+      CASES.forEach(([label], i) => {
+        const res = results[i]!;
+        expect.soft(res.status, `RND-C${i + 1} ${label}: ${JSON.stringify(res.json)}`).toBe(400);
+        expect.soft((res.json as { error?: { code?: string } } | null)?.error?.code, `RND-C${i + 1} ${label}`).toBe("VALIDATION_ERROR");
       });
+      expect(await readAllRnd(page, code, 2), "dữ liệu R&D mọi dòng không đổi").toEqual(stored);
     });
-  }
+  });
 
   test("RND-C-msg luật R&D trả message tiếng Việt theo dòng", async ({ browser }) => {
     await asRole(browser, "rnd", async (page) => {

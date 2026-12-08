@@ -23,8 +23,7 @@ import {
   removeLine,
   saveDraftAndWait,
   saveDraftButton,
-  submitButton,
-} from "../lib/app.ts";
+  } from "../lib/app.ts";
 import { MB, makeFile } from "../lib/files.ts";
 import { isApiHost, isS3Host, s3Key } from "../lib/net.ts";
 
@@ -81,11 +80,6 @@ test.describe("B. Sửa nháp", () => {
     expect(net.api("GET", new RegExp(`/quotations/${code}/line-items/2/sales$`))).toHaveLength(1);
     expect(net.api("GET", /\/line-items\/3\/sales$/)).toHaveLength(0);
     expect(net.api("GET", /\/attachments/)).toHaveLength(0);
-  });
-
-  test("B2 chưa đổi gì: Lưu nháp bị khóa", async ({ page }) => {
-    await openEdit(page, code);
-    await expect(saveDraftButton(page)).toBeDisabled();
   });
 
   test("B3 (T19 6) chỉ mở dòng 1, sửa header: dòng không mở gửi includesSalesDetail:false, sales còn nguyên", async ({ page, net }) => {
@@ -303,18 +297,4 @@ test.describe("B. Sửa nháp", () => {
     expect(asked).toBe(false);
   });
 
-  test("B10 bỏ file chờ thì tooltip Lưu & xử lý không còn đòi Lưu nháp", async ({ page }) => {
-    await openEdit(page, code);
-    await expandLine(page, 0);
-    await attachToOpenLine(page, [makeFile("b10.png")]);
-    await expect(submitButton(page)).toBeDisabled();
-    await submitButton(page).locator("xpath=..").hover();
-    await expect(page.getByText("Lưu nháp trước khi gửi xử lý.").first()).toBeVisible();
-    const staged = page.getByRole("listitem").filter({ hasText: "b10.png" });
-    await staged.getByRole("button", { name: "Xóa" }).click();
-    await expect(staged).toHaveCount(0);
-    await page.mouse.move(0, 0);
-    await submitButton(page).locator("xpath=..").hover();
-    await expect(page.getByText("Lưu nháp trước khi gửi xử lý.")).toHaveCount(0);
-  });
 });

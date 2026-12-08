@@ -1,7 +1,7 @@
 import { test, expect, useSitCustomer, cleanupAfterAll } from "../../lib/sale-submit.ts";
 import { pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
-import { apiSession } from "../../lib/prepare.ts";
+import { apiSession, inPool } from "../../lib/prepare.ts";
 import { createQaQuotation, fullQa, keep, paperSet, putQa, readAllQa, saveQaOk } from "../../lib/qa.ts";
 import type { QaLineItemInput, QuotationLineItemQa } from "../../lib/api/index.ts";
 
@@ -78,17 +78,16 @@ const CASES: [string, unknown][] = [
 ];
 
 test.describe("QA-C. Validation → 400, không ghi", () => {
-  for (const [index, [label, body]] of CASES.entries()) {
-    test(`QA-C${index + 1} ${label}`, async ({ browser }) => {
-      const qa = await apiSession(browser, "qa");
-      try {
-        const res = await putQa(qa.page, code, body as { lineItems: QaLineItemInput[] });
-        expect(res.status, JSON.stringify(res.json)).toBe(400);
-        expect((res.json as { error?: { code?: string } }).error?.code).toBe("VALIDATION_ERROR");
-        expect(await readAllQa(qa.page, code, 2), "dữ liệu QA mọi dòng không đổi").toEqual(stored);
-      } finally {
-        await qa.close();
-      }
+  // Một test cho mọi body sai: gửi song song (tối đa 8 cùng lúc, đều phải bị từ chối, không ghi), `expect.soft` theo nhãn
+  // (giữ mã QA-Cn cũ) để một lần chạy báo đủ; dữ liệu QA kiểm một lần sau cùng.
+  test(`QA-C1…C${CASES.length} mọi body sai → 400 VALIDATION_ERROR, dữ liệu QA mọi dòng không đổi`, async ({ browser }) => {
+    const qa = await apiSession(browser, "qa");
+    const results = await inPool(CASES, 8, ([, body]) => putQa(qa.page, code, body as { lineItems: QaLineItemInput[] }));
+    CASES.forEach(([label], i) => {
+      const res = results[i]!;
+      expect.soft(res.status, `QA-C${i + 1} ${label}: ${JSON.stringify(res.json)}`).toBe(400);
+      expect.soft((res.json as { error?: { code?: string } } | null)?.error?.code, `QA-C${i + 1} ${label}`).toBe("VALIDATION_ERROR");
     });
-  }
+    expect(await readAllQa(qa.page, code, 2), "dữ liệu QA mọi dòng không đổi").toEqual(stored);
+  });
 });

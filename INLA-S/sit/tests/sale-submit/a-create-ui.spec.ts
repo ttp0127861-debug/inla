@@ -9,8 +9,7 @@ import {
   expectSubmitted,
 } from "../../lib/sale-submit.ts";
 import { apiCall } from "../../lib/fixtures.ts";
-import { RUN_TAG, addLine, attachToOpenLine, dashboardQuotationRow, lineField, lineNumberOf, lineRow, saveDraftButton, submitButton } from "../../lib/app.ts";
-import { makeFile } from "../../lib/files.ts";
+import { RUN_TAG, addLine, dashboardQuotationRow, saveDraftButton, submitButton } from "../../lib/app.ts";
 import { codesCleanedAfterAll, rolePage } from "../../lib/prepare.ts";
 
 /**
@@ -24,7 +23,6 @@ const VN_DAY = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(2, 10).r
 const INLINE_CUSTOMER_NAME = `SIT inline-submit ${VN_DAY}`;
 /** MST 10 chữ số, mỗi ngày một số: 9999 + yymmdd. */
 const INLINE_CUSTOMER_TAX_ID = `9999${VN_DAY}`;
-const TOOLTIP = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
 test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
   test.describe.configure({ timeout: 45_000 });
@@ -101,20 +99,11 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expectSubmitted(page, code);
   });
 
-  test("SS-A3b2 chỉ nhập lọt lòng đủ bộ, không phủ bì: frontend khóa nút (backend cũng chặn, xem SS-E outer-none)", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3b2`, { outer: undefined, inner: ["300", "200", "150"] }));
-    await expect(submitButton(page)).toBeDisabled();
-  });
-
-  test("SS-A3c chất pallet: Bó/pallet bắt buộc (bỏ trống thì khóa nút), nhập thì gửi được", async ({ page }) => {
+  // Bó/pallet bắt buộc (bỏ trống thì khóa nút) kiểm ở V1 (tests/v-form-validation-ui.spec.ts).
+  test("SS-A3c chất pallet (cột đai, có Bó/pallet) gửi được", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3c`, { strapped: true, bundlesPerPallet: "10" }));
     await expect(submitButton(page)).toBeEnabled();
-    const bundles = lineField(page, await lineNumberOf(page, 0), "bundlesPerPallet");
-    await bundles.fill("");
-    await expect(submitButton(page)).toBeDisabled();
-    await bundles.fill("10");
     const code = await submitAndWait(page);
     tracked.push(code);
     await expectSubmitted(page, code);
@@ -141,62 +130,6 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await page.waitForTimeout(1500);
     expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
     expect(net.api("POST", /\/submit$/, mark)).toHaveLength(1);
-  });
-
-  test("SS-A6 bật/tắt nút: khóa kèm tooltip khi thiếu; xóa từng trường bắt buộc thì khóa, điền lại thì mở", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await expect(submitButton(page)).toBeDisabled();
-    await submitButton(page).locator("xpath=..").hover();
-    await expect(page.getByText(TOOLTIP).first()).toBeVisible();
-
-    const spec = validLineSpec(`${RUN_TAG} A6`);
-    await fillLineViaUi(page, 0, spec);
-    await expect(submitButton(page)).toBeEnabled();
-
-    const n = await lineNumberOf(page, 0);
-    const required = [
-      { label: "Tên SP", id: "itemName", value: spec.name },
-      { label: "Số lượng", id: "quantity", value: spec.quantity },
-      { label: "Sản lượng", id: "productionVolume", value: spec.productionVolume! },
-      { label: "Thùng/bó", id: "unitsPerBundle", value: spec.unitsPerBundle },
-      { label: "Kiểu dáng thùng", id: "boxStyle", value: spec.boxStyle },
-      { label: "Kết cấu giấy 1", id: "paperLayer1", value: spec.paper[0]! },
-      { label: "Bục", id: "burst", value: spec.burst },
-      { label: "Nén", id: "compression", value: spec.compression },
-      { label: "Trọng lượng", id: "productWeightG", value: spec.weight },
-      { label: "Lớp phủ ngoài", id: "outerCoating", value: spec.outerCoating },
-      { label: "Địa điểm giao", id: "deliveryLocation", value: spec.delivery },
-    ];
-    for (const f of required) {
-      const input = lineField(page, n, f.id);
-      await input.fill("");
-      await expect(submitButton(page), `xóa «${f.label}» phải khóa nút`).toBeDisabled();
-      await input.fill(f.value);
-      if (f.id === "outerCoating") {
-        // Xóa lớp phủ ngoài thì UI xóa luôn TC lớp phủ ngoài (TC chỉ có nghĩa khi có lớp phủ): điền lại lớp phủ thì TC trống,
-        // nút vẫn khóa cho tới khi điền lại TC.
-        const tc = lineField(page, n, "outerCoatingTc");
-        await expect(tc, "TC lớp phủ ngoài bị xóa cùng lớp phủ").toHaveValue("");
-        await expect(submitButton(page), "thiếu TC lớp phủ ngoài thì vẫn khóa").toBeDisabled();
-        await tc.fill(spec.outerCoatingTc!);
-      }
-      await expect(submitButton(page), `điền lại «${f.label}» phải mở nút`).toBeEnabled();
-    }
-    // Phủ bì: xóa 2 trong 3 chiều thì còn 1 chiều → khóa; điền lại thì mở.
-    for (const side of ["Width", "Height"]) await lineField(page, n, `outer${side}Mm`).fill("");
-    await expect(submitButton(page)).toBeDisabled();
-    await lineField(page, n, "outerWidthMm").fill("220");
-    await expect(submitButton(page)).toBeEnabled();
-  });
-
-  test("SS-A6b có file chờ upload: «Lưu & xử lý» khóa kèm tooltip «Lưu nháp trước…»; Lưu nháp vẫn dùng được", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A6b`));
-    await attachToOpenLine(page, [makeFile("a6b.png")]);
-    await expect(submitButton(page)).toBeDisabled();
-    await submitButton(page).locator("xpath=..").hover();
-    await expect(page.getByText("Lưu nháp trước khi gửi xử lý.").first()).toBeVisible();
-    await expect(saveDraftButton(page)).toBeEnabled();
   });
 
   test("SS-A7 khách tạo từ drawer (mỗi ngày 1 khách): khách được chọn sẵn, chưa có liên hệ nên nút khóa", async ({ page, browser }) => {
