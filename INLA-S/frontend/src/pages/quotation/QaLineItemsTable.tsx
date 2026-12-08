@@ -65,6 +65,7 @@ export function QaLineItemsTable({
       summaryColumns={columns}
       printRoot={printRoot}
       testIdPrefix="qa"
+      stickySummary
       renderRowActions={renderRowActions}
       renderExpand={(line, lineIndex) => {
         const row = rows.find((r) => r.lineNumber === line.lineNumber);

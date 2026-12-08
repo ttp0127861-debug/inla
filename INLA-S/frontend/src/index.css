@@ -22,6 +22,15 @@ body {
   overflow-x: clip;
 }
 
+/*
+ * Bảng SKU QA / R&D (QaRndExpandableTableShell, stickySummary): cuộn dọc theo trang để header + hàng tóm tắt
+ * dính được; cuộn ngang trong khung khi bảng rộng hơn màn hình (giống mô hình .bm02-table-scroll).
+ */
+.sku-sticky-scroll {
+  overflow-x: auto;
+  overflow-y: clip;
+}
+
 .bm02-table-scroll {
   --bm02-chevron-parallax: 0px;
   container-type: inline-size;
