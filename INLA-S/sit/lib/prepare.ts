@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { pageAs } from "./fixtures.ts";
+import { pageAs, parkOnBlank } from "./fixtures.ts";
 import { cleanupAfterAll, test } from "./sale-submit.ts";
 import type { Role } from "./accounts.ts";
 
@@ -9,25 +9,30 @@ import type { Role } from "./accounts.ts";
  */
 
 /**
- * Phiên API theo role, dùng lại trong cả worker: mỗi role một context mở sẵn ở `/dashboard` (token trong localStorage),
- * không mở / đóng context cho từng lần gọi. Chỉ dùng để gọi API (`apiCall`), không dùng cho thao tác UI.
+ * Phiên API theo role, dùng lại trong cả worker: mỗi role một context, đỗ ở trang trống cùng origin (`parkOnBlank`,
+ * token trong localStorage, app KHÔNG chạy), không mở / đóng context cho từng lần gọi. Chỉ dùng để gọi API (`apiCall`),
+ * không dùng cho thao tác UI. App không chạy nên không tự đăng xuất khi rảnh 5 phút (đăng xuất sẽ thu hồi phiên chung
+ * của role), nhưng cũng không tự làm mới token: phiên cũ hơn 40 phút (access token sống 60 phút) thì mở phiên mới.
  * Playwright đóng các context này khi worker kết thúc (đóng browser).
  */
-const rolePages = new WeakMap<Browser, Map<Role, Promise<Page>>>();
+const ROLE_PAGE_MAX_AGE_MS = 40 * 60_000;
+const rolePages = new WeakMap<Browser, Map<Role, { page: Promise<Page>; openedAt: number }>>();
 
 export function rolePage(browser: Browser, role: Role): Promise<Page> {
   let byRole = rolePages.get(browser);
   if (!byRole) rolePages.set(browser, (byRole = new Map()));
-  let page = byRole.get(role);
-  if (!page) {
-    page = (async () => {
-      const opened = await pageAs(browser, role);
-      await opened.page.goto("/dashboard");
-      return opened.page;
-    })();
-    page.catch(() => byRole!.delete(role));
-    byRole.set(role, page);
-  }
+  const cached = byRole.get(role);
+  if (cached && Date.now() - cached.openedAt < ROLE_PAGE_MAX_AGE_MS) return cached.page;
+  if (cached) void cached.page.then((p) => p.context().close()).catch(() => undefined);
+  const page = (async () => {
+    const opened = await pageAs(browser, role);
+    // Mở app một lần để Amplify làm mới token nếu cần (lưu lại vào localStorage), rồi rời app ngay.
+    await opened.page.goto("/dashboard");
+    await parkOnBlank(opened.page);
+    return opened.page;
+  })();
+  page.catch(() => byRole!.delete(role));
+  byRole.set(role, { page, openedAt: Date.now() });
   return page;
 }
 

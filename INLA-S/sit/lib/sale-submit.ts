@@ -1,6 +1,6 @@
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { hasAccount, loadAccounts, storageStatePath, type Role } from "./accounts.ts";
-import { apiCall, API_URL, pageAs, SUBMITTABLE_LINE, test as base } from "./fixtures.ts";
+import { apiCall, API_URL, pageAs, parkOnBlank, SUBMITTABLE_LINE, test as base } from "./fixtures.ts";
 import { expandLine, lineField, lineNumberOf, lineRow, submitButton } from "./app.ts";
 import type {
   Contact,
@@ -58,9 +58,9 @@ export async function cleanupTracked(browser: Browser, codes: string[]): Promise
   const sales = await pageAs(browser, "sales");
   const admin = await pageAs(browser, "admin");
   try {
-    // Dọn song song (tối đa 6 mã cùng lúc): mỗi mã là 1 GET + 1 DELETE/cancel. Mở trang trước để các lệnh song song
+    // Dọn song song (tối đa 6 mã cùng lúc): mỗi mã là 1 GET + 1 DELETE/cancel. Đỗ trang trống trước để các lệnh song song
     // không cùng điều hướng (apiCall tự mở /dashboard khi trang còn trống).
-    await Promise.all([sales.page.goto("/dashboard"), admin.page.goto("/dashboard")]);
+    await Promise.all([parkOnBlank(sales.page), parkOnBlank(admin.page)]);
     const queue = [...new Set(codes.splice(0))];
     const one = async (code: string) => {
       try {

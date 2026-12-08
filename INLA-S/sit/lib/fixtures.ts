@@ -57,6 +57,17 @@ export async function pageAs(browser: Browser, role: Role): Promise<{ page: Page
   return { page, close: () => context.close() };
 }
 
+/**
+ * Đưa page về một trang trống cùng origin với app (route giả `/__sit_blank`, không tải JS của app), để gọi API bằng
+ * token trong localStorage mà app không chạy. Page giữ lâu mà để app chạy thì sau 5 phút không thao tác app tự đăng xuất
+ * (IdleSessionMonitor): signOut thu hồi refresh token chung của role (mọi phiên cùng storageState), xóa token khỏi
+ * localStorage, và mọi phiên khác của role đó bị 401/503 từ đó về sau.
+ */
+export async function parkOnBlank(page: Page): Promise<void> {
+  await page.route("**/__sit_blank", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>SIT</title>" }));
+  await page.goto("/__sit_blank");
+}
+
 /** Gọi API bằng access token của phiên trong page (như frontend), trả status + JSON. */
 export async function apiCall(
   page: Page,
