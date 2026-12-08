@@ -1363,6 +1363,10 @@ export interface components {
          *     No `id` (natural key is quotation + line number). No nested `salesData`.
          */
         QuotationLineItemSummary: {
+            /** @description BM02 «Loại thùng» (`quotation_line_items_sales.box_category`), shown on the technical tab SKU table. */
+            boxCategory?: string | null;
+            /** @description BM02 «Kiểu dáng thùng» (`quotation_line_items_sales.box_style`). */
+            boxStyle?: string | null;
             lineNumber: number;
             /** @description Carton code — DB column `quotation_line_items.code` (not quotation business id). */
             fgCode?: string | null;

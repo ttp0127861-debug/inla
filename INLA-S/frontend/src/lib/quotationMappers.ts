@@ -292,6 +292,8 @@ export function mapLineItemSummaryFromApi(raw: unknown): QuotationLineItemSummar
     outerWidthMm: pickNullableNumber(r, "outerWidthMm", "outer_width_mm"),
     outerHeightMm: pickNullableNumber(r, "outerHeightMm", "outer_height_mm"),
     layerCount: pickNullableNumber(r, "layerCount", "layer_count"),
+    boxCategory: pickNullableString(r, "boxCategory", "box_category"),
+    boxStyle: pickNullableString(r, "boxStyle", "box_style"),
     closingData: mapLineClosingDataFromApi(r.closingData ?? r.closing_data),
   };
 }

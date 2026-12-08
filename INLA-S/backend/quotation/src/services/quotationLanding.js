@@ -19,6 +19,8 @@ const LINE_ITEMS_SUMMARY_SQL = `
     li.outer_height_mm,
     li.layer_count,
     li.flute_type,
+    s.box_category,
+    s.box_style,
     ex.unit_price,
     ex.executor_rejected,
     ex.executor_rejection_reason,
@@ -26,6 +28,8 @@ const LINE_ITEMS_SUMMARY_SQL = `
     ex.sales_actual_unit_price,
     ex.sales_lost_reason
   FROM quotation_line_items li
+  LEFT JOIN quotation_line_items_sales s
+    ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
   LEFT JOIN quotation_line_execution ex
     ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number
   WHERE li.quotation_code = $1

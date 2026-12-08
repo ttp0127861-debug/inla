@@ -2056,6 +2056,14 @@ components:
         Flat summary from denormalized `quotation_line_items` (migrations 033/034/036).
         No `id` (natural key is quotation + line number). No nested `salesData`.
       properties:
+        boxCategory:
+          type: string
+          nullable: true
+          description: BM02 «Loại thùng» (`quotation_line_items_sales.box_category`), shown on the technical tab SKU table.
+        boxStyle:
+          type: string
+          nullable: true
+          description: BM02 «Kiểu dáng thùng» (`quotation_line_items_sales.box_style`).
         lineNumber:
           type: integer
           minimum: 1

@@ -441,6 +441,9 @@ export type QuotationLineItemSummary = {
   outerWidthMm?: number | null;
   outerHeightMm?: number | null;
   layerCount?: number | null;
+  /** Mô tả sản phẩm BM02 (Loại thùng / Kiểu dáng thùng), hiện trên bảng SKU tab Kỹ thuật. */
+  boxCategory?: string | null;
+  boxStyle?: string | null;
   /** QUO-13: giá EXECUTOR / từ chối và kết quả Sales chốt của SKU (`LineClosingData`). */
   closingData?: LineClosingData | null;
 };

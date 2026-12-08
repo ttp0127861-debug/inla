@@ -135,6 +135,9 @@ function mapLineItemSummaryRow(row) {
     outerWidthMm: numOrNull(row.outer_width_mm),
     outerHeightMm: numOrNull(row.outer_height_mm),
     layerCount: intOrNull(row.layer_count),
+    // Mô tả sản phẩm BM02 (`quotation_line_items_sales`), hiện trên bảng SKU tab Kỹ thuật.
+    boxCategory: row.box_category ?? null,
+    boxStyle: row.box_style ?? null,
     closingData: mapLineClosingData(row),
   };
 }
