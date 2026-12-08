@@ -83,6 +83,21 @@ export function listUsers(params: ListUsersParams = {}): Promise<{
   return request(`/users${queryString(params)}`);
 }
 
+const ALL_USERS_PAGE_SIZE = 100;
+
+export async function listAllUsers(
+  params: Omit<ListUsersParams, "page" | "pageSize"> = {},
+): Promise<{ users: ApiUser[]; total: number }> {
+  const users: ApiUser[] = [];
+  for (let page = 1; ; page += 1) {
+    const res = await listUsers({ ...params, page, pageSize: ALL_USERS_PAGE_SIZE });
+    users.push(...res.users);
+    if (res.users.length === 0 || users.length >= res.total) {
+      return { users, total: res.total };
+    }
+  }
+}
+
 export function getUser(username: string, init?: ApiJsonRequestOptions): Promise<{ user: ApiUser }> {
   return request(userPath(username), init);
 }

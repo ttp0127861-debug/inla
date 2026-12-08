@@ -26,7 +26,7 @@ import {
   type CustomerType,
 } from "../../api/customers";
 import { listCustomerQuotations, quotationsErrorMessage, type Quotation } from "../../api/quotations";
-import { listUsers, type ApiUser } from "../../api/users";
+import { listAllUsers, type ApiUser } from "../../api/users";
 import { businessOutcomeLabel } from "../../lib/quotationLabels";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { useAuth } from "../../auth/AuthContext";
@@ -625,7 +625,7 @@ function CustomerFormBody({ code }: { code: string }) {
   useEffect(() => {
     if (!code) return;
     let active = true;
-    Promise.all([getCustomer(code), listSalesRelations(code), listUsers(), listContacts(code)])
+    Promise.all([getCustomer(code), listSalesRelations(code), listAllUsers(), listContacts(code)])
       .then(([detail, relations, users, contactList]) => {
         if (!active) return;
         setForm(formFromCustomer(detail.customer));
@@ -660,7 +660,7 @@ function CustomerFormBody({ code }: { code: string }) {
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    listUsers()
+    listAllUsers()
       .then((result) => {
         if (!active) return;
         setSalesUsers(result.users.filter((account) => account.role === "SALES" && account.enabled));
@@ -1398,7 +1398,7 @@ export function CustomerSalesPage() {
     setLoading(true);
     setError(null);
     try {
-      const [sales, users] = await Promise.all([listSalesRelations(code), listUsers()]);
+      const [sales, users] = await Promise.all([listSalesRelations(code), listAllUsers()]);
       setRelations(sales.sales.filter((item) => item.status === "active"));
       setAccounts(users.users);
     } catch (loadError: unknown) {
@@ -1420,7 +1420,7 @@ export function CustomerSalesPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listSalesRelations(code), listUsers()])
+    Promise.all([listSalesRelations(code), listAllUsers()])
       .then(([sales, users]) => {
         if (!active) return;
         setRelations(sales.sales.filter((item) => item.status === "active"));
