@@ -24,7 +24,7 @@ type QaRndExpandableTableShellProps = {
   /** Tiền tố `data-testid` của hàng dòng: `{prefix}-line-{lineNumber}` (SIT). */
   testIdPrefix?: string;
   /**
-   * Như bảng Sales: header bảng và hàng tóm tắt SKU dính khi cuộn trang, SKU đang xem tô nền `#eff6ff`.
+   * Như bảng Sales: header bảng và hàng tóm tắt SKU dính khi cuộn trang, SKU đang xem tô nền `--color-sku-active`.
    * Bật ở tab QA / R&D; tắt ở bảng Tổng hợp.
    */
   stickySummary?: boolean;
@@ -36,8 +36,8 @@ const ACTIONS_COL = "w-[5.5rem]";
 const CELL_BORDER = "border-b border-r border-[var(--color-border)]";
 const HEAD_BG = "#faf7f4";
 const ROW_BG = "#ffffff";
-/** SKU đang xem — cùng màu với bảng Sales (`SUMMARY_ACTIVE_HIGHLIGHT`). */
-const ACTIVE_BG = "#eff6ff";
+/** SKU đang xem — biến CSS chung với bảng Sales (`styles/tokens.css`). */
+const ACTIVE_BG = "var(--color-sku-active)";
 const THEAD_Z = 26;
 const SUMMARY_Z_BASE = 24;
 const STICKY_Z_CAP = 90;

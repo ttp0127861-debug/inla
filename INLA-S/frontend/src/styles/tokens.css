@@ -5,6 +5,8 @@
   --color-action-primary-hover: #1e40af;
   --color-action-primary-active: #1e3a8a;
   --color-action-primary-ring: rgba(29, 78, 216, 0.35);
+  /* Nền SKU đang xem (active SKU) — bảng SKU Sales và QA / R&D dùng chung. */
+  --color-sku-active: #d0e3ff;
   --color-input-ring: rgba(29, 78, 216, 0.15);
   --color-semantic-error: #ef4444;
   --color-semantic-error-hover: #dc2626;

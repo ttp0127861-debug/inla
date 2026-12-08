@@ -150,7 +150,7 @@ const PRODUCTION_CELL_CLASS = "text-center align-middle";
 const SUMMARY_STICKY_TRANSITION =
   "bm02-summary-sticky transition-[box-shadow,border-color,background-color] duration-[180ms] ease-out motion-reduce:transition-none";
 /** Active SKU summary — same surface as combobox/history selected row. */
-const SUMMARY_ACTIVE_HIGHLIGHT = "bg-[#eff6ff]";
+const SUMMARY_ACTIVE_HIGHLIGHT = "bg-[var(--color-sku-active)]";
 const BM02_COLLAPSED_DETAIL_INVALID_TOOLTIP = "Bạn cần điền đủ chi tiết báo giá của SKU!";
 const BM02_CHEVRON_DETAIL_INVALID_CLASS =
   "shadow-[inset_0_0_0_1px_#ef4444] bg-[#fef2f2]";
@@ -1144,7 +1144,7 @@ function stickyTd({
 }: StickyTdOpts): { className: string; style: CSSProperties } {
   const blockEnd = skuBlockEnd ? SKU_BLOCK_END_CLASS : "";
   const rowBg = highlighted ? SUMMARY_ACTIVE_HIGHLIGHT : SUMMARY_ROW_BG;
-  const stickyBg = highlighted ? "#eff6ff" : "#ffffff";
+  const stickyBg = highlighted ? "var(--color-sku-active)" : "#ffffff";
   const pinEdge = isLastPinCol ? BM02_PIN_COL_EDGE : pinLeftPx != null ? "border-r border-[var(--color-border)]" : "";
   const chevron = isChevron ? BM02_CHEVRON_PARALLAX_CLASS : "";
   const pinCol = pinColIndex ?? 0;
