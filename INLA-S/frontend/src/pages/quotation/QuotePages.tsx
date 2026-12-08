@@ -22,6 +22,7 @@ import {
   type CycleType,
   type QuotationAttachment,
   type RndLineDataRow,
+  type LineItem,
   type WorkflowStatus,
   type WorkflowEvent,
 } from "../../api/quotations";
@@ -2076,7 +2077,8 @@ type ExecutorLineLoad =
 const formatMoney = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("vi-VN"));
 
 /**
- * QUO-08 — EXECUTOR tổng hợp: mỗi SKU một dòng, mở dòng mới `GET …/line-items/{n}/executor` (chi phí R&D chỉ đọc).
+ * QUO-08 — EXECUTOR tổng hợp: mỗi SKU một dòng, chi phí bản in / khuôn bế của R&D (chỉ đọc) nằm trên hàng SKU;
+ * mở dòng mới `GET …/line-items/{n}/executor`.
  * Nhập đơn giá = duyệt SKU; «Từ chối» cần lý do. Lưu: không kiểm luật, chỉ bật khi form khác bản đã lưu, gửi
  * `includesExecutorDetail: true` cho SKU đã sửa. Hoàn thành: chỉ bật khi form hợp lệ (mọi SKU có giá > 0 hoặc từ chối
  * kèm lý do, VAT 0–100); lưu thay đổi rồi hoàn thành → `approved` / `rejected`.
@@ -2238,12 +2240,28 @@ function QuoteConsolidationPageBody() {
     }
   };
 
+  /** Chi phí R&D chỉ đọc: có sẵn trong landing; dòng đã mở thì dùng bản vừa GET (mới hơn). */
+  const lineCost = (line: LineItem, key: "printingPlateCost" | "dieCost") => {
+    const load = lineLoad[line.lineNumber];
+    return load?.state === "loaded" ? load.costs[key] : line[key];
+  };
+
   const summaryColumns: QaRndSummaryColumn[] = [
     { key: "name", header: "Tên SP", cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
     { key: "customer", header: "Khách hàng", cell: () => <span className="text-[var(--color-text-muted)]">{customerName}</span> },
     { key: "flute", header: "Sóng", cell: (line) => line.fluteType?.trim() || "—" },
     { key: "dims", header: "D×R×C (mm)", cell: (line) => formatLineDimensions(line) },
     { key: "qty", header: "Qty", cell: (line) => (line.quantity != null ? line.quantity.toLocaleString("vi-VN") : "—") },
+    {
+      key: "plateCost",
+      header: "Chi phí bản in (VNĐ)",
+      cell: (line) => <span data-testid={`executor-plate-cost-${line.lineNumber}`}>{formatMoney(lineCost(line, "printingPlateCost"))}</span>,
+    },
+    {
+      key: "dieCost",
+      header: "Chi phí khuôn bế (VNĐ)",
+      cell: (line) => <span data-testid={`executor-die-cost-${line.lineNumber}`}>{formatMoney(lineCost(line, "dieCost"))}</span>,
+    },
     {
       key: "price",
       header: "Price (VNĐ) *",
@@ -2314,22 +2332,6 @@ function QuoteConsolidationPageBody() {
                     value={state.lineRemark}
                     onChange={(v) => patchLine(n, (l) => ({ ...l, lineRemark: v }))}
                     testId={`executor-line-remark-${n}`}
-                  />
-                  <EditableOrViewField
-                    viewOnly
-                    loading={load.state === "loading"}
-                    label="Chi phí bản in"
-                    iconKind="money"
-                    value={load.state === "loaded" ? formatMoney(load.costs.printingPlateCost) : "—"}
-                    testId={`executor-plate-cost-${n}`}
-                  />
-                  <EditableOrViewField
-                    viewOnly
-                    loading={load.state === "loading"}
-                    label="Chi phí khuôn"
-                    iconKind="money"
-                    value={load.state === "loaded" ? formatMoney(load.costs.dieCost) : "—"}
-                    testId={`executor-die-cost-${n}`}
                   />
                 </div>
                 {state.rejected ? (

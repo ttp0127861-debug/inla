@@ -2192,6 +2192,16 @@ components:
         layerCount:
           type: integer
           nullable: true
+        printingPlateCost:
+          type: number
+          nullable: true
+          readOnly: true
+          description: R&D printing plate cost, VNĐ (`quotation_line_items_rnd.printing_plate_cost`); null until R&D enters it. Shown on the consolidation SKU row.
+        dieCost:
+          type: number
+          nullable: true
+          readOnly: true
+          description: R&D die cost, VNĐ (`quotation_line_items_rnd.die_cost`); null until R&D enters it. Shown on the consolidation SKU row.
         closingData:
           $ref: "#/components/schemas/LineClosingData"
     LineClosingData:

@@ -39,27 +39,31 @@ async function openPage(page: Page, code: string): Promise<void> {
   await expect(page.getByTestId("executor-line-1")).toBeVisible({ timeout: 15_000 });
 }
 
-/** Mở dòng `n`, chờ dữ liệu EXECUTOR + chi phí R&D tải xong (ô chi phí hết `aria-busy`, không lỗi tải). */
+/** Mở dòng `n`, chờ dữ liệu EXECUTOR tải xong (khối tệp EXECUTOR chỉ hiện khi dòng đã tải), không lỗi tải. */
 async function openLine(page: Page, n: number): Promise<void> {
   await page.getByTestId(`executor-line-${n}`).getByRole("button", { name: `Mở rộng dòng ${n}` }).click();
   await expect(page.getByTestId(`executor-line-form-${n}`)).toBeVisible();
-  await expect(page.getByTestId(`executor-plate-cost-${n}`)).not.toHaveAttribute("aria-busy", /.*/, { timeout: 15_000 });
+  await expect(page.getByTestId(`executor-attachments-${n}`)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId(`executor-line-error-${n}`), `dòng ${n} không lỗi tải`).toHaveCount(0);
 }
 
 test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
-  test("EXEC-E1 mở trang không GET dòng nào; mở dòng nào GET đúng dòng đó một lần; chi phí R&D hiển thị đúng", async ({ browser }) => {
+  test("EXEC-E1 mở trang không GET dòng nào, chi phí R&D đã hiện trên hàng SKU; mở dòng nào GET đúng dòng đó một lần", async ({ browser }) => {
     const code = q("e1");
     const exec = await pageAs(browser, "executor");
     try {
       const net = new NetLog(exec.page);
       await openPage(exec.page, code);
+      // Chi phí bản in / khuôn bế nằm trên hàng SKU (từ `GET /quotations/{code}`), chưa mở dòng nào đã hiện.
+      for (const n of [1, 2]) {
+        await expect.soft(exec.page.getByTestId(`executor-plate-cost-${n}`), `bản in dòng ${n}`).toHaveText(money(rndPlateCost(n)));
+        await expect.soft(exec.page.getByTestId(`executor-die-cost-${n}`), `khuôn bế dòng ${n}`).toHaveText(money(rndDieCost(n)));
+      }
       expect(net.api("GET", /\/line-items\/\d+\/executor$/), "chưa mở dòng → không GET").toHaveLength(0);
       await openLine(exec.page, 1);
       expect.soft(net.api("GET", GET_LINE(1)), "GET dòng 1").toHaveLength(1);
       expect.soft(net.api("GET", GET_LINE(2)), "dòng 2 chưa mở").toHaveLength(0);
-      await expect.soft(exec.page.getByTestId("executor-plate-cost-1")).toHaveText(money(rndPlateCost(1)));
-      await expect.soft(exec.page.getByTestId("executor-die-cost-1")).toHaveText(money(rndDieCost(1)));
+      await expect.soft(exec.page.getByTestId("executor-line-form-1"), "phần mở rộng không lặp chi phí").not.toContainText("Chi phí");
       for (const id of ["executor-unit-price-1", "executor-line-remark-1", "executor-reject-1"]) {
         await expect.soft(exec.page.getByTestId(id), id).toBeVisible();
       }
@@ -68,7 +72,6 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       }
       await expect.soft(exec.page.getByTestId("executor-vat-rate"), "VAT mặc định 10").toHaveValue("10");
       await openLine(exec.page, 2);
-      await expect.soft(exec.page.getByTestId("executor-plate-cost-2")).toHaveText(money(rndPlateCost(2)));
       expect.soft(net.api("GET", GET_LINE(2)), "GET dòng 2").toHaveLength(1);
     } finally {
       await exec.close();

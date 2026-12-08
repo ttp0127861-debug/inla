@@ -19,8 +19,12 @@ test("mapLineItemSummaryRow: DB code -> fgCode, no id", () => {
     quantity_unit: "/tháng",
     production_volume: 1200,
     production_volume_unit: "/năm",
+    printing_plate_cost: "1500000.00",
+    die_cost: null,
   });
   assert.equal(mapped.lineNumber, 2);
+  assert.equal(mapped.printingPlateCost, 1500000);
+  assert.equal(mapped.dieCost, null);
   assert.equal(mapped.fgCode, "FG-100");
   assert.equal(mapped.itemName, "Thùng A");
   assert.equal(mapped.quantity, 500);

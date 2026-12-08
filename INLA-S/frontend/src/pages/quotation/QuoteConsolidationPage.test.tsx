@@ -59,6 +59,8 @@ function detail(lines: LineSeed[] = [{ lineNumber: 1, unitPrice: 12 }, { lineNum
       unitPrice: l.unitPrice ?? null,
       rejected: l.rejected ?? false,
       rejectionReason: l.rejectionReason ?? null,
+      printingPlateCost: l.lineNumber === 1 ? 1500000 : null,
+      dieCost: l.lineNumber === 1 ? 800000 : null,
     })),
     tasks: [{ taskType: "executor_consolidation", taskStatus }],
   } as unknown as QuotationDetailResponse;
@@ -114,13 +116,24 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     state.complete.mockResolvedValue(detail());
   });
 
-  it("không GET SKU nào khi mở tab; mở dòng mới GET dòng đó và hiện chi phí R&D chỉ đọc", async () => {
+  it("chi phí bản in / khuôn bế hiện trên hàng SKU khi mở tab, không GET SKU nào", () => {
     renderPage();
     expect(state.getLine).not.toHaveBeenCalled();
+    expect(screen.getByRole("columnheader", { name: "Chi phí bản in (VNĐ)" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Chi phí khuôn bế (VNĐ)" })).toBeInTheDocument();
+    expect(screen.getByTestId("executor-plate-cost-1")).toHaveTextContent("1.500.000");
+    expect(screen.getByTestId("executor-die-cost-1")).toHaveTextContent("800.000");
+    expect(screen.getByTestId("executor-plate-cost-2")).toHaveTextContent("—");
+    expect(screen.getByTestId("executor-die-cost-2")).toHaveTextContent("—");
+  });
+
+  it("mở dòng: GET dòng đó, chi phí trên hàng lấy bản vừa GET; phần mở rộng không lặp lại chi phí", async () => {
+    renderPage();
     await openLine(2);
     expect(state.getLine).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.getByText("1.500.000")).toBeInTheDocument());
-    expect(screen.getByText("250.000")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("executor-plate-cost-2")).toHaveTextContent("1.500.000"));
+    expect(screen.getByTestId("executor-die-cost-2")).toHaveTextContent("250.000");
+    expect(screen.getByTestId("executor-line-form-2")).not.toHaveTextContent("Chi phí");
   });
 
   it("tệp EXECUTOR theo SKU: hiện tệp đã có (n/3), tải lên gửi section executor_consolidation rồi đọc lại SKU, xóa tệp", async () => {

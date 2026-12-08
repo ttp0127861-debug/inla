@@ -332,6 +332,9 @@ export type LineItemFlatView = {
   id?: string;
   /** Có khi dòng đến từ landing (`QuotationLineItemSummary`). */
   closingData?: LineClosingData | null;
+  /** Chi phí R&D (VNĐ), có khi dòng đến từ landing (`QuotationLineItemSummary`); null khi R&D chưa nhập. */
+  printingPlateCost?: number | null;
+  dieCost?: number | null;
   lineNumber: number;
   itemCode?: string | null;
   fgCode?: string | null;

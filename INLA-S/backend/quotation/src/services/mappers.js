@@ -138,6 +138,9 @@ function mapLineItemSummaryRow(row) {
     // Mô tả sản phẩm BM02 (`quotation_line_items_sales`), hiện trên bảng SKU tab Kỹ thuật.
     boxCategory: row.box_category ?? null,
     boxStyle: row.box_style ?? null,
+    // Chi phí R&D (`quotation_line_items_rnd`), hiện trên hàng SKU tab Tổng hợp mà không cần mở dòng.
+    printingPlateCost: numOrNull(row.printing_plate_cost),
+    dieCost: numOrNull(row.die_cost),
     closingData: mapLineClosingData(row),
   };
 }

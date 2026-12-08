@@ -17,8 +17,8 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 ## Bảng SKU
 
-- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C (mm), Qty, Price (VNĐ) — SKU bị từ chối hiện «Đã từ chối».
-- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở gồm: Price (VNĐ), Remark, Chi phí bản in, Chi phí khuôn (chỉ đọc, của R&D), nút «Từ chối» / «Bỏ từ chối», ô «Lý do từ chối» (nhiều dòng) khi SKU bị từ chối.
+- Mỗi SKU một dòng (khung bảng như tab QA / R&D). Hàng tóm tắt: Tên SP, Khách hàng, Sóng, D×R×C (mm), Qty, Chi phí bản in (VNĐ), Chi phí khuôn bế (VNĐ), Price (VNĐ) — SKU bị từ chối hiện «Đã từ chối». Hai cột chi phí lấy từ `GET /quotations/{code}` (`lineItems[].printingPlateCost`, `dieCost`), hiện ngay khi mở tab, không cần mở dòng; R&D chưa nhập → «—».
+- Mở dòng mới tải `GET /quotations/{code}/line-items/{n}/executor` (lazy). Dòng mở gồm: Price (VNĐ), Remark, tệp đính kèm EXECUTOR, nút «Từ chối» / «Bỏ từ chối», ô «Lý do từ chối» (nhiều dòng) khi SKU bị từ chối.
 - Nhập đơn giá là duyệt SKU. «Từ chối» bỏ đơn giá của SKU; «Bỏ từ chối» xóa lý do.
 
 ## Field
@@ -28,7 +28,7 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 | Price (VNĐ) theo SKU | Ô chỉ nhận chữ số 0–9 (tối đa 15): gõ hoặc dán chữ, «e», dấu chấm/phẩy, khoảng trắng đều bị bỏ (dán «1.500.000 VNĐ» → «1500000»). Khi Hoàn thành: bắt buộc và > 0 với SKU không bị từ chối; SKU bị từ chối không có đơn giá. Không tính từ đơn giá × số lượng. |
 | Remark theo SKU | Tùy chọn, tối đa 4000 ký tự. |
 | Lý do từ chối theo SKU | Bắt buộc khi Hoàn thành nếu SKU bị từ chối; nhiều dòng; tối đa 4000 ký tự. |
-| Chi phí bản in / khuôn | Chỉ đọc, lấy từ R&D. |
+| Chi phí bản in / khuôn bế | Chỉ đọc, lấy từ R&D; hiện trên hàng SKU. |
 | Thuế VAT (%) | Mặc định `"10"`. Khi Hoàn thành: 0–100. |
 | Điều khoản thanh toán | Tùy chọn, tối đa 500 ký tự. |
 | Điều kiện giao hàng (EXC-05) | Tùy chọn, tối đa 500 ký tự. |
