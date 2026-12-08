@@ -8,7 +8,7 @@ import {
   listCustomers,
   type ApiCustomer,
 } from "../../api/customers";
-import { listUsers, type ApiUser } from "../../api/users";
+import { listAllUsers, type ApiUser } from "../../api/users";
 import { useAuth } from "../../auth/AuthContext";
 import { Button } from "../../components/ui/Button";
 import { Combobox } from "../../components/ui/Combobox";
@@ -84,7 +84,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    listUsers()
+    listAllUsers()
       .then((result) => {
         if (!active) return;
         setSalesUsers(result.users.filter((account) => account.role === "SALES" && account.enabled));

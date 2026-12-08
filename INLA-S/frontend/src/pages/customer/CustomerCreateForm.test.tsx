@@ -16,7 +16,7 @@ vi.mock("../../api/customers", () => ({
   customersErrorMessage: (e: unknown) => String(e),
   CustomersApiError: class CustomersApiError extends Error {},
 }));
-vi.mock("../../api/users", () => ({ listUsers: () => Promise.resolve({ users: [] }) }));
+vi.mock("../../api/users", () => ({ listAllUsers: () => Promise.resolve({ users: [] }) }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({ user: { groups: ["SALES"], role: "SALES", username: "s" } }),
 }));

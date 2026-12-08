@@ -6,7 +6,7 @@ import {
   enableUser,
   getUser,
   listRoles,
-  listUsers,
+  listAllUsers,
   resetUserPassword,
   updateUser,
   usersErrorMessage,
@@ -159,7 +159,7 @@ export function UserListBody() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listUsers(), listRoles()])
+    Promise.all([listAllUsers(), listRoles()])
       .then(([listed, roleList]) => {
         if (!active) return;
         setAccounts(listed.users);
