@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BusinessReportResponse } from "../../api/reports";
-import { isBusinessEmpty, mapBusinessReport } from "./reportMappers";
+import type { BusinessReportResponse, DepartmentReportRow } from "../../api/reports";
+import { isBusinessEmpty, mapBusinessReport, mapDepartmentsReport } from "./reportMappers";
 
 const base: BusinessReportResponse = {
   fromDate: "2026-11-01",
@@ -64,5 +64,72 @@ describe("mapBusinessReport — donut (RPT-02)", () => {
   it("chưa có SKU chốt → tỷ lệ «—»", () => {
     const view = mapBusinessReport({ ...base, skuSent: 0, skuWon: 0, skuLost: 0, skuWinRate: null });
     expect(view.skuWinRateLabel).toBe("—");
+  });
+});
+
+describe("mapDepartmentsReport (RPT-03)", () => {
+  const meta = { fromDate: "2026-11-01", toDate: "2026-11-30", periodAnchor: "quotationCreatedAt" as const };
+  const row = (patch: Partial<DepartmentReportRow>): DepartmentReportRow => ({
+    taskType: "qa_rnd_review",
+    departmentLabel: "QA / R&D",
+    avgDurationHours: 10,
+    avgSlaHours: 24,
+    completedTasks: 8,
+    overSlaCount: 1,
+    ...patch,
+  });
+
+  it("vượt định mức khi trung bình > SLA trung bình, không phải khi chỉ có task trễ", () => {
+    const view = mapDepartmentsReport({
+      ...meta,
+      departments: [row({}), row({ taskType: "executor_consolidation", departmentLabel: "Tổng hợp", avgDurationHours: 30.25, overSlaCount: 0 })],
+    });
+    expect(view.departments[0]).toMatchObject({ overSla: false, overSlaLabel: "1 task trễ hạn (12,5%)", avgLabel: "10,0", slaLabel: "24,0" });
+    expect(view.departments[1]).toMatchObject({ overSla: true, overSlaLabel: "0 task trễ hạn (0,0%)", avgLabel: "30,3" });
+  });
+
+  it("tên phòng theo thuật ngữ app (taskTypeLabel); loại lạ giữ nhãn API", () => {
+    const view = mapDepartmentsReport({
+      ...meta,
+      departments: [row({ taskType: "executor_consolidation", departmentLabel: "Tổng hợp" }), row({ taskType: "other", departmentLabel: "Khác" })],
+    });
+    expect(view.departments.map((d) => d.name)).toEqual(["Tổng hợp báo giá", "Khác"]);
+  });
+
+  it("thiếu giờ → «—», không coi là vượt; bỏ phòng không có task hoàn thành", () => {
+    const view = mapDepartmentsReport({
+      ...meta,
+      departments: [row({ avgDurationHours: null, avgSlaHours: null }), row({ taskType: "sales_closing", completedTasks: 0 })],
+    });
+    expect(view.departments).toHaveLength(1);
+    expect(view.departments[0]).toMatchObject({ avgLabel: "—", slaLabel: "—", overSla: false });
+  });
+});
+
+describe("mapDepartmentsReport — KPI tổng (RPT-03)", () => {
+  const meta = { fromDate: "2026-11-01", toDate: "2026-11-30", periodAnchor: "quotationCreatedAt" as const };
+  it("cộng task hoàn thành / trễ của các phòng; liệt kê phòng vượt định mức", () => {
+    const view = mapDepartmentsReport({
+      ...meta,
+      departments: [
+        { taskType: "qa_rnd_review", departmentLabel: "QA / R&D", avgDurationHours: 14.2, avgSlaHours: 24, completedTasks: 42, overSlaCount: 3 },
+        { taskType: "executor_consolidation", departmentLabel: "Tổng hợp", avgDurationHours: 27.5, avgSlaHours: 24, completedTasks: 38, overSlaCount: 11 },
+        { taskType: "sales_closing", departmentLabel: "Sales chốt kết quả", avgDurationHours: 9.8, avgSlaHours: 24, completedTasks: 30, overSlaCount: 2 },
+      ],
+    });
+    expect(view.kpis.map((kpi) => [kpi.label, kpi.value, kpi.hint])).toEqual([
+      ["Task hoàn thành", "110", "trong kỳ, 3 phòng ban"],
+      ["Đúng hạn", "85,5%", "94 / 110 task"],
+      ["Trễ hạn", "16", "task · 14,5%"],
+      ["Phòng vượt định mức", "1 / 3", "Tổng hợp báo giá"],
+    ]);
+  });
+
+  it("không phòng nào vượt → «Không có phòng nào»", () => {
+    const view = mapDepartmentsReport({
+      ...meta,
+      departments: [{ taskType: "qa_rnd_review", departmentLabel: "QA / R&D", avgDurationHours: 2, avgSlaHours: 24, completedTasks: 1, overSlaCount: 0 }],
+    });
+    expect(view.kpis[3]).toMatchObject({ value: "0 / 1", hint: "Không có phòng nào" });
   });
 });
