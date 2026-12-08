@@ -1,5 +1,5 @@
 import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
-import { pageAs, urlStatus } from "../../lib/fixtures.ts";
+import { apiCall, pageAs, urlStatus } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
 import {
   ALL_ROLES,
@@ -70,6 +70,13 @@ test.describe("EXEC-F. Tệp EXECUTOR theo SKU", () => {
       expect.soft((await deleteFile(page, code, attachmentId(1, "f2.pdf", SECTION))).status, `${role} xóa`).toBe(403);
     });
     expect(await asRole(browser, "executor", (page) => names(page, code)), "tệp không đổi").toEqual(["f2.pdf"]);
+    // QUO-11 tab «File đính kèm»: mọi role đọc được báo giá thấy tệp EXECUTOR trong GET …/attachments.
+    await eachRole(browser, ALL_ROLES, async (page, role) => {
+      const res = await apiCall(page, "GET", `/quotations/${code}/attachments`);
+      expect.soft(res.status, `${role} GET attachments`).toBe(200);
+      const files = ((res.json as { attachments?: { fileName: string; section: string }[] }).attachments ?? []).filter((f) => f.section === SECTION);
+      expect.soft(files.map((f) => f.fileName), `${role} thấy tệp EXECUTOR`).toEqual(["f2.pdf"]);
+    });
   });
 
   test("EXEC-F3 EXECUTOR ngoài executor_consolidation (qa_rnd_review, approved): presign put / delete → 403, confirm → 409", async ({ browser }) => {

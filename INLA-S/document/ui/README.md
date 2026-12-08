@@ -65,7 +65,7 @@ H1 trong `screens.md`:
 | QUO-08 | [QUO/08/](QUO/08/) | `/quotations/:code/consolidation` | EXECUTOR tổng hợp |
 | QUO-09 | [QUO/09/](QUO/09/) | — | Kế toán — đã bỏ khỏi quy trình (2026-12-01) |
 | QUO-10 | [QUO/10/](QUO/10/) | — | Phê duyệt — đã bỏ khỏi quy trình (2026-12-08) |
-| QUO-11 | [QUO/11/](QUO/11/) | `/quotations/:code/files` | Tệp đính kèm |
+| QUO-11 | [QUO/11/](QUO/11/) | `/quotations/:code/files` | File đính kèm |
 | QUO-12 | [QUO/12/](QUO/12/) | `/quotations/:code/history` | Lịch sử |
 | HIS-02 | [HIS/02/](HIS/02/) | `/quotations/:code/revisions` | Danh sách revision |
 | ADM-06..08 | [ADM/06/](ADM/06/) | `/admin/sla`, `/admin/sla/edit`, `/admin/sla/history` | Cấu hình SLA, sửa, lịch sử |

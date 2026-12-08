@@ -78,7 +78,6 @@ import { patchQaLine, patchRndLine, PRINT_TITLES } from "./quoteQaHelpers";
 import type { QuotationLineItemSales } from "../../api/quotations";
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
 import { quotationAttachmentMaxFiles } from "../../lib/quotationAttachmentUpload";
-import { Field } from "../../components/ui/Field";
 import { EditableOrViewField, ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { fieldIcons, qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
@@ -144,7 +143,7 @@ import {
 } from "../../lib/quotationAccess";
 import { SaleQuoteForm } from "./sales/SaleQuoteForm";
 import { SaleViewForm } from "./sales/SaleViewForm";
-import { isAdmin } from "./quoteGroups";
+import { downloadStoredAttachment } from "../../lib/attachmentDownload";
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -2432,30 +2431,25 @@ function QuoteConsolidationPageBody() {
   );
 }
 
-// Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section `qa` (tệp cũ) không tải
-// lên, không hiển thị: presign get trả 404, put/delete trả 403 (dữ liệu cũ vẫn giữ).
-type UploadSection = "rnd" | "sales" | "executor_consolidation";
-const FILE_SECTIONS: readonly string[] = ["sales", "rnd", "executor_consolidation"];
+/** Nhãn phân vùng tệp trên tab «File đính kèm»; chỉ các phân vùng có tệp (section `qa` cũ không hiện). */
+const ATTACHMENT_SECTION_LABEL: Record<string, string> = {
+  sales: "Sales",
+  rnd: "R&D",
+  executor_consolidation: "EXECUTOR",
+};
 
-const UPLOAD_SECTION_OPTIONS: { value: UploadSection; label: string }[] = [
-  { value: "sales", label: "Sales" },
-  { value: "rnd", label: "R&D" },
-  { value: "executor_consolidation", label: "EXECUTOR" },
-];
-
-function uploadSectionsForRole(role: string | undefined): { value: UploadSection; label: string }[] {
-  if (role === "SALES") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "sales");
-  if (role === "R&D") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "rnd");
-  if (role === "EXECUTOR") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "executor_consolidation");
-  return [];
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB`;
 }
 
-function defaultUploadSection(role: string | undefined): UploadSection {
-  if (role === "R&D") return "rnd";
-  if (role === "EXECUTOR") return "executor_consolidation";
-  return "sales";
-}
-
+/**
+ * QUO-11 — tab «File đính kèm»: mọi tệp đang sống của báo giá (`GET /quotations/{code}/attachments`, các phân vùng
+ * Sales, R&D, EXECUTOR), nhóm theo SKU. Ai mở được báo giá thì xem và tải xuống được (presign GET). Chỉ xem:
+ * tải lên / xóa tệp làm ở form của từng phân vùng (Sales, R&D, EXECUTOR).
+ */
 export function QuoteFilesPage() {
   const detail = useQuotationDetailWhenReady();
   if (!detail) {
@@ -2467,140 +2461,107 @@ export function QuoteFilesPage() {
 function QuoteFilesPageBody() {
   const { code } = useQuotationContext();
   const detail = useQuotationDetail();
-  const { user } = useAuth();
-  const sectionOptions = uploadSectionsForRole(user?.role);
-  const [attachments, setAttachments] = useState<QuotationAttachment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [section, setSection] = useState<UploadSection>(() => defaultUploadSection(user?.role));
-  const [lineNumber, setLineNumber] = useState<number | null>(null);
-  const lineOptions = useMemo(
-    () => [
-      { value: "", label: "Chọn dòng SKU" },
-      ...(detail.lineItems ?? []).map((l) => ({ value: String(l.lineNumber), label: `Dòng ${l.lineNumber}` })),
-    ],
-    [detail.lineItems],
-  );
-
-  const canUpload = user && !isAdmin(user.groups) && sectionOptions.length > 0;
-
-  const reloadFiles = () => {
-    setLoading(true);
-    const cycleId = detail.quotation.currentCycleId;
-    if (!cycleId) {
-      setAttachments([]);
-      setLoading(false);
-      return;
-    }
-    listAttachments(code, { cycleId })
-      .then((result) => {
-        setAttachments(result.attachments.filter((a) => !a.deletedAt && FILE_SECTIONS.includes(a.section)));
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
-  };
+  // Kết quả tải gắn với mã báo giá: đổi mã → coi như đang tải lại (không setState đồng bộ trong effect).
+  const [loaded, setLoaded] = useState<{ code: string; attachments: QuotationAttachment[]; error: string | null } | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
-    reloadFiles();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, detail.quotation.currentCycleId]);
+    let active = true;
+    listAttachments(code)
+      .then((result) => {
+        if (active) setLoaded({ code, attachments: result.attachments.filter((a) => !a.deletedAt && a.section in ATTACHMENT_SECTION_LABEL), error: null });
+      })
+      .catch((loadError: unknown) => {
+        if (active) setLoaded({ code, attachments: [], error: quotationsErrorMessage(loadError) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
 
-  const sectionAttachments = useMemo(
-    () => attachments.filter((a) => a.section === section),
-    [attachments, section],
+  const current = loaded?.code === code ? loaded : null;
+  const loading = current == null;
+  const attachments = useMemo(() => current?.attachments ?? [], [current]);
+  const error = downloadError ?? current?.error ?? null;
+
+  const itemNames = useMemo(
+    () => new Map(resolvedLineItems(detail).map((l) => [l.lineNumber, l.itemName?.trim() || "—"])),
+    [detail],
   );
-
-  const uploadFiles = async (incoming: File[]) => {
-    if (!canUpload || lineNumber == null || incoming.length === 0) return;
-    setUploading(true);
-    setError(null);
-    try {
-      for (const file of incoming) {
-        await uploadAttachmentFile(code, file, section, lineNumber);
-      }
-      reloadFiles();
-    } catch (uploadError: unknown) {
-      setError(quotationsErrorMessage(uploadError));
-    } finally {
-      setUploading(false);
+  const groups = useMemo(() => {
+    const byLine = new Map<number, QuotationAttachment[]>();
+    for (const file of attachments) {
+      const n = file.lineNumber ?? 0;
+      byLine.set(n, [...(byLine.get(n) ?? []), file]);
     }
-  };
+    return [...byLine.entries()].sort(([a], [b]) => a - b);
+  }, [attachments]);
 
-  const onDelete = async (attachmentId: string) => {
-    if (!canUpload) return;
-    setError(null);
+  const download = async (file: QuotationAttachment) => {
+    setDownloadError(null);
+    setDownloading(file.id);
     try {
-      await deleteAttachment(code, attachmentId);
-      reloadFiles();
-    } catch (deleteError: unknown) {
-      setError(quotationsErrorMessage(deleteError));
+      await downloadStoredAttachment(file.storageKey, file.fileName);
+    } catch (failure: unknown) {
+      setDownloadError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setDownloading(null);
     }
   };
 
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">Tài liệu & Tệp đính kèm</h2>
-        <Field
-          label="Phân vùng upload"
-          as="select"
-          options={sectionOptions}
-          value={section}
-          onChange={(v) => setSection(v as UploadSection)}
-        />
-        <Field
-          label="Dòng SKU"
-          as="select"
-          options={lineOptions}
-          value={lineNumber == null ? "" : String(lineNumber)}
-          onChange={(v) => setLineNumber(v ? Number(v) : null)}
-        />
+    <Card>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">File đính kèm</h2>
+        {!loading && !error ? (
+          <p className="text-sm text-[var(--color-text-muted)]" data-testid="files-count">
+            {attachments.length} tệp
+          </p>
+        ) : null}
       </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <AttachmentUploadWizard
-        currentCount={sectionAttachments.length}
-        maxFiles={quotationAttachmentMaxFiles(section)}
-        disabled={!canUpload || uploading || lineNumber == null}
-        uploading={uploading}
-        onFilesAccepted={(picked) => void uploadFiles(picked)}
-      />
-      {lineNumber == null ? (
-        <p className="mt-2 text-xs text-[var(--color-text-muted)]">Chọn dòng SKU trước khi tải tệp lên.</p>
-      ) : null}
-      {sectionAttachments.length >= quotationAttachmentMaxFiles(section) ? (
-        <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-          Đã đủ {quotationAttachmentMaxFiles(section)} files cho phân vùng «
-          {sectionOptions.find((o) => o.value === section)?.label ?? section}». Xóa bớt để tải thêm.
-        </p>
-      ) : null}
+      {error ? <Notice tone="error" testId="files-error">{error}</Notice> : null}
       {loading ? (
         <ListSkeleton rows={3} title="Tệp đính kèm" />
-      ) : attachments.length === 0 ? (
-        <ListEmptyState />
+      ) : attachments.length === 0 && !error ? (
+        <ListEmptyState message="Báo giá chưa có tệp đính kèm" />
       ) : (
-        <ul className="mt-4 space-y-2">
-          {attachments.map((file) => (
-            <li key={file.id} className="flex items-center justify-between rounded border px-3 py-2 text-sm">
-              <div>
-                <p className="font-semibold">{file.fileName}</p>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {file.section} · {file.uploadedBy} · {formatDateTime(file.uploadedAt)}
-                </p>
-              </div>
-              {canUpload ? (
-                <button type="button" className="text-[var(--color-action-primary)]" onClick={() => void onDelete(file.id)}>
-                  Xóa
-                </button>
-              ) : null}
-            </li>
+        <div className="space-y-4">
+          {groups.map(([lineNumber, files]) => (
+            <section key={lineNumber} data-testid={`files-line-${lineNumber}`}>
+              <p className="mb-2 font-semibold">
+                Dòng {lineNumber} — {itemNames.get(lineNumber) ?? "—"}
+              </p>
+              <ul className="space-y-2">
+                {files.map((file) => (
+                  <li
+                    key={file.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded border px-3 py-2 text-sm"
+                    data-testid="files-item"
+                  >
+                    <div className="min-w-0">
+                      <p className="break-all font-semibold">{file.fileName}</p>
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        {ATTACHMENT_SECTION_LABEL[file.section] ?? file.section} · {formatFileSize(file.fileSizeBytes)} ·{" "}
+                        {file.uploadedBy} · {formatDateTime(file.uploadedAt)}
+                      </p>
+                    </div>
+                    <Button
+                      variant="text"
+                      onClick={() => void download(file)}
+                      disabled={downloading === file.id}
+                      testId={`files-download-${file.id}`}
+                    >
+                      {downloading === file.id ? "Đang tải…" : "Tải xuống"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
-    </>
+    </Card>
   );
 }
 

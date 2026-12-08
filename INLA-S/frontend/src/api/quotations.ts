@@ -603,6 +603,8 @@ export type QuotationDetailResponse = {
 export type QuotationAttachment = {
   id: string;
   quotationId: string;
+  /** Dòng SKU của tệp. */
+  lineNumber?: number;
   cycleId: string;
   section: AttachmentSection;
   fileName: string;
@@ -997,11 +999,9 @@ export function listCustomerQuotations(
   );
 }
 
-export function listAttachments(
-  code: string,
-  params: { cycleId?: string; section?: AttachmentSection; lineNumber?: number } = {},
-): Promise<{ attachments: QuotationAttachment[] }> {
-  return request(`${quotationPath(code)}/attachments${queryString(params)}`);
+/** QUO-11 — mọi tệp đang sống của báo giá (`GET /quotations/{code}/attachments`, section có tệp, theo SKU). */
+export function listAttachments(code: string): Promise<{ attachments: QuotationAttachment[] }> {
+  return request(`${quotationPath(code)}/attachments`);
 }
 
 export function confirmAttachment(

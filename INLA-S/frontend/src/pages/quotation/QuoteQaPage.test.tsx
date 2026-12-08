@@ -26,12 +26,6 @@ vi.mock("../../api/quotations", async (original) => ({
   getQuotationLineItemQa: state.getQa,
   getQuotationLineItemRnd: vi.fn(async () => ({ lineNumber: 1 })),
   getQuotationLineItemSales: state.getSales,
-  listAttachments: vi.fn(async () => ({
-    attachments: [
-      { id: "1:qa:qa-cu.pdf", fileName: "qa-cu.pdf", section: "qa", lineNumber: 1, uploadedBy: "qa@b.vn", uploadedAt: "2026-12-01T00:00:00Z" },
-      { id: "1:rnd:rnd.pdf", fileName: "rnd.pdf", section: "rnd", lineNumber: 1, uploadedBy: "r@b.vn", uploadedAt: "2026-12-01T00:00:00Z" },
-    ],
-  })),
   saveQuotationQa: state.saveQa,
   // Route ghi theo dòng đã bỏ: nếu code còn gọi, test bắt được.
   putQuotationLineItemQa: state.putLineQa,
@@ -50,7 +44,7 @@ vi.mock("./quotationContext", async (original) => ({
   useQuotationDetailWhenReady: () => state.detail,
 }));
 
-import { QuoteFilesPage, QuoteQaPage } from "./QuotePages";
+import { QuoteQaPage } from "./QuotePages";
 
 function detail(): QuotationDetailResponse {
   return {
@@ -486,30 +480,5 @@ describe("tải dòng QA khi mở dòng: shimmer, không mất chữ đã gõ", 
     expect(screen.queryByTestId("qa-paper-type-1-1-1")).toBeNull();
     await act(async () => qa.resolve(savedQa()));
     await waitFor(() => expect(screen.getByTestId("qa-paper-type-1-1-1")).toHaveTextContent("K"));
-  });
-});
-
-describe("tệp đính kèm QA (QUO-06)", () => {
-  afterEach(cleanup);
-
-  it("EXECUTOR chỉ có phân vùng upload «EXECUTOR» (executor_consolidation)", async () => {
-    state.groups = ["EXECUTOR"];
-    state.detail = detail();
-    render(<MemoryRouter><QuoteFilesPage /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByText("rnd.pdf")).toBeInTheDocument());
-    const sectionSelect = screen.getByLabelText("Phân vùng upload") as HTMLSelectElement;
-    const values = [...sectionSelect.querySelectorAll("option")].map((o) => o.value).filter(Boolean);
-    expect(values).toEqual(["executor_consolidation"]);
-    expect(sectionSelect.value).toBe("executor_consolidation");
-  });
-
-  it.each([["QA"], ["R&D"], ["SALES"]])("%s không thấy file section qa cũ; QA không có phân vùng upload", async (group) => {
-    state.groups = [group];
-    state.detail = detail();
-    render(<MemoryRouter><QuoteFilesPage /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByText("rnd.pdf")).toBeInTheDocument());
-    expect(screen.queryByText("qa-cu.pdf")).toBeNull();
-    const sectionSelect = screen.getByLabelText("Phân vùng upload");
-    expect(sectionSelect.querySelector('option[value="qa"]')).toBeNull();
   });
 });

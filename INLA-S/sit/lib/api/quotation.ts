@@ -560,6 +560,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quotations/{code}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["QuotationCode"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Every living file of one quotation (QUO-11 tab «File đính kèm»)
+         * @description Anyone who can read the quotation (SALES: own quotations, drafts included; other roles: non-draft only; 404 otherwise). Living files (`deleted_at` NULL) of the sections that hold files (`sales`, `rnd`, `executor_consolidation`), sorted by `lineNumber`, then section (`sales`, `rnd`, `executor_consolidation`), then `uploadedAt` descending. Read from the database only (no S3 call); download with presign `get` (`backend/s3`). Not paginated (at most 18 files per SKU).
+         */
+        get: operations["listQuotationAttachments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quotations/{code}/attachments/confirm": {
         parameters: {
             query?: never;
@@ -2734,6 +2756,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listQuotationAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["QuotationCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        attachments: components["schemas"]["Attachment"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

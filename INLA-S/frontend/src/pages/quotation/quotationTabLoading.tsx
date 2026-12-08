@@ -61,10 +61,8 @@ export function QuoteConsolidationTabLoading() {
 
 export function QuoteFilesTabLoading() {
   return (
-    <Card aria-busy aria-label="Đang tải tab Tệp đính kèm">
-      <h2 className="mb-4 font-semibold">Tệp đính kèm</h2>
-      <SkeletonBar preset="barNarrow" className="mb-4 h-9 w-48" />
-      <SkeletonBar preset="barWide" className="h-24 w-full max-w-xl" />
+    <Card aria-busy aria-label="Đang tải tab File đính kèm">
+      <h2 className="mb-4 font-semibold">File đính kèm</h2>
       <LoadingStack className="mt-4 space-y-2">
         <SkeletonBar preset="barWide" className="h-12" />
         <SkeletonBar preset="barWide" className="h-12" />

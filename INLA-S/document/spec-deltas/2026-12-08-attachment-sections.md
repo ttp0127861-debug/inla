@@ -27,6 +27,6 @@ Chỉ SALES (section `sales`), R&D (section `rnd`) và EXECUTOR (section `execut
 
 ## 2. Màn hình
 
-Tab Tệp: SALES chỉ thấy phân vùng «Sales», R&D chỉ thấy «R&D», EXECUTOR chỉ thấy «EXECUTOR», role khác không tải lên. Danh sách chỉ liệt kê tệp `sales`, `rnd`, `executor_consolidation`.
+Tab «File đính kèm» (QUO-11, cập nhật 2026-12-08 theo yêu cầu khách hàng): nằm sau tab «Tổng hợp», chỉ xem và tải xuống; ai đọc được báo giá đều thấy mọi tệp `sales`, `rnd`, `executor_consolidation` của báo giá đó, nhóm theo SKU (`GET /quotations/{code}/attachments`). Không tải lên / xóa ở tab này.
 
 Bước Tổng hợp (QUO-08): mỗi dòng SKU mở có khung «Tệp đính kèm EXECUTOR (n/3)»; EXECUTOR được sửa form thì tải lên / xóa, role khác chỉ xem.

@@ -62,6 +62,7 @@ locals {
     similar_by_product         = "GET /quotations/{code}/similar-by-product"
     similar_by_customer        = "GET /quotations/{code}/similar-by-customer"
     list_customer_quotations   = "GET /customers/{customerCode}/quotations"
+    list_attachments           = "GET /quotations/{code}/attachments"
     confirm_attachment         = "POST /quotations/{code}/attachments/confirm"
     delete_attachment          = "DELETE /quotations/{code}/attachments/{attachmentId}"
     report_operations          = "GET /reports/operations"

@@ -6,6 +6,8 @@ const { quotationCode } = require("../lib/quotationKey");
 const { CLOSED_STATUSES, FILE_SECTIONS } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
+/** Thứ tự section trong danh sách tệp của báo giá (chỉ các section có tệp). */
+const LIST_SECTION_ORDER = ["sales", "rnd", "executor_consolidation"].filter((s) => FILE_SECTIONS.has(s));
 /** Tối đa file mỗi dòng theo section: R&D 10 (RND-06, QUO-07), EXECUTOR 3 (QUO-08), section khác 5. */
 const MAX_FILES_BY_SECTION = { rnd: 10, executor_consolidation: 3 };
 
@@ -142,6 +144,24 @@ async function confirmUpload(event, row, body) {
   return { attachment: mapAttachment(results[0].rows[0]) };
 }
 
+/**
+ * Tab «File đính kèm» (QUO-11): mọi tệp đang sống của báo giá ở các section có tệp (`FILE_SECTIONS`), theo dòng SKU,
+ * rồi section (sales → rnd → executor_consolidation), mới nhất trước. Quyền đọc báo giá kiểm ở handler.
+ */
+async function listQuotationAttachments(code) {
+  const result = await query(
+    `SELECT * FROM quotation_attachments
+     WHERE quotation_code = $1 AND deleted_at IS NULL
+       AND section::text = ANY($2::text[])
+     ORDER BY line_number,
+       array_position($2::text[], section::text),
+       uploaded_at DESC,
+       attachment`,
+    [code, LIST_SECTION_ORDER]
+  );
+  return { attachments: result.rows.map(mapAttachment) };
+}
+
 async function softDeleteAttachment(event, row, attachmentId) {
   if (CLOSED_STATUSES.has(row.workflow_status)) {
     return fail(409, "CONFLICT", "Quotation is closed; attachments cannot be changed.");
@@ -252,6 +272,8 @@ function salesAttachmentSyncStatements(txn, { code, lineNumber, desired, existin
 }
 
 module.exports = {
+  listQuotationAttachments,
+  LIST_SECTION_ORDER,
   salesAttachmentSyncStatements,
   confirmUpload,
   softDeleteAttachment,

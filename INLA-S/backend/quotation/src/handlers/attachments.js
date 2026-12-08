@@ -8,6 +8,14 @@ const {
   parseConfirmAttachment,
 } = require("../services/validation");
 
+/** QUO-11: ai đọc được báo giá thì xem / tải được mọi tệp của báo giá đó. */
+async function list(event) {
+  const code = parseQuotationCodeParam(pathParam(event, "code"));
+  const loaded = await loadQuotationForRead(event, code);
+  if (loaded.response) return loaded.response;
+  return json(200, await attachmentService.listQuotationAttachments(code));
+}
+
 async function confirm(event) {
   const denied = requireWorkflowMutation(event);
   if (denied) return denied;
@@ -35,4 +43,4 @@ async function remove(event) {
   return json(200, result);
 }
 
-module.exports = { confirm, remove };
+module.exports = { list, confirm, remove };

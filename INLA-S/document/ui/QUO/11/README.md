@@ -1,4 +1,4 @@
-# QUO-11 — Chi tiết — Tệp đính kèm
+# QUO-11 — Chi tiết — File đính kèm
 
 | Screen ID | Route | Entry |
 |-----------|-------|--------|
@@ -8,6 +8,6 @@
 
 | File | Nội dung |
 |------|----------|
-| [validations.md](validations.md) | Upload, xóa, phân vùng, giới hạn file |
+| [validations.md](validations.md) | Tab «File đính kèm»: quyền xem, danh sách tệp theo SKU, tải xuống |
 
 Route chung: [QUO/_shared/access-and-routing.md](../_shared/access-and-routing.md).

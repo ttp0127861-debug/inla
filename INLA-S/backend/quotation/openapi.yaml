@@ -687,6 +687,35 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/attachments:
+    parameters:
+      - $ref: "#/components/parameters/QuotationCode"
+    get:
+      operationId: listQuotationAttachments
+      tags: [Attachments]
+      summary: Every living file of one quotation (QUO-11 tab «File đính kèm»)
+      description: >
+        Anyone who can read the quotation (SALES: own quotations, drafts included; other roles: non-draft only;
+        404 otherwise). Living files (`deleted_at` NULL) of the sections that hold files (`sales`, `rnd`,
+        `executor_consolidation`), sorted by `lineNumber`, then section (`sales`, `rnd`, `executor_consolidation`),
+        then `uploadedAt` descending. Read from the database only (no S3 call); download with presign `get`
+        (`backend/s3`). Not paginated (at most 18 files per SKU).
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attachments]
+                properties:
+                  attachments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Attachment"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/attachments/confirm:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"

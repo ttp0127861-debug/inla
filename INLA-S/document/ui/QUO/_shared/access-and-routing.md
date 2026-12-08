@@ -59,7 +59,7 @@ Page còn guard sửa form. Xem:
 | [QUO-06](../06/validations.md) | `/quotations/:code/qa` | Mọi người xem; sửa: QA / R&D (QUO-07 cùng tab) |
 | [QUO-08](../08/validations.md) | `/quotations/:code/consolidation` | Mọi người xem; sửa: EXECUTOR, `executor_consolidation` |
 | [QUO-13](../13/validations.md) | `/quotations/:code/closing` | Mọi người xem; chốt kết quả: Sales chủ, `approved` / `rejected` |
-| [QUO-11](../11/validations.md) | `/quotations/:code/files` | Đính kèm |
+| [QUO-11](../11/validations.md) | `/quotations/:code/files` | File đính kèm |
 | [QUO-12](../12/validations.md) | `/quotations/:code/history` | Lịch sử (đọc) |
 | [HIS-02](../../HIS/02/validations.md) | `/quotations/:code/revisions` | Revision (đọc) |
 
@@ -67,7 +67,7 @@ Clone, resubmit, similar, snapshot **không** nằm trong `QuotePages.tsx` (`Quo
 
 ## Helper cục bộ trong `QuotePages.tsx`
 
-`isAdmin` dùng cục bộ (upload ở tab Tệp). Quyền thêm kết cấu giấy QA và upload R&D: `canAddQaPaperStructure`, `canUploadRndFiles` trong `quotationAccess.ts`.
+Tab «File đính kèm» (QUO-11) chỉ xem / tải xuống, không có upload. Quyền thêm kết cấu giấy QA và upload R&D: `canAddQaPaperStructure`, `canUploadRndFiles` trong `quotationAccess.ts`.
 
 Không nhân bản logic role đã có trong `quotationAccess.ts`; page chỉ **gọi** helper đó.
 

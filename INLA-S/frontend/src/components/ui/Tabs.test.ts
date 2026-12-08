@@ -7,6 +7,7 @@ describe("quoteTabs", () => {
       "Yêu cầu Sales",
       "Kỹ thuật (QA - R&D)",
       "Tổng hợp",
+      "File đính kèm",
       "Kết quả",
       "Lịch sử",
     ]);
