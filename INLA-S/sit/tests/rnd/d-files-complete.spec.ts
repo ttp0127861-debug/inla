@@ -182,7 +182,7 @@ test.describe("RND-D. Hoàn thành task chung", () => {
       expect((await putQa(page, code, qaBodyFor(2, [fullQa(1, 3, { tag: "x" })]))).status, "QA lưu → 409").toBe(409);
     });
     const exec = await asRole(browser, "executor", (page) => openTasksOf(page, code));
-    expect(exec.map((t) => [t.taskType, t.taskStatus]), "task Executor xuất hiện").toEqual([["executor_consolidation", "pending"]]);
+    expect(exec.map((t) => [t.taskType, t.taskStatus]), "task Executor xuất hiện").toEqual([["executor_consolidation", "in_progress"]]);
   });
 
   test("RND-D7 một SKU thiếu tệp → 400 «Dòng n — Cần ít nhất 1 tệp…», trạng thái giữ nguyên", async ({ browser }) => {

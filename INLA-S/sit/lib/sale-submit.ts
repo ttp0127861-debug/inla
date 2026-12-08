@@ -325,10 +325,10 @@ export async function lineSalesOf(page: Page, code: string, lineNumber: number):
 export type OpenTask = QuotationTask;
 
 /**
- * Task đang mở (pending / in_progress) của chu kỳ hiện tại, đọc qua hộp việc `GET /tasks` bằng phiên của `page`
- * (Sales chủ thấy mọi loại task trên báo giá của mình), duyệt mọi trang rồi lọc theo mã.
- * Hộp việc chỉ gồm báo giá ở bước đang chạy (qa_rnd_review, executor_consolidation):
- * báo giá còn nháp luôn trả rỗng, nên KHÔNG dùng hàm này để chứng minh «nháp không có task».
+ * Task của báo giá `code` trong hộp việc `GET /tasks` của phiên `page`, duyệt mọi trang rồi lọc theo mã.
+ * Hộp việc lọc theo role (spec delta 2026-12-08 task-inbox-by-role): SALES chỉ thấy `sales_draft` / `sales_closing`
+ * trên báo giá của mình; QA, R&D thấy `qa_rnd_review`; EXECUTOR thấy `executor_consolidation`; ADMIN thấy mỗi báo giá
+ * một dòng với task mới nhất của vòng hiện tại (kể cả task đã xong). API không có endpoint đọc task theo báo giá.
  */
 export async function openTasksOf(page: Page, code: string): Promise<OpenTask[]> {
   const out: OpenTask[] = [];
@@ -340,6 +340,18 @@ export async function openTasksOf(page: Page, code: string): Promise<OpenTask[]>
     if (p * 100 >= json.total) break;
   }
   return out;
+}
+
+/**
+ * Task QA + R&D đang mở của báo giá `code`, đọc qua hộp việc của QA (SALES không còn thấy task này từ 2026-12-08).
+ * Task trùng (nếu có) hiện thành hai dòng, nên đếm được «đúng 1 task chung».
+ */
+export async function qaRndInboxTasksOf(page: Page, code: string): Promise<OpenTask[]> {
+  const browser = page.context().browser();
+  expect(browser, "page phải thuộc một browser").toBeTruthy();
+  // Nạp động: prepare.ts import ngược sale-submit.ts.
+  const { rolePage } = await import("./prepare.ts");
+  return openTasksOf(await rolePage(browser!, "qa"), code);
 }
 
 export async function revisionsOf(page: Page, code: string): Promise<Revision[]> {
@@ -385,7 +397,8 @@ export async function expectSubmitted(page: Page, code: string): Promise<Detail>
   const submits = (await eventsOf(page, code)).filter((e) => e.actionType === "submit");
   expect(submits, "đúng một sự kiện submit").toHaveLength(1);
   expect(submits[0]).toMatchObject({ fromStatus: "draft", toStatus: "qa_rnd_review" });
-  const tasks = (await openTasksOf(page, code)).map((t) => [t.taskType, t.slaDurationHours]).sort();
+  expect(await openTasksOf(page, code), "task Soạn nháp đã đóng, Sales không còn việc trên báo giá này").toEqual([]);
+  const tasks = (await qaRndInboxTasksOf(page, code)).map((t) => [t.taskType, t.slaDurationHours]).sort();
   expect(tasks, "đúng 1 task chung QA + R&D 5 giờ (SLA chu kỳ new)").toEqual([["qa_rnd_review", 5]]);
   return d;
 }

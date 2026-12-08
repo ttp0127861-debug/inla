@@ -9,7 +9,7 @@ import {
   readDetail,
   revisionsOf,
   eventsOf,
-  openTasksOf,
+  qaRndInboxTasksOf,
   type OpenTask,
 } from "../../lib/sale-submit.ts";
 import { apiCall } from "../../lib/fixtures.ts";
@@ -86,7 +86,7 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
 
   test("SS-C3 một task chung qa_rnd_review (5 giờ) in_progress từ lúc submit, deadline = bắt đầu + số giờ, không có executor_intake", async ({ browser }) => {
     const page = await rolePage(browser, "sales");
-    const tasks = await openTasksOf(page, code);
+    const tasks = await qaRndInboxTasksOf(page, code);
     expect(tasks).toHaveLength(1);
     expect(tasks[0].taskType).toBe("qa_rnd_review");
     expect(tasks[0].slaDurationHours).toBe(5);
@@ -129,14 +129,14 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     const page = await rolePage(browser, "sales");
     const own = ready().c6;
     const byType = (tasks: OpenTask[]) => JSON.stringify([...tasks].sort((a, b) => (a.taskType ?? "").localeCompare(b.taskType ?? "")));
-    const tasksBefore = await openTasksOf(page, own);
+    const tasksBefore = await qaRndInboxTasksOf(page, own);
     expect(tasksBefore, "đúng 1 task chung QA + R&D").toHaveLength(1);
     expect((await submitViaApi(page, own)).status).toBe(409);
     expect((await apiCall(page, "PUT", `/quotations/${own}`, { customerId: sit().id, contactId: sit().primaryContactId, lineItems: [{ lineNumber: 1 }] })).status).toBe(409);
     expect((await apiCall(page, "DELETE", `/quotations/${own}`)).status).toBe(409);
     const after = await readDetail(page, own);
     expect(after.quotation.workflowStatus).toBe("qa_rnd_review");
-    expect(byType(await openTasksOf(page, own))).toBe(byType(tasksBefore));
+    expect(byType(await qaRndInboxTasksOf(page, own))).toBe(byType(tasksBefore));
     expect(await revisionsOf(page, own)).toHaveLength(1);
     expect((await eventsOf(page, own)).filter((e) => e.actionType === "submit")).toHaveLength(1);
     expect(after.lineItems).toHaveLength(1);
