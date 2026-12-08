@@ -117,7 +117,7 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
     }
   });
 
-  test("EXEC-E3 Từ chối → Hoàn thành tắt (gợi ý thiếu lý do) → nhập lý do → bật → Hoàn thành → approved; Bỏ từ chối được", async ({ browser }) => {
+  test("EXEC-E3 Từ chối → Hoàn thành tắt (gợi ý thiếu lý do) → nhập lý do → bật → Hoàn thành → approved, về danh sách; Bỏ từ chối được", async ({ browser }) => {
     const code = q("e3");
     const exec = await pageAs(browser, "executor");
     try {
@@ -156,6 +156,10 @@ test.describe("EXEC-E. Form Tổng hợp trên UI", () => {
       expect(await workflowStatusOf(api, code)).toBe("approved");
       expect.soft(await readExecutor(api, code, 1)).toMatchObject({ unitPrice: 5200, rejected: false });
       expect.soft(await readExecutor(api, code, 2)).toMatchObject({ rejected: true, rejectionReason: "E3 không đủ năng lực\ndòng hai" });
+      // Hoàn thành xong → về danh sách báo giá; mở lại tab Tổng hợp thì chỉ đọc.
+      await expect(page, "về danh sách báo giá").toHaveURL(/\/quotations$/);
+      await page.goto(`/quotations/${code}/consolidation`);
+      await expect(page.getByTestId("executor-line-1")).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId("executor-save"), "sau Hoàn thành chỉ đọc").toHaveCount(0);
     } finally {
       await exec.close();

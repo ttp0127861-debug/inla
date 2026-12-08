@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationDetailResponse } from "../../api/quotations";
 
@@ -75,8 +75,11 @@ function lineRow(lineNumber: number, extra: Record<string, unknown> = {}) {
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <QuoteConsolidationPage />
+    <MemoryRouter initialEntries={["/quotations/QUO-261201-963-001/consolidation"]}>
+      <Routes>
+        <Route path="/quotations/:code/consolidation" element={<QuoteConsolidationPage />} />
+        <Route path="/quotations" element={<p data-testid="quote-list-page">Danh sách</p>} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -197,6 +200,9 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     fireEvent.click(completeButton()!);
     await waitFor(() => expect(state.complete).toHaveBeenCalled());
     expect(state.save).not.toHaveBeenCalled();
+    // Hoàn thành xong → về danh sách báo giá, không cập nhật chi tiết.
+    await waitFor(() => expect(screen.getByTestId("quote-list-page")).toBeInTheDocument());
+    expect(state.applyDetail).not.toHaveBeenCalled();
   });
 
   it("VAT ngoài 0–100 chặn Hoàn thành", () => {

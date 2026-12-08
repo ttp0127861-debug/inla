@@ -2043,6 +2043,7 @@ function QuoteConsolidationPageBody() {
   const { code, applyDetail } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const items = useMemo(
     () => [...resolvedLineItems(detail)].sort((a, b) => a.lineNumber - b.lineNumber),
     [detail],
@@ -2181,7 +2182,9 @@ function QuoteConsolidationPageBody() {
     setError(null);
     try {
       if (!(await persist())) return;
-      applyDetail(await completeTask(code, "executor_consolidation"));
+      await completeTask(code, "executor_consolidation");
+      // Như R&D: Hoàn thành xong không còn việc trên báo giá này, về danh sách báo giá.
+      navigate("/quotations");
     } catch (completeError: unknown) {
       setError(quotationsErrorMessage(completeError));
     } finally {
