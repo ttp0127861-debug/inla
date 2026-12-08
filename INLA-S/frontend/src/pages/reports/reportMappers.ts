@@ -63,6 +63,8 @@ export type DeptReportRowView = {
 };
 
 export type DeptReportView = {
+  /** Hàng KPI tổng: task hoàn thành, đúng hạn, trễ hạn, phòng vượt định mức (cộng từ các phòng). */
+  kpis: ReportKpi[];
   departments: DeptReportRowView[];
 };
 
@@ -229,8 +231,39 @@ export function isBusinessEmpty(view: BusinessReportView): boolean {
 }
 
 export function mapDepartmentsReport(response: DepartmentsReportResponse): DeptReportView {
+  const departments = mapDepartmentRows(response);
+  const completed = departments.reduce((sum, dept) => sum + dept.completedTasks, 0);
+  const late = departments.reduce((sum, dept) => sum + dept.overSlaCount, 0);
+  const onTime = completed - late;
+  const over = departments.filter((dept) => dept.overSla);
   return {
-    departments: response.departments
+    departments,
+    kpis: [
+      { label: "Task hoàn thành", value: formatCount(completed), hint: `trong kỳ, ${formatCount(departments.length)} phòng ban`, tone: "neutral" },
+      {
+        label: "Đúng hạn",
+        value: completed > 0 ? formatPercentFraction(onTime / completed) : "—",
+        hint: `${formatCount(onTime)} / ${formatCount(completed)} task`,
+        tone: "ok",
+      },
+      {
+        label: "Trễ hạn",
+        value: formatCount(late),
+        hint: completed > 0 ? `task · ${formatPercentFraction(late / completed)}` : "task",
+        tone: "danger",
+      },
+      {
+        label: "Phòng vượt định mức",
+        value: `${formatCount(over.length)} / ${formatCount(departments.length)}`,
+        hint: over.length > 0 ? over.map((dept) => dept.name).join(", ") : "Không có phòng nào",
+        tone: "neutral",
+      },
+    ],
+  };
+}
+
+function mapDepartmentRows(response: DepartmentsReportResponse): DeptReportRowView[] {
+  return response.departments
       .filter((row) => row.completedTasks > 0)
       .map((row) => {
         const known = (TASK_TYPES as readonly string[]).includes(row.taskType);
@@ -246,8 +279,7 @@ export function mapDepartmentsReport(response: DepartmentsReportResponse): DeptR
           overSlaLabel: `${formatCount(row.overSlaCount)} task trễ hạn (${formatPercentFraction(row.overSlaCount / row.completedTasks)})`,
           overSla: row.avgDurationHours != null && row.avgSlaHours != null && row.avgDurationHours > row.avgSlaHours,
         };
-      }),
-  };
+      });
 }
 
 export function isDepartmentsEmpty(view: DeptReportView): boolean {

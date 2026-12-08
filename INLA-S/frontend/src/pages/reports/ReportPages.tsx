@@ -180,12 +180,19 @@ export function ReportDeptPage() {
       {loading ? <ReportLoadingBlock /> : null}
       {!loading && !error && empty ? <ReportEmptyState /> : null}
       {!loading && !error && data && !empty ? (
-        <ReportSection
-          title="Thời gian xử lý trung bình theo phòng ban so với Định mức SLA"
-          subtitle="Đơn vị: giờ — dữ liệu trung bình trong kỳ báo cáo"
-        >
-          <SlaDepartmentBars departments={data.departments} />
-        </ReportSection>
+        <>
+          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {data.kpis.map((kpi) => (
+              <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} hint={kpi.hint} tone={kpi.tone} />
+            ))}
+          </div>
+          <ReportSection
+            title="Thời gian xử lý trung bình so với định mức SLA"
+            subtitle="Đơn vị: giờ (giờ lịch 24/7) — trung bình các task hoàn thành trong kỳ"
+          >
+            <SlaDepartmentBars departments={data.departments} />
+          </ReportSection>
+        </>
       ) : null}
     </>
   );

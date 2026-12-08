@@ -10,7 +10,8 @@ import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
 import { workflowStatusVariantClass } from "../../lib/quotationLabels";
-import type { DeptReportRowView, OpsDetailRow } from "./reportMappers";
+import { OUTCOME_COLORS, type DeptReportRowView, type OpsDetailRow } from "./reportMappers";
+import { slaAxisTicks, slaScaleMax } from "./chartScale";
 import {
   DONUT_CENTER,
   DONUT_CIRCUMFERENCE,
@@ -367,69 +368,102 @@ export function LineTrendChart({ points }: { points: { label: string; rate: numb
   );
 }
 
-/** Thang thanh SLA: giá trị lớn nhất (thực tế hoặc định mức) cộng 10% khoảng trống; tối thiểu 1 giờ. */
-function slaScaleMax(departments: DeptReportRowView[]): number {
-  const values = departments.flatMap((dept) => [dept.avgHours ?? 0, dept.slaHours ?? 0]);
-  return Math.max(1, ...values) * 1.1;
+/** Thanh trong cột phải đủ rộng (theo % thang) mới ghi số giờ bên trong; hẹp hơn thì ghi ngay sau thanh. */
+const SLA_LABEL_INSIDE_MIN_PCT = 14;
+
+function SlaLegendSwatch({ from, to }: { from: string; to: string }) {
+  return <span className="h-2.5 w-5 rounded-full" style={{ backgroundImage: `linear-gradient(90deg, ${from}, ${to})` }} aria-hidden="true" />;
 }
 
 export function SlaDepartmentBars({ departments }: { departments: DeptReportRowView[] }) {
-  const scaleMax = slaScaleMax(departments);
+  const scaleMax = slaScaleMax(departments.flatMap((dept) => [dept.avgHours, dept.slaHours]));
+  const ticks = slaAxisTicks(scaleMax);
+  const pct = (value: number) => (value / scaleMax) * 100;
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--color-text-muted)]" data-testid="sla-legend">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-5 rounded-full bg-[var(--color-brand-primary)]" aria-hidden="true" />
-          Thời gian xử lý trung bình
+          <SlaLegendSwatch from={OUTCOME_COLORS.won.lightColor} to={OUTCOME_COLORS.won.color} />
+          Trung bình trong định mức
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-5 rounded-full bg-[var(--color-semantic-error)]" aria-hidden="true" />
+          <SlaLegendSwatch from={OUTCOME_COLORS.lost.lightColor} to={OUTCOME_COLORS.lost.color} />
           Vượt định mức
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3.5 w-0.5 bg-[var(--color-text-strong)]" aria-hidden="true" />
+          <span className="h-3.5 w-[3px] rounded-sm bg-[var(--color-text-strong)]" aria-hidden="true" />
           Định mức SLA trung bình
         </span>
       </div>
       {departments.map((dept) => {
-        const widthPct = dept.avgHours == null ? 0 : (dept.avgHours / scaleMax) * 100;
-        const markerPct = dept.slaHours == null ? null : (dept.slaHours / scaleMax) * 100;
+        const colors = dept.overSla ? OUTCOME_COLORS.lost : OUTCOME_COLORS.won;
+        const widthPct = dept.avgHours == null ? 0 : pct(dept.avgHours);
+        const markerPct = dept.slaHours == null ? null : pct(dept.slaHours);
+        const labelInside = widthPct >= SLA_LABEL_INSIDE_MIN_PCT;
+        const valueLabel = dept.avgHours == null ? "—" : `${dept.avgLabel} giờ`;
         return (
-          <div
-            key={dept.taskType}
-            data-testid="sla-dept-row"
-            className={`rounded-[var(--radius-sm)] px-3 py-2 ${dept.overSla ? "bg-[var(--color-semantic-error-soft)]" : ""}`}
-          >
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="flex items-center gap-2 font-medium text-[var(--color-text-strong)]">
+          <div key={dept.taskType} data-testid="sla-dept-row" className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <span className="flex items-center gap-2.5 text-sm font-semibold text-[var(--color-text-strong)]">
                 {dept.name}
-                {dept.overSla ? <Badge tone="danger">Vượt định mức</Badge> : null}
+                <span
+                  className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                  style={{ backgroundColor: colors.softColor, color: colors.color }}
+                >
+                  {dept.overSla ? "Vượt định mức" : "Trong định mức"}
+                </span>
               </span>
-              <span className="text-[var(--color-text-body)]">
-                <b className="text-[var(--color-text-strong)]">{dept.avgLabel}</b> / {dept.slaLabel} giờ SLA
+              <span className="text-xs text-[var(--color-text-muted)]">
+                SLA {dept.slaLabel} giờ · {dept.completedTasks.toLocaleString("vi-VN")} task hoàn thành ·{" "}
+                <b className="text-[var(--color-text-body)]">{dept.overSlaLabel}</b>
               </span>
             </div>
-            <div className="relative h-3 rounded-full bg-[var(--color-avatar)]">
-              <div
-                data-testid="sla-dept-bar"
-                className={`h-3 rounded-full ${dept.overSla ? "bg-[var(--color-semantic-error)]" : "bg-[var(--color-brand-primary)]"}`}
-                style={{ width: `${widthPct}%` }}
-              />
+            <div className="relative h-[22px] rounded-full bg-[var(--color-text-button-hover)]">
+              {widthPct > 0 ? (
+                <div
+                  data-testid="sla-dept-bar"
+                  className="absolute inset-y-0 left-0 flex items-center justify-end rounded-full pr-2.5 text-xs font-bold text-white"
+                  style={{
+                    width: `${widthPct}%`,
+                    backgroundImage: `linear-gradient(90deg, ${colors.lightColor}, ${colors.color})`,
+                    boxShadow: `0 4px 10px color-mix(in srgb, ${colors.color} 28%, transparent)`,
+                  }}
+                >
+                  {labelInside ? valueLabel : null}
+                </div>
+              ) : null}
+              {labelInside ? null : (
+                <span
+                  data-testid="sla-dept-value-outside"
+                  className="absolute top-1/2 -translate-y-1/2 pl-2 text-xs font-bold text-[var(--color-text-strong)]"
+                  style={{ left: `${widthPct}%` }}
+                >
+                  {valueLabel}
+                </span>
+              )}
               {markerPct == null ? null : (
                 <div
                   data-testid="sla-dept-marker"
-                  className="absolute top-[-4px] h-5 w-0.5 bg-[var(--color-text-strong)]"
+                  className="absolute top-[-5px] h-8 w-[3px] -translate-x-1/2 rounded-sm bg-[var(--color-text-strong)]"
                   style={{ left: `${markerPct}%` }}
                   aria-hidden="true"
                 />
               )}
             </div>
-            <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">
-              {dept.completedTasks.toLocaleString("vi-VN")} task hoàn thành · {dept.overSlaLabel}
-            </p>
           </div>
         );
       })}
+      <div className="relative h-4" aria-hidden="true" data-testid="sla-axis">
+        {ticks.map((tick) => (
+          <span
+            key={tick}
+            className="absolute -translate-x-1/2 text-[11px] text-[var(--color-text-muted)]"
+            style={{ left: `${pct(tick)}%` }}
+          >
+            {tick}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

@@ -63,7 +63,7 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 7. Đặc tả màn: có `INLA-S/document/ui/RPT/01/`, `RPT/02/`, `RPT/03/`; RPT-04 chưa có.
 8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.
 9. RPT-02: tỷ lệ thắng theo SKU (hàng KPI «Theo SKU» + «Theo báo giá» chỉ số lượng), làm ngày 2026-12-08. Donut phương án A (khúc bo tròn có khe, màu badge chuyển sáng → đậm, giữa là tỷ lệ thắng). Khối «5 lý do thất bại gần nhất» vẫn chờ `recentLostOutcomes`.
-10. RPT-03: sửa thang thanh SLA theo dữ liệu (trước cố định 5 giờ), hiện số task hoàn thành / trễ, «Vượt định mức» theo trung bình, null → «—», tên phòng theo `taskTypeLabel`, làm ngày 2026-12-08. Thiết kế lại (B) chờ mockup.
+10. RPT-03: sửa thang thanh SLA theo dữ liệu (trước cố định 5 giờ), hiện số task hoàn thành / trễ, «Vượt định mức» theo trung bình, null → «—», tên phòng theo `taskTypeLabel`, làm ngày 2026-12-08. Thiết kế lại phương án A (hàng KPI tổng + thanh định mức bóng màu badge, trục giờ, `chartScale.ts`).
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 
