@@ -419,7 +419,7 @@ R&D phải có ít nhất một tệp do chính R&D upload trước khi Complete
 MUST
 Frontend + backend.
 ATT-011
-Đã bỏ (2026-12-08): EXECUTOR không upload tệp; Hoàn thành tổng hợp không yêu cầu tệp. Chỉ SALES và R&D tải tệp.
+Cập nhật (2026-12-08): EXECUTOR tải tối đa 3 tệp mỗi SKU ở bước Tổng hợp (section `executor_consolidation`); Hoàn thành tổng hợp không yêu cầu tệp. Chỉ SALES, R&D và EXECUTOR tải tệp.
 MUST
 Section executor_* : presign get → 404, put/delete → 403.
 ATT-012

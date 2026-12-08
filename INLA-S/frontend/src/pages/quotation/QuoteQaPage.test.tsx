@@ -492,6 +492,17 @@ describe("tải dòng QA khi mở dòng: shimmer, không mất chữ đã gõ", 
 describe("tệp đính kèm QA (QUO-06)", () => {
   afterEach(cleanup);
 
+  it("EXECUTOR chỉ có phân vùng upload «EXECUTOR» (executor_consolidation)", async () => {
+    state.groups = ["EXECUTOR"];
+    state.detail = detail();
+    render(<MemoryRouter><QuoteFilesPage /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText("rnd.pdf")).toBeInTheDocument());
+    const sectionSelect = screen.getByLabelText("Phân vùng upload") as HTMLSelectElement;
+    const values = [...sectionSelect.querySelectorAll("option")].map((o) => o.value).filter(Boolean);
+    expect(values).toEqual(["executor_consolidation"]);
+    expect(sectionSelect.value).toBe("executor_consolidation");
+  });
+
   it.each([["QA"], ["R&D"], ["SALES"]])("%s không thấy file section qa cũ; QA không có phân vùng upload", async (group) => {
     state.groups = [group];
     state.detail = detail();

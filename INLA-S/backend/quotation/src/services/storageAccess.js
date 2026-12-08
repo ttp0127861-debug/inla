@@ -11,8 +11,11 @@ const SECTIONS = new Set(["sales", "qa", "rnd", "executor_intake", "executor_con
 const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 /** Báo giá đã chốt hoặc đã hủy: không ai upload/xóa file. */
 const CLOSED_STATUSES = new Set(["approved", "rejected", "closed", "cancelled"]);
-/** Chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác: get → 404, put/delete → 403. */
-const FILE_SECTIONS = new Set(["sales", "rnd"]);
+/**
+ * Section có tệp: SALES (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`, user decision 2026-12-08).
+ * Section khác (`qa`, `executor_intake`): get → 404, put/delete → 403.
+ */
+const FILE_SECTIONS = new Set(["sales", "rnd", "executor_consolidation"]);
 
 function parseInput(input) {
   const operation = typeof input?.operation === "string" ? input.operation : "";
@@ -41,11 +44,13 @@ async function attachmentExists({ quotationCode, lineNumber, section, fileName }
 }
 
 /**
- * Chỉ section `sales` và `rnd` có tệp; section khác (`qa`, `executor_*`): get → 404, put/delete → 403 (forbidden).
+ * Chỉ section `sales`, `rnd`, `executor_consolidation` có tệp; section khác (`qa`, `executor_intake`): get → 404,
+ * put/delete → 403 (forbidden).
  * - get: mọi role đọc được báo giá (SALES chỉ báo giá của mình; role khác không thấy nháp)
  *   và có dòng `quotation_attachments` khớp code, line, section, tên file (kể cả đã xóa mềm).
  * - put/delete `sales`: chỉ SALES chủ khi báo giá còn là nháp.
  * - put/delete `rnd`: chỉ R&D khi báo giá ở `qa_rnd_review` (QUO-07); role khác hoặc trạng thái khác → 403 (forbidden).
+ * - put/delete `executor_consolidation`: chỉ EXECUTOR khi báo giá ở `executor_consolidation` (QUO-08); khác → 403.
  *   Không đòi dòng attachment: PUT chạy trước/song song lúc lưu, DELETE chạy sau khi DB đã xóa dòng.
  */
 async function checkStorageAccess(input) {
@@ -60,7 +65,7 @@ async function checkStorageAccess(input) {
 async function storageAccessDecision(input) {
   const parsed = parseInput(input);
   if (!parsed) return { allowed: false };
-  // Chỉ `sales` và `rnd` có tệp; s3 cũng chặn trước khi hỏi. Chặn thêm ở đây cho chắc.
+  // Chỉ section trong FILE_SECTIONS có tệp; s3 cũng chặn trước khi hỏi. Chặn thêm ở đây cho chắc.
   if (!FILE_SECTIONS.has(parsed.section)) {
     return parsed.operation === "get" ? { allowed: false } : { allowed: false, forbidden: true };
   }
@@ -76,6 +81,10 @@ async function storageAccessDecision(input) {
 
   if (parsed.section === "rnd") {
     const ok = role === "R&D" && row.workflow_status === "qa_rnd_review";
+    return ok ? { allowed: true } : { allowed: false, forbidden: true };
+  }
+  if (parsed.section === "executor_consolidation") {
+    const ok = role === "EXECUTOR" && row.workflow_status === "executor_consolidation";
     return ok ? { allowed: true } : { allowed: false, forbidden: true };
   }
   // Section `sales`: SALES chủ (canReadQuotation đã giới hạn SALES vào báo giá của mình) khi còn nháp.

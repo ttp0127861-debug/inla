@@ -114,10 +114,10 @@ test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không p
   assert.equal(await checkStorageAccess(input("put", "QA")), false);
 });
 
-test("chỉ sales/rnd có tệp: section khác get → 404 (allowed false), put/delete → forbidden (403), mọi role", async () => {
+test("chỉ sales/rnd/executor_consolidation có tệp: section khác get → 404 (allowed false), put/delete → forbidden (403), mọi role", async () => {
   for (const status of ["qa_rnd_review", "executor_consolidation", "approved"]) {
     quotationRow.workflow_status = status;
-    for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
+    for (const section of ["qa", "executor_intake"]) {
       for (const role of ["SALES", "QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
         assert.deepEqual(await storageAccessDecision(input("get", role, { section })), { allowed: false }, `${role} get ${section}`);
         for (const op of ["put", "delete"]) {
@@ -134,9 +134,9 @@ test("chỉ sales/rnd có tệp: section khác get → 404 (allowed false), put/
   assert.equal(await checkStorageAccess(input("get", "ACCOUNTING", { section: "accounting" })), false);
 });
 
-test("get sales/rnd: mọi role đọc được báo giá đều tải được", async () => {
+test("get sales/rnd/executor_consolidation: mọi role đọc được báo giá đều tải được", async () => {
   quotationRow.workflow_status = "approved";
-  for (const section of ["sales", "rnd"]) {
+  for (const section of ["sales", "rnd", "executor_consolidation"]) {
     for (const role of ["QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
       assert.equal(await checkStorageAccess(input("get", role, { section })), true, `${role} get ${section}`);
     }
@@ -173,6 +173,22 @@ test("section rnd: R&D ngoài qa_rnd_review → forbidden; nháp (R&D không đ�
   }
   quotationRow.workflow_status = "draft";
   assert.deepEqual(await storageAccessDecision(input("put", "R&D", { section: "rnd" })), { allowed: false });
+});
+
+test("section executor_consolidation (QUO-08): chỉ EXECUTOR put/delete khi executor_consolidation; role khác → forbidden", async () => {
+  quotationRow.workflow_status = "executor_consolidation";
+  const ex = { section: "executor_consolidation" };
+  for (const op of ["put", "delete"]) {
+    assert.deepEqual(await storageAccessDecision(input(op, "EXECUTOR", ex)), { allowed: true }, op);
+    for (const role of ["QA", "R&D", "SALES", "ADMIN"]) {
+      assert.deepEqual(await storageAccessDecision(input(op, role, ex)), { allowed: false, forbidden: true }, `${role} ${op}`);
+    }
+  }
+  assert.deepEqual(await storageAccessDecision(input("get", "SALES", ex)), { allowed: true });
+  for (const status of ["qa_rnd_review", "approved", "rejected", "closed", "cancelled"]) {
+    quotationRow.workflow_status = status;
+    assert.deepEqual(await storageAccessDecision(input("put", "EXECUTOR", ex)), { allowed: false, forbidden: true }, status);
+  }
 });
 
 test("section qa (QUO-06): không ai put/get/delete, kể cả file cũ", async () => {

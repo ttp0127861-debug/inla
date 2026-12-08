@@ -189,8 +189,9 @@ describe("hasPendingAttachments", () => {
 });
 
 describe("số tệp tối đa theo phân vùng (như backend maxFilesFor)", () => {
-  it("R&D 10 tệp mỗi dòng, phân vùng khác 5", () => {
+  it("R&D 10 tệp mỗi dòng, EXECUTOR 3, phân vùng khác 5", () => {
     expect(quotationAttachmentMaxFiles("rnd")).toBe(10);
+    expect(quotationAttachmentMaxFiles("executor_consolidation")).toBe(3);
     expect(quotationAttachmentMaxFiles("sales")).toBe(5);
     expect(quotationAttachmentMaxFiles(null)).toBe(5);
     expect(quotationAttachmentMaxFilesError(10)).toBe("Chỉ được upload tối đa 10 files!");

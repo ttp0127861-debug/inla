@@ -1135,20 +1135,54 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
   const detail = useQuotationDetail();
   const { user } = useAuth();
   const cached = peekQuotationLineRnd(code, lineNumber)?.attachments;
-  const [files, setFiles] = useState<QuotationAttachment[]>(() => cached ?? []);
+  return (
+    <LineAttachmentsBlock
+      lineNumber={lineNumber}
+      section="rnd"
+      label="Tệp đính kèm R&D"
+      testIdPrefix="rnd"
+      initialFiles={cached}
+      // Chỉ R&D, và chỉ khi báo giá ở `qa_rnd_review` (backend trả 403 / 409 ngoài phạm vi này).
+      canUpload={canEditQaRndForm(detail, user, "R&D")}
+      load={() => reloadQuotationLineRndAttachments(code, lineNumber)}
+    />
+  );
+}
+
+/**
+ * Khung tệp một SKU theo phân vùng (R&D, EXECUTOR): tải lên / xóa xong thì đọc lại danh sách qua `load`.
+ * `initialFiles` không có → đọc ngay khi mở. Test id: `{prefix}-attachments-{n}`, `{prefix}-file-{n}`, `{prefix}-file-delete-{n}`.
+ */
+function LineAttachmentsBlock({
+  lineNumber,
+  section,
+  label,
+  testIdPrefix,
+  initialFiles,
+  canUpload,
+  load,
+}: {
+  lineNumber: number;
+  section: "rnd" | "executor_consolidation";
+  label: string;
+  testIdPrefix: string;
+  initialFiles: QuotationAttachment[] | undefined;
+  canUpload: boolean;
+  load: () => Promise<QuotationAttachment[]>;
+}) {
+  const { code } = useQuotationContext();
+  const [files, setFiles] = useState<QuotationAttachment[]>(() => initialFiles ?? []);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Chỉ R&D, và chỉ khi báo giá ở `qa_rnd_review` (backend trả 403 / 409 ngoài phạm vi này).
-  const canUpload = canEditQaRndForm(detail, user, "R&D");
 
   const reload = () =>
-    reloadQuotationLineRndAttachments(code, lineNumber)
+    load()
       .then(setFiles)
       .catch((loadError: unknown) => setError(quotationsErrorMessage(loadError)));
 
-  const hasCached = cached !== undefined;
+  const hasInitial = initialFiles !== undefined;
   useEffect(() => {
-    if (!hasCached) void reload();
+    if (!hasInitial) void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, lineNumber]);
 
@@ -1158,7 +1192,7 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
     setError(null);
     try {
       for (const file of incoming) {
-        await uploadAttachmentFile(code, file, "rnd", lineNumber);
+        await uploadAttachmentFile(code, file, section, lineNumber);
       }
       await reload();
     } catch (uploadError: unknown) {
@@ -1179,13 +1213,13 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
     }
   };
 
-  const maxFiles = quotationAttachmentMaxFiles("rnd");
+  const maxFiles = quotationAttachmentMaxFiles(section);
   const full = files.length >= maxFiles;
 
   return (
-    <div data-testid={`rnd-attachments-${lineNumber}`}>
+    <div data-testid={`${testIdPrefix}-attachments-${lineNumber}`}>
       <p className={`mb-2 ${qaRndFakeLinkLabelClass}`}>
-        Tệp đính kèm R&D ({files.length}/{maxFiles})
+        {label} ({files.length}/{maxFiles})
       </p>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="print-hide">
@@ -1208,7 +1242,7 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
             <li
               key={file.id}
               className="flex items-center justify-between rounded border px-3 py-2 text-sm"
-              data-testid={`rnd-file-${lineNumber}`}
+              data-testid={`${testIdPrefix}-file-${lineNumber}`}
             >
               <div>
                 <p className="font-semibold">{file.fileName}</p>
@@ -1220,7 +1254,7 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
                 <button
                   type="button"
                   className="print-hide cursor-pointer text-[var(--color-action-primary)]"
-                  data-testid={`rnd-file-delete-${lineNumber}`}
+                  data-testid={`${testIdPrefix}-file-delete-${lineNumber}`}
                   onClick={() => void onDelete(file.id)}
                 >
                   Xóa
@@ -2030,7 +2064,15 @@ export function QuoteConsolidationPage() {
   return <QuoteConsolidationPageBody />;
 }
 
-type ExecutorLineLoad = { state: "loading" } | { state: "loaded"; costs: { printingPlateCost: number | null; dieCost: number | null } } | { state: "error"; message: string };
+type ExecutorLineLoad =
+  | { state: "loading" }
+  | {
+      state: "loaded";
+      costs: { printingPlateCost: number | null; dieCost: number | null };
+      /** Tệp EXECUTOR của SKU (GET `…/executor` → `attachments`). */
+      attachments: QuotationAttachment[];
+    }
+  | { state: "error"; message: string };
 
 const formatMoney = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("vi-VN"));
 
@@ -2109,7 +2151,11 @@ function QuoteConsolidationPageBody() {
           setSavedLineSigs((prev) => ({ ...prev, [lineNumber]: sig }));
           setLineLoad((prev) => ({
             ...prev,
-            [lineNumber]: { state: "loaded", costs: { printingPlateCost: row.printingPlateCost, dieCost: row.dieCost } },
+            [lineNumber]: {
+              state: "loaded",
+              costs: { printingPlateCost: row.printingPlateCost, dieCost: row.dieCost },
+              attachments: row.attachments ?? [],
+            },
           }));
         },
         (loadError: unknown) => {
@@ -2300,6 +2346,18 @@ function QuoteConsolidationPageBody() {
                     testId={`executor-rejection-reason-${n}`}
                   />
                 ) : null}
+                {load.state === "loaded" ? (
+                  <LineAttachmentsBlock
+                    lineNumber={n}
+                    section="executor_consolidation"
+                    label="Tệp đính kèm EXECUTOR"
+                    testIdPrefix="executor"
+                    initialFiles={load.attachments}
+                    // Chỉ EXECUTOR khi `executor_consolidation` và task mở (backend trả 403 / 409 ngoài phạm vi này).
+                    canUpload={canEdit}
+                    load={() => getQuotationLineItemExecutor(code, n).then((row) => row.attachments ?? [])}
+                  />
+                ) : null}
                 {canEdit ? (
                   <div className="flex justify-end">
                     {state.rejected ? (
@@ -2374,24 +2432,27 @@ function QuoteConsolidationPageBody() {
   );
 }
 
-// Chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác (`qa`, `executor_*`) không tải lên,
-// không hiển thị: presign get trả 404, put/delete trả 403 (dữ liệu cũ vẫn giữ).
-type UploadSection = "rnd" | "sales";
-const FILE_SECTIONS: readonly string[] = ["sales", "rnd"];
+// Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section khác (`qa`,
+// `executor_intake`) không tải lên, không hiển thị: presign get trả 404, put/delete trả 403 (dữ liệu cũ vẫn giữ).
+type UploadSection = "rnd" | "sales" | "executor_consolidation";
+const FILE_SECTIONS: readonly string[] = ["sales", "rnd", "executor_consolidation"];
 
 const UPLOAD_SECTION_OPTIONS: { value: UploadSection; label: string }[] = [
   { value: "sales", label: "Sales" },
   { value: "rnd", label: "R&D" },
+  { value: "executor_consolidation", label: "EXECUTOR" },
 ];
 
 function uploadSectionsForRole(role: string | undefined): { value: UploadSection; label: string }[] {
   if (role === "SALES") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "sales");
   if (role === "R&D") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "rnd");
+  if (role === "EXECUTOR") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "executor_consolidation");
   return [];
 }
 
 function defaultUploadSection(role: string | undefined): UploadSection {
   if (role === "R&D") return "rnd";
+  if (role === "EXECUTOR") return "executor_consolidation";
   return "sales";
 }
 

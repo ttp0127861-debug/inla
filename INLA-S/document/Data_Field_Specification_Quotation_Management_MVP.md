@@ -684,7 +684,7 @@ Upload
 Có
 0 tệp
 EXECUTOR
-Đã bỏ (2026-12-08): EXECUTOR không upload tệp; chỉ SALES và R&D tải tệp.
+Cập nhật (2026-12-08): EXECUTOR tải tối đa 3 tệp mỗi SKU (section `executor_consolidation`, tùy chọn); chỉ SALES, R&D và EXECUTOR tải tệp.
 EXC-08
 Trạng thái task tổng hợp
 consolidationTaskStatus

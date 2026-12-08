@@ -6,8 +6,8 @@ const { quotationCode } = require("../lib/quotationKey");
 const { CLOSED_STATUSES, FILE_SECTIONS } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
-/** Tối đa file mỗi dòng theo section: R&D 10 (RND-06, QUO-07), section khác 5. */
-const MAX_FILES_BY_SECTION = { rnd: 10 };
+/** Tối đa file mỗi dòng theo section: R&D 10 (RND-06, QUO-07), EXECUTOR 3 (QUO-08), section khác 5. */
+const MAX_FILES_BY_SECTION = { rnd: 10, executor_consolidation: 3 };
 
 function maxFilesFor(section) {
   return MAX_FILES_BY_SECTION[section] ?? MAX_FILES_PER_SCOPE;
@@ -21,12 +21,22 @@ function assertRndSectionOpen(section, row) {
   return null;
 }
 
+/** File EXECUTOR chỉ thêm/xóa khi báo giá ở `executor_consolidation` (QUO-08); trạng thái khác → 409. */
+function assertExecutorSectionOpen(section, row) {
+  if (section === "executor_consolidation" && row.workflow_status !== "executor_consolidation") {
+    return fail(409, "CONFLICT", "EXECUTOR attachments can only change while the quotation is in executor_consolidation.");
+  }
+  return null;
+}
+
 /**
- * ATT-007/008: chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác (`qa`, `executor_*`): mọi role → 403.
+ * ATT-007/008: chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp.
+ * Section khác (`qa`, `executor_intake`): mọi role → 403.
  */
 const SECTION_ROLE = {
   sales: "SALES",
   rnd: "R&D",
+  executor_consolidation: "EXECUTOR",
 };
 
 function assertSectionRole(section, role) {
@@ -86,6 +96,8 @@ async function confirmUpload(event, row, body) {
   if (roleDenied) return roleDenied;
   const rndClosed = assertRndSectionOpen(body.section, row);
   if (rndClosed) return rndClosed;
+  const executorClosed = assertExecutorSectionOpen(body.section, row);
+  if (executorClosed) return executorClosed;
 
   if (!row.current_cycle_id) {
     return fail(409, "CONFLICT", "No workflow cycle.");
@@ -154,6 +166,12 @@ async function softDeleteAttachment(event, row, attachmentId) {
     if (roleDenied) return roleDenied;
     const rndClosed = assertRndSectionOpen("rnd", row);
     if (rndClosed) return rndClosed;
+  }
+  if (parsed.section === "executor_consolidation") {
+    const roleDenied = assertSectionRole("executor_consolidation", getPrincipal(event).role);
+    if (roleDenied) return roleDenied;
+    const executorClosed = assertExecutorSectionOpen("executor_consolidation", row);
+    if (executorClosed) return executorClosed;
   }
   const existing = await query(
     `SELECT * FROM quotation_attachments

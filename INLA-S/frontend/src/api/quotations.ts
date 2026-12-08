@@ -534,6 +534,8 @@ export type ExecutorLineDataRow = {
   rejectionReason: string | null;
   printingPlateCost: number | null;
   dieCost: number | null;
+  /** Tệp EXECUTOR (`executor_consolidation`) của SKU, tối đa 3. */
+  attachments?: QuotationAttachment[];
 };
 
 export type ExecutorLineItemInput = {

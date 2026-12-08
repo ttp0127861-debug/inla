@@ -168,8 +168,9 @@ test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và k
   assert.equal(invokes.length, 0);
 });
 
-// Chỉ SALES (`sales`) và R&D (`rnd`) có tệp: section khác GET → 404, PUT/DELETE → 403, không hỏi quotation.
-for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
+// Chỉ SALES (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`) có tệp: section khác GET → 404,
+// PUT/DELETE → 403, không hỏi quotation.
+for (const section of ["qa", "executor_intake"]) {
   for (const action of ["get", "put", "delete"]) {
     for (const group of ["QA", "R&D", "EXECUTOR", "ADMIN", "SALES"]) {
       test(`section ${section} → ${action === "get" ? 404 : 403} cho ${group} (${action}), không hỏi quotation`, async () => {
@@ -187,4 +188,25 @@ for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
       });
     }
   }
+}
+
+// QUO-08: section `executor_consolidation` có tệp → hỏi quotation (quyền EXECUTOR quyết ở quotation), không chặn sớm.
+for (const action of ["get", "put", "delete"]) {
+  test(`section executor_consolidation (${action}) → hỏi quotation, allowed → 200`, async () => {
+    reply = () => payload({ allowed: true });
+    const res = await handler(
+      presignEvent(
+        {
+          ...(action === "put" ? { action, contentType: "application/pdf", contentLength: 10 } : { action }),
+          objectKey: "quotations/QUO-261204-123-01/1/executor_consolidation/kq.pdf",
+        },
+        { ...CLAIMS, "cognito:groups": "EXECUTOR" }
+      )
+    );
+    assert.equal(res.statusCode, 200);
+    assert.equal(invokes.length, 1);
+    const sent = JSON.parse(Buffer.from(invokes[0].Payload).toString());
+    assert.equal(sent.section, "executor_consolidation");
+    assert.equal(sent.operation, action);
+  });
 }

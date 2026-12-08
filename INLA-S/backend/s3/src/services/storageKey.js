@@ -21,7 +21,10 @@ function parseQuotationKey(objectKey) {
   return { quotationCode: m[1], lineNumber: Number(m[2]), section: m[3], fileName: m[4] };
 }
 
-/** Chỉ SALES (`sales`) và R&D (`rnd`) có tệp; section khác vẫn là key hợp lệ nhưng bị chặn ở presign. */
-const FILE_SECTIONS = new Set(["sales", "rnd"]);
+/**
+ * Section có tệp: SALES (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`, QUO-08).
+ * Section khác (`qa`, `executor_intake`) vẫn là key hợp lệ nhưng bị chặn ở presign.
+ */
+const FILE_SECTIONS = new Set(["sales", "rnd", "executor_consolidation"]);
 
 module.exports = { parseQuotationKey, QUOTATION_KEY_RE, FILE_SECTIONS };

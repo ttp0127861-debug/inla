@@ -9,12 +9,12 @@ async function handle(event) {
   const body = readBody(event);
   const input = parsePresignRequest(body);
   const key = parseQuotationKey(input.objectKey);
-  // Chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác (`qa`, `executor_*`): GET → 404,
-  // PUT/DELETE → 403, không hỏi quotation. File cũ vẫn nằm trong bucket.
+  // Chỉ SALES (`sales`), R&D (`rnd`) và EXECUTOR (`executor_consolidation`) có tệp. Section khác (`qa`,
+  // `executor_intake`): GET → 404, PUT/DELETE → 403, không hỏi quotation. File cũ vẫn nằm trong bucket.
   if (!FILE_SECTIONS.has(key.section)) {
     return input.action === "get"
       ? fail(404, "NOT_FOUND", "File not found.")
-      : fail(403, "FORBIDDEN", "Only sales and rnd sections accept files.");
+      : fail(403, "FORBIDDEN", "Only sales, rnd and executor_consolidation sections accept files.");
   }
   // Key do client tạo nên không chứng minh được gì: hỏi quotation quyền với báo giá cha trước khi ký.
   const access = await quotationAccessDecision(event, input.action, key);

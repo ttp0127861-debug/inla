@@ -97,9 +97,9 @@ test("rnd: xóa file R&D — role khác R&D → 403, R&D ngoài qa_rnd_review �
   assert.equal(closed.statusCode, 409);
 });
 
-test("chỉ sales/rnd có tệp: confirm section qa / executor_* → 403 với mọi role", async () => {
+test("chỉ sales/rnd/executor_consolidation có tệp: confirm section qa / executor_intake → 403 với mọi role", async () => {
   liveCount = 0;
-  for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
+  for (const section of ["qa", "executor_intake"]) {
     const b = { ...body, storageKey: `quotations/QUO-1/1/${section}/a.png`, section };
     for (const role of ["EXECUTOR", "QA", "SALES", "R&D", "ADMIN", "DIRECTOR", "ACCOUNTING"]) {
       const r = await confirmUpload(rndEvent(role), rndRow("executor_consolidation"), b);
@@ -108,9 +108,9 @@ test("chỉ sales/rnd có tệp: confirm section qa / executor_* → 403 với m
   }
 });
 
-test("xóa tệp section qa / executor_* → 403; tệp sales chỉ SALES khi còn nháp", async () => {
+test("xóa tệp section qa / executor_intake → 403; tệp sales chỉ SALES khi còn nháp", async () => {
   const { softDeleteAttachment } = require("../src/services/attachments");
-  for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
+  for (const section of ["qa", "executor_intake"]) {
     const r = await softDeleteAttachment(rndEvent("EXECUTOR"), rndRow("executor_consolidation"), `1:${section}:a.png`);
     assert.equal(r.statusCode, 403, section);
   }
@@ -118,4 +118,38 @@ test("xóa tệp section qa / executor_* → 403; tệp sales chỉ SALES khi c�
   assert.equal(notSales.statusCode, 403);
   const submitted = await softDeleteAttachment(event, rndRow("qa_rnd_review"), "1:sales:a.png");
   assert.equal(submitted.statusCode, 409);
+});
+
+const exBody = { ...body, storageKey: "quotations/QUO-1/1/executor_consolidation/a.png", section: "executor_consolidation" };
+
+test("executor_consolidation (QUO-08): EXECUTOR tối đa 3 file mỗi SKU — 2 file khác tên → được, 3 → 409", async () => {
+  liveCount = 2;
+  const ok = await confirmUpload(rndEvent("EXECUTOR"), rndRow("executor_consolidation"), exBody);
+  assert.ok(ok.attachment);
+  liveCount = 3;
+  const full = await confirmUpload(rndEvent("EXECUTOR"), rndRow("executor_consolidation"), exBody);
+  assert.equal(full.statusCode, 409);
+  assert.match(full.body, /Maximum 3 attachments/);
+});
+
+test("executor_consolidation: role khác EXECUTOR → 403; EXECUTOR ngoài executor_consolidation → 409", async () => {
+  liveCount = 0;
+  for (const role of ["QA", "SALES", "R&D", "ADMIN"]) {
+    const r = await confirmUpload(rndEvent(role), rndRow("executor_consolidation"), exBody);
+    assert.equal(r.statusCode, 403, role);
+  }
+  const early = await confirmUpload(rndEvent("EXECUTOR"), rndRow("qa_rnd_review"), exBody);
+  assert.equal(early.statusCode, 409);
+  const closed = await confirmUpload(rndEvent("EXECUTOR"), rndRow("approved"), exBody);
+  assert.equal(closed.statusCode, 409);
+});
+
+test("executor_consolidation: xóa — role khác EXECUTOR → 403, EXECUTOR ngoài executor_consolidation → 409", async () => {
+  const id = "1:executor_consolidation:a.png";
+  for (const role of ["QA", "SALES", "R&D"]) {
+    const r = await softDeleteAttachment(rndEvent(role), rndRow("executor_consolidation"), id);
+    assert.equal(r.statusCode, 403, role);
+  }
+  const early = await softDeleteAttachment(rndEvent("EXECUTOR"), rndRow("qa_rnd_review"), id);
+  assert.equal(early.statusCode, 409);
 });

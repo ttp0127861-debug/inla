@@ -205,7 +205,7 @@ export interface paths {
         /**
          * EXECUTOR data of one SKU (QUO-08, migration 054)
          * @description EXECUTOR data of one line (`quotation_line_execution`) plus the R&D printing plate and die costs of that line
-         *     (read-only, from `quotation_line_items_rnd`). Anyone who can read the quotation can read it. Write with
+         *     (read-only, from `quotation_line_items_rnd`) and the line's `executor_consolidation` files (`attachments`). Anyone who can read the quotation can read it. Write with
          *     `PUT /quotations/{code}/executor/consolidation` (no per-line PUT). **404** when the line is missing.
          */
         get: operations["getQuotationLineItemExecutor"];
@@ -571,7 +571,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 5 for other sections. Only SALES (section `sales`) and R&D (section `rnd`) upload; section must match the caller role (403). Other sections (`qa`, `executor_intake`, `executor_consolidation`): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise); the same rule applies to deleting an `rnd` file. */
+        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 3 for `executor_consolidation`, 5 for `sales`. Only SALES (section `sales`), R&D (section `rnd`) and EXECUTOR (section `executor_consolidation`) upload; section must match the caller role (403). Other sections (`qa`, `executor_intake`): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise). Section `executor_consolidation` (QUO-08): only EXECUTOR, only while the quotation is in `executor_consolidation` (409 otherwise). The same rules apply to deleting. */
         post: operations["confirmAttachment"];
         delete?: never;
         options?: never;
@@ -598,7 +598,7 @@ export interface paths {
         post?: never;
         /**
          * Soft-delete own attachment
-         * @description Own file only (403). Section `sales`: SALES while the quotation is draft (409 otherwise). Section `rnd`: R&D while `qa_rnd_review` (409 otherwise). Other sections: 403 for every role. Closed quotation (`approved`, `rejected`, `cancelled`): 409.
+         * @description Own file only (403). Section `sales`: SALES while the quotation is draft (409 otherwise). Section `rnd`: R&D while `qa_rnd_review` (409 otherwise). Section `executor_consolidation`: EXECUTOR while `executor_consolidation` (409 otherwise). Other sections: 403 for every role. Closed quotation (`approved`, `rejected`, `cancelled`): 409.
          */
         delete: operations["deleteAttachment"];
         options?: never;
@@ -1218,7 +1218,10 @@ export interface components {
             /** @description Percent; defaults to 10. Must be 0–100 to complete consolidation (not checked on save). */
             vatRate?: number;
         };
-        /** @description EXECUTOR data of one SKU (`quotation_line_execution`, `054`) plus the R&D costs of that SKU (read-only). */
+        /**
+         * @description EXECUTOR data of one SKU (`quotation_line_execution`, `054`) plus the R&D costs of that SKU (read-only) and the
+         *     EXECUTOR files of that SKU (`attachments`).
+         */
         QuotationLineItemExecutor: {
             lineNumber: number;
             /** @description LIN-07 — VNĐ per box. Entering it approves the SKU. */
@@ -1231,6 +1234,11 @@ export interface components {
             readonly printingPlateCost?: number | null;
             /** @description From R&D (`quotation_line_items_rnd.die_cost`). */
             readonly dieCost?: number | null;
+            /**
+             * @description Files of section `executor_consolidation` for this line, not soft-deleted, sorted by `uploadedAt` descending.
+             *     Read from the database only (no S3 call). Max 3 per SKU (QUO-08). Not required at Hoàn thành.
+             */
+            readonly attachments: components["schemas"]["Attachment"][];
         };
         ExecutorLineItemInput: {
             lineNumber: number;
@@ -1886,8 +1894,8 @@ export interface components {
             anilox?: string | null;
         };
         /**
-         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. Only `sales` and `rnd` hold files;
-         *     `qa`, `executor_intake`, `executor_consolidation` stay in the enum for old rows only: confirm, delete and
+         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. Only `sales`, `rnd` and
+         *     `executor_consolidation` hold files; `qa`, `executor_intake` stay in the enum for old rows only: confirm, delete and
          *     presign put/delete → 403, presign get → 404, for every role.
          * @enum {string}
          */

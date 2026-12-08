@@ -42,9 +42,16 @@ Không còn «Giá trị báo giá cuối»: báo giá chỉ có đơn giá theo
 - Không kiểm luật nghiệp vụ (đơn giá 0, từ chối chưa có lý do… vẫn lưu được). Chỉ chặn chữ trong ô số.
 - Một lần `PUT /quotations/{code}/executor/consolidation`: phần chung + mọi SKU; SKU đã sửa gửi `includesExecutorDetail: true`, SKU khác `false`.
 
+## Tệp đính kèm EXECUTOR
+
+- Mỗi dòng SKU mở có khung «Tệp đính kèm EXECUTOR (n/3)», danh sách lấy từ `GET …/line-items/{n}/executor` (`attachments`).
+- Tối đa 3 tệp mỗi SKU (section `executor_consolidation`). Chỉ EXECUTOR, khi báo giá ở `executor_consolidation` và task mở, được tải lên / xóa tệp của mình; role khác chỉ xem và tải xuống.
+- Tải lên / xóa ghi ngay (không chờ Lưu), xong thì đọc lại danh sách của SKU. Backend: quá 3 → 409; role khác → 403; ngoài `executor_consolidation` → 409.
+- Xem [spec-delta tệp đính kèm](../../../spec-deltas/2026-12-08-attachment-sections.md).
+
 ## Hoàn thành
 
 - Nút Hoàn thành hiện khi task `in_progress`, chỉ bật khi form hợp lệ; dưới form liệt kê lỗi còn lại («Dòng n — …»).
 - Bấm: lưu thay đổi (nếu có), rồi `POST …/tasks/executor_consolidation/complete`. Backend kiểm lại cùng luật (400, nhiều lỗi xuống dòng). Thành công → chuyển về danh sách báo giá (`/quotations`); lỗi → ở lại trang, hiện lỗi.
-- Không yêu cầu tệp đính kèm.
+- Không yêu cầu tệp đính kèm (tệp EXECUTOR là tùy chọn).
 - Kết quả: ≥ 1 SKU có đơn giá → `approved`; mọi SKU bị từ chối → `rejected`. Không qua bước Giám đốc. Cùng lúc tạo task `sales_closing` `in_progress` cho Sales chủ (24 giờ / 2 giờ), xem [QUO-13](../13/README.md).

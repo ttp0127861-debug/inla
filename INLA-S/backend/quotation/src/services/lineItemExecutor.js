@@ -1,5 +1,6 @@
 const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
+const { mapAttachment } = require("./mappers");
 
 /**
  * QUO-08 — dữ liệu EXECUTOR theo SKU (`quotation_line_execution`, `054`) + chi phí R&D chỉ đọc
@@ -48,6 +49,19 @@ async function loadLineItemExecutor(quotationCode, lineNumber) {
     lineNumber,
   ]);
   return mapExecutorLineRow(result.rows[0], lineNumber);
+}
+
+const EXECUTOR_ATTACHMENTS_SQL = `
+  SELECT *
+  FROM quotation_attachments
+  WHERE quotation_code = $1 AND line_number = $2
+    AND section = 'executor_consolidation'::attachment_section_enum AND deleted_at IS NULL
+  ORDER BY uploaded_at DESC, attachment ASC`;
+
+/** File `executor_consolidation` đang sống của một SKU (tối đa 3), cho `attachments` trong GET `…/executor`. */
+async function loadLineItemExecutorAttachments(quotationCode, lineNumber) {
+  const result = await query(EXECUTOR_ATTACHMENTS_SQL, [quotationCode, lineNumber]);
+  return result.rows.map(mapAttachment);
 }
 
 async function fetchExecutorLinesForQuotation(quotationCode) {
@@ -236,6 +250,7 @@ module.exports = {
   EXECUTOR_LINE_SELECT,
   mapExecutorLineRow,
   loadLineItemExecutor,
+  loadLineItemExecutorAttachments,
   fetchExecutorLinesForQuotation,
   assertExecutorSavePayload,
   executorLineCompareKey,

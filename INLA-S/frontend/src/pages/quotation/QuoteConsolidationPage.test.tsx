@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   complete: vi.fn(),
   getDetail: vi.fn(),
   applyDetail: vi.fn(),
+  upload: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
@@ -19,6 +21,8 @@ vi.mock("../../api/quotations", async (original) => ({
   getQuotationLineItemExecutor: state.getLine,
   completeTask: state.complete,
   getQuotation: state.getDetail,
+  uploadAttachmentFile: state.upload,
+  deleteAttachment: state.remove,
 }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -102,7 +106,9 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
   beforeEach(() => {
     state.groups = ["EXECUTOR"];
     state.detail = detail();
-    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail]) fn.mockReset();
+    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail, state.upload, state.remove]) {
+      fn.mockReset();
+    }
     state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, n === 1 ? { unitPrice: 12 } : {}));
     state.getDetail.mockResolvedValue(detail());
     state.complete.mockResolvedValue(detail());
@@ -115,6 +121,55 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(state.getLine).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByText("1.500.000")).toBeInTheDocument());
     expect(screen.getByText("250.000")).toBeInTheDocument();
+  });
+
+  it("tệp EXECUTOR theo SKU: hiện tệp đã có (n/3), tải lên gửi section executor_consolidation rồi đọc lại SKU, xóa tệp", async () => {
+    const file = (name: string) => ({
+      id: `2:executor_consolidation:${name}`,
+      fileName: name,
+      section: "executor_consolidation",
+      lineNumber: 2,
+      uploadedBy: "a@b.vn",
+      uploadedAt: "2026-12-08T00:00:00Z",
+    });
+    state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, { attachments: [file("bao-gia.pdf")] }));
+    renderPage();
+    await openLine(2);
+    const block = await screen.findByTestId("executor-attachments-2");
+    expect(block).toHaveTextContent("Tệp đính kèm EXECUTOR (1/3)");
+    expect(block).toHaveTextContent("bao-gia.pdf");
+    expect(block).toHaveTextContent("Tối đa 3 files");
+
+    state.getLine.mockImplementation(async (_code: string, n: number) =>
+      lineRow(n, { attachments: [file("bao-gia.pdf"), file("ban-ve.pdf")] }),
+    );
+    state.upload.mockResolvedValue(undefined);
+    const picked = new File(["x"], "ban-ve.pdf", { type: "application/pdf" });
+    fireEvent.change(block.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [picked] } });
+    await waitFor(() => expect(state.upload).toHaveBeenCalledWith("QUO-261201-963-001", picked, "executor_consolidation", 2));
+    await waitFor(() => expect(screen.getAllByTestId("executor-file-2")).toHaveLength(2));
+    expect(screen.getByTestId("executor-attachments-2")).toHaveTextContent("(2/3)");
+
+    state.remove.mockResolvedValue({ ok: true });
+    state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, { attachments: [file("ban-ve.pdf")] }));
+    fireEvent.click(screen.getAllByTestId("executor-file-delete-2")[0]);
+    await waitFor(() => expect(state.remove).toHaveBeenCalledWith("QUO-261201-963-001", "2:executor_consolidation:bao-gia.pdf"));
+    await waitFor(() => expect(screen.getAllByTestId("executor-file-2")).toHaveLength(1));
+  });
+
+  it("tệp EXECUTOR: role khác EXECUTOR chỉ xem tệp, không có nút Xóa", async () => {
+    state.groups = ["SALES"];
+    state.getLine.mockImplementation(async (_code: string, n: number) =>
+      lineRow(n, {
+        attachments: [
+          { id: "1:executor_consolidation:a.pdf", fileName: "a.pdf", section: "executor_consolidation", lineNumber: 1, uploadedBy: "e@b.vn", uploadedAt: "2026-12-08T00:00:00Z" },
+        ],
+      }),
+    );
+    renderPage();
+    await openLine(1);
+    expect(await screen.findByTestId("executor-attachments-1")).toHaveTextContent("a.pdf");
+    expect(screen.queryByTestId("executor-file-delete-1")).toBeNull();
   });
 
   it("ô Price (VNĐ) chỉ nhận chữ số: gõ / dán chữ, «e», dấu chấm, khoảng trắng đều bị bỏ", async () => {

@@ -522,7 +522,7 @@ R&D
 MUST
 ATT-10
 EXECUTOR tổng hợp bắt buộc
-Không yêu cầu tệp; EXECUTOR không upload (chỉ SALES và R&D tải tệp, 2026-12-08).
+Không yêu cầu tệp. EXECUTOR được tải tối đa 3 tệp mỗi SKU (section `executor_consolidation`, tùy chọn, 2026-12-08).
 EXECUTOR
 MUST
 ATT-11

@@ -5,11 +5,14 @@ export const QUOTATION_ATTACHMENT_MAX_FILES = 5;
 
 export const QUOTATION_ATTACHMENT_MAX_FILES_ERROR = "Chỉ được upload tối đa 5 files!";
 
-/** Số tệp tối đa mỗi dòng theo phân vùng (như backend `maxFilesFor`): R&D 10, còn lại 5. */
+/** Số tệp tối đa mỗi dòng theo phân vùng (như backend `maxFilesFor`): R&D 10, EXECUTOR 3, còn lại 5. */
 export const QUOTATION_RND_ATTACHMENT_MAX_FILES = 10;
+export const QUOTATION_EXECUTOR_ATTACHMENT_MAX_FILES = 3;
 
 export function quotationAttachmentMaxFiles(section: string | null | undefined): number {
-  return section === "rnd" ? QUOTATION_RND_ATTACHMENT_MAX_FILES : QUOTATION_ATTACHMENT_MAX_FILES;
+  if (section === "rnd") return QUOTATION_RND_ATTACHMENT_MAX_FILES;
+  if (section === "executor_consolidation") return QUOTATION_EXECUTOR_ATTACHMENT_MAX_FILES;
+  return QUOTATION_ATTACHMENT_MAX_FILES;
 }
 
 export function quotationAttachmentMaxFilesError(maxFiles: number = QUOTATION_ATTACHMENT_MAX_FILES): string {
