@@ -1,6 +1,7 @@
 import { test, expect, useSitCustomer, cleanupAfterAll } from "../../lib/sale-submit.ts";
 import { pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
+import { apiSession } from "../../lib/prepare.ts";
 import { createQaQuotation, fullQa, keep, paperSet, putQa, readAllQa, saveQaOk } from "../../lib/qa.ts";
 import type { QaLineItemInput, QuotationLineItemQa } from "../../lib/api/index.ts";
 
@@ -9,7 +10,6 @@ import type { QaLineItemInput, QuotationLineItemQa } from "../../lib/api/index.t
  * mỗi case → 400 VALIDATION_ERROR và dữ liệu QA của mọi dòng không đổi (không ghi gì).
  * Một báo giá dùng chung cho cả file (case không ghi): dòng 1 = 3 lớp, dòng 2 = 7 lớp, đã lưu hợp lệ trước.
  */
-test.describe.configure({ mode: "serial" });
 const sit = useSitCustomer();
 const shared: string[] = [];
 cleanupAfterAll(shared);
@@ -20,6 +20,7 @@ let code = "";
 let stored: QuotationLineItemQa[] = [];
 
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(300_000);
   code = await createQaQuotation(browser, sit(), shared, `${RUN_TAG} QA-C`, [L1, L2]);
   const qa = await pageAs(browser, "qa");
   try {
@@ -79,7 +80,7 @@ const CASES: [string, unknown][] = [
 test.describe("QA-C. Validation → 400, không ghi", () => {
   for (const [index, [label, body]] of CASES.entries()) {
     test(`QA-C${index + 1} ${label}`, async ({ browser }) => {
-      const qa = await pageAs(browser, "qa");
+      const qa = await apiSession(browser, "qa");
       try {
         const res = await putQa(qa.page, code, body as { lineItems: QaLineItemInput[] });
         expect(res.status, JSON.stringify(res.json)).toBe(400);

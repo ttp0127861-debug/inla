@@ -33,8 +33,9 @@ export default defineConfig({
     { name: "draft", testDir: "tests", testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/ux/**"], use: browser },
     // Điền đủ form BM02 qua UI và dọn (ADMIN cancel) nên cho mỗi case 2 phút.
     { name: "sale-submit", testDir: "tests/sale-submit", timeout: 120_000, use: browser },
-    // QA lưu tiêu chuẩn kỹ thuật (QUO-06): mỗi case dựng báo giá đã gửi (qa_rnd_review) qua API và ADMIN cancel khi dọn.
-    { name: "qa", testDir: "tests/qa", timeout: 120_000, use: browser },
+    // QA lưu tiêu chuẩn kỹ thuật (QUO-06): báo giá đã gửi (qa_rnd_review) của mọi case dựng song song một lần mỗi file
+    // trong beforeAll; mỗi case chỉ còn phần kiểm nên tối đa 20 giây. ADMIN cancel khi dọn.
+    { name: "qa", testDir: "tests/qa", timeout: 20_000, use: browser },
     // R&D (QUO-07): dữ liệu (báo giá qa_rnd_review, trạng thái sau đó qua luồng thật) dựng một lần mỗi file trong beforeAll,
     // song song, timeout riêng; mỗi case chỉ còn phần kiểm nên tối đa 20 giây. ADMIN cancel khi dọn.
     // Case `@slow` (báo giá 200 dòng) chỉ chạy khi đặt SIT_SLOW=1.

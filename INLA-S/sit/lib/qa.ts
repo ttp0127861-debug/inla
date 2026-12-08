@@ -1,6 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { apiCall, pageAs } from "./fixtures.ts";
 import { createDraftFor, expect, submittableLine, submitViaApi, type SitCustomer } from "./sale-submit.ts";
+import { RUN_TAG } from "./app.ts";
 import type { AuditEvent, HistoryResponse, QaLineItemInput, QaSaveResponse, QuotationLineItemQa } from "./api/index.ts";
 
 /**
@@ -193,4 +194,19 @@ export async function auditSince(page: Page, code: string, before: number): Prom
   const res = await apiCall(page, "GET", `/quotations/${code}/history?page=1&pageSize=${count}`);
   expect(res.status, "GET history").toBe(200);
   return (res.json as HistoryResponse).auditEvents;
+}
+
+/**
+ * Dựng song song các báo giá qa_rnd_review theo `specs` (tên case → số lớp của từng dòng), tên `${RUN_TAG} {case}`.
+ * Dùng trong `prepared` (beforeAll) để case không phải tự tạo báo giá.
+ */
+export async function createQaQuotations(
+  browser: Browser,
+  customer: SitCustomer,
+  codes: string[],
+  specs: Record<string, readonly number[]>,
+): Promise<Record<string, string>> {
+  const keys = Object.keys(specs);
+  const list = await Promise.all(keys.map((key) => createQaQuotation(browser, customer, codes, `${RUN_TAG} ${key}`, specs[key])));
+  return Object.fromEntries(keys.map((key, i) => [key, list[i]]));
 }

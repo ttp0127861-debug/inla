@@ -1,11 +1,12 @@
 import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
 import { pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
+import { apiSession, prepared } from "../../lib/prepare.ts";
 import {
   auditSince,
   auditTotal,
   bodyFor,
-  createQaQuotation,
+  createQaQuotations,
   expectStored,
   fullQa,
   keep,
@@ -26,12 +27,27 @@ import type { QaLineItemInput } from "../../lib/api/index.ts";
  * `GET /quotations/{code}/history`. Mỗi case một báo giá riêng (case ghi dữ liệu).
  */
 const sit = useSitCustomer();
+/** Mỗi case một báo giá riêng (tên case → số lớp từng dòng), dựng song song một lần trong `beforeAll`. */
+const SPECS: Record<string, readonly number[]> = {
+  "QA-B1": QA_LAYERS,
+  "QA-B2": QA_LAYERS,
+  "QA-B3": [5],
+  "QA-B4": [7],
+  "QA-B5": [3],
+  "QA-B6": [2],
+  "QA-B7": [3],
+  "QA-B8": [3, 5],
+  "QA-B9": [3],
+  "QA-B10": [2, 3],
+};
+const data = prepared((browser, codes) => createQaQuotations(browser, sit(), codes, SPECS));
+const q = (key: string) => data()[key];
 const QA_TABLE = "quotation_line_items_qa";
 
 test.describe("QA-B. Dữ liệu QA đã lưu", () => {
-  test("QA-B1 mỗi N (2, 3, 5, 7): lưu đủ field → GET khớp từng field, lớp N+1..7 trống", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B1`);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B1 mỗi N (2, 3, 5, 7): lưu đủ field → GET khớp từng field, lớp N+1..7 trống", async ({ browser }) => {
+    const code = q("QA-B1");
+    const qa = await apiSession(browser, "qa");
     try {
       const lines = QA_LAYERS.map((n, i) => fullQa(i + 1, n, { sets: 2, tag: "B1" }));
       const saved = await saveQaOk(qa.page, code, { lineItems: lines });
@@ -45,9 +61,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B2 audit: chỉ quotation_line_items_qa, mỗi dòng đổi một UPDATE; lưu lại y nguyên → không audit", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B2`);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B2 audit: chỉ quotation_line_items_qa, mỗi dòng đổi một UPDATE; lưu lại y nguyên → không audit", async ({ browser }) => {
+    const code = q("QA-B2");
+    const qa = await apiSession(browser, "qa");
     try {
       const lines = QA_LAYERS.map((n, i) => fullQa(i + 1, n, { tag: "B2" }));
       let mark = await auditTotal(qa.page, code);
@@ -72,9 +88,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B3 lưu lại 3 bộ giấy rồi 1 bộ → còn đúng 1 bộ", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B3`, [5]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B3 lưu lại 3 bộ giấy rồi 1 bộ → còn đúng 1 bộ", async ({ browser }) => {
+    const code = q("QA-B3");
+    const qa = await apiSession(browser, "qa");
     try {
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 5, { sets: 3 })]));
       expect((await readQa(qa.page, code, 1)).runPaperStructures).toHaveLength(3);
@@ -86,9 +102,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B4 5 bộ giấy lưu đúng thứ tự", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B4`, [7]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B4 5 bộ giấy lưu đúng thứ tự", async ({ browser }) => {
+    const code = q("QA-B4");
+    const qa = await apiSession(browser, "qa");
     try {
       const line = fullQa(1, 7, { sets: QA_MAX_SETS });
       await saveQaOk(qa.page, code, bodyFor(1, [line]));
@@ -100,9 +116,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B5 Không chống thấm → TC lưu null", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B5`, [3]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B5 Không chống thấm → TC lưu null", async ({ browser }) => {
+    const code = q("QA-B5");
+    const qa = await apiSession(browser, "qa");
     try {
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 3)]));
       const none = { ...fullQa(1, 3), runMoistureResistance: MOISTURE_NONE, runMoistureResistanceTc: null };
@@ -115,9 +131,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B6 payload tối thiểu → 200; ghi đè toàn bộ: field không gửi thành null", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B6`, [2]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B6 payload tối thiểu → 200; ghi đè toàn bộ: field không gửi thành null", async ({ browser }) => {
+    const code = q("QA-B6");
+    const qa = await apiSession(browser, "qa");
     try {
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 2)]));
       const min = minimalQa(1, 2);
@@ -128,9 +144,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B7 field đã bỏ (burstStandard, qualityAssessmentResult) bị bỏ qua → 200", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B7`, [3]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B7 field đã bỏ (burstStandard, qualityAssessmentResult) bị bỏ qua → 200", async ({ browser }) => {
+    const code = q("QA-B7");
+    const qa = await apiSession(browser, "qa");
     try {
       const line = fullQa(1, 3);
       const res = await putQa(qa.page, code, bodyFor(1, [{ ...line, burstStandard: "cũ", qualityAssessmentResult: "cũ" } as QaLineItemInput]));
@@ -144,9 +160,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B8 includesQaDetail false: giữ dữ liệu đã lưu, không kiểm luật, bỏ qua field gửi kèm", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B8`, [3, 5]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B8 includesQaDetail false: giữ dữ liệu đã lưu, không kiểm luật, bỏ qua field gửi kèm", async ({ browser }) => {
+    const code = q("QA-B8");
+    const qa = await apiSession(browser, "qa");
     try {
       const line2 = fullQa(2, 5, { tag: "B8" });
       await saveQaOk(qa.page, code, { lineItems: [fullQa(1, 3), line2] });
@@ -163,9 +179,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B9 không gửi includesQaDetail = true: dòng được ghi và kiểm luật", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B9`, [3]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B9 không gửi includesQaDetail = true: dòng được ghi và kiểm luật", async ({ browser }) => {
+    const code = q("QA-B9");
+    const qa = await apiSession(browser, "qa");
     try {
       const { includesQaDetail: _flag, ...line } = fullQa(1, 3, { tag: "B9" });
       const saved = await saveQaOk(qa.page, code, { lineItems: [line] });
@@ -180,9 +196,9 @@ test.describe("QA-B. Dữ liệu QA đã lưu", () => {
     }
   });
 
-  test("QA-B10 response = dữ liệu đã lưu, gồm cả dòng true không đổi", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-B10`, [2, 3]);
-    const qa = await pageAs(browser, "qa");
+  test("QA-B10 response = dữ liệu đã lưu, gồm cả dòng true không đổi", async ({ browser }) => {
+    const code = q("QA-B10");
+    const qa = await apiSession(browser, "qa");
     try {
       const lines = [fullQa(1, 2), fullQa(2, 3)];
       await saveQaOk(qa.page, code, { lineItems: lines });

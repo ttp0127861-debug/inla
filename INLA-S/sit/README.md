@@ -157,7 +157,7 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 - **Khách inline theo ngày** «SIT inline-submit {yymmdd}», MST `9999{yymmdd}` (SS-A7, giờ VN): lần chạy đầu trong ngày tạo bằng drawer trên form; chạy lại cùng ngày thì case bỏ qua (skip), vì combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được. Khách này không có liên hệ nên «Lưu & xử lý» và «Lưu nháp» khóa. Mỗi ngày có chạy thêm tối đa 1 khách.
 - **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Banner lỗi của form là `quote-error` (role `alert`). Đổi tên trường ở frontend phải giữ id.
 - **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi test (hoặc cuối file với dữ liệu dùng chung) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
-- Mỗi case tối đa 2 phút.
+- Mỗi case tối đa **20 giây** (phần dựng dữ liệu nằm trong `beforeAll`, timeout riêng). QA-D9 tách một case cho mỗi role.
 
 | Nhóm | Nội dung |
 |---|---|
@@ -181,9 +181,9 @@ QA lưu tiêu chuẩn kỹ thuật cho mọi dòng bằng một `PUT /quotations
 
 **Điều kiện chạy**
 - Dùng khách SIT «SIT sale-submit» như bộ sale-submit (`useSitCustomer`).
-- **Dữ liệu:** mỗi case nhóm A, B, D dựng một báo giá đã gửi (`qa_rnd_review`) qua API, 1–4 dòng 2/3/5/7 lớp tùy case (QA-A4 dùng nháp). Nhóm C dùng chung một báo giá 2 dòng và chạy tuần tự. Cuối case ADMIN `cancel`: mỗi lần chạy để lại khoảng 28 báo giá `cancelled` trên dev và tốn chừng ấy mã trong quota 999.
+- **Dữ liệu:** mỗi case nhóm A, B, D có một báo giá đã gửi (`qa_rnd_review`) riêng, 1–4 dòng 2/3/5/7 lớp tùy case, nhưng mọi báo giá của một file được dựng song song một lần trong `beforeAll` (`createQaQuotations` + `prepared`), không trong case. QA-A4 tự tạo nháp. Nhóm C dùng chung một báo giá 2 dòng. Gọi API bằng phiên dùng lại theo role (`apiSession`), case UI mở page riêng. Cuối file ADMIN `cancel`: mỗi lần chạy để lại khoảng 30 báo giá `cancelled` trên dev và tốn chừng ấy mã trong quota 999.
 - **Chọn ô trên form QA:** theo `data-testid` do frontend gắn (`qa-…`), không theo nhãn. Trước khi gõ, test chờ dòng tải xong (`aria-busy` của thân dòng hết) và không có lỗi tải `qa-line-error-{n}`. Không chờ theo thời gian.
-- Mỗi case tối đa 2 phút.
+- Mỗi case tối đa **20 giây** (phần dựng dữ liệu nằm trong `beforeAll`, timeout riêng). QA-D9 tách một case cho mỗi role.
 
 | Nhóm | Nội dung |
 |---|---|

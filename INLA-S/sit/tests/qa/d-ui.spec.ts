@@ -3,10 +3,11 @@ import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
 import { pageAs } from "../../lib/fixtures.ts";
 import { NetLog } from "../../lib/net.ts";
 import { RUN_TAG } from "../../lib/app.ts";
+import { apiSession, prepared } from "../../lib/prepare.ts";
 import type { Role } from "../../lib/accounts.ts";
 import {
   bodyFor,
-  createQaQuotation,
+  createQaQuotations,
   fullQa,
   MOISTURE_NONE,
   MOISTURE_VALUES,
@@ -23,11 +24,27 @@ import type { QaLineItemInput } from "../../lib/api/index.ts";
  * Đếm request bằng listener (`NetLog`), chờ response thay vì chờ thời gian.
  */
 const sit = useSitCustomer();
+/** Mỗi case một báo giá riêng (tên case → số lớp từng dòng), dựng song song một lần trong `beforeAll`. */
+const SPECS: Record<string, readonly number[]> = {
+  "QA-D1": [3],
+  "QA-D2": QA_LAYERS,
+  "QA-D3": [3, 5],
+  "QA-D4": [2, 3],
+  "QA-D5": [3],
+  "QA-D6": [2, 2],
+  "QA-D7": [3],
+  "QA-D10": [3],
+  "QA-D9": [3],
+  "QA-D8 qa": QA_LAYERS,
+  "QA-D8 rnd": QA_LAYERS,
+};
+const data = prepared((browser, codes) => createQaQuotations(browser, sit(), codes, SPECS));
+const q = (key: string) => data()[key];
 const PUT_QA = /\/quotations\/[^/]+\/qa$/;
 
 async function openQaPage(page: Page, code: string): Promise<void> {
   await page.goto(`/quotations/${code}/qa`);
-  await expect(page.getByTestId("qa-line-1")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
 }
 
 /**
@@ -39,7 +56,7 @@ async function openLine(page: Page, n: number): Promise<Locator> {
   const body = page.getByTestId(`qa-line-body-${n}`);
   await expect(body).toBeVisible();
   await page.getByTestId(`qa-analysis-toggle-${n}`).click();
-  await expect(body, `dòng ${n} tải xong`).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+  await expect(body, `dòng ${n} tải xong`).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
   await expect(page.getByTestId(`qa-line-error-${n}`), `dòng ${n} không lỗi tải`).toHaveCount(0);
   await expect(page.getByTestId(`qa-field-runBurstStandard-${n}`)).toBeVisible();
   return body;
@@ -68,8 +85,8 @@ async function saveAndWait(page: Page): Promise<{ lineItems: QaLineItemInput[] }
 const lineFlags = (body: { lineItems: QaLineItemInput[] }) => body.lineItems.map((l) => [l.lineNumber, l.includesQaDetail]);
 
 test.describe("QA-D. Form QA trên UI", () => {
-  test("QA-D1 QA thấy đúng field; không field đã bỏ, không Hoàn thành, không upload", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D1`, [3]);
+  test("QA-D1 QA thấy đúng field; không field đã bỏ, không Hoàn thành, không upload", async ({ browser }) => {
+    const code = q("QA-D1");
     const qa = await pageAs(browser, "qa");
     try {
       await openQaPage(qa.page, code);
@@ -98,8 +115,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D2 mỗi dòng hiện đúng N cột lớp giấy (N = 2, 3, 5, 7)", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D2`);
+  test("QA-D2 mỗi dòng hiện đúng N cột lớp giấy (N = 2, 3, 5, 7)", async ({ browser }) => {
+    const code = q("QA-D2");
     const qa = await pageAs(browser, "qa");
     try {
       await openQaPage(qa.page, code);
@@ -116,8 +133,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D3 prefill từ Sales, Lưu bật; lưu một PUT (dòng sửa true, dòng khác false) → tải lại vẫn còn, API khớp", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D3`, [3, 5]);
+  test("QA-D3 prefill từ Sales, Lưu bật; lưu một PUT (dòng sửa true, dòng khác false) → tải lại vẫn còn, API khớp", async ({ browser }) => {
+    const code = q("QA-D3");
     const qa = await pageAs(browser, "qa");
     try {
       // Dòng 2 đã có QA (không dirty); dòng 1 chưa có QA → prefill.
@@ -152,7 +169,7 @@ test.describe("QA-D. Form QA trên UI", () => {
       expect(api.runPaperStructures?.[0].paperTypes?.slice(0, 3)).toEqual(["D3-1", "D3-2", "D3-3"]);
 
       await qa.page.reload();
-      await expect(qa.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 30_000 });
+      await expect(qa.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
       await openLine(qa.page, 1);
       await expect(input(qa.page, "runBurstStandard", 1)).toHaveValue("D3 bục");
       await expect(qa.page.getByTestId("qa-paper-type-1-1-3")).toHaveValue("D3-3");
@@ -162,8 +179,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D4 dirty: sửa → Lưu bật, sửa về cũ → tắt; lưu đúng một PUT, chỉ dòng sửa true", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D4`, [2, 3]);
+  test("QA-D4 dirty: sửa → Lưu bật, sửa về cũ → tắt; lưu đúng một PUT, chỉ dòng sửa true", async ({ browser }) => {
+    const code = q("QA-D4");
     const qa = await pageAs(browser, "qa");
     try {
       await saveQaOk(qa.page, code, { lineItems: [fullQa(1, 2), fullQa(2, 3)] });
@@ -190,8 +207,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D5 dữ liệu sai → bấm Lưu hiện lỗi, 0 PUT, API không đổi", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D5`, [3]);
+  test("QA-D5 dữ liệu sai → bấm Lưu hiện lỗi, 0 PUT, API không đổi", async ({ browser }) => {
+    const code = q("QA-D5");
     const qa = await pageAs(browser, "qa");
     try {
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 3)]));
@@ -213,8 +230,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D6 đủ 5 bộ → nút thêm tắt; bộ cuối không có nút Xóa", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D6`, [2, 2]);
+  test("QA-D6 đủ 5 bộ → nút thêm tắt; bộ cuối không có nút Xóa", async ({ browser }) => {
+    const code = q("QA-D6");
     const qa = await pageAs(browser, "qa");
     try {
       await saveQaOk(qa.page, code, { lineItems: [fullQa(1, 2, { sets: QA_MAX_SETS }), fullQa(2, 2)] });
@@ -236,8 +253,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D7 Chống thấm đúng 4 lựa chọn; Không chống thấm → ô TC chỉ xem, lưu TC null", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D7`, [3]);
+  test("QA-D7 Chống thấm đúng 4 lựa chọn; Không chống thấm → ô TC chỉ xem, lưu TC null", async ({ browser }) => {
+    const code = q("QA-D7");
     const qa = await pageAs(browser, "qa");
     try {
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 3)]));
@@ -258,8 +275,8 @@ test.describe("QA-D. Form QA trên UI", () => {
     }
   });
 
-  test("QA-D10 dòng đang tải (giữ GET QA): shimmer, không ô nhập, ⓘ chưa bấm được; về xong mới sửa → Lưu bật", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D10`, [3]);
+  test("QA-D10 dòng đang tải (giữ GET QA): shimmer, không ô nhập, ⓘ chưa bấm được; về xong mới sửa → Lưu bật", async ({ browser }) => {
+    const code = q("QA-D10");
     const qa = await pageAs(browser, "qa");
     try {
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 3)]));
@@ -286,7 +303,7 @@ test.describe("QA-D. Form QA trên UI", () => {
       await expect(qa.page.getByTestId("qa-save")).toBeDisabled();
 
       release();
-      await expect(body).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+      await expect(body).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
       await expect(input(qa.page, "runSlipAngleStandard", 1)).toHaveValue("Q góc 1");
       await expect(qa.page.getByTestId("qa-paper-info-1-1")).toBeEnabled();
       await input(qa.page, "runSlipAngleStandard", 1).fill("D10 góc");
@@ -300,8 +317,8 @@ test.describe("QA-D. Form QA trên UI", () => {
   });
 
   for (const role of ["qa", "rnd"] as const) {
-    test(`QA-D8 ⓘ kết cấu giấy (N chuỗi Sales) và ⓘ Chống thấm hiện ở chế độ ${role === "qa" ? "sửa" : "xem"} (${role})`, async ({ browser, tracked }) => {
-      const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D8 ${role}`);
+    test(`QA-D8 ⓘ kết cấu giấy (N chuỗi Sales) và ⓘ Chống thấm hiện ở chế độ ${role === "qa" ? "sửa" : "xem"} (${role})`, async ({ browser }) => {
+      const code = q(`QA-D8 ${role}`);
       const as = await pageAs(browser, role);
       try {
         await openQaPage(as.page, code);
@@ -324,26 +341,23 @@ test.describe("QA-D. Form QA trên UI", () => {
   }
 
   const VIEWERS: Role[] = ["rnd", "sales", "admin", "director", "executor", "accounting"];
-  test("QA-D9 @role role khác QA chỉ xem form QA: không ô nhập, không thêm/xóa bộ giấy", async ({ browser, tracked }) => {
-    const code = await createQaQuotation(browser, sit(), tracked, `${RUN_TAG} QA-D9`, [3]);
-    const qa = await pageAs(browser, "qa");
-    try {
+  for (const role of VIEWERS) {
+    test(`QA-D9 @role ${role} chỉ xem form QA: không ô nhập, không thêm/xóa bộ giấy`, async ({ browser }) => {
+      const code = q("QA-D9");
+      const qa = await apiSession(browser, "qa");
+      // Lưu idempotent: case của role đầu ghi, các case sau không đổi gì.
       await saveQaOk(qa.page, code, bodyFor(1, [fullQa(1, 3, { tag: "D9" })]));
-    } finally {
-      await qa.close();
-    }
-    for (const role of VIEWERS) {
       const as = await pageAs(browser, role);
       try {
         await openQaPage(as.page, code);
         const body = await openLine(as.page, 1);
-        await expect.soft(body.locator("input, select, textarea"), `${role}: không ô nhập QA`).toHaveCount(0);
-        await expect.soft(as.page.getByTestId("qa-paper-add-1"), role).toHaveCount(0);
-        await expect.soft(as.page.getByTestId("qa-paper-type-1-1-1"), `${role}: thấy giá trị đã lưu`).toHaveText("A1");
-        await expect.soft(field(as.page, "runBurstStandard", 1), role).toContainText("D9 bục 1");
+        await expect.soft(body.locator("input, select, textarea"), "không ô nhập QA").toHaveCount(0);
+        await expect.soft(as.page.getByTestId("qa-paper-add-1")).toHaveCount(0);
+        await expect.soft(as.page.getByTestId("qa-paper-type-1-1-1"), "thấy giá trị đã lưu").toHaveText("A1");
+        await expect.soft(field(as.page, "runBurstStandard", 1)).toContainText("D9 bục 1");
       } finally {
         await as.close();
       }
-    }
-  });
+    });
+  }
 });
