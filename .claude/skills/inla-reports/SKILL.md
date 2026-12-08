@@ -69,6 +69,7 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 
 - OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ báo cáo (`created_at` hay `submitted_at`); thêm hay bỏ chỉ số.
 - RPT-03 «Vượt định mức» = thời gian trung bình > SLA trung bình (đã chốt 2026-12-08, không phải «có task trễ»).
+- Thời gian xử lý và SLA tính theo giờ lịch 24/7, không phải giờ làm việc (đã chốt 2026-12-08).
 - Thêm thư viện biểu đồ (ảnh hưởng bundle) hay giữ SVG tự vẽ.
 - **API báo cáo mới:** hỏi đặt ở module nào (đang ở `backend/quotation`; có thể tách module riêng như `configuration`), kèm phương án. Không tự xếp.
 

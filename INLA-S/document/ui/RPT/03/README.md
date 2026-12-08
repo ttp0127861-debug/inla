@@ -11,7 +11,7 @@ API: `GET /reports/departments` (`backend/quotation/openapi.yaml`, schema `Depar
 | Hiển thị | Nguồn | Ghi chú |
 |---|---|---|
 | Tên phòng | `taskTypeLabel(taskType)`: «QA / R&D đánh giá», «Tổng hợp báo giá», «Chốt kết quả» | Loại task lạ → `departmentLabel` của API |
-| «{trung bình} / {SLA} giờ SLA» | `avgDurationHours` (hoàn thành − bắt đầu), `avgSlaHours` | Giờ lịch 24/7; 1 chữ số thập phân; null → «—» |
+| «{trung bình} / {SLA} giờ SLA» | `avgDurationHours` (hoàn thành − bắt đầu), `avgSlaHours` | Giờ lịch 24/7 (user chốt 2026-12-08, không tính theo giờ làm việc), giống SLA; 1 chữ số thập phân; null → «—» |
 | «{n} task hoàn thành · {k} task trễ hạn ({%})» | `completedTasks`, `overSlaCount` (hoàn thành sau `sla_deadline_at`) | % = k / n |
 | Badge «Vượt định mức», nền đỏ nhạt, thanh đỏ | `avgDurationHours > avgSlaHours` | User chốt 2026-12-08. Có task trễ nhưng trung bình trong SLA thì **không** vượt; số task trễ hiện riêng |
 
