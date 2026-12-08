@@ -5,7 +5,6 @@ export function quoteTabs(code: string): { to: string; label: string; end?: bool
     { to: base, label: "Yêu cầu Sales", end: true },
     { to: `${base}/qa`, label: "Kỹ thuật (QA - R&D)" },
     { to: `${base}/consolidation`, label: "Tổng hợp" },
-    { to: `${base}/approval`, label: "Phê duyệt" },
     { to: `${base}/history`, label: "Lịch sử" },
   ];
 }

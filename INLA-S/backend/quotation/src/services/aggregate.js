@@ -5,7 +5,6 @@ const {
   mapSalesData,
   mapExecutorIntake,
   mapExecutorConsolidation,
-  mapDirectorData,
   mapTask,
   mapCustomerSnapshot,
 } = require("./mappers");
@@ -13,29 +12,16 @@ const { computeSlaAlertState } = require("./sla");
 const { loadLineItems } = require("./lineItems");
 const { quotationCode } = require("../lib/quotationKey");
 
-const DIRECTOR_LINE_SELECT = `
-  SELECT
-    d.line_number,
-    d.director_decision,
-    d.approval_note,
-    d.rejection_reason,
-    d.decision_at
-  FROM quotation_line_director d
-  WHERE d.quotation_code = $1
-  ORDER BY d.line_number`;
-
-async function loadCyclePayloads(cycleId, qc) {
-  const [sales, intake, consolidation, directorLines] = await Promise.all([
+async function loadCyclePayloads(cycleId) {
+  const [sales, intake, consolidation] = await Promise.all([
       query(`SELECT * FROM quotation_sales_data WHERE workflow_cycle_id = $1`, [cycleId]),
       query(`SELECT * FROM quotation_executor_intake WHERE workflow_cycle_id = $1`, [cycleId]),
       query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [cycleId]),
-      query(DIRECTOR_LINE_SELECT, [qc]),
     ]);
   return {
     salesData: mapSalesData(sales.rows[0]),
     executorIntake: mapExecutorIntake(intake.rows[0]),
     executorConsolidation: mapExecutorConsolidation(consolidation.rows[0]),
-    directorData: mapDirectorData(directorLines.rows),
   };
 }
 
@@ -96,7 +82,7 @@ async function buildQuotationDetail(row) {
   if (row.current_cycle_id) {
     const cycleResult = await query(`SELECT * FROM workflow_cycles WHERE id = $1`, [row.current_cycle_id]);
     currentCycle = mapCycle(cycleResult.rows[0]);
-    payloads = await loadCyclePayloads(row.current_cycle_id, qc);
+    payloads = await loadCyclePayloads(row.current_cycle_id);
     tasks = await loadTasks(row.current_cycle_id);
     lineItems = await loadLineItems(qc);
   }

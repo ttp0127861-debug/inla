@@ -47,7 +47,6 @@ Card trên bảng; `draft` vs `applied` — API chỉ khi **Lọc** hoặc **Đ�
 | `draft` | Bản nháp |
 | `qa_rnd_review` | QA / R&D đánh giá |
 | `executor_consolidation` | Tổng hợp báo giá |
-| `director_review` | Chờ phê duyệt |
 | `approved` | Đã phê duyệt |
 | `rejected` | Từ chối phê duyệt |
 | `cancelled` | Đã hủy |

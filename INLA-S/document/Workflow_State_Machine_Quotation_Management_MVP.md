@@ -66,7 +66,7 @@ DRAFT
        [EXECUTOR Complete]
        ├─ ≥ 1 SKU có đơn giá → APPROVED
        └─ Mọi SKU bị từ chối → REJECTED
-(Từ 2026-12-08 báo giá không qua ACCOUNTING_REVIEW và DIRECTOR_REVIEW; báo giá đã ở DIRECTOR_REVIEW trước đó vẫn do Giám đốc quyết định. Xem spec-deltas/2026-12-08-executor-consolidation.md.)
+(Từ 2026-12-08 không còn ACCOUNTING_REVIEW và DIRECTOR_REVIEW; báo giá đang ở DIRECTOR_REVIEW được đưa về EXECUTOR_CONSOLIDATION (migration 055). Xem spec-deltas/2026-12-08-executor-consolidation.md và spec-deltas/2026-12-08-remove-director-accounting.md.)
 3.1 Sau khi APPROVED
 APPROVED + NOT_UPDATED
   ├─ Sales cập nhật → SENT_TO_CUSTOMER
@@ -102,24 +102,14 @@ Trưởng phòng Kế hoạch tổng hợp
 R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp tạo IN_PROGRESS.
 EXECUTOR: phạm vi task
 Complete → APPROVED (≥ 1 SKU có đơn giá) hoặc REJECTED (mọi SKU bị từ chối).
-ACCOUNTING_REVIEW
-Kế toán đang xử lý
-EXECUTOR tổng hợp hoàn thành.
-ACCOUNTING: phạm vi task
-Complete → DIRECTOR_REVIEW.
-DIRECTOR_REVIEW
-Chờ Giám đốc phê duyệt
-Kế toán hoàn thành.
-DIRECTOR: ghi chú/quyết định
-Approve → APPROVED; Reject → REJECTED.
 APPROVED
 Đã phê duyệt
-Giám đốc phê duyệt.
+EXECUTOR Hoàn thành, ≥ 1 SKU có đơn giá.
 Sales Owner: outcome
 Workflow nội bộ kết thúc.
 REJECTED
 Đã từ chối
-Giám đốc từ chối với lý do.
+EXECUTOR Hoàn thành, mọi SKU bị từ chối.
 Sales Owner: khởi tạo re-submit
 Cycle kết thúc; có thể re-submit.
 CANCELLED
@@ -221,24 +211,6 @@ Hoàn thành
 EXECUTOR
 Mỗi SKU có đơn giá > 0 hoặc bị từ chối kèm lý do; VAT 0–100. Không yêu cầu file.
 APPROVED (≥ 1 SKU có đơn giá) / REJECTED (mọi SKU bị từ chối)
-TR-11
-ACCOUNTING_REVIEW
-Hoàn thành
-ACCOUNTING
-Giá trị cuối cùng hợp lệ.
-DIRECTOR_REVIEW
-TR-12
-DIRECTOR_REVIEW
-Phê duyệt
-DIRECTOR
-Ghi chú tùy chọn.
-APPROVED
-TR-13
-DIRECTOR_REVIEW
-Từ chối
-DIRECTOR
-Lý do từ chối bắt buộc.
-REJECTED
 TR-14
 APPROVED
 Đã gửi khách hàng
@@ -337,25 +309,6 @@ Không yêu cầu.
 Kết quả Complete
 Nút Hoàn thành chỉ bật khi form hợp lệ. ≥ 1 SKU có đơn giá → APPROVED (Sales cập nhật kết quả); mọi SKU bị từ chối → REJECTED.
 
-7.6 Kế toán Complete
-Validation
-Quy tắc
-Điều kiện thanh toán
-Tùy chọn.
-VAT
-Tùy chọn; mặc định 10%; Kế toán được chỉnh.
-Chi phí/điều chỉnh tài chính
-Tùy chọn; không có công thức tự động.
-Giá trị cuối cùng
-Bắt buộc; Kế toán tự tính và nhập; VNĐ.
-Ghi chú/Attachment
-Tùy chọn.
-
-7.7 Giám đốc
-Approve: ghi chú tùy chọn; hoàn thành workflow cycle ở APPROVED.
-Reject: lý do bắt buộc; hoàn thành workflow cycle ở REJECTED.
-Không có quyền điều chỉnh giá trong MVP.
-Approve/Reject phải idempotent: một task đã xử lý không được quyết định lần hai.
 8. Business Outcome State Machine
 Current Outcome
 Action
@@ -454,16 +407,6 @@ EXECUTOR_CONSOLIDATION
 2 giờ
 R&D Complete task chung QA_RND_REVIEW; task được tạo (IN_PROGRESS).
 EXECUTOR Complete.
-ACCOUNTING_REVIEW
-4 giờ
-2 giờ
-EXECUTOR tổng hợp Complete.
-Kế toán Complete.
-DIRECTOR_REVIEW
-4 giờ
-2 giờ
-Kế toán Complete.
-Giám đốc Approve hoặc Reject.
 
 10.1 Công thức thời gian
 deadlineAt = startedAt + configuredDurationHours
@@ -515,14 +458,6 @@ EXECUTOR_CONSOLIDATION
 Không
 EXECUTOR_CONSOLIDATION
 EXECUTOR consolidation Complete
-APPROVED/REJECTED
-Không
-ACCOUNTING_REVIEW
-ACCOUNTING Complete
-DIRECTOR_REVIEW
-Không
-DIRECTOR_REVIEW
-DIRECTOR Approve/Reject
 Không
 Không
 APPROVED/REJECTED
@@ -586,21 +521,21 @@ Không
 Không
 Không
 Không
-Start/Complete Accounting
-Không
-Không
-Không
-Không
-Có
-Không
-Không
-Approve/Reject
+Start/Complete Accounting đã bỏ
 Không
 Không
 Không
 Không
 Không
-Có
+Không
+Không
+Approve/Reject Giám đốc đã bỏ
+Không
+Không
+Không
+Không
+Không
+Không
 Không
 Sent/Won/Lost
 Owner
@@ -630,16 +565,12 @@ Chặn ở UI và backend.
 Sales Cancel sau Submit
 Chặn.
 QA hoặc R&D Reject
-Chặn; chỉ Giám đốc được Reject.
+Chặn; chỉ EXECUTOR từ chối SKU ở bước Tổng hợp.
 QA gọi Complete task chung
 Chặn (403); chỉ R&D Complete task chung QA_RND_REVIEW.
 R&D Complete thiếu field/ngày/attachment
 Chặn.
 EXECUTOR tổng hợp Complete thiếu đơn giá/attachment
-Chặn.
-Kế toán Complete thiếu giá trị cuối cùng
-Chặn.
-Giám đốc Reject thiếu lý do
 Chặn.
 Complete task đã COMPLETED
 Không thực hiện lần hai; trả kết quả idempotent hoặc conflict.
@@ -649,7 +580,7 @@ Cập nhật outcome trước APPROVED
 Chặn.
 Outcome WON/LOST bị đổi ngược trong MVP
 Chặn.
-Admin gọi API Complete/Approve/Reject
+Admin gọi API Complete
 Chặn dù Admin xem được dữ liệu.
 Cấu hình SLA sửa deadline task đang chạy
 Không hồi tố; task giữ snapshot SLA ban đầu.
@@ -658,7 +589,6 @@ Không hồi tố; task giữ snapshot SLA ban đầu.
 Mỗi transition lưu quotationId, workflowCycleId, taskId nếu có, fromStatus, toStatus, action, actorUserId, actorRole, timestamp và ghi chú/lý do.
 Mỗi task lưu createdAt, startedAt nếu có, completedAt, assignedRole và người thực hiện.
 Mỗi SLA cycle lưu duration snapshot, startedAt, deadlineAt, completedAt, actualDuration và trạng thái overdue tại thời điểm hoàn thành.
-Approve lưu ghi chú tùy chọn; Reject lưu lý do bắt buộc.
 Outcome update và re-submit reason được lưu riêng.
 Hibernate Envers quản lý revision dữ liệu; workflow/task/SLA events vẫn cần mô hình lịch sử đủ để truy vấn nghiệp vụ.
 15. Hành vi UI theo trạng thái
@@ -674,12 +604,6 @@ Hai section/tabs; role chỉ sửa section của mình.
 EXECUTOR_CONSOLIDATION
 Bắt đầu xử lý, Hoàn thành; carousel tương tự.
 Kết quả QA/R&D read-only + form tổng hợp.
-ACCOUNTING_REVIEW
-Bắt đầu xử lý, Hoàn thành.
-Dữ liệu trước read-only + form Kế toán.
-DIRECTOR_REVIEW
-Phê duyệt, Từ chối.
-Tổng hợp toàn bộ thông tin; dialog lý do khi Reject.
 APPROVED
 Sales: Đã gửi KH, Thành công, Thất bại tùy outcome.
 Bản đã phê duyệt + outcome panel.
@@ -694,7 +618,7 @@ Read-only.
 Backend là nguồn quyết định state transition; frontend chỉ hỗ trợ trải nghiệm và validation sớm.
 Mỗi command phải kiểm tra current status, role và data scope tại thời điểm xử lý.
 Header báo giá không có cột `version`. Hai lần lưu nháp ghi đè theo lệnh tới sau. Mọi lệnh đổi trạng thái vẫn kiểm tra `workflow_status` hiện tại. Task không dùng cột `version` của header.
-Complete/Approve/Reject cần idempotency hoặc kiểm tra trạng thái để tránh tạo task tiếp theo hai lần.
+Complete cần idempotency hoặc kiểm tra trạng thái để tránh tạo task tiếp theo hai lần.
 Complete task chung QA_RND_REVIEW phải atomic và chỉ tạo một task EXECUTOR tổng hợp.
 SLA duration được snapshot khi task tạo để lịch sử không đổi khi Admin sửa cấu hình.
 Mọi lỗi transition trả mã lỗi nghiệp vụ và message tiếng Việt đủ rõ cho UI.
@@ -710,7 +634,7 @@ Approve rồi Won trực tiếp
 APPROVED+NOT_UPDATED→WON.
 SM-03
 Reject và re-submit
-DIRECTOR_REVIEW→REJECTED→cycle RE_SUBMIT DRAFT→full workflow.
+EXECUTOR_CONSOLIDATION→REJECTED→cycle RE_SUBMIT DRAFT→full workflow.
 SM-04
 Lost và re-submit
 APPROVED→LOST→cycle RE_SUBMIT DRAFT→full workflow.

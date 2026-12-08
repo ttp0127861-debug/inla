@@ -35,7 +35,6 @@ import {
 const ACTIVE_WORKFLOW: WorkflowStatus[] = [
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
 ];
 
 /** OpenAPI `PageSize` default. Sales dashboard list sends this on every page. */
@@ -323,7 +322,7 @@ export function DashRndPage() {
 
 export function DashDirectorPage() {
   return (
-    <DashboardLayout title="Tổng quan phê duyệt">
+    <DashboardLayout title="Tổng quan công việc">
       <TaskInboxSection />
     </DashboardLayout>
   );

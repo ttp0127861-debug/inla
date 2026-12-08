@@ -90,7 +90,7 @@ test("QA and R&D data are editable in qa_rnd_review whatever the task status", a
     state.taskStatus = status;
     assert.equal(await assertRolePayloadEditable(row("qa_rnd_review"), "qa_rnd_review"), null, status);
   }
-  for (const status of ["draft", "executor_consolidation", "director_review", "approved"]) {
+  for (const status of ["draft", "executor_consolidation", "approved"]) {
     assert.equal((await assertRolePayloadEditable(row(status), "qa_rnd_review"))?.statusCode, 409, status);
   }
 });

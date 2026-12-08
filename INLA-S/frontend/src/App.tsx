@@ -26,7 +26,6 @@ import { DashAdminPage, DashDirectorPage, DashExecutorPage, DashQaPage, DashRndP
 import { SlaHistoryPage, TaskListPage } from "./pages/history/HistoryPages";
 import { QuotationDetailRoute } from "./pages/quotation/QuotationLayout";
 import {
-  QuoteApprovalPage,
   QuoteConsolidationPage,
   QuoteCreatePage,
   QuoteEditPage,
@@ -39,7 +38,7 @@ import {
 } from "./pages/quotation/QuotePages";
 import { QuoteClonePage, QuoteResubmitPage, QuoteSnapshotPage, SimilarCustomerPage, SimilarProductPage } from "./pages/quotation/QuoteFlows";
 import { ReportBusinessPage, ReportDeptPage, ReportOpsPage, ReportResubmitPage } from "./pages/reports/ReportPages";
-import { ApprovePage, CancelQuotePage, CompleteTaskPage, ConflictPage, DeactivatePage, EmptyPage, ForbiddenPage, LoadingPage, NotFoundPage, OutcomePage, PreviewPage, RejectPage, ResubmitReasonPage, SharedIndexPage, ToastPage, UploadStatesPage, ValidationPage } from "./pages/shared/SharedPages";
+import { CancelQuotePage, CompleteTaskPage, ConflictPage, DeactivatePage, EmptyPage, ForbiddenPage, LoadingPage, NotFoundPage, OutcomePage, PreviewPage, ResubmitReasonPage, SharedIndexPage, ToastPage, UploadStatesPage, ValidationPage } from "./pages/shared/SharedPages";
 
 function RequireAuth() {
   const { status, user } = useAuth();
@@ -108,7 +107,6 @@ function AppRoutes() {
           <Route path="/quotations/:code/qa" element={<QuotationDetailRoute><QuoteQaPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/rnd" element={<LegacyRndTabRedirect />} />
           <Route path="/quotations/:code/consolidation" element={<QuotationDetailRoute><QuoteConsolidationPage /></QuotationDetailRoute>} />
-          <Route path="/quotations/:code/approval" element={<QuotationDetailRoute><QuoteApprovalPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/files" element={<QuotationDetailRoute><QuoteFilesPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/history" element={<QuotationDetailRoute><QuoteHistoryPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/revisions" element={<QuotationDetailRoute><QuoteRevisionsPage /></QuotationDetailRoute>} />
@@ -156,8 +154,6 @@ function AppRoutes() {
           <Route path="/shared/preview" element={<PreviewPage />} />
           <Route path="/shared/conflict" element={<ConflictPage />} />
           <Route path="/shared/cancel" element={<CancelQuotePage />} />
-          <Route path="/shared/approve" element={<ApprovePage />} />
-          <Route path="/shared/reject" element={<RejectPage />} />
           <Route path="/shared/complete" element={<CompleteTaskPage />} />
           <Route path="/shared/outcome" element={<OutcomePage />} />
           <Route path="/shared/resubmit-reason" element={<ResubmitReasonPage />} />

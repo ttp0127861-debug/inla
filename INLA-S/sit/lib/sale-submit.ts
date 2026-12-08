@@ -327,7 +327,7 @@ export type OpenTask = QuotationTask;
 /**
  * Task đang mở (pending / in_progress) của chu kỳ hiện tại, đọc qua hộp việc `GET /tasks` bằng phiên của `page`
  * (Sales chủ thấy mọi loại task trên báo giá của mình), duyệt mọi trang rồi lọc theo mã.
- * Hộp việc chỉ gồm báo giá ở bước đang chạy (qa_rnd_review, executor_consolidation, director_review):
+ * Hộp việc chỉ gồm báo giá ở bước đang chạy (qa_rnd_review, executor_consolidation):
  * báo giá còn nháp luôn trả rỗng, nên KHÔNG dùng hàm này để chứng minh «nháp không có task».
  */
 export async function openTasksOf(page: Page, code: string): Promise<OpenTask[]> {

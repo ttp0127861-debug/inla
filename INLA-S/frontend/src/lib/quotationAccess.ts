@@ -91,9 +91,6 @@ export function quotationDetailLinkForViewer(
   if (quotation.workflowStatus === "executor_consolidation" && viewerHasRole(user, "EXECUTOR")) {
     return quoteHref(code, "consolidation");
   }
-  if (quotation.workflowStatus === "director_review" && viewerHasRole(user, "DIRECTOR")) {
-    return quoteHref(code, "approval");
-  }
   if (viewerIsSales(user) && quotation.workflowStatus === "draft" && quotationOwnerMatches(quotation, user)) {
     return quoteHref(code, "edit");
   }
@@ -154,10 +151,4 @@ export function canEditConsolidationForm(detail: QuotationDetailResponse, user: 
   const task = findTask(detail.tasks, "executor_consolidation");
   if (!task) return true;
   return taskIsOpen(task);
-}
-
-export function canDirectorDecide(detail: QuotationDetailResponse, user: AuthUser | null | undefined): boolean {
-  if (!groupMayEdit(user, "approval")) return false;
-  if (detail.quotation.workflowStatus !== "director_review") return false;
-  return taskIsOpen(findTask(detail.tasks, "director_review"));
 }

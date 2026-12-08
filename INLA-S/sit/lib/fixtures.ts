@@ -265,7 +265,7 @@ export async function draftCount(page: Page): Promise<number> {
   return (res.json as { total: number }).total;
 }
 
-const NON_DRAFT_STATUSES = ["qa_rnd_review", "executor_consolidation", "director_review", "approved", "rejected", "cancelled"];
+const NON_DRAFT_STATUSES = ["qa_rnd_review", "executor_consolidation", "approved", "rejected", "cancelled"];
 
 /** Một dòng đủ điều kiện gửi (app `validateSalesLineRow` + DB `assert_quotation_submitted_rules`). */
 export const SUBMITTABLE_LINE = {

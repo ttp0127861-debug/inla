@@ -11,15 +11,12 @@ const PERIOD_ANCHOR = "quotationCreatedAt";
 const DEPARTMENT_LABELS = {
   qa_rnd_review: "QA / R&D",
   executor_consolidation: "Tổng hợp",
-  accounting_review: "Kế toán",
-  director_review: "Phê duyệt",
 };
 
 const WORKFLOW_STATUS_ORDER = [
   "draft",
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
   "approved",
   "rejected",
   "cancelled",
@@ -164,8 +161,6 @@ async function getDepartmentsReport(event, filters) {
      ORDER BY CASE t.task_type
        WHEN 'qa_rnd_review'::task_type_enum THEN 1
        WHEN 'executor_consolidation'::task_type_enum THEN 3
-       WHEN 'accounting_review'::task_type_enum THEN 4
-       WHEN 'director_review'::task_type_enum THEN 5
        ELSE 99
      END`,
     taskParams

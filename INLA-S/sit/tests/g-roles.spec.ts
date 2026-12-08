@@ -130,10 +130,8 @@ test.describe("G. Quyền theo role trên nháp", () => {
       ["PUT", "/rnd", { lineItems: [{ lineNumber: 1, includesRndDetail: false }] }],
       ["POST", "/tasks/qa_rnd_review/start", {}],
     ],
-    director: [
-      ["POST", "/director/decision", { lines: [{ lineNumber: 1, decision: "approved" }] }],
-      ["POST", "/tasks/director_review/start", {}],
-    ],
+    // DIRECTOR chỉ đọc báo giá (`055`): không còn API ghi riêng.
+    director: [],
     executor: [
       // EXECUTOR chỉ còn một route ghi (PUT /executor/consolidation, mọi dòng; route intake đã bỏ ở 054).
       ["PUT", "/executor/consolidation", { lineItems: [{ lineNumber: 1, includesExecutorDetail: false }] }],
@@ -141,8 +139,8 @@ test.describe("G. Quyền theo role trên nháp", () => {
     ],
   };
 
-  test("G-own @role QA, R&D, DIRECTOR, EXECUTOR: API nghiệp vụ của chính role trên nháp → 4xx (nháp chưa gửi, không hiện)", async ({ browser }) => {
-    for (const role of ["qa", "rnd", "director", "executor"] as const) {
+  test("G-own @role QA, R&D, EXECUTOR: API nghiệp vụ của chính role trên nháp → 4xx (nháp chưa gửi, không hiện)", async ({ browser }) => {
+    for (const role of ["qa", "rnd", "executor"] as const) {
       const page = await rolePage(browser, role);
       for (const [method, suffix, payload] of ownMutations[role]) {
         const res = await apiCall(page, method, `/quotations/${code}${suffix}`, payload);

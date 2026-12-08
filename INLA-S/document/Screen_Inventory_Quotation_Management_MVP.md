@@ -153,15 +153,15 @@ DASH-05
 Dashboard Kế toán
 Page
 Kế toán
-Task Kế toán và SLA.
-Mở task Kế toán.
+«Tổng quan công việc»; task inbox rỗng (Kế toán chỉ đọc, không có task).
+-
 MUST
 DASH-06
 Dashboard Giám đốc
 Page
 Giám đốc
-Báo giá chờ phê duyệt, SLA và KPI toàn bộ.
-Mở báo giá chờ quyết định.
+«Tổng quan công việc»; task inbox rỗng (Giám đốc chỉ đọc, không có task).
+-
 MUST
 DASH-07
 Dashboard Admin
@@ -238,19 +238,19 @@ Theo scope
 EXECUTOR nhập/Complete.
 MUST
 QUO-09
-Chi tiết - Kế toán
-Tab/Section
-Theo scope
-VAT, điều chỉnh, giá trị cuối cùng, file.
-Kế toán nhập/Complete.
-MUST
+Không còn màn Kế toán
+-
+-
+Bước Kế toán đã bỏ (2026-12-01).
+-
+-
 QUO-10
-Chi tiết - Phê duyệt
-Tab/Section
-Theo scope
-Decision, approval note hoặc reject reason.
-Giám đốc Approve/Reject.
-MUST
+Không còn màn Phê duyệt
+-
+-
+Bước Giám đốc đã bỏ (2026-12-08); `/quotations/:code/approval` không còn.
+-
+-
 QUO-11
 Chi tiết - Tệp đính kèm
 Tab/Section
@@ -338,19 +338,19 @@ Nhập đơn giá và dữ liệu tổng hợp.
 Start; Upload; Complete.
 MUST
 TASK-05
-Task Kế toán
-Panel/Page
-Kế toán
-Nhập tài chính và giá trị cuối cùng.
-Start; Complete.
-MUST
+Không còn task Kế toán
+-
+-
+Bước Kế toán đã bỏ.
+-
+-
 TASK-06
-Task Giám đốc
-Panel/Page
-Giám đốc
-Xem toàn bộ và quyết định.
-Phê duyệt; Từ chối.
-MUST
+Không còn task Giám đốc
+-
+-
+Bước Giám đốc đã bỏ.
+-
+-
 TASK-07
 Danh sách công việc ưu tiên SLA
 Page/Widget
@@ -604,19 +604,19 @@ Cảnh báo section bị khóa.
 Hoàn thành/Quay lại.
 MUST
 SHR-04
-Phê duyệt báo giá
-Modal
-Giám đốc
-Ghi chú tùy chọn và xác nhận.
-Phê duyệt/Hủy.
-MUST
+Không còn modal Phê duyệt báo giá
+-
+-
+Bước Giám đốc đã bỏ; mock `/shared/approve` đã xóa.
+-
+-
 SHR-05
-Từ chối báo giá
-Modal
-Giám đốc
-Nhập lý do bắt buộc.
-Từ chối/Hủy.
-MUST
+Không còn modal Từ chối báo giá
+-
+-
+Bước Giám đốc đã bỏ; mock `/shared/reject` đã xóa.
+-
+-
 SHR-06
 Cập nhật Outcome
 Modal
@@ -714,7 +714,7 @@ Báo giá
 Theo scope; create/resubmit Sales
 Công việc
 /tasks hoặc widget/list từ dashboard
-EXECUTOR, QA, R&D, Kế toán, Giám đốc
+EXECUTOR, QA, R&D
 Khách hàng
 /customers; /customers/new; /customers/{id}; /customers/{id}/edit
 Theo Customer scope
@@ -776,8 +776,8 @@ Outcome only
 Intake/Consolidation
 QA
 R&D
-Accounting
-Decision
+-
+-
 -
 Customer
 Scope relation
@@ -870,7 +870,7 @@ Tạo Customer/Contact cho quotation.
 QUO-01 đến QUO-05, SHR-01/02/10.
 Tạo Draft và Submit.
 4. Workflow Tasks
-TASK-01 đến TASK-06, QUO-06 đến QUO-10.
+TASK-01 đến TASK-04, QUO-06 đến QUO-08.
 Chạy workflow end-to-end.
 5. SLA/Dashboard
 DASH role variants, TASK-07, alert variants.
@@ -888,7 +888,7 @@ Hoàn thiện MVP quản trị/demo.
 17. Acceptance Criteria của Screen Inventory
 Mọi feature MUST trong MVP Feature List có ít nhất một màn hình hoặc action UI tương ứng.
 Mọi role có landing experience và đường dẫn tới công việc chính.
-Quotation detail thể hiện đủ dữ liệu Sales, QA, R&D, EXECUTOR, Kế toán, Giám đốc, attachment và history.
+Quotation detail thể hiện đủ dữ liệu Sales, QA, R&D, EXECUTOR, attachment và history.
 Sales có đủ UI cho New, Draft, Submit, Cancel, Clone, Outcome và Re-submit.
 Customer có đủ list/create/edit/detail/contact/relation/quotation access.
 SLA có đủ normal, warning, overdue và history representation.
@@ -905,7 +905,7 @@ SCR-O02
 Task processing là panel trong quotation detail hay route riêng.
 Navigation/Figma.
 SCR-O03
-Director có Start action hay chỉ Approve/Reject.
+Director có Start action hay chỉ Approve/Reject. **Đã đóng (2026-12-08): bỏ bước Giám đốc.**
 TASK-06 variant.
 SCR-O04
 EXECUTOR Intake có note/file tùy chọn hay không hiển thị.

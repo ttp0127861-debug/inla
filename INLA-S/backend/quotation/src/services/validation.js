@@ -3,17 +3,12 @@ const WORKFLOW_STATUSES = [
   "cancelled",
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
   "approved",
   "rejected",
 ];
 const BUSINESS_OUTCOMES = ["not_updated", "sent_to_customer", "won", "lost"];
 const CYCLE_TYPES = ["new", "re_submit"];
-const TASK_TYPES = [
-  "qa_rnd_review",
-  "executor_consolidation",
-  "director_review",
-];
+const TASK_TYPES = ["qa_rnd_review", "executor_consolidation"];
 const ATTACHMENT_SECTIONS = [
   "sales",
   "qa",
@@ -26,7 +21,6 @@ const {
   MOISTURE_RESISTANCE_NONE,
   LAMINATION_KIND_NONE,
 } = require("./bm02LineLiterals");
-const DIRECTOR_DECISIONS = ["approved", "rejected"];
 const SLA_ALERT_STATES = ["normal", "warning", "overdue"];
 
 const UUID_RE =
@@ -414,26 +408,6 @@ function parseBusinessOutcome(body) {
   return { businessOutcome };
 }
 
-function parseDirectorLineDecision(item, index) {
-  if (!item || typeof item !== "object" || Array.isArray(item)) {
-    throw invalid(`lines[${index}]`);
-  }
-  const lineNumber = cleanInt(item.lineNumber, 1);
-  const decision = cleanEnum(item.decision, DIRECTOR_DECISIONS);
-  const approvalNote = cleanOptionalText(item.approvalNote, 2000);
-  const rejectionReason = cleanOptionalText(item.rejectionReason, 2000);
-  if (!lineNumber) throw invalid(`lines[${index}].lineNumber`);
-  if (!decision) throw invalid(`lines[${index}].decision`);
-  if (decision === "rejected" && !rejectionReason) throw invalid(`lines[${index}].rejectionReason`);
-  return { lineNumber, decision, approvalNote, rejectionReason };
-}
-
-function parseDirectorDecision(body) {
-  if (!Array.isArray(body.lines) || body.lines.length === 0) throw invalid("lines");
-  const lines = body.lines.map((item, index) => parseDirectorLineDecision(item, index));
-  return { lines };
-}
-
 function parseAttachmentUploadFields(body) {
   const fileName = cleanText(body.fileName, 255);
   const mimeType = cleanText(body.mimeType, 100);
@@ -502,7 +476,6 @@ module.exports = {
   parseResubmitSubmit,
   parseClone,
   parseBusinessOutcome,
-  parseDirectorDecision,
   parseAttachmentUploadFields,
   parseConfirmAttachment,
   parseQaPayload,

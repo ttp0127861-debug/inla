@@ -30,7 +30,7 @@ async function loadCycle(cycleId) {
   return result.rows[0] || null;
 }
 
-/** Line qa/rnd/director are per quotation (032); created with line insert — no-op CTE for SQL glue. */
+/** Line qa/rnd/execution are per quotation (032); created with line insert — no-op CTE for SQL glue. */
 function lineChildInsertCtes() {
   return `ins_line_children AS (SELECT 1 AS noop)`;
 }

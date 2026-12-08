@@ -72,7 +72,7 @@ test("rnd: role khác R&D confirm → 403", async () => {
 
 test("rnd: R&D confirm ngoài qa_rnd_review → 409", async () => {
   liveCount = 0;
-  for (const status of ["executor_consolidation", "director_review"]) {
+  for (const status of ["executor_consolidation"]) {
     const r = await confirmUpload(rndEvent("R&D"), rndRow(status), rndBody);
     assert.equal(r.statusCode, 409, status);
   }

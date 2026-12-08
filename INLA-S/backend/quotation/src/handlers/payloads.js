@@ -3,10 +3,7 @@ const { readBody, pathParam } = require("../lib/request");
 const { requireWorkflowMutation, requireRole } = require("../middleware/auth");
 const { loadQuotationForRead } = require("../services/access");
 const payloadService = require("../services/payloads");
-const {
-  parseQuotationCodeParam,
-  parseDirectorDecision,
-} = require("../services/validation");
+const { parseQuotationCodeParam } = require("../services/validation");
 
 async function putQa(event) {
   const denied = requireRole(event, "QA");
@@ -41,24 +38,8 @@ async function putExecutorConsolidation(event) {
   return json(200, result);
 }
 
-async function postDirectorDecision(event) {
-  const denied = requireRole(event, "DIRECTOR");
-  if (denied) return denied;
-  const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const loaded = await loadQuotationForRead(event, code);
-  if (loaded.response) return loaded.response;
-  const result = await payloadService.directorDecision(
-    event,
-    loaded.row,
-    parseDirectorDecision(readBody(event))
-  );
-  if (result.statusCode) return result;
-  return json(200, result);
-}
-
 module.exports = {
   putQa,
   putRnd,
   putExecutorConsolidation,
-  postDirectorDecision,
 };

@@ -72,7 +72,7 @@ describe("canAccessPath", () => {
     const view = ["/quotations/:code/*"];
     expect(canAccessPath(view, "/quotations/QUO-261201-963-01")).toBe(true);
     expect(canAccessPath(view, "/quotations/QUO-261201-963-01/files")).toBe(true);
-    for (const tab of ["qa", "consolidation", "approval", "history"]) {
+    for (const tab of ["qa", "consolidation", "history"]) {
       expect(canAccessPath(view, `/quotations/QUO-261201-963-01/${tab}`)).toBe(true);
     }
     expect(canAccessPath(view, "/quotations/QUO-261201-963-01/edit")).toBe(false);
@@ -130,14 +130,15 @@ describe("quotation tabs and removed routes", () => {
   const groups = ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "QA", "R&D", "ACCOUNTING"];
 
   it.each(groups)("lets %s open every tab", (group) => {
-    for (const tab of ["", "/qa", "/consolidation", "/approval", "/files", "/history"]) {
+    for (const tab of ["", "/qa", "/consolidation", "/files", "/history"]) {
       expect(opens([group], `/quotations/QUO-261201-963-01${tab}`)).toBe(true);
     }
   });
 
-  it.each(groups)("keeps %s out of the removed accounting and send routes", (group) => {
+  it.each(groups)("keeps %s out of the removed accounting, send and approval routes", (group) => {
     expect(opens([group], "/quotations/QUO-261201-963-01/accounting")).toBe(false);
     expect(opens([group], "/quotations/QUO-261201-963-01/send")).toBe(false);
+    expect(opens([group], "/quotations/QUO-261201-963-01/approval")).toBe(false);
   });
 });
 
@@ -147,7 +148,6 @@ describe("canEditForm", () => {
     qa: "QA",
     rnd: "R&D",
     consolidation: "EXECUTOR",
-    approval: "DIRECTOR",
   };
   const groups = ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "QA", "R&D", "ACCOUNTING"];
 
@@ -196,7 +196,7 @@ describe("route access by group", () => {
     [["SALES"], "/quotations/QUO-261201-963-01/qa", true],
     [["SALES"], "/quotations/QUO-261201-963-01/rnd", true],
     [["SALES"], "/quotations/QUO-261201-963-01/consolidation", true],
-    [["SALES"], "/quotations/QUO-261201-963-01/approval", true],
+    [["SALES"], "/quotations/QUO-261201-963-01/approval", false],
     [["SALES"], "/quotations/QUO-261201-963-01/revisions/3", true],
     [["SALES"], "/customers", true],
     [["SALES"], "/customers/new", true],
@@ -216,7 +216,7 @@ describe("route access by group", () => {
     [["QA"], "/quotations/QUO-261201-963-01/qa", true],
     [["QA"], "/quotations/QUO-261201-963-01/rnd", true],
     [["QA"], "/quotations/QUO-261201-963-01/consolidation", true],
-    [["QA"], "/quotations/QUO-261201-963-01/approval", true],
+    [["QA"], "/quotations/QUO-261201-963-01/approval", false],
     [["QA"], "/quotations/QUO-261201-963-01/not-a-tab", true],
     [["QA"], "/quotations/clone", false],
     [["QA"], "/quotations/resubmit", false],
@@ -239,7 +239,7 @@ describe("route access by group", () => {
     [["R&D"], "/quotations/QUO-261201-963-01/rnd", true],
     [["R&D"], "/quotations/QUO-261201-963-01/edit", false],
     [["R&D"], "/quotations/QUO-261201-963-01/consolidation", true],
-    [["R&D"], "/quotations/QUO-261201-963-01/approval", true],
+    [["R&D"], "/quotations/QUO-261201-963-01/approval", false],
     [["R&D"], "/quotations", true],
     [["R&D"], "/quotations/new", false],
     [["R&D"], "/tasks", true],
@@ -262,7 +262,7 @@ describe("route access by group", () => {
     [["ADMIN"], "/quotations/QUO-261201-963-01/qa", true],
     [["ADMIN"], "/quotations/QUO-261201-963-01/rnd", true],
     [["ADMIN"], "/quotations/QUO-261201-963-01/consolidation", true],
-    [["ADMIN"], "/quotations/QUO-261201-963-01/approval", true],
+    [["ADMIN"], "/quotations/QUO-261201-963-01/approval", false],
     [["ADMIN"], "/quotations/QUO-261201-963-01/edit", false],
     [["ADMIN"], "/admin/users/alice/edit", true],
     [["ADMIN"], "/admin/sla/history", true],
@@ -281,7 +281,7 @@ describe("route access by group", () => {
     [["DIRECTOR"], "/quotations/QUO-261201-963-01/revisions/3", true],
     [["DIRECTOR"], "/quotations/QUO-261201-963-01/sla", true],
     [["DIRECTOR"], "/quotations/QUO-261201-963-01/snapshot", true],
-    [["DIRECTOR"], "/quotations/QUO-261201-963-01/approval", true],
+    [["DIRECTOR"], "/quotations/QUO-261201-963-01/approval", false],
     [["DIRECTOR"], "/quotations/QUO-261201-963-01/qa", true],
     [["DIRECTOR"], "/quotations/QUO-261201-963-01/rnd", true],
     [["DIRECTOR"], "/quotations/QUO-261201-963-01/consolidation", true],
@@ -298,7 +298,7 @@ describe("route access by group", () => {
     [["EXECUTOR"], "/quotations/QUO-261201-963-01/edit", false],
     [["EXECUTOR"], "/quotations/QUO-261201-963-01/qa", true],
     [["EXECUTOR"], "/quotations/QUO-261201-963-01/rnd", true],
-    [["EXECUTOR"], "/quotations/QUO-261201-963-01/approval", true],
+    [["EXECUTOR"], "/quotations/QUO-261201-963-01/approval", false],
     [["EXECUTOR"], "/quotations/new", false],
     [["EXECUTOR"], "/tasks", true],
     [["EXECUTOR"], "/reports/resubmit", true],
@@ -309,7 +309,7 @@ describe("route access by group", () => {
     [["ACCOUNTING"], "/quotations", true],
     [["ACCOUNTING"], "/quotations/QUO-261201-963-01", true],
     [["ACCOUNTING"], "/quotations/QUO-261201-963-01/snapshot", true],
-    [["ACCOUNTING"], "/quotations/QUO-261201-963-01/approval", true],
+    [["ACCOUNTING"], "/quotations/QUO-261201-963-01/approval", false],
     [["ACCOUNTING"], "/quotations/QUO-261201-963-01/edit", false],
     [["ACCOUNTING"], "/quotations/QUO-261201-963-01/consolidation", true],
     [["ACCOUNTING"], "/quotations/QUO-261201-963-01/qa", true],
@@ -321,7 +321,7 @@ describe("route access by group", () => {
 
     [["SALES", "ADMIN"], "/quotations/new", true],
     [["SALES", "ADMIN"], "/quotations/QUO-261201-963-01/edit", true],
-    [["SALES", "ADMIN"], "/quotations/QUO-261201-963-01/approval", true],
+    [["SALES", "ADMIN"], "/quotations/QUO-261201-963-01/approval", false],
     [["SALES", "ADMIN"], "/quotations/QUO-261201-963-01/qa", true],
     [["QA", "SALES"], "/quotations/QUO-261201-963-01/qa", true],
     [["QA", "SALES"], "/quotations/QUO-261201-963-01/rnd", true],
@@ -338,14 +338,14 @@ describe("route access by group", () => {
     [["QA"], "/quotations/QUO-261201-963-01/files", true],
     [["QA"], "/quotations/QUO-261201-963-01/history", true],
     [["QA"], "/quotations/QUO-261201-963-01/sla", true],
-    [["QA"], "/quotations/QUO-261201-963-01/approval", true],
+    [["QA"], "/quotations/QUO-261201-963-01/approval", false],
     [["QA"], "/quotations/QUO-261201-963-01/revisions", true],
     [["ADMIN"], "/quotations/resubmit", false],
     [["ADMIN"], "/quotations/similar-customer", false],
     [["SALES"], "/quotations/QUO-261201-963-01/files", true],
     [["SALES"], "/quotations/QUO-261201-963-01/history", true],
     [["SALES"], "/quotations/QUO-261201-963-01/sla", true],
-    [["SALES"], "/quotations/QUO-261201-963-01/approval", true],
+    [["SALES"], "/quotations/QUO-261201-963-01/approval", false],
     [["SALES"], "/quotations/QUO-261201-963-01/revisions", true],
 
     [["SALES"], "/customers/KH01/edit", true],
@@ -387,8 +387,6 @@ describe("route access by group", () => {
     [["SALES"], "/shared/preview", true],
     [["SALES"], "/shared/conflict", true],
     [["SALES"], "/shared/cancel", true],
-    [["SALES"], "/shared/approve", true],
-    [["SALES"], "/shared/reject", true],
     [["SALES"], "/shared/complete", true],
     [["SALES"], "/shared/outcome", true],
     [["SALES"], "/shared/resubmit-reason", true],
@@ -402,8 +400,6 @@ describe("route access by group", () => {
     [[], "/shared/preview", false],
     [[], "/shared/conflict", false],
     [[], "/shared/cancel", false],
-    [[], "/shared/approve", false],
-    [[], "/shared/reject", false],
     [[], "/shared/complete", false],
     [[], "/shared/outcome", false],
     [[], "/shared/resubmit-reason", false],

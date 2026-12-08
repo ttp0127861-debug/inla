@@ -48,12 +48,12 @@ export interface paths {
          *     QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, and ADMIN — every quotation except `draft` (no owner filter).
          *
          *     **Sort** (then `createdAt` descending, then `code` ascending):
-         *     - SALES: `draft`, `approved`, `rejected`, `director_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-         *     - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `director_review`, `approved`, `rejected`, `cancelled`
-         *     - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
-         *     - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
-         *     - DIRECTOR: `director_review`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-         *     - ADMIN: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
+         *     - SALES: `draft`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+         *     - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `cancelled`
+         *     - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
+         *     - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
+         *     - DIRECTOR: `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+         *     - ADMIN: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
          */
         get: operations["listQuotations"];
         put?: never;
@@ -401,9 +401,7 @@ export interface paths {
         put?: never;
         /**
          * Complete workflow task (matching role)
-         * @description **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
-         *
-         *     **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). It checks, in order:
+         * @description **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). It checks, in order:
          *
          *     - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
          *       entry (`lineNumber` = `line_number`) that passes the same rules as a QA save (`QaLineItemData`: Bục, Nén,
@@ -426,7 +424,7 @@ export interface paths {
          *     - No file minimum.
          *
          *     On success the cycle ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
-         *     every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No `director_review` task is created.
+         *     every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No further task (no director step, `055`).
          */
         post: operations["completeTask"];
         delete?: never;
@@ -537,30 +535,6 @@ export interface paths {
          */
         put: operations["updateExecutorConsolidation"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quotations/{code}/director/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Per-line approve or reject (DIRECTOR only)
-         * @description **DIRECTOR** only, while `workflow_status = director_review`. One decision per current-cycle line.
-         *     Any line `rejected` → quotation `rejected`; all lines `approved` → quotation `approved`.
-         *     `rejectionReason` required on each rejected line.
-         */
-        post: operations["directorDecision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -888,7 +862,7 @@ export interface components {
         /** @enum {string} */
         SlaAlertState: "normal" | "warning" | "overdue";
         /** @enum {string} */
-        WorkflowStatus: "draft" | "cancelled" | "qa_rnd_review" | "executor_consolidation" | "director_review" | "approved" | "rejected";
+        WorkflowStatus: "draft" | "cancelled" | "qa_rnd_review" | "executor_consolidation" | "approved" | "rejected";
         /** @enum {string} */
         BusinessOutcome: "not_updated" | "sent_to_customer" | "won" | "lost";
         Quotation: {
@@ -1074,8 +1048,6 @@ export interface components {
             qaData?: components["schemas"]["QaLineItemData"] | null;
             rndData?: components["schemas"]["RndLineItemData"] | null;
             executionData?: components["schemas"]["LineItemExecutionData"] | null;
-            /** @description Director per-line — follow-up PR. */
-            approvalData?: Record<string, never> | null;
         };
         /**
          * @deprecated
@@ -1444,7 +1416,6 @@ export interface components {
             lineItems?: components["schemas"]["QuotationLineItem"][];
             executorIntake?: Record<string, never>;
             executorConsolidation?: components["schemas"]["ExecutorConsolidationData"];
-            directorData?: components["schemas"]["DirectorData"];
             /**
              * @description Snapshot khách + liên hệ chụp lúc Sales submit: `quotation_customer_snapshot` (`customer_snapshot_id`)
              *     join `quotation_contact_snapshot` (`contact_snapshot_id`). Null khi còn nháp (chưa có snapshot).
@@ -1533,7 +1504,7 @@ export interface components {
             /** Format: uuid */
             cycleId?: string;
             /** @enum {string} */
-            taskType?: "qa_rnd_review" | "executor_consolidation" | "director_review";
+            taskType?: "qa_rnd_review" | "executor_consolidation";
             /** @enum {string} */
             taskStatus?: "pending" | "in_progress" | "completed";
             /** Format: date-time */
@@ -1825,30 +1796,6 @@ export interface components {
             /** @description Digits only, at most 4. */
             anilox?: string | null;
         };
-        DirectorLineDecision: {
-            lineNumber: number;
-            /** @enum {string} */
-            decision: "approved" | "rejected";
-            approvalNote?: string | null;
-            /** @description Required when `decision` is `rejected`. */
-            rejectionReason?: string | null;
-        };
-        DirectorDecisionRequest: {
-            lines: components["schemas"]["DirectorLineDecision"][];
-        };
-        DirectorLineData: {
-            lineNumber: number;
-            /** @enum {string|null} */
-            directorDecision?: "approved" | "rejected" | null;
-            approvalNote?: string | null;
-            rejectionReason?: string | null;
-            /** Format: date-time */
-            decisionAt?: string | null;
-        };
-        DirectorData: {
-            /** @description One row per line (`quotation_line_director`); decisions null until director submits. */
-            directorLineData: components["schemas"]["DirectorLineData"][];
-        };
         /**
          * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. `qa` stays in the enum for old rows only:
          *     confirm and presign for `qa` return 403 for every role (QUO-06).
@@ -2068,7 +2015,7 @@ export interface components {
     };
     parameters: {
         QuotationCode: string;
-        TaskType: "qa_rnd_review" | "executor_consolidation" | "director_review";
+        TaskType: "qa_rnd_review" | "executor_consolidation";
         Query: string;
         /** @description Partial match on `quotation_code` or customer `name` (living / `quotation_customer_snapshot`). */
         ListQuotationQuery: string;
@@ -2084,7 +2031,7 @@ export interface components {
         /** @description ISO date (YYYY-MM-DD). Default = today (UTC). */
         ReportToDate: string;
         /** @description Filter by workflow task type (department). Used on operations and departments reports. */
-        ReportDepartment: "qa_rnd_review" | "executor_consolidation" | "director_review";
+        ReportDepartment: "qa_rnd_review" | "executor_consolidation";
     };
     requestBodies: never;
     headers: never;
@@ -2681,37 +2628,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExecutorSaveResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    directorDecision: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                code: components["parameters"]["QuotationCode"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DirectorDecisionRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QuotationDetailResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

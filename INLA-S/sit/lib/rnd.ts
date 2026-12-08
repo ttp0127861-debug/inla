@@ -359,7 +359,7 @@ export type Status = (typeof STATUSES)[number];
 
 /**
  * Báo giá 1 dòng (3 lớp) ở trạng thái `status`: nháp tạo bằng Sales; còn lại gửi, QA lưu hợp lệ, rồi đi tiếp luồng
- * thật (R&D Hoàn thành, EXECUTOR Hoàn thành, hoặc ADMIN cancel). `director_review` không còn tới được từ luồng mới (`054`). Mã vào `tracked` để dọn.
+ * thật (R&D Hoàn thành, EXECUTOR Hoàn thành, hoặc ADMIN cancel). Không còn `director_review` (`055`). Mã vào `tracked` để dọn.
  */
 export async function quotationAt(
   browser: Browser,

@@ -101,7 +101,6 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
                 { value: "all", label: "Tất cả trạng thái" },
                 { value: "new", label: "Mới tạo" },
                 { value: "processing", label: "Đang xử lý" },
-                { value: "approval", label: "Chờ phê duyệt" },
               ]}
             />
             {showDepartment ? (
@@ -198,7 +197,7 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
               options={[
                 { value: "all", label: "Tất cả công đoạn" },
                 { value: "qa_rnd", label: "QA / R&D" },
-                { value: "approval", label: "Phê duyệt" },
+                { value: "consolidation", label: "Tổng hợp" },
               ]}
             />
           </>

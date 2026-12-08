@@ -76,11 +76,11 @@ R&D
 Task chung QA_RND_REVIEW đang xử lý; warning/overdue.
 Mở task chung; nhập chi phí/ngày; upload; Complete task chung.
 Kế toán
-Task Kế toán; warning/overdue.
-Mở task; nhập tài chính; Complete.
+«Tổng quan công việc»; không có task.
+Xem báo giá và báo cáo (chỉ đọc).
 Giám đốc
-Báo giá chờ quyết định; warning/overdue; KPI toàn bộ.
-Mở báo giá; Approve/Reject.
+«Tổng quan công việc»; không có task.
+Xem báo giá và báo cáo (chỉ đọc).
 Admin
 Tổng quan hệ thống read-only; account; SLA config.
 Quản lý người dùng; sửa SLA; xem dữ liệu.
@@ -312,7 +312,7 @@ Quay lại form.
 Task panel
 Bắt đầu xử lý tùy chọn hoặc chọn Hoàn thành.
 Validate đơn giá + attachment; confirmation.
-ACCOUNTING_REVIEW.
+APPROVED / REJECTED.
 
 7. UI Workflow - QA
 Bước
@@ -398,69 +398,11 @@ Xem read-only.
 Báo giá sang EXECUTOR_CONSOLIDATION; tạo task tổng hợp.
 Kết thúc QA/R&D.
 
-9. UI Workflow - Kế toán
-Bước
-Màn hình/Điểm vào
-Thao tác người dùng
-Phản hồi hệ thống
-Điểm kết thúc/tiếp theo
-1
-Dashboard
-Mở task Kế toán theo SLA.
-Danh sách ưu tiên đúng data scope.
-Chi tiết Kế toán.
-2
-Chi tiết báo giá
-Xem Sales, QA, R&D, EXECUTOR và attachment read-only.
-Hiển thị đơn giá và chi phí tham khảo nhưng không tự tính.
-Form Kế toán.
-3
-Task panel
-Tùy chọn “Bắt đầu xử lý”.
-Task IN_PROGRESS; SLA không đổi.
-Nhập dữ liệu.
-4
-Form Kế toán
-Nhập điều kiện thanh toán, VAT mặc định 10%, điều chỉnh, giá trị cuối cùng bắt buộc và ghi chú.
-Không áp công thức tự động; validate giá trị cuối cùng.
-Attachment tùy chọn.
-5
-Task panel
-Chọn “Hoàn thành”.
-Validate giá trị cuối cùng; confirmation.
-DIRECTOR_REVIEW.
+9. UI Workflow - Kế toán (đã bỏ)
+Kế toán chỉ đọc báo giá: xem mọi tab, không có task, không sửa form, không upload/xóa tệp.
 
-10. UI Workflow - Giám đốc
-Bước
-Màn hình/Điểm vào
-Thao tác người dùng
-Phản hồi hệ thống
-Điểm kết thúc/tiếp theo
-1
-Dashboard
-Mở báo giá chờ phê duyệt theo SLA.
-Overdue/warning được ưu tiên.
-Màn hình quyết định.
-2
-Chi tiết
-Xem toàn bộ dữ liệu, attachment và lịch sử read-only.
-Không field giá nào editable.
-Approve/Reject.
-3A
-Action Phê duyệt
-Nhập ghi chú tùy chọn và chọn Phê duyệt.
-Confirmation; backend validate active task.
-APPROVED + outcome NOT_UPDATED.
-3B
-Action Từ chối
-Chọn Từ chối, nhập lý do bắt buộc.
-Validate lý do; confirmation.
-REJECTED.
-4
-Sau quyết định
-Xem read-only.
-Kết thúc SLA và workflow cycle; Sales thấy action outcome/re-submit phù hợp.
-Kết thúc.
+10. UI Workflow - Giám đốc (đã bỏ)
+Giám đốc chỉ đọc báo giá như Kế toán; không có task, không Phê duyệt/Từ chối. Xem spec-deltas/2026-12-08-remove-director-accounting.md.
 
 11. UI Workflow - Admin
 11.1 Quản lý người dùng
@@ -492,7 +434,7 @@ Không tạo trùng.
 5
 Xem quotation
 Mở dữ liệu toàn bộ ở read-only.
-Không hiển thị Complete/Approve/Reject/Outcome.
+Không hiển thị Complete/Outcome.
 Chi tiết read-only.
 
 11.2 Cấu hình SLA
@@ -567,12 +509,6 @@ R&D sửa task active; còn lại RO.
 Tổng hợp
 Đơn giá, chi phí R&D RO, thời gian sản xuất, giao hàng, file, similar quotes.
 EXECUTOR sửa task active.
-Kế toán
-Thanh toán, VAT, điều chỉnh, giá trị cuối cùng, file.
-Kế toán sửa task active.
-Phê duyệt
-Decision, approval note/reject reason.
-Giám đốc tại task active.
 Attachment
 Nhóm file theo role/task/cycle.
 Upload/xóa chỉ phần active của role.
@@ -580,7 +516,7 @@ Lịch sử
 Timeline, cycle, task, SLA, revision, outcome.
 RO.
 Action Bar
-Start, Complete, Approve, Reject, Outcome, Re-submit, Clone, Cancel.
+Start, Complete, Outcome, Re-submit, Clone, Cancel.
 Tính động theo quyền/state.
 
 14. Action Visibility Matrix
@@ -604,16 +540,10 @@ Quotation trong data scope.
 Sales Owner
 Bắt đầu xử lý
 Task active PENDING.
-EXECUTOR/QA/R&D/Kế toán; Director nếu chốt UI
+EXECUTOR/QA/R&D
 Hoàn thành
 Task active PENDING/IN_PROGRESS.
-EXECUTOR/QA/R&D/Kế toán
-Phê duyệt
-DIRECTOR_REVIEW task active.
-Giám đốc
-Từ chối
-DIRECTOR_REVIEW task active.
-Giám đốc
+EXECUTOR/QA/R&D
 Đã gửi khách hàng
 APPROVED + NOT_UPDATED.
 Sales Owner
@@ -667,12 +597,6 @@ Không.
 Hoàn thành Task
 Dữ liệu của phòng ban sẽ bị khóa sau khi hoàn thành.
 Không.
-Phê duyệt
-Xác nhận phê duyệt báo giá.
-Ghi chú tùy chọn.
-Từ chối
-Xác nhận từ chối; Sales có thể re-submit.
-Lý do bắt buộc.
 Cập nhật Won/Lost
 Xác nhận kết quả kinh doanh.
 Không; lý do Lost chưa được yêu cầu.
@@ -696,9 +620,7 @@ Sales tạo Draft, nhập dữ liệu carton, upload file tùy chọn và Submit
 Đăng nhập QA, nhập dữ liệu, upload file và Complete.
 Đăng nhập R&D, nhập chi phí/ngày, upload file và Complete.
 Đăng nhập EXECUTOR, xem hai nhóm báo giá tương tự, nhập đơn giá, upload file và Complete.
-Đăng nhập Kế toán, nhập VAT/giá trị cuối cùng và Complete.
-Đăng nhập Giám đốc, Approve hoặc Reject.
-Nếu Approve, Sales cập nhật trực tiếp Won hoặc Sent rồi Won/Lost.
+Nếu APPROVED, Sales cập nhật trực tiếp Won hoặc Sent rồi Won/Lost.
 Nếu Reject/Lost, Sales nhập lý do và Re-submit; workflow chạy lại với SLA Re-submit.
 Trong quá trình demo, cho thấy alert cam/đỏ và data scope giữa hai Sales.
 Mở History để xem cycle, task, SLA, outcome và revision.
@@ -728,11 +650,11 @@ UI-T07
 EXECUTOR tổng hợp
 Chi phí R&D read-only; similar carousel đúng empty/result state.
 UI-T08
-Kế toán
-Không hiển thị công thức tự tính; final value bắt buộc.
+Kế toán / Giám đốc mở báo giá
+Xem mọi tab chỉ đọc; không có task, không upload/xóa tệp.
 UI-T09
-Giám đốc Reject
-Dialog bắt buộc lý do.
+Đã bỏ (không còn bước Giám đốc)
+-
 UI-T10
 Sales APPROVED
 Hiển thị Sent/Won/Lost; cho đi tắt Won/Lost.
@@ -763,7 +685,7 @@ UI-O01
 Menu cuối cùng và tên nhóm menu chính xác.
 Navigation/Figma.
 UI-O02
-Director có nút Bắt đầu xử lý hay chỉ Approve/Reject.
+Director có nút Bắt đầu xử lý hay chỉ Approve/Reject. **Đã đóng (2026-12-08): bỏ bước Giám đốc.**
 Task panel; SLA không đổi.
 UI-O03
 Bước tiếp nhận đã bỏ. Không còn form EXI.
@@ -792,7 +714,7 @@ Ngoài ưu tiên desktop-first.
 20. Acceptance Criteria
 Mỗi role đăng nhập nhìn thấy Dashboard và action đúng data scope.
 Sales hoàn thành được các luồng Customer, quotation New, clone, outcome và re-submit.
-EXECUTOR, QA, R&D, Kế toán và Giám đốc hoàn thành đúng phần việc mà không sửa dữ liệu role khác.
+EXECUTOR, QA và R&D hoàn thành đúng phần việc mà không sửa dữ liệu role khác.
 Task hỗ trợ Start tùy chọn và Complete trực tiếp.
 Validation attachment, field, role và state hiển thị rõ trên UI và được backend enforce.
 SLA cam/đỏ hiển thị đúng, không dùng màu đơn độc và không hiển thị count 0.

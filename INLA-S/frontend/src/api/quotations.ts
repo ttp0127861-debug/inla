@@ -17,8 +17,6 @@ export type WorkflowStatus =
   | "cancelled"
   | "qa_rnd_review"
   | "executor_consolidation"
-  | "accounting_review"
-  | "director_review"
   | "approved"
   | "rejected";
 
@@ -26,11 +24,7 @@ export type BusinessOutcome = "not_updated" | "sent_to_customer" | "won" | "lost
 export type CycleType = "new" | "re_submit";
 export type DimensionType = "inner" | "outer";
 
-export type TaskType =
-  | "qa_rnd_review"
-  | "executor_consolidation"
-  | "accounting_review"
-  | "director_review";
+export type TaskType = "qa_rnd_review" | "executor_consolidation";
 
 export type TaskStatus = "pending" | "in_progress" | "completed" | "skipped";
 
@@ -326,7 +320,6 @@ export type QuotationLineItem = {
   qaData?: Record<string, unknown> | null;
   rndData?: Record<string, unknown> | null;
   executionData?: LineItemExecutionData | null;
-  approvalData?: Record<string, unknown> | null;
 };
 
 /**
@@ -548,13 +541,6 @@ export type ExecutorSaveResponse = {
   lineItems: ExecutorLineDataRow[];
 };
 
-export type DirectorData = {
-  directorDecision?: string | null;
-  approvalNote?: string | null;
-  rejectionReason?: string | null;
-  decisionAt?: string | null;
-};
-
 export type QuotationTask = {
   id: string;
   quotationId: string;
@@ -591,7 +577,6 @@ export type QuotationDetailResponse = {
   rndData: RndData | null;
   executorIntake: ExecutorIntakeData | null;
   executorConsolidation: ExecutorConsolidationData | null;
-  directorData: DirectorData | null;
   customerSnapshot: CustomerSnapshot | null;
   lineItems?: QuotationDetailLineItem[];
   tasks: QuotationTask[];
@@ -729,17 +714,6 @@ export type ListQuotationsParams = {
   cycleType?: CycleType;
   page?: number;
   pageSize?: number;
-};
-
-export type DirectorLineDecisionBody = {
-  lineNumber: number;
-  decision: "approved" | "rejected";
-  approvalNote?: string | null;
-  rejectionReason?: string | null;
-};
-
-export type DirectorDecisionBody = {
-  lines: DirectorLineDecisionBody[];
 };
 
 export type SubmitQuotationBody = {
@@ -926,10 +900,6 @@ export function saveQuotationRnd(code: string, body: RndSaveRequest): Promise<Rn
 /** EXECUTOR lưu phần chung + mọi dòng trong một lần (QUO-08, route ghi EXECUTOR duy nhất). */
 export function saveQuotationExecutor(code: string, body: ExecutorSaveRequest): Promise<ExecutorSaveResponse> {
   return request(`${quotationPath(code)}/executor/consolidation`, { method: "PUT", body: JSON.stringify(body) });
-}
-
-export function directorDecision(code: string, body: DirectorDecisionBody): Promise<QuotationDetailResponse> {
-  return request(`${quotationPath(code)}/director/decision`, { method: "POST", body: JSON.stringify(body) });
 }
 
 export function getQuotationHistory(

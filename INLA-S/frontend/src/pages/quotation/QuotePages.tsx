@@ -3,10 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, useSearchParams } from "react-router-dom";
 import {
   completeTask,
-  directorDecision,
   getQuotation,
   getQuotationHistory,
-  QuotationsApiError,
   listAttachments,
   listQuotations,
   type QuotationTableRow,
@@ -32,7 +30,6 @@ import { Button } from "../../components/ui/Button";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import {
-  QuoteApprovalTabLoading,
   QuoteConsolidationTabLoading,
   QuoteFilesTabLoading,
   QuoteQaTabLoading,
@@ -89,7 +86,6 @@ import {
   resolvedLineItems,
   isNestedQuotationLineItem,
   mergeSalesDetailIntoLineItem,
-  totalLineItemQuantity,
 } from "../../lib/lineItems";
 import {
   type QaLinePayload,
@@ -138,14 +134,12 @@ import { QuotationCloneCell, QuotationCodeLink, QuotationDeleteDraftDialog, Quot
 import { businessOutcomeListCell } from "./quotationListHelpers";
 import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import {
-  canDirectorDecide,
   canEditConsolidationForm,
   canEditQaRndForm,
   canAddQaPaperStructure,
   viewerIsAdmin,
   viewerIsSales,
 } from "../../lib/quotationAccess";
-import { nullIfBlank } from "./sales/salesDraftFormModel";
 import { SaleQuoteForm } from "./sales/SaleQuoteForm";
 import { SaleViewForm } from "./sales/SaleViewForm";
 import { isAdmin } from "./quoteGroups";
@@ -263,7 +257,6 @@ export function QuoteListPage() {
                 "draft",
                 "qa_rnd_review",
                 "executor_consolidation",
-                "director_review",
                 "approved",
                 "rejected",
                 "cancelled",
@@ -2366,110 +2359,6 @@ function QuoteConsolidationPageBody() {
         saveTestId="executor-save"
         completeTestId="executor-complete"
       />
-    </Card>
-  );
-}
-
-export function QuoteApprovalPage() {
-  const detail = useQuotationDetailWhenReady();
-  if (!detail) {
-    return <QuoteApprovalTabLoading />;
-  }
-  return <QuoteApprovalPageBody />;
-}
-
-function QuoteApprovalPageBody() {
-  const { code, applyDetail, reload } = useQuotationContext();
-  const detail = useQuotationDetail();
-  const { user } = useAuth();
-  const [approvalNote, setApprovalNote] = useState("");
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const canDecide = canDirectorDecide(detail, user);
-  const consolidation = detail.executorConsolidation;
-  const items = resolvedLineItems(detail);
-
-  const decide = async (decision: "approved" | "rejected") => {
-    if (!canDecide) return;
-    if (decision === "rejected" && !rejectionReason.trim()) {
-      setError("Nhập lý do từ chối.");
-      return;
-    }
-    if (items.length === 0) {
-      setError("Báo giá chưa có dòng hàng để quyết định.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    try {
-      const next = await directorDecision(code, {
-        lines: items.map((item) => ({
-          lineNumber: item.lineNumber,
-          decision,
-          approvalNote: nullIfBlank(approvalNote),
-          rejectionReason: decision === "rejected" ? nullIfBlank(rejectionReason) : null,
-        })),
-      });
-      applyDetail(next);
-    } catch (decideError: unknown) {
-      const message = quotationsErrorMessage(decideError);
-      setError(message);
-      if (decideError instanceof QuotationsApiError && decideError.code === "CONFLICT") {
-        void reload();
-      }
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <Card>
-      <h2 className="mb-4 font-semibold">Phê duyệt Báo giá</h2>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="form-grid form-grid--tight mb-4 text-sm md:grid-cols-2">
-        <div>
-          <p className="text-[var(--color-text-muted)]">Số dòng / tổng SL</p>
-          <p className="font-semibold">
-            {items.length} dòng · {totalLineItemQuantity(items).toLocaleString("vi-VN")} thùng
-          </p>
-        </div>
-        <div>
-          <p className="text-[var(--color-text-muted)]">VAT</p>
-          <p className="font-semibold">{consolidation?.vatRate != null ? `${consolidation.vatRate}%` : "—"}</p>
-        </div>
-      </div>
-      <EditableOrViewField
-        viewOnly={!canDecide}
-        label="Ý kiến phê duyệt"
-        iconKind="note"
-        as="textarea"
-        value={approvalNote}
-        onChange={setApprovalNote}
-      />
-      <div className="mt-4">
-        <EditableOrViewField
-          viewOnly={!canDecide}
-          label="Lý do từ chối (bắt buộc khi từ chối)"
-          iconKind="note"
-          as="textarea"
-          value={rejectionReason}
-          onChange={setRejectionReason}
-        />
-      </div>
-      {canDecide ? (
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="error-outline" disabled={pending} onClick={() => void decide("rejected")}>
-            Từ chối báo giá
-          </Button>
-          <Button disabled={pending} onClick={() => void decide("approved")}>
-            Phê duyệt báo giá
-          </Button>
-        </div>
-      ) : (
-        <p className="mt-4 text-sm text-[var(--color-text-muted)]">Chỉ Giám đốc mới có thể phê duyệt hoặc từ chối.</p>
-      )}
     </Card>
   );
 }

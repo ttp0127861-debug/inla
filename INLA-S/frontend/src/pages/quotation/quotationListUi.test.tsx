@@ -46,8 +46,6 @@ function deleteButton() {
 const nonDraftStatuses = [
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
-  "director_review",
   "approved",
   "rejected",
   "cancelled",

@@ -6,7 +6,6 @@ export type ReportFilterVariant = "ops" | "business" | "departments" | "resubmit
 const REPORT_DEPARTMENTS: TaskType[] = [
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
 ];
 
 export const REPORT_DEPARTMENT_OPTIONS: { value: "all" | TaskType; label: string }[] = [

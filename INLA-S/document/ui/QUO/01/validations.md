@@ -43,7 +43,7 @@ User có thể bấm Lọc với tổ hợp bất kỳ; lỗi hiển thị qua `
 
 ## Enum tham chiếu (filter options)
 
-**WorkflowStatus:** `draft`, `qa_rnd_review`, `executor_consolidation`, `director_review`, `approved`, `rejected`, `cancelled`
+**WorkflowStatus:** `draft`, `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `cancelled`
 
 **BusinessOutcome:** `not_updated`, `sent_to_customer`, `won`, `lost`
 

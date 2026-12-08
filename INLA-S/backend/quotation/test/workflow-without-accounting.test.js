@@ -75,11 +75,13 @@ function moveStatement() {
   return state.statements.find((s) => /WITH moved/.test(s.sql));
 }
 
-test("accounting is not a task; no generic next stage after consolidation", () => {
+test("accounting / director are not tasks; no generic next stage after consolidation (055)", () => {
   assert.deepEqual(WORKFLOW_BY_TASK_COMPLETE, {});
-  assert.deepEqual(taskTypesForStatus("accounting_review"), []);
-  assert.equal(TASK_TYPES.includes("accounting_review"), false);
-  assert.throws(() => parseTaskTypeParam("accounting_review"));
+  assert.deepEqual(TASK_TYPES, ["qa_rnd_review", "executor_consolidation"]);
+  for (const removed of ["accounting_review", "director_review"]) {
+    assert.deepEqual(taskTypesForStatus(removed), []);
+    assert.throws(() => parseTaskTypeParam(removed));
+  }
 });
 
 test("executor Hoàn thành: ≥ 1 SKU có giá → approved, outcome not_updated, không tạo task director", async () => {
@@ -179,6 +181,7 @@ test("a draft is readable by its SALES owner only", () => {
   assert.equal(canReadQuotation(eventFor("SALES", "other@example.com"), row("draft")), false);
 });
 
-test("ACCOUNTING has no workflow task in the inbox", () => {
+test("ACCOUNTING and DIRECTOR (read-only) have no workflow task in the inbox", () => {
   assert.deepEqual(inboxTaskTypes(eventFor("ACCOUNTING")), []);
+  assert.deepEqual(inboxTaskTypes(eventFor("DIRECTOR")), []);
 });

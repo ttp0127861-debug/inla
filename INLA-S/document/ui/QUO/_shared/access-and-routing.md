@@ -11,11 +11,11 @@ Nguồn: `App.tsx` (`RequireAuth`, `RequirePath`), `src/auth/routeAccess.ts` (`m
 `RequirePath` gọi `canAccessPath(mapPermittedURLs(user.groups), pathname)`.
 
 - `mapPermittedURLs` hợp pattern của mọi group user có. Không group, hoặc group lạ: chỉ `/shared/forbidden` và `/shared/not-found`.
-- `canAccessPath(permittedURLs, path)` chọn pattern cụ thể nhất trong catalog. Pattern tĩnh thắng splat `/quotations/:code/*`, nên splat xem không mở `/edit`. Splat mở mọi tab còn lại. `/accounting` và `/send` đã bỏ; catalog giữ hai pattern này để splat không mở chúng.
+- `canAccessPath(permittedURLs, path)` chọn pattern cụ thể nhất trong catalog. Pattern tĩnh thắng splat `/quotations/:code/*`, nên splat xem không mở `/edit`. Splat mở mọi tab còn lại. `/accounting`, `/send` và `/approval` (bước Giám đốc, migration `055`) đã bỏ; catalog giữ ba pattern này để splat không mở chúng.
 
 | Việc | Group được vào |
 |------|----------------|
-| Xem `/quotations/:code/*` (gồm `/quotations/:code`, `qa`, `consolidation`, `approval`, `files`, `history`, `revisions`, `sla`, `snapshot`) | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
+| Xem `/quotations/:code/*` (gồm `/quotations/:code`, `qa`, `consolidation`, `files`, `history`, `revisions`, `sla`, `snapshot`) | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | List `/quotations` | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | `/quotations/new`, `/resubmit`, `similar-product`, `similar-customer` | SALES |
 | `/quotations/clone` | SALES, ADMIN |
@@ -33,9 +33,8 @@ Ai mở được báo giá thì thấy mọi tab (`quoteTabs`). Group được s
 | `qa` | QA |
 | `rnd` | R&D |
 | `consolidation` | EXECUTOR |
-| `approval` | DIRECTOR |
 
-Page thêm điều kiện bản ghi (trạng thái, task mở, owner) qua `quotationAccess.ts`. Không đủ điều kiện: form chỉ đọc. ADMIN chỉ đọc.
+Page thêm điều kiện bản ghi (trạng thái, task mở, owner) qua `quotationAccess.ts`. Không đủ điều kiện: form chỉ đọc. ADMIN, DIRECTOR, ACCOUNTING chỉ đọc.
 
 ## Guard xem chi tiết (page)
 
@@ -45,7 +44,7 @@ Page thêm điều kiện bản ghi (trạng thái, task mở, owner) qua `quota
 - Không `draft`: SALES là owner, hoặc user có QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN. Nhiều group thì hợp quyền.
 - Không thỏa → `/shared/forbidden`, không render nội dung tab.
 
-Shell này bọc QUO-05, QUO-06, QUO-08, QUO-09, QUO-10, QUO-11, QUO-12, HIS-02, và snapshot. QUO-03 (`/edit`) không đi qua shell; `SaleQuoteForm` tự chặn khi không còn draft hoặc không phải owner.
+Shell này bọc QUO-05, QUO-06, QUO-08, QUO-11, QUO-12, HIS-02, và snapshot. QUO-03 (`/edit`) không đi qua shell; `SaleQuoteForm` tự chặn khi không còn draft hoặc không phải owner.
 
 Page còn guard sửa form. Xem:
 
@@ -57,7 +56,6 @@ Page còn guard sửa form. Xem:
 | [QUO-05](../05/validations.md) | `/quotations/:code` | View BM02 + `canViewQuotationDetail` |
 | [QUO-06](../06/validations.md) | `/quotations/:code/qa` | Mọi người xem; sửa: QA / R&D (QUO-07 cùng tab) |
 | [QUO-08](../08/validations.md) | `/quotations/:code/consolidation` | Mọi người xem; sửa: EXECUTOR, `executor_consolidation` |
-| [QUO-10](../10/validations.md) | `/quotations/:code/approval` | Mọi người xem; quyết định: DIRECTOR, `director_review` |
 | [QUO-11](../11/validations.md) | `/quotations/:code/files` | Đính kèm |
 | [QUO-12](../12/validations.md) | `/quotations/:code/history` | Lịch sử (đọc) |
 | [HIS-02](../../HIS/02/validations.md) | `/quotations/:code/revisions` | Revision (đọc) |
@@ -76,7 +74,7 @@ Các file dưới đây không định nghĩa trong `QuotePages.tsx`, nhưng rul
 
 | File/lib | Rule ảnh hưởng màn |
 |----------|-------------------|
-| `quotationAccess.ts` | `canViewQuotationDetail`, canEdit / canDecide, list link (page chỉ **gọi**) |
+| `quotationAccess.ts` | `canViewQuotationDetail`, canEdit, list link (page chỉ **gọi**) |
 | `routeAccess.ts` | Allow-list `permittedByGroup`, `mapPermittedURLs`, `canAccessPath`; group sửa form `canEditForm` |
 | `bm02LineItems.ts` | Validation BM02 trên Sales form |
 | `qaRndLineData.ts` | QA/RND validate + persist capability |
@@ -95,7 +93,6 @@ flowchart LR
     D[qa_rnd_review] --> QA[QA/R&D tabs]
     E[executor_consolidation] --> EX[EXECUTOR]
     EX -->|Hoàn thành| AR[approved / rejected]
-    G[director_review] --> DIR[DIRECTOR]
   end
   C --> D
 ```

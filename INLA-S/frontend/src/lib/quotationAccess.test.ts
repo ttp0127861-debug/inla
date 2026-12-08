@@ -129,7 +129,7 @@ describe("canDeleteQuotationDraft", () => {
   });
 
   it("hides delete once the quotation leaves draft", () => {
-    for (const status of ["qa_rnd_review", "executor_consolidation", "accounting_review", "director_review", "approved", "rejected", "cancelled"] as const) {
+    for (const status of ["qa_rnd_review", "executor_consolidation", "approved", "rejected", "cancelled"] as const) {
       expect(canDeleteQuotationDraft(quote(status, "sales@example.com"), userWith(["SALES"]))).toBe(false);
       expect(canDeleteQuotationDraft(quote(status, "sales@example.com"), userWith(["ADMIN", "SALES"]))).toBe(false);
     }
@@ -140,8 +140,6 @@ const nonDraftStatuses = [
   "cancelled",
   "qa_rnd_review",
   "executor_consolidation",
-  "accounting_review",
-  "director_review",
   "approved",
   "rejected",
 ] as const;
@@ -215,20 +213,14 @@ describe("quotationDetailLinkForViewer", () => {
     ).toBe("/quotations/QUO-260101-963-01/consolidation");
   });
 
-  it("sends DIRECTOR on director_review to approval", () => {
-    expect(
-      quotationDetailLinkForViewer(code, quote("director_review", "other@example.com"), userWith(["DIRECTOR"])),
-    ).toBe("/quotations/QUO-260101-963-01/approval");
-  });
-
-  it("sends ACCOUNTING on accounting_review to the view path, not /accounting", () => {
-    const href = quotationDetailLinkForViewer(
-      code,
-      quote("accounting_review", "other@example.com"),
-      userWith(["ACCOUNTING"]),
-    );
-    expect(href).toBe("/quotations/QUO-260101-963-01");
-    expect(href).not.toContain("/accounting");
+  it("sends DIRECTOR and ACCOUNTING (read-only) to the view path for every status", () => {
+    for (const status of nonDraftStatuses) {
+      for (const group of ["DIRECTOR", "ACCOUNTING"]) {
+        expect(quotationDetailLinkForViewer(code, quote(status, "other@example.com"), userWith([group]))).toBe(
+          "/quotations/QUO-260101-963-01",
+        );
+      }
+    }
   });
 
   it("sends the sales owner of a draft to edit", () => {
@@ -253,7 +245,7 @@ describe("canEditQaRndForm", () => {
   });
 
   it("ngoài qa_rnd_review thì không sửa được", () => {
-    for (const status of ["draft", "executor_consolidation", "director_review", "approved"] as const) {
+    for (const status of ["draft", "executor_consolidation", "approved"] as const) {
       expect(canEditQaRndForm(qaRndDetail(status, "in_progress"), userWith(["QA"]), "QA")).toBe(false);
       expect(canEditQaRndForm(qaRndDetail(status, "in_progress"), userWith(["R&D"]), "R&D")).toBe(false);
     }

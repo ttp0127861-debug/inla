@@ -73,12 +73,12 @@ Mọi trạng thái trừ draft.
 ACCOUNTING
 Kế toán
 Theo cấu hình vận hành
-Nhập thông tin tài chính và giá trị cuối cùng.
+Chỉ đọc báo giá: xem mọi tab, không sửa form, không có task, không upload/xóa tệp. Xem báo cáo.
 Mọi trạng thái trừ draft.
 DIRECTOR
 Giám đốc
 Theo cấu hình vận hành
-Phê duyệt hoặc từ chối khi director_review.
+Chỉ đọc báo giá: xem mọi tab, không sửa form, không có task, không upload/xóa tệp. Xem dashboard và báo cáo. Bước Giám đốc đã bỏ (2026-12-08).
 Mọi trạng thái trừ draft.
 ADMIN
 Quản trị hệ thống
@@ -89,7 +89,7 @@ Mọi trạng thái trừ draft.
 Mỗi account thuộc đúng một business role/Cognito group.
 Không có permission editor động trong MVP.
 EXECUTOR là thuật ngữ thực tế đã chốt; không đổi thành PLANNING.
-Admin không sửa form, không Complete, không Approve, không Reject, không cập nhật outcome và không xóa báo giá. Chỉ Admin được hủy báo giá.
+Admin không sửa form, không Complete, không cập nhật outcome và không xóa báo giá. Chỉ Admin được hủy báo giá.
 3. Data Scope Matrix
 Đối tượng dữ liệu
 SALES
@@ -128,8 +128,8 @@ Task của quotation Owner nếu có action Sales
 Theo role
 Theo role
 Theo role
-Theo role
-Theo role
+RO
+RO
 RO
 Workflow history
 Quotation Owner
@@ -264,8 +264,8 @@ V Owner
 V/A task
 V/A task
 V/A task
-V/A task
-V/A task
+V RO
+V RO
 V RO
 History/Revision
 V Owner
@@ -599,21 +599,21 @@ A Task
 -
 -
 -
-Accounting Review - Start/Complete
--
--
--
--
-A Task
--
--
-Director Review - Approve/Reject
+Accounting Review - Start/Complete (đã bỏ)
 -
 -
 -
 -
 -
-A Task
+-
+-
+Director Review - Approve/Reject (đã bỏ: EXECUTOR Hoàn thành kết thúc chu kỳ ở APPROVED / REJECTED)
+-
+-
+-
+-
+-
+-
 -
 Xem task phòng ban khác
 V Owner RO
@@ -677,14 +677,6 @@ R&D cost trên form EXECUTOR
 R&D là nguồn
 EXECUTOR RO
 Không được EXECUTOR sửa.
-Accounting payment/VAT/adjustment/final value
-Kế toán
-RO
-Khi Accounting Complete.
-Approval note/reject reason
-Giám đốc
-RO
-Khi Approve/Reject.
 Business Outcome
 Sales Owner
 RO
@@ -709,7 +701,7 @@ A Owner
 A Task
 -
 A Task
-A Task
+-
 -
 -
 Tối đa 10 tệp mỗi role/task.
@@ -736,7 +728,7 @@ A Owner/Draft
 A Task
 A Task
 A Task
-A Task
+-
 -
 -
 Chỉ file do mình upload, task còn mở.
@@ -769,7 +761,7 @@ A Owner
 Không copy mặc định.
 
 R&D (task chung QA_RND_REVIEW) và EXECUTOR tổng hợp bắt buộc có ít nhất một attachment do chính role/task cung cấp trước Complete. QA không upload file.
-Kế toán và Sales attachment tùy chọn. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
+Sales attachment tùy chọn. Kế toán, Giám đốc và Admin không upload, không xóa tệp. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
 Frontend và backend cùng validate; backend là lớp kiểm soát cuối.
 10. History, Dashboard và Reporting Permissions
 Chức năng
@@ -852,7 +844,7 @@ Không đồng nghĩa chuyển quotation Sales.
 Xem toàn bộ quotation/Customer/history
 V
 Chế độ đọc cho quotation workflow.
-Complete task/Approve/Reject/Outcome
+Complete task/Outcome
 -
 Tuyệt đối không có quyền mặc định.
 Xem/Sửa SLA configuration
@@ -871,7 +863,7 @@ Token có hợp lệ và chưa hết hạn?
 JWT từ Cognito.
 Role
 Account thuộc đúng group được phép gọi action?
-Chỉ DIRECTOR gọi approve/reject.
+Chỉ EXECUTOR gọi Hoàn thành tổng hợp.
 Data scope
 User có quyền xem object?
 Sales chỉ quotation Owner; Customer phải có quan hệ.
@@ -917,10 +909,10 @@ RND
 Một role/account; không kiêm role khác.
 ACCOUNTING
 ACCOUNTING
-Một role/account; không kiêm role khác.
+Một role/account; không kiêm role khác. Chỉ đọc báo giá.
 DIRECTOR
 DIRECTOR
-Có quyền quyết định nội bộ.
+Chỉ đọc báo giá; không có quyền quyết định workflow.
 ADMIN
 ADMIN
 Quản trị, không được workflow action.
@@ -961,17 +953,11 @@ CloneQuotation
 SALES
 Source quotation thuộc Owner.
 StartTask
-EXECUTOR/QA/RND/ACCOUNTING
+EXECUTOR/QA/RND
 Active task của đúng role.
 CompleteTask
-EXECUTOR/QA/RND/ACCOUNTING
+EXECUTOR/QA/RND
 Active task + field/attachment validation.
-ApproveQuotation
-DIRECTOR
-Active DIRECTOR_REVIEW task.
-RejectQuotation
-DIRECTOR
-Active task + lý do bắt buộc.
 UpdateOutcome
 SALES
 Owner + APPROVED + transition hợp lệ.
@@ -994,12 +980,13 @@ Không hồi tố active task.
 15. Các trường hợp bắt buộc từ chối
 Sales truy cập quotation không thuộc mình, kể cả cùng Customer.
 QA, R&D, EXECUTOR, Kế toán hoặc Giám đốc xem hoặc sửa draft.
-Admin sửa, xóa, Complete, Approve, Reject hoặc cập nhật outcome.
+Admin sửa, xóa, Complete hoặc cập nhật outcome.
 Role khác Admin gọi hủy.
 Sales hoặc Admin xóa báo giá không còn draft, hoặc Sales xóa nháp của người khác.
 Role phòng ban sửa dữ liệu Sales hoặc dữ liệu phòng ban khác.
 Sales truy cập Customer không có quan hệ.
-QA/R&D/Kế toán/EXECUTOR Reject quotation.
+QA/R&D/Kế toán/Giám đốc Reject quotation.
+Kế toán hoặc Giám đốc sửa form, upload hoặc xóa tệp.
 Sales sửa quotation sau Submit, trừ cập nhật outcome khi APPROVED và re-submit khi REJECTED hoặc LOST.
 Role task Complete task đã hoàn thành hoặc task không active.
 Sales re-submit quotation không ở REJECTED hoặc LOST.
@@ -1044,7 +1031,7 @@ PM-04
 EXECUTOR sửa chi phí bản in/khuôn
 Bị chặn; field read-only từ R&D.
 PM-05
-Admin gọi approve API
+Admin gọi API Complete
 Bị từ chối dù xem được quotation.
 PM-06
 Sales Owner cập nhật Won trực tiếp từ Approved

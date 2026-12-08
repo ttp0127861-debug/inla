@@ -148,10 +148,6 @@ function lineHeaderInsertSql() {
       SELECT i.quotation_code, i.line_number, gs.n
       FROM inserted i
       CROSS JOIN generate_series(1, 7) AS gs(n)
-    ),
-    director AS (
-      INSERT INTO quotation_line_director (quotation_code, line_number)
-      SELECT quotation_code, line_number FROM inserted
     )
     SELECT quotation_code, line_number FROM inserted`;
 }
@@ -187,7 +183,6 @@ const LINE_DELETE_TABLES = [
   "quotation_line_items_qa",
   "quotation_line_items_rnd",
   "quotation_line_items_sales",
-  "quotation_line_director",
   "quotation_line_execution",
   "quotation_line_items",
 ];
@@ -323,14 +318,6 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
         p.color_system, p.formula_composition, p.quota, p.trame, p.anilox
       FROM ${destCte}
       JOIN quotation_line_items_rnd_print_plates p ON p.quotation_code = ${src}
-    ),
-    ins_line_director AS (
-      INSERT INTO quotation_line_director (
-        quotation_code, line_number, director_decision, approval_note, rejection_reason, decision_at
-      )
-      SELECT ${destCode}, d.line_number, d.director_decision, d.approval_note, d.rejection_reason, d.decision_at
-      FROM ${destCte}
-      JOIN quotation_line_director d ON d.quotation_code = ${src}
     ),
     ins_line_copy_done AS (SELECT 1 AS n)`;
 }
@@ -535,7 +522,6 @@ function mapLineItemAggregateFromDb(row) {
     qaData: null,
     rndData: null,
     executionData: { unitPrice, lineRemark, rejected, rejectionReason },
-    approvalData: null,
   };
 }
 

@@ -11,16 +11,11 @@ const MAP_PATH = path.join(REPO_DIR, "sales-label-map.json");
 const CREATED_BY = "seed:quotations:dev";
 const ACTOR = { username: CREATED_BY, role: "SYSTEM", requestId: "seed-quotations-dev" };
 
-const TASK_TYPES = [
-  "qa_rnd_review",
-  "executor_consolidation",
-  "director_review",
-];
+const TASK_TYPES = ["qa_rnd_review", "executor_consolidation"];
 
 const SLA_NEW = {
   qa_rnd_review: 5,
   executor_consolidation: 2,
-  director_review: 2,
 };
 
 const WORKFLOW_STATUSES = new Set([
@@ -28,7 +23,6 @@ const WORKFLOW_STATUSES = new Set([
   "cancelled",
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
   "approved",
   "rejected",
 ]);
@@ -722,14 +716,9 @@ function lineItemInsert(txn, quotationCode, row, sales, lineNumber = 1, scenario
        SELECT i.quotation_code, i.line_number, gs.n
        FROM inserted i
        CROSS JOIN generate_series(1, 7) AS gs(n)
-     ),
-     director AS (
-       INSERT INTO quotation_line_director (quotation_code, line_number)
-       SELECT quotation_code, line_number FROM inserted
-       RETURNING 1 AS _seed_ok
      )
      SELECT i.quotation_code, i.line_number
-     FROM inserted i CROSS JOIN qa CROSS JOIN rnd CROSS JOIN director`,
+     FROM inserted i CROSS JOIN qa CROSS JOIN rnd`,
     [
       quotationCode,
       lineNumber,
@@ -1249,20 +1238,7 @@ function advanceToTarget(txn, ids, row) {
   stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(3, 5));
   stmts.push(setTaskStatus(txn, cycleId, "executor_consolidation", "completed"));
 
-  if (target === "director_review") {
-    // Trạng thái cũ (trước `054`): báo giá đã sang Director vẫn còn trong dữ liệu.
-    stmts.push(...setWorkflow(txn, quotationCode, cycleId, "executor_consolidation", "director_review"));
-    stmts.push(setTaskStatus(txn, cycleId, "director_review", "pending"));
-    return stmts;
-  }
-
-  // `054`: EXECUTOR Hoàn thành kết thúc chu kỳ, không qua Director (không có task director).
-  stmts.push(
-    txn.query(`DELETE FROM quotation_tasks WHERE cycle_id = $1 AND task_type = 'director_review'::task_type_enum`, [
-      cycleId,
-    ])
-  );
-
+  // `054`/`055`: EXECUTOR Hoàn thành kết thúc chu kỳ (không còn bước Giám đốc / Kế toán).
   if (target === "approved") {
     stmts.push(
       txn.query(
@@ -1742,7 +1718,6 @@ async function removeSeed() {
       CREATED_BY,
     ]),
     txn.query(`DELETE FROM quotation_line_items_rnd WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
-    txn.query(`DELETE FROM quotation_line_director WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_line_execution WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_line_items_sales WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(`DELETE FROM quotation_line_items WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
@@ -1751,7 +1726,6 @@ async function removeSeed() {
     txn.query(`DELETE FROM quotation_executor_consolidation WHERE quotation_code IN (${codeSubquery})`, [
       CREATED_BY,
     ]),
-    txn.query(`DELETE FROM quotation_accounting_data WHERE quotation_code IN (${codeSubquery})`, [CREATED_BY]),
     txn.query(
       `UPDATE quotations SET
          current_cycle_id = NULL,

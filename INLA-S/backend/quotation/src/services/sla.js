@@ -1,26 +1,23 @@
 /**
  * SLA duration snapshot (hours, 24/7).
- * NEW: QA + R&D shared task 5h, consolidation 2h, director 2h.
+ * NEW: QA + R&D shared task 5h, consolidation 2h.
  * RE_SUBMIT: 2h each (RES-011 baseline).
  * QA and R&D share one task `qa_rnd_review` (migration 051); the admin SLA mock in
- * frontend AdminPages still shows the old QA 4h / R&D 5h rows.
+ * frontend AdminPages still shows the old QA 4h / R&D 5h rows. No director task (migration 055).
  */
 const NEW_HOURS = {
   qa_rnd_review: 5,
   executor_consolidation: 2,
-  director_review: 2,
 };
 
 const RESUBMIT_HOURS = {
   qa_rnd_review: 2,
   executor_consolidation: 2,
-  director_review: 2,
 };
 
 const TASK_TYPES = [
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
 ];
 
 /** Created `in_progress` when Sales submits; task and SLA clock start at submit time. */

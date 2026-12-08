@@ -64,7 +64,7 @@ H1 trong `screens.md`:
 | QUO-06 | [QUO/06/](QUO/06/) | `/quotations/:code/qa` | QA; QUO-07 R&D cùng tab |
 | QUO-08 | [QUO/08/](QUO/08/) | `/quotations/:code/consolidation` | EXECUTOR tổng hợp |
 | QUO-09 | [QUO/09/](QUO/09/) | — | Kế toán — đã bỏ khỏi quy trình (2026-12-01) |
-| QUO-10 | [QUO/10/](QUO/10/) | `/quotations/:code/approval` | Phê duyệt |
+| QUO-10 | [QUO/10/](QUO/10/) | — | Phê duyệt — đã bỏ khỏi quy trình (2026-12-08) |
 | QUO-11 | [QUO/11/](QUO/11/) | `/quotations/:code/files` | Tệp đính kèm |
 | QUO-12 | [QUO/12/](QUO/12/) | `/quotations/:code/history` | Lịch sử |
 | HIS-02 | [HIS/02/](HIS/02/) | `/quotations/:code/revisions` | Danh sách revision |

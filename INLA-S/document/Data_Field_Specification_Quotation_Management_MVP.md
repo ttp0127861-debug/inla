@@ -12,7 +12,7 @@ Ngày
 Phạm vi
 MVP
 Nội dung
-Trường dữ liệu theo Sales, QA, R&D, EXECUTOR, Kế toán và Giám đốc
+Trường dữ liệu theo Sales, QA, R&D và EXECUTOR
 Ngôn ngữ UI
 Tiếng Việt
 Trạng thái
@@ -760,7 +760,8 @@ System
 System
 “Không có báo giá tương tự trước đây.”
 
-7. Dữ liệu Kế toán nhập
+7. Dữ liệu Kế toán (đã bỏ)
+Không có task, form hay API Kế toán; bảng `quotation_accounting_data` và tệp section `accounting` đã xóa (migration 055). Các field ACC dưới đây chỉ để tra cứu.
 ID
 Label UI
 Tên logic
@@ -850,9 +851,9 @@ System
 System
 NEW 4h; RE_SUBMIT 2h.
 
-Không áp dụng công thức “Đơn giá × Số lượng + chi phí”. Giá trị cuối cùng là field bắt buộc do Kế toán tự tính và tự nhập.
 
-8. Dữ liệu Giám đốc nhập
+8. Dữ liệu Giám đốc (đã bỏ)
+Không có task, form hay API Giám đốc; bảng `quotation_line_director` và enum `director_decision_enum` đã xóa (migration 055). Giám đốc chỉ đọc báo giá. Các field DIR dưới đây chỉ để tra cứu.
 ID
 Label UI
 Tên logic
@@ -918,9 +919,6 @@ System
 System
 NEW 4h; RE_SUBMIT 2h.
 
-Giám đốc không nhập hoặc sửa bất kỳ trường giá/chi phí nào.
-Giám đốc xem read-only toàn bộ dữ liệu Sales, QA, R&D, EXECUTOR và Kế toán trước khi quyết định.
-Reject thiếu lý do phải bị chặn ở frontend và backend.
 9. Trường dữ liệu Customer và Người liên hệ liên quan form Sales
 9.1 Customer
 ID
@@ -1267,16 +1265,6 @@ Chưa có/RO
 EXECUTOR sửa task tổng hợp
 RO
 RO
-Accounting fields
-Chưa có/RO
-Kế toán sửa task
-RO
-RO
-Director decision
-Chưa có/RO
-Giám đốc nhập quyết định
-RO
-RO
 Business Outcome
 Không áp dụng
 Không áp dụng
@@ -1356,7 +1344,7 @@ DF-OPEN-09
 Actor cụ thể được chỉnh quan hệ Customer–Sales.
 Customer form/permission.
 DF-OPEN-10
-Director có cần nút Bắt đầu xử lý hay chỉ Approve/Reject trực tiếp.
+Director có cần nút Bắt đầu xử lý hay chỉ Approve/Reject trực tiếp. **Đã đóng (2026-12-08): bỏ bước Giám đốc.**
 Task UI; SLA không thay đổi.
 
 15. Baseline Summary
@@ -1364,6 +1352,5 @@ Sales nhập Customer, Contact và dữ liệu yêu cầu carton; được lưu 
 QA nhập hai nội dung chất lượng và ít nhất một attachment riêng.
 R&D nhập hai chi phí, hai ngày dự kiến và ít nhất một attachment riêng.
 EXECUTOR tiếp nhận không có field bắt buộc; ở bước tổng hợp nhập đơn giá và attachment riêng, chỉ xem chi phí R&D.
-Kế toán tự nhập giá trị cuối cùng; VAT mặc định 10% nhưng chỉnh được; không có công thức tự động.
-Giám đốc Approve/Reject, lý do Reject bắt buộc, không sửa giá.
+Kế toán và Giám đốc chỉ đọc báo giá, không có bước xử lý (spec-delta 2026-12-08-remove-director-accounting).
 Mọi field bị khóa theo task/status và dữ liệu lịch sử chỉ đọc.

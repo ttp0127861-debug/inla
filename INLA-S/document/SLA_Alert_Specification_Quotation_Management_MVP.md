@@ -34,7 +34,7 @@ Thời điểm task được tạo/chuyển tới role xử lý.
 SLA Deadline
 SLA Start cộng thời lượng cấu hình đã snapshot.
 SLA Complete
-Thời điểm task được hoàn thành hoặc Giám đốc quyết định.
+Thời điểm task được hoàn thành.
 NORMAL
 Task chưa dùng quá 50% SLA hoặc task đã hoàn thành.
 WARNING
@@ -60,16 +60,6 @@ EXECUTOR_CONSOLIDATION
 2 giờ
 2 giờ
 EXECUTOR
-Kế toán xử lý
-ACCOUNTING_REVIEW
-4 giờ
-2 giờ
-Kế toán
-Giám đốc xử lý
-DIRECTOR_REVIEW
-4 giờ
-2 giờ
-Giám đốc
 
 ID
 Quy tắc/Yêu cầu
@@ -110,12 +100,6 @@ R&D bấm Hoàn thành.
 EXECUTOR_CONSOLIDATION
 R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp được tạo (IN_PROGRESS).
 EXECUTOR bấm Hoàn thành (kết thúc chu kỳ ở APPROVED / REJECTED).
-ACCOUNTING_REVIEW
-EXECUTOR tổng hợp hoàn thành; task Kế toán được tạo.
-Kế toán bấm Hoàn thành.
-DIRECTOR_REVIEW
-Kế toán hoàn thành; task Giám đốc được tạo.
-Giám đốc Phê duyệt hoặc Từ chối.
 
 ID
 Quy tắc/Yêu cầu
@@ -513,7 +497,7 @@ Báo cáo lịch sử nhất quán.
 11. Tính nhất quán và xử lý đồng thời
 Task creation và SLA snapshot phải nằm trong cùng transaction nghiệp vụ.
 Complete task chung QA_RND_REVIEW phải atomic; chỉ tạo một EXECUTOR_CONSOLIDATION task và một SLA cycle.
-Complete/Approve/Reject phải có state check hoặc idempotency để tránh kết thúc SLA hai lần.
+Complete phải có state check hoặc idempotency để tránh kết thúc SLA hai lần.
 Thời gian server là nguồn chính; không tin timestamp do frontend gửi.
 Optimistic locking hoặc cơ chế tương đương phải chặn stale update.
 Aggregate dashboard phải áp dụng data scope ở truy vấn backend, không lọc sau ở frontend.
@@ -578,9 +562,6 @@ Role task.
 CompleteTask
 Kết thúc SLA khi validation pass.
 Role task.
-Approve/Reject
-Kết thúc Director SLA.
-Giám đốc.
 
 14. Label và thông báo UI chuẩn
 Ngữ cảnh

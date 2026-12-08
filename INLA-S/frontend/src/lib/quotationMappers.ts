@@ -2,7 +2,6 @@ import type {
   BusinessOutcome,
   CustomerSnapshot,
   CycleType,
-  DirectorData,
   ExecutorConsolidationData,
   ExecutorIntakeData,
   LineItemFlatView,
@@ -341,7 +340,6 @@ export function mapQuotationDetailResponse(raw: unknown): QuotationDetailRespons
       (r.executorConsolidation as ExecutorConsolidationData | null) ??
       (r.executor_consolidation as ExecutorConsolidationData | null) ??
       null,
-    directorData: (r.directorData as DirectorData | null) ?? (r.director_data as DirectorData | null) ?? null,
     customerSnapshot: mapCustomerSnapshotFromApi(r.customerSnapshot ?? r.customer_snapshot),
     lineItems,
     tasks,

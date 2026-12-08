@@ -15,9 +15,10 @@ info:
     **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only, non-draft (a draft is **404** for ADMIN). **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
     Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with one shared QA + R&D task `qa_rnd_review`, created `in_progress` (no `executor_intake`).
     **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `approved` / `rejected` (since `054` EXECUTOR complete ends the cycle;
-    quotations already in `director_review` still finish with `POST …/director/decision`). Each stage opens its task with an SLA on entry;
+    no director / accounting step since `055`). Each stage opens its task with an SLA on entry;
     `qa_rnd_review` and `executor_consolidation` tasks are created `in_progress`.
-    **ACCOUNTING** is a read-only role with no workflow task.
+    **ACCOUNTING** and **DIRECTOR** are read-only on quotations: no workflow task, no quotation write, no file upload/delete
+    (reports unchanged).
 
     File upload presign is **not** served by this module.
 servers:
@@ -79,12 +80,12 @@ paths:
         QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, and ADMIN — every quotation except `draft` (no owner filter).
 
         **Sort** (then `createdAt` descending, then `code` ascending):
-        - SALES: `draft`, `approved`, `rejected`, `director_review`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `director_review`, `approved`, `rejected`, `cancelled`
-        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
-        - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
-        - DIRECTOR: `director_review`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `director_review`, `approved`, `rejected`, `cancelled`
+        - SALES: `draft`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `cancelled`
+        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
+        - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
+        - DIRECTOR: `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
       parameters:
         - $ref: "#/components/parameters/ListQuotationQuery"
         - $ref: "#/components/parameters/WorkflowStatus"
@@ -503,8 +504,6 @@ paths:
       tags: [Tasks]
       summary: Complete workflow task (matching role)
       description: |
-        **Do not** complete `director_review` here — use `POST /quotations/{code}/director/decision` (409 otherwise).
-
         **Shared QA + R&D task (`qa_rnd_review`):** only `R&D` completes it (QA gets 403). It checks, in order:
 
         - QA: each current-cycle line must have QA expand data (`GET …/line-items/{lineNumber}/qa` or DB `quotation_line_items_qa`)
@@ -528,7 +527,7 @@ paths:
         - No file minimum.
 
         On success the cycle ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
-        every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No `director_review` task is created.
+        every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No further task (no director step, `055`).
       responses:
         "200":
           content:
@@ -661,35 +660,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExecutorSaveResponse"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "500": { $ref: "#/components/responses/InternalError" }
-  /quotations/{code}/director/decision:
-    parameters:
-      - $ref: "#/components/parameters/QuotationCode"
-    post:
-      operationId: directorDecision
-      tags: [RoleData]
-      summary: Per-line approve or reject (DIRECTOR only)
-      description: |
-        **DIRECTOR** only, while `workflow_status = director_review`. One decision per current-cycle line.
-        Any line `rejected` → quotation `rejected`; all lines `approved` → quotation `approved`.
-        `rejectionReason` required on each rejected line.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/DirectorDecisionRequest"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1014,7 +984,6 @@ components:
         enum:
           - qa_rnd_review
           - executor_consolidation
-          - director_review
     Query:
       name: q
       in: query
@@ -1087,7 +1056,6 @@ components:
         enum:
           - qa_rnd_review
           - executor_consolidation
-          - director_review
   schemas:
     ReportPeriodMeta:
       type: object
@@ -1210,7 +1178,6 @@ components:
         - cancelled
         - qa_rnd_review
         - executor_consolidation
-        - director_review
         - approved
         - rejected
     BusinessOutcome:
@@ -1557,10 +1524,6 @@ components:
           allOf:
             - $ref: "#/components/schemas/LineItemExecutionData"
           nullable: true
-        approvalData:
-          type: object
-          nullable: true
-          description: Director per-line — follow-up PR.
     LineItemFlat:
       type: object
       deprecated: true
@@ -2254,8 +2217,6 @@ components:
           type: object
         executorConsolidation:
           $ref: "#/components/schemas/ExecutorConsolidationData"
-        directorData:
-          $ref: "#/components/schemas/DirectorData"
         customerSnapshot:
           type: object
           nullable: true
@@ -2392,7 +2353,6 @@ components:
           enum:
             - qa_rnd_review
             - executor_consolidation
-            - director_review
         taskStatus:
           type: string
           enum: [pending, in_progress, completed]
@@ -2784,62 +2744,6 @@ components:
           nullable: true
           pattern: "^[0-9]{1,4}$"
           description: Digits only, at most 4.
-    DirectorLineDecision:
-      type: object
-      required: [lineNumber, decision]
-      properties:
-        lineNumber:
-          type: integer
-          minimum: 1
-        decision:
-          type: string
-          enum: [approved, rejected]
-        approvalNote:
-          type: string
-          nullable: true
-        rejectionReason:
-          type: string
-          nullable: true
-          description: Required when `decision` is `rejected`.
-    DirectorDecisionRequest:
-      type: object
-      required: [lines]
-      properties:
-        lines:
-          type: array
-          minItems: 1
-          items:
-            $ref: "#/components/schemas/DirectorLineDecision"
-    DirectorLineData:
-      type: object
-      required: [lineNumber]
-      properties:
-        lineNumber:
-          type: integer
-          minimum: 1
-        directorDecision:
-          type: string
-          nullable: true
-          enum: [approved, rejected]
-        approvalNote:
-          type: string
-          nullable: true
-        rejectionReason:
-          type: string
-          nullable: true
-        decisionAt:
-          type: string
-          format: date-time
-          nullable: true
-    DirectorData:
-      type: object
-      required: [directorLineData]
-      properties:
-        directorLineData:
-          type: array
-          items:
-            $ref: "#/components/schemas/DirectorLineData"
-          description: One row per line (`quotation_line_director`); decisions null until director submits.
     AttachmentSection:
       type: string
       enum:

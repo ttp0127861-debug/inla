@@ -215,7 +215,6 @@ const WORKFLOW_STATUS_ORDER: WorkflowStatus[] = [
   "draft",
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
   "approved",
   "rejected",
   "cancelled",

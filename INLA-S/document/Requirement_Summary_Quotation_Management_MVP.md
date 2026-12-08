@@ -19,7 +19,7 @@ TÀI LIỆU LÀM VIỆC TẠM THỜI
 Tài liệu tổng hợp toàn bộ yêu cầu và quyết định nghiệp vụ đã thống nhất cho hệ thống quản lý quy trình báo giá nội bộ. Đây là baseline cho Feature List, State Machine, Permission Matrix, Business Rules, Data Field Specification, UI Workflow, Screen Inventory, Figma Prototype và Demo Application. Tài liệu chưa phải SRS chi tiết và chưa mô tả đầy đủ API, cơ sở dữ liệu hoặc thiết kế kỹ thuật.
 2. Tổng quan sản phẩm
 2.1 Bối cảnh
-Doanh nghiệp cần ứng dụng web nội bộ để quản lý quy trình báo giá sản phẩm thùng carton. Các bên tham gia gồm Sales, Trưởng phòng Kế hoạch, QA, R&D, Kế toán và Giám đốc. Hệ thống không trực tiếp gửi báo giá cho khách hàng; Sales giao tiếp bên ngoài hệ thống và tự cập nhật kết quả kinh doanh sau khi báo giá được phê duyệt nội bộ.
+Doanh nghiệp cần ứng dụng web nội bộ để quản lý quy trình báo giá sản phẩm thùng carton. Các bên tham gia gồm Sales, Trưởng phòng Kế hoạch, QA và R&D; Kế toán và Giám đốc chỉ xem. Hệ thống không trực tiếp gửi báo giá cho khách hàng; Sales giao tiếp bên ngoài hệ thống và tự cập nhật kết quả kinh doanh sau khi báo giá được phê duyệt nội bộ.
 2.2 Mục tiêu nghiệp vụ
 Giảm tải công việc cho Trưởng phòng Kế hoạch.
 Minh bạch hóa toàn bộ quy trình xử lý báo giá.
@@ -74,10 +74,10 @@ R&D
 Nhập chi phí bản in, chi phí khuôn và ngày dự kiến.
 ACCOUNTING
 Kế toán
-Nhập dữ liệu tài chính và giá trị cuối cùng.
+Chỉ đọc báo giá; xem báo cáo.
 DIRECTOR
 Giám đốc
-Phê duyệt hoặc từ chối.
+Chỉ đọc báo giá; xem dashboard và báo cáo.
 ADMIN
 Quản trị hệ thống
 Quản lý account, cấu hình và xem toàn bộ dữ liệu.
@@ -91,8 +91,7 @@ Sales tạo Draft
   → QA và R&D xử lý trên một task chung QA_RND_REVIEW
   → R&D hoàn thành task chung
   → EXECUTOR tổng hợp
-  → Kế toán xử lý
-  → Giám đốc phê duyệt hoặc từ chối
+  → EXECUTOR hoàn thành: APPROVED hoặc REJECTED
 Submit tạo một task chung QA_RND_REVIEW (IN_PROGRESS). QA chỉ lưu dữ liệu QA; R&D lưu dữ liệu R&D và hoàn thành task.
 Chuyển sang EXECUTOR tổng hợp khi R&D hoàn thành task chung.
 MVP không cho trả về bước trước hoặc yêu cầu bổ sung thông tin.
@@ -110,18 +109,12 @@ Một task chung QA_RND_REVIEW; QA và R&D cùng lưu dữ liệu.
 EXECUTOR_CONSOLIDATION
 Trưởng phòng Kế hoạch tổng hợp
 EXECUTOR tổng hợp kết quả.
-ACCOUNTING_REVIEW
-Kế toán đang xử lý
-Kế toán nhập dữ liệu tài chính.
-DIRECTOR_REVIEW
-Chờ Giám đốc phê duyệt
-Giám đốc xem xét.
 APPROVED
 Đã phê duyệt
 Workflow nội bộ hoàn thành thành công.
 REJECTED
 Đã từ chối
-Giám đốc không phê duyệt.
+EXECUTOR từ chối mọi SKU.
 CANCELLED
 Đã hủy
 Admin hủy từ mọi trạng thái trừ đã hủy.
@@ -169,12 +162,9 @@ Sales không được sửa quotation khi workflow đang chạy.
 Hành động
 Actor
 Quy tắc
-Phê duyệt
-DIRECTOR
-Ghi chú tùy chọn; chuyển tự động sang APPROVED.
-Từ chối
-DIRECTOR
-Lý do bắt buộc; chuyển tự động sang REJECTED.
+Hoàn thành tổng hợp
+EXECUTOR
+Kết thúc chu kỳ ở APPROVED hoặc REJECTED; luật xem spec-deltas/2026-12-08-executor-consolidation.md. Không còn bước Giám đốc.
 Hủy
 ADMIN
 Mọi trạng thái trừ cancelled. Không xóa dòng.
@@ -187,12 +177,6 @@ QA và R&D (task chung)
 5 giờ
 2 giờ
 EXECUTOR tổng hợp
-4 giờ
-2 giờ
-Kế toán
-4 giờ
-2 giờ
-Giám đốc
 4 giờ
 2 giờ
 
@@ -318,28 +302,10 @@ Attachment
 Bắt buộc khi hoàn thành; ít nhất 1 tệp do EXECUTOR upload.
 
 Hệ thống không tự tính đơn giá. Cuối form hiển thị hai carousel: báo giá tương tự theo sản phẩm và theo khách hàng, mỗi nhóm tối đa 5 kết quả; nếu không có, hiển thị “Không có báo giá tương tự trước đây.”
-13.5 Kế toán
-Trường
-Quy tắc
-Điều kiện thanh toán
-Tùy chọn.
-Thuế VAT
-Tùy chọn, mặc định 10%, được chỉnh sửa.
-Chi phí/điều chỉnh tài chính
-Tùy chọn.
-Giá trị cuối cùng
-Bắt buộc; Kế toán tự tính và nhập.
-Ghi chú
-Tùy chọn.
-Attachment
-Tùy chọn.
-
-Không có công thức tự động tính giá trị cuối cùng trong MVP. Action: Bắt đầu xử lý hoặc Hoàn thành trực tiếp.
-13.6 Giám đốc
-Phê duyệt hoặc Từ chối.
-Ghi chú phê duyệt tùy chọn.
-Lý do từ chối bắt buộc.
-Không nhập hoặc điều chỉnh giá trong MVP.
+13.5 Kế toán (đã bỏ)
+Không còn bước Kế toán; Kế toán chỉ đọc báo giá.
+13.6 Giám đốc (đã bỏ)
+Không còn bước Giám đốc; Giám đốc chỉ đọc báo giá. Xem spec-deltas/2026-12-08-remove-director-accounting.md.
 14. Attachment
 Loại
 Định dạng
@@ -384,7 +350,7 @@ Không dùng AI hoặc vector search. Trọng số/ngưỡng sai lệch được
 Admin xem danh sách; sửa họ tên/email/điện thoại; khóa/mở khóa; reset mật khẩu; thay account cũ bằng account mới khi nhân sự nghỉ việc.
 Mỗi account có một role; EXECUTOR chỉ có một account.
 Không có permission editor động.
-Admin không được hoàn thành task hoặc phê duyệt thay role nghiệp vụ.
+Admin không được hoàn thành task thay role nghiệp vụ.
 19. Authentication và Authorization
 React + Amplify Auth
   → Amazon Cognito group
@@ -449,7 +415,7 @@ Carousel báo giá tương tự chỉ ở bước EXECUTOR tổng hợp.
 Sales tạo Customer/Người liên hệ và quotation Draft.
 Submit; QA và R&D xử lý trên task chung QA_RND_REVIEW, R&D hoàn thành với validation attachment R&D.
 EXECUTOR tổng hợp, tham khảo báo giá tương tự và nhập đơn giá.
-Kế toán nhập giá trị cuối cùng; Giám đốc approve/reject.
+EXECUTOR hoàn thành: APPROVED hoặc REJECTED.
 Sales cập nhật Sent/Won/Lost và re-submit Rejected/Lost.
 Áp dụng đúng SLA New/Re-submit và cảnh báo cam/đỏ.
 Sales không xem quotation Sales khác; phòng ban xem toàn bộ.

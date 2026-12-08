@@ -7,7 +7,7 @@ import { Dropzone } from "../../components/ui/Dropzone";
 import { Field } from "../../components/ui/Field";
 import { Modal } from "../../components/ui/Modal";
 import { CustomerListPage } from "../customer/CustomerPages";
-import { QuoteApprovalPage, QuoteRequestPage } from "../quotation/QuotePages";
+import { QuoteRequestPage } from "../quotation/QuotePages";
 
 export function SharedIndexPage() {
   const links = [
@@ -23,8 +23,6 @@ export function SharedIndexPage() {
     ["/shared/outcome", "SHR-06 Kết quả kinh doanh"],
     ["/shared/resubmit-reason", "SHR-07 Lý do gửi lại"],
     ["/shared/complete", "SHR-03 Hoàn thành task"],
-    ["/shared/approve", "SHR-04 Phê duyệt"],
-    ["/shared/reject", "SHR-05 Từ chối"],
     ["/shared/deactivate", "SHR-08 Ngừng hoạt động"],
     ["/shared/toasts", "SHR-09 Toast"],
   ];
@@ -174,36 +172,6 @@ export function CancelQuotePage() {
         <div className="mt-6 flex justify-end gap-3">
           <Button to="/quotations/QUO-261014-963-01" variant="text">Quay lại</Button>
           <Button to="/quotations" variant="error">Hủy báo giá</Button>
-        </div>
-      </Modal>
-    </>
-  );
-}
-
-export function ApprovePage() {
-  return (
-    <>
-      <QuoteApprovalPage />
-      <Modal title="Xác nhận phê duyệt" closeTo="/quotations/QUO-261014-963-01/approval">
-        <p className="text-sm">Xác nhận phê duyệt báo giá này? Báo giá sẽ chuyển sang trạng thái đã phê duyệt.</p>
-        <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/QUO-261014-963-01/approval" variant="text">Hủy</Button>
-          <Button to="/quotations/QUO-261014-963-01">Phê duyệt</Button>
-        </div>
-      </Modal>
-    </>
-  );
-}
-
-export function RejectPage() {
-  return (
-    <>
-      <QuoteApprovalPage />
-      <Modal title="Từ chối phê duyệt" closeTo="/quotations/QUO-261014-963-01/approval">
-        <Field label="Lý do từ chối" required as="textarea" placeholder="Nhập lý do từ chối" />
-        <div className="mt-6 flex justify-end gap-3">
-          <Button to="/quotations/QUO-261014-963-01/approval" variant="text">Hủy</Button>
-          <Button to="/quotations/resubmit" variant="error">Từ chối</Button>
         </div>
       </Modal>
     </>

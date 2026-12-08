@@ -23,8 +23,10 @@ test("mapLineItemAggregateFromDb: nests sales BM02 fields, no flat fluteType at 
   assert.equal(agg.salesData.productSpec.boxCategory, "Thùng nắp đối khẩu");
   assert.equal(agg.executionData.unitPrice, 12.5);
   assert.equal(agg.executionData.lineRemark, "exec note");
+  assert.equal(agg.executionData.rejected, false);
+  assert.equal(agg.executionData.rejectionReason, null);
   assert.equal(agg.qaData, null);
   assert.equal(agg.rndData, null);
-  assert.equal(agg.approvalData, null);
+  assert.equal("approvalData" in agg, false);
   assert.equal(agg.fluteType, undefined);
 });

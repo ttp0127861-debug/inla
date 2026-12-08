@@ -25,8 +25,6 @@ const profileAndSharedPatterns = [
   "/shared/preview",
   "/shared/conflict",
   "/shared/cancel",
-  "/shared/approve",
-  "/shared/reject",
   "/shared/complete",
   "/shared/outcome",
   "/shared/resubmit-reason",
@@ -84,14 +82,13 @@ const quotationCreatePattern = [
  * quotation; these lists say which group may edit the form on it. The page adds
  * the record conditions (status, open task, owner).
  */
-export type QuotationForm = "salesDraft" | "qa" | "rnd" | "consolidation" | "approval";
+export type QuotationForm = "salesDraft" | "qa" | "rnd" | "consolidation";
 
 const formEditGroups: Record<QuotationForm, readonly string[]> = {
   salesDraft: ["SALES"],
   qa: ["QA"],
   rnd: ["R&D"],
   consolidation: ["EXECUTOR"],
-  approval: ["DIRECTOR"],
 };
 
 export function canEditForm(groups: readonly string[], form: QuotationForm): boolean {
@@ -101,12 +98,16 @@ export function canEditForm(groups: readonly string[], form: QuotationForm): boo
 /**
  * QUO-01 list. Every known group may open this exact path.
  * The sidebar item stays on ADMIN only (`sectionsFor` in cognito.ts).
- * `/quotations/:code/accounting` and `/send` no longer exist; they stay in the catalog
+ * `/quotations/:code/accounting`, `/send` and `/approval` (Director step, migration `055`) no longer exist; they stay in the catalog
  * so the view pattern does not open them.
  * Draft, owner, and workflow status stay on the page and the API.
  */
 const quotationListPattern = "/quotations";
-const blockedQuotationPatterns = ["/quotations/:code/accounting", "/quotations/:code/send"] as const;
+const blockedQuotationPatterns = [
+  "/quotations/:code/accounting",
+  "/quotations/:code/send",
+  "/quotations/:code/approval",
+] as const;
 const permittedByGroup: Record<string, readonly string[]> = {
   ADMIN: [
     "/dashboard/admin",

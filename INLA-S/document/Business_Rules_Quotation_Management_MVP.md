@@ -198,7 +198,7 @@ Sales chỉ xem và thao tác quotation mình sở hữu. Role khác xem theo m�
 MUST
 Sales khác không được xem dù cùng Customer.
 QUO-005
-QA, R&D, EXECUTOR, Kế toán và Giám đốc xem mọi báo giá trừ draft. Admin xem mọi báo giá kể cả draft, chỉ đọc ngoài lệnh hủy.
+QA, R&D, EXECUTOR, Kế toán và Giám đốc xem mọi báo giá trừ draft; Kế toán và Giám đốc chỉ đọc. Admin xem mọi báo giá kể cả draft, chỉ đọc ngoài lệnh hủy.
 MUST
 Sales khác không xem báo giá ngoài owner. Phòng ban không xem draft.
 QUO-006
@@ -316,21 +316,21 @@ Thời gian sản xuất, Điều kiện giao hàng và Ghi chú tổng hợp l�
 MUST
 EXECUTOR input.
 QUO-030
-Kế toán nhập Giá trị cuối cùng; bắt buộc và tự tính ngoài hệ thống.
-MUST
-Không áp công thức tự động.
+Đã bỏ: không còn bước Kế toán và Giá trị cuối cùng (spec-delta 2026-12-01, 2026-12-08).
+—
+—
 QUO-031
-VAT mặc định 10%, là tùy chọn và Kế toán được chỉnh sửa.
+VAT mặc định 10%, do EXECUTOR nhập ở bước Tổng hợp.
 MUST
 Giá trị lưu theo field numeric.
 QUO-032
-Điều kiện thanh toán, điều chỉnh tài chính, ghi chú và attachment Kế toán là tùy chọn.
-MUST
-Không ngăn Complete trừ giá trị cuối cùng.
+Đã bỏ: dữ liệu và attachment Kế toán đã xóa (migration 055).
+—
+—
 QUO-033
-Giám đốc chỉ Approve hoặc Reject; không điều chỉnh giá trong MVP.
-MUST
-Reject cần lý do.
+Đã bỏ: không còn bước Giám đốc; EXECUTOR Hoàn thành kết thúc chu kỳ ở APPROVED / REJECTED (spec-delta 2026-12-08-remove-director-accounting).
+—
+Giám đốc chỉ đọc báo giá.
 
 4.5 Outcome
 Rule ID
@@ -423,9 +423,9 @@ EXECUTOR tổng hợp phải có ít nhất một tệp do chính EXECUTOR uploa
 MUST
 File của bước tiếp nhận cũ không được tính.
 ATT-012
-Sales, Kế toán và Giám đốc không có attachment bắt buộc trong baseline.
+Sales không có attachment bắt buộc trong baseline.
 MUST
-Giám đốc không upload MVP.
+Kế toán và Giám đốc không upload, không xóa tệp (chỉ đọc).
 ATT-013
 Người upload chỉ được xóa file của mình khi Draft/task còn mở.
 SHOULD
@@ -533,7 +533,7 @@ Clone copy toàn bộ thông tin yêu cầu carton của Sales.
 MUST
 Cho phép chỉnh ở Draft mới.
 CLN-005
-Clone không copy kết quả QA, R&D, EXECUTOR, Kế toán hoặc Giám đốc.
+Clone không copy kết quả QA, R&D hoặc EXECUTOR.
 MUST
 Không copy workflow output.
 CLN-006
@@ -586,9 +586,6 @@ Luôn trống.
 Đơn giá EXECUTOR
 Không
 Luôn trống.
-Dữ liệu Kế toán
-Không
-VAT dùng default mới khi tới task.
 Approval/Reject
 Không
 Không có workflow cycle.
@@ -648,11 +645,11 @@ Sales được chỉnh dữ liệu đầu vào trong Re-submit Draft.
 MUST
 Khóa lại sau Submit.
 RES-010
-Re-submit chạy lại workflow từ QA và R&D đến Giám đốc.
+Re-submit chạy lại workflow từ QA và R&D đến Tổng hợp (EXECUTOR).
 MUST
 Không có bước tiếp nhận.
 RES-011
-Re-submit áp dụng SLA riêng: 2 giờ cho QA, R&D, tổng hợp, kế toán và giám đốc.
+Re-submit áp dụng SLA riêng: 2 giờ cho QA/R&D và tổng hợp.
 MUST
 Không có SLA tiếp nhận.
 RES-012
@@ -874,8 +871,8 @@ BR-T08
 EXECUTOR sửa chi phí R&D
 Bị chặn/read-only.
 BR-T09
-Kế toán Complete thiếu giá trị cuối cùng
-Bị chặn.
+Đã bỏ (không còn bước Kế toán)
+—
 BR-T10
 Clone quotation
 Tạo Draft mới, không copy output/history/outcome.

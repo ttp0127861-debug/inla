@@ -45,7 +45,6 @@ async function route(event) {
     if (key === "PUT /quotations/{code}/qa") return payloads.putQa(event);
     if (key === "PUT /quotations/{code}/rnd") return payloads.putRnd(event);
     if (key === "PUT /quotations/{code}/executor/consolidation") return payloads.putExecutorConsolidation(event);
-    if (key === "POST /quotations/{code}/director/decision") return payloads.postDirectorDecision(event);
 
     if (key === "POST /quotations/{code}/attachments/confirm") return attachments.confirm(event);
     if (key === "DELETE /quotations/{code}/attachments/{attachmentId}") return attachments.remove(event);

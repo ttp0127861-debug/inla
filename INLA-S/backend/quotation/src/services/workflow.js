@@ -1,13 +1,13 @@
 /**
  * Generic "complete task -> next stage" map. Empty since `054`: `qa_rnd_review` and `executor_consolidation`
- * have their own transitions in `tasks.completeTask`; `director_review` decides via `/director/decision`.
+ * have their own transitions in `tasks.completeTask`. No director / accounting step (`055`):
+ * draft → qa_rnd_review → executor_consolidation → approved | rejected.
  */
 const WORKFLOW_BY_TASK_COMPLETE = {};
 
 function taskTypesForStatus(status) {
   if (status === "qa_rnd_review") return ["qa_rnd_review"];
   if (status === "executor_consolidation") return ["executor_consolidation"];
-  if (status === "director_review") return ["director_review"];
   return [];
 }
 

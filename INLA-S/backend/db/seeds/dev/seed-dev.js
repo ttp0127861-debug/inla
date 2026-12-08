@@ -285,7 +285,6 @@ function purgeQuotationsForSeedCustomers(txn) {
     byCode("quotation_line_items_qa"),
     byCode("quotation_line_items_rnd_print_plates"),
     byCode("quotation_line_items_rnd"),
-    byCode("quotation_line_director"),
     byCode("quotation_line_execution"),
     byCode("quotation_line_items_sales"),
     byCode("quotation_line_items"),
@@ -293,7 +292,6 @@ function purgeQuotationsForSeedCustomers(txn) {
     byCode("quotation_development_minutes"),
     byCode("quotation_executor_intake"),
     byCode("quotation_executor_consolidation"),
-    byCode("quotation_accounting_data"),
     txn.query(
       `UPDATE quotations SET current_cycle_id = NULL WHERE quotation_code IN (${SEED_CUSTOMER_QUOTATION_CODES})`
     ),

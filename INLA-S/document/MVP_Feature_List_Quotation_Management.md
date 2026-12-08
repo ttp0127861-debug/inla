@@ -43,7 +43,7 @@ Tạo, xem, sửa Draft, clone, cancel và quản lý dữ liệu carton.
 MUST
 M05
 Workflow & Task
-Điều phối end-to-end qua EXECUTOR, QA, R&D, Kế toán, Giám đốc.
+Điều phối end-to-end qua QA, R&D và EXECUTOR.
 MUST
 M06
 SLA & Alert
@@ -138,7 +138,7 @@ MUST
 DASH-02
 Công việc chờ xử lý
 Hiển thị các task đang PENDING/IN_PROGRESS thuộc công đoạn của role hiện tại.
-EXECUTOR/QA/R&D/Kế toán/Giám đốc
+EXECUTOR/QA/R&D
 MUST
 DASH-03
 Số cảnh báo màu cam
@@ -377,15 +377,15 @@ Nhập đơn giá/1 thùng, thông tin tùy chọn; xem chi phí R&D read-only; 
 EXECUTOR
 MUST
 WF-08
-Task Kế toán
-Nhập điều kiện thanh toán, VAT mặc định 10%, điều chỉnh tài chính, giá trị cuối cùng bắt buộc, ghi chú và attachment tùy chọn.
-Kế toán
-MUST
+Task Kế toán (đã bỏ)
+Không còn bước Kế toán; dữ liệu Kế toán đã xóa (migration 055).
+—
+—
 WF-09
-Task Giám đốc
-Xem toàn bộ dữ liệu và Phê duyệt/Từ chối; lý do từ chối bắt buộc.
-Giám đốc
-MUST
+Task Giám đốc (đã bỏ)
+Không còn bước Giám đốc; EXECUTOR Hoàn thành kết thúc chu kỳ ở approved / rejected.
+—
+—
 WF-10
 Bắt đầu xử lý tùy chọn
 PENDING→IN_PROGRESS, không reset/pause SLA.
@@ -425,7 +425,7 @@ Hệ thống
 MUST
 SLA-02
 Kết thúc SLA cycle
-Kết thúc khi task COMPLETED hoặc Giám đốc approve/reject.
+Kết thúc khi task COMPLETED.
 Hệ thống
 MUST
 SLA-03
@@ -630,8 +630,8 @@ Lưu deadline và thời gian xử lý thực tế của từng task cycle.
 Hệ thống
 MUST
 HIS-06
-Lịch sử approve/reject
-Lưu ghi chú phê duyệt hoặc lý do từ chối bắt buộc.
+Lịch sử approve/reject (đã bỏ)
+Đã bỏ cùng bước Giám đốc; lý do từ chối SKU của EXECUTOR lưu theo dòng.
 Hệ thống
 MUST
 HIS-07
@@ -907,11 +907,11 @@ R&D
 Xử lý task chung qa_rnd_review; nhập chi phí/ngày; upload; complete.
 Mọi quotation trừ draft; chỉ sửa dữ liệu R&D khi qa_rnd_review.
 Kế toán
-Nhập tài chính khi accounting_review; complete.
-Mọi quotation trừ draft; chỉ sửa task Kế toán hiện tại.
+Chỉ đọc báo giá; report trừ draft. Không task, không upload.
+Mọi quotation trừ draft; không sửa.
 Giám đốc
-Xem trừ draft; approve/reject khi director_review; dashboard/report trừ draft.
-Mọi quotation trừ draft.
+Chỉ đọc báo giá; dashboard/report trừ draft. Không task, không upload.
+Mọi quotation trừ draft; không sửa.
 Admin
 User/SLA admin; xem mọi báo giá kể cả nháp; hủy mọi trạng thái trừ đã hủy; không sửa, không xóa báo giá.
 Mọi quotation kể cả draft, chỉ xem ngoài lệnh hủy.
@@ -931,7 +931,7 @@ M04
 Tạo Draft, sửa, xem, cancel, clone.
 4. Workflow Core
 M05 + M06
-Luồng EXECUTOR→QA/R&D→EXECUTOR→Kế toán→Giám đốc và SLA.
+Luồng QA/R&D→EXECUTOR và SLA.
 5. Outcome/Re-submit
 M08
 Kết quả kinh doanh và workflow cycle mới.
@@ -951,9 +951,8 @@ Sales tạo quotation Draft, nhập thông tin carton, upload file và submit.
 Hệ thống tạo một task chung qa_rnd_review cho QA và R&D ngay khi Sales submit.
 QA lưu dữ liệu QA; R&D lưu dữ liệu R&D, upload file R&D và hoàn thành task chung.
 EXECUTOR xem báo giá tương tự, nhập đơn giá, upload file và hoàn thành tổng hợp.
-Kế toán nhập VAT/giá trị cuối cùng và hoàn thành.
-Giám đốc approve; Sales cập nhật trực tiếp Won hoặc đi qua Sent to Customer.
-Giám đốc reject một quotation khác; Sales nhập lý do và re-submit.
+Báo giá approved; Sales cập nhật trực tiếp Won hoặc đi qua Sent to Customer.
+EXECUTOR từ chối mọi SKU của một quotation khác (rejected); Sales nhập lý do và re-submit.
 Hiển thị task màu cam/đỏ theo SLA; dashboard áp dụng đúng data scope.
 Sales A không xem quotation Sales B; hai Sales có thể cùng xem Customer khi cùng được liên kết.
 Clone quotation tạo Draft mới đúng quy tắc; xem timeline và revision cũ.

@@ -26,9 +26,10 @@
 | **Quotation code (OQ-QUO-01)** | **`QUO-YYMMDD-XXX-NNN`** (`YYMMDD` = calendar date **Asia/Ho_Chi_Minh**; `XXX` = last 3 digits of the sales user id, or `000` when that id has no digit; `NNN` = `001`…`999` for that sales username on that VN day (codes issued before `048` keep two digits `01`…`99` and stay valid)). `next_quotation_code(sales_username, user_id)` upserts `quotation_code_daily` on `(biz_date, sales_username)`; two creates for the same user and day cannot share `NNN`; the 1000th raises. No column DEFAULT — the app passes username and user id on INSERT. The quotation code **is** the BM02 «Số YCBG» (SAL-07); there is no separate request-number column (`customer_request_no` dropped in `042`). This is the **only** format the application uses; **`BG-…`** codes are retired (`042` did not rewrite rows created before it). API does not accept `code`. |
 | **revisionId (SYS-11)** | `revision_number` int per quotation + `revision_code` text (e.g. `REV-03`) for UI. |
 | **Sales owner (QUO-002/003)** | `sales_owner_username text NOT NULL` — app sets from JWT; client must not set owner. |
-| **Line items (QUO-008 / PRICE-FORMAT)** | **`quotation_line_items`** — **landing SKU summary** (`code`, `item_name`, `quantity`, inner/outer mm, `layer_count`, `flute_type`, **`033`**/`034`). **`quotation_line_items_sales`** is the only BM02 sales table (read and write, **`041`**). **`quotation_line_execution`** (`unit_price`, `line_remark`). **`quotation_sales_data`** — one set per cycle of legacy cycle-level sales values; no sales header text fields (dropped in `049`). |
-| **Per-line QA, R&D, director (`017`, keys `032`, expand `037`)** | **`quotation_line_items_qa`**, **`quotation_line_items_rnd`**, **`quotation_line_director`** are 1:1 with each line — PK/FK `(quotation_code, line_number)`. Legacy `quotation_line_qa` / `quotation_line_rnd` dropped in `037`. Cycle tables `quotation_qa_data`, `quotation_rnd_data`, and `quotation_director_data` are dropped. Accounting stays one row per cycle. |
-| **Director rollup** | Application sets `quotations.workflow_status` when the director task is submitted (§6). One status per quotation. No new enum value. No trigger writes status from line decisions. |
+| **Line items (QUO-008 / PRICE-FORMAT)** | **`quotation_line_items`** — **landing SKU summary** (`code`, `item_name`, `quantity`, inner/outer mm, `layer_count`, `flute_type`, **`033`**/`034`). **`quotation_line_items_sales`** is the only BM02 sales table (read and write, **`041`**). **`quotation_line_execution`** (`unit_price`, `line_remark`, and since `054` `executor_rejected`, `executor_rejection_reason`). **`quotation_sales_data`** — one set per cycle of legacy cycle-level sales values; no sales header text fields (dropped in `049`). |
+| **Per-line QA, R&D (`017`, keys `032`, expand `037`)** | **`quotation_line_items_qa`**, **`quotation_line_items_rnd`** are 1:1 with each line — PK/FK `(quotation_code, line_number)`. Legacy `quotation_line_qa` / `quotation_line_rnd` dropped in `037`. Cycle tables `quotation_qa_data`, `quotation_rnd_data`, and `quotation_director_data` are dropped. |
+| **No director / accounting data (`055`)** | DIRECTOR and ACCOUNTING are read-only on quotations. `quotation_line_director`, `quotation_accounting_data`, `director_decision_enum` and the enum values `director_review`, `accounting_review`, `accounting` (attachment section) are dropped, with their tasks, workflow events and audit rows. |
+| **Executor rollup** | Application sets `quotations.workflow_status` when the Executor completes consolidation (§6): at least one priced SKU → `approved`; every SKU rejected (`quotation_line_execution.executor_rejected`) → `rejected`. One status per quotation. No trigger writes status from line rows. |
 | **Hard delete quotation** | No quotation hard delete in MVP. |
 | **Money (VND)** | **`numeric(18,2)`** for all VND amounts (see §7 migration plan for rationale). |
 | **Số lớp / sóng** | Khi báo giá **không** còn `draft` và có giá trị, `layer_count` chỉ **2, 3, 5, 7** (`040`, chỉ áp ngoài nháp từ `043`). Trên dòng hàng, `layer_count` chỉ nằm ở **`quotation_line_items`**. `flute_type` phụ thuộc số lớp: **2 và 3** → `T` \| `E` \| `B` \| `C` \| `A`; **5** → `BT` \| `BE` \| `BC` \| `AB`; **7** → `CTE` \| `CBE` \| `ATE` \| `ABE`. `quotation_sales_data.layer_count` / `flute_type` cùng cặp khi `layer_count` có giá trị (cấp cycle). `paper_structure_1`…`_7` trên **`quotation_line_items_sales`** theo `quotation_line_items.layer_count`. Nháp (`workflow_status = draft`) bỏ qua các rule nghiệp vụ này. |
@@ -127,11 +128,9 @@ erDiagram
   quotation_line_items ||--|| quotation_line_items_qa : qa
   quotation_line_items ||--|| quotation_line_items_rnd : rnd
   quotation_line_items ||--o{ quotation_line_items_rnd_print_plates : print_plates
-  quotation_line_items ||--|| quotation_line_director : director
   workflow_cycles ||--o{ quotation_cycle_attachments : files_used
   workflow_cycles ||--|| quotation_executor_intake : intake
   workflow_cycles ||--|| quotation_executor_consolidation : consolidation
-  workflow_cycles ||--|| quotation_accounting_data : accounting
   workflow_cycles ||--o{ quotation_tasks : sla
   quotations ||--o{ quotation_attachments : files
   quotations ||--o{ quotation_revisions : milestones
@@ -158,15 +157,14 @@ Create Postgres enums (names fixed until renamed in a later migration):
 
 | Enum | Values | Source |
 |------|--------|--------|
-| `workflow_status_enum` | `draft`, `cancelled`, `executor_intake`, **`qa_rnd_review`**, `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected` | **Workflow State Machine §4** — single gate while QA and R&D run in parallel (not separate `qa_review` / `rnd_review` workflow statuses). |
+| `workflow_status_enum` | `draft`, `cancelled`, **`qa_rnd_review`**, `executor_consolidation`, `approved`, `rejected` (`executor_intake` dropped in `031`; `accounting_review`, `director_review` dropped in `055`) | **Workflow State Machine §4** — single gate while QA and R&D run in parallel (not separate `qa_review` / `rnd_review` workflow statuses). |
 | `business_outcome_enum` | `not_updated`, `sent_to_customer`, `won`, `lost` | SYS-04; meaningful when `workflow_status = approved`. |
 | `cycle_type_enum` | `new`, `re_submit` | SYS-05 |
-| `task_type_enum` | `qa_review` (legacy, no rows since `051`), **`qa_rnd_review`**, `executor_consolidation`, `accounting_review` (history only, `046`), `director_review` | SLA / permission matrix — **one shared task** `qa_rnd_review` for QA and R&D under status `qa_rnd_review` (`051`: `rnd_review` renamed, `qa_review` rows removed). `executor_intake` dropped in `031`. |
+| `task_type_enum` | `qa_review` (legacy, no rows since `051`), **`qa_rnd_review`**, `executor_consolidation` (`accounting_review`, `director_review` dropped in `055`) | SLA / permission matrix — **one shared task** `qa_rnd_review` for QA and R&D under status `qa_rnd_review` (`051`: `rnd_review` renamed, `qa_review` rows removed). `executor_intake` dropped in `031`. |
 | `task_status_enum` | `pending`, `in_progress`, `completed` | State machine §5 |
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SLA spec §10.1 |
-| `director_decision_enum` | `approved`, `rejected` | DIR-01 |
-| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation`, `accounting` | ATT-08/09 |
+| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation` (`accounting` dropped in `055`) | ATT-08/09 |
 | `workflow_action_type_enum` | `submit`, `cancel`, `task_start`, `task_complete`, `approve`, `reject`, `outcome_update`, `resubmit_open`, `clone` | HIS-06 |
 | `ink_coverage_band_enum` | `le_30`, `le_50`, `le_70`, `le_100` | BM02 LIN-24 (`022`) |
 
@@ -440,13 +438,12 @@ One row per `workflow_cycle_id` (PK/FK on `workflow_cycle_id`). SKU identity is 
 
 ### 4.9–4.12 Cycle role payload (one row per cycle)
 
-Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business fields only**. Task progress and SLA live **only** on `quotation_tasks` (§4.14) — no mirror columns on role tables. QA, R&D, and director business fields are **per line** (§4.13.3–4.13.5), not on these tables. There is no per-line accounting table.
+Each table: PK/FK `workflow_cycle_id`, denormalized `quotation_code`, **business fields only**. Task progress and SLA live **only** on `quotation_tasks` (§4.14) — no mirror columns on role tables. QA, R&D and Executor SKU decisions are **per line** (§4.13.2.5, §4.13.3–4.13.4), not on these tables.
 
 | Table | Key fields |
 |-------|------------|
 | `quotation_executor_intake` | `intake_note` optional. Stays on the cycle, not on the line. |
 | `quotation_executor_consolidation` | `delivery_terms`, `consolidation_note`, and since `046` `payment_terms`, `vat_rate` default 10 (app: 0–100). EXECUTOR enters all of them. `final_quotation_value` was **dropped in `054`**: a quotation only has a unit price per SKU (`quotation_line_execution.unit_price`). **Removed** `unit_price_per_piece` (EXC-01 → line `unit_price`) and `production_lead_time` (EXC-04). R&D costs are read from **`quotation_line_items_rnd`**. |
-| `quotation_accounting_data` | **History only since `046`** (accounting left the workflow; the application no longer reads or writes it). One row per cycle: `payment_terms`, `vat_rate` default 10, `financial_adjustment`, `final_quotation_value`, `accounting_note`. `final_quotation_value` is not recalculated from line decisions. |
 
 **API camelCase (Backend):** line fields `lineNumber`, `itemCode`, `itemName`, `fluteType`, `lengthMm`, `widthMm`, `heightMm`, `quantity`, `unitPrice`, `lineRemark`; QA `runBurstStandard`, `runCompressionStandard`, `runWeightLimitStandard`, `runEdgeCrushStandard`, `runSlipAngleStandard`, `runMoistureResistance`, `runMoistureResistanceTc`, `runQaNote`, `runPaperStructures` (§4.13.2.0.1, `052`); R&D `printingPlateCost`, `dieCost`, `productionPlan`, `rndNote`.
 
@@ -522,7 +519,7 @@ One row per line. PK/FK **`(quotation_code, line_number)`** → `quotation_line_
 
 Index `(quotation_code)`. `touch_updated_at`.
 
-Creating a line in draft inserts the line header, one `quotation_line_items_sales` row, one `quotation_line_execution` row, one empty `quotation_line_items_qa`, one empty `quotation_line_items_rnd`, seven `quotation_line_items_rnd_print_plates`, and one `quotation_line_director` in the same transaction (§6). Deleting a draft line deletes all children before the header (`ON DELETE RESTRICT`).
+Creating a line in draft inserts the line header, one `quotation_line_items_sales` row, one `quotation_line_execution` row, one empty `quotation_line_items_qa`, one empty `quotation_line_items_rnd`, and seven `quotation_line_items_rnd_print_plates` in the same transaction (§6). Deleting a draft line deletes all children before the header (`ON DELETE RESTRICT`).
 
 ### 4.13.2.0.1 `quotation_line_items_qa` — BM02 QA expand read model (`037`)
 
@@ -587,18 +584,6 @@ Seven rows per SKU (`plate_no` 1–7). PK **`(quotation_code, line_number, plate
 
 Index: `quotation_line_items_rnd_print_plates_quotation_code_idx` on `(quotation_code)`. Audit actions remain `quotation.line_rnd_print_plate.*`.
 
-### 4.13.5 `quotation_line_director`
-
-Same keys and timestamps as §4.13.2.0.1. Replaces `quotation_director_data`. No CHECK that would fail a historical row where `director_decision` is set and `rejection_reason` is null. The app requires a non-blank `rejection_reason` on new `rejected` lines (§6).
-
-| Column | Type | Notes |
-|--------|------|-------|
-| `director_decision` | `director_decision_enum` | NULL until decided |
-| `approval_note`, `rejection_reason` | `text` | nullable |
-| `decision_at` | `timestamptz` | NULL until decided. Backfill in `017` sets `now()` only where a decision was already stored and `decision_at` was null. |
-
-Index: `quotation_line_director_quotation_code_idx` on `(quotation_code)`. `quotations.workflow_status` is not derived by a trigger from these rows.
-
 ---
 
 ### 4.14 `quotation_tasks`
@@ -616,7 +601,7 @@ Index: `quotation_line_director_quotation_code_idx` on `(quotation_code)`. `quot
 
 UNIQUE `(cycle_id, task_type)`.
 
-Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`. Entering `executor_consolidation` inserts the `executor_consolidation` task `in_progress` with `started_at` = entry time (`054`). EXECUTOR complete ends the cycle at `approved` / `rejected`; no `director_review` task is created for it.
+Sales submit inserts one `qa_rnd_review` task with `task_status = in_progress` and `started_at` = submit time (`051`). QA saves QA data without a task; R&D completes the task to move the quotation to `executor_consolidation`. Entering `executor_consolidation` inserts the `executor_consolidation` task `in_progress` with `started_at` = entry time (`054`). EXECUTOR complete ends the cycle at `approved` / `rejected`; there is no later task (no director / accounting step, `055`).
 
 ---
 
@@ -752,10 +737,8 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `quotation_line_items_qa`
 - `quotation_line_items_rnd`
 - `quotation_line_items_rnd_print_plates`
-- `quotation_line_director`
 - `quotation_executor_intake`
 - `quotation_executor_consolidation`
-- `quotation_accounting_data`
 - `quotation_tasks`
 - `quotation_attachments` (soft-delete = UPDATE when `deleted_at` set)
 
@@ -770,7 +753,7 @@ SELECT set_config('audit.request_id', :request_id, true);
 - `customer_contacts`, `customer_sales_relations` → `customer_id` from row
 - Any quotation-domain row with `quotation_code` column → set `audit_events.quotation_code`
 - `quotations` → `entity_id = quotation_code`; also set `customer_id` from row when draft
-- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_executor_intake`, `quotation_executor_consolidation`, `quotation_accounting_data`) use `workflow_cycle_id::text` as `entity_id`
+- Payload tables whose PK is `workflow_cycle_id` (`quotation_sales_data`, `quotation_executor_intake`, `quotation_executor_consolidation`) use `workflow_cycle_id::text` as `entity_id`
 - Line header and line children → `entity_id = quotation_code || ':' || line_number` (`quotation_line_items_rnd_print_plates` appends `:` || `plate_no`)
 - `quotation_attachments` → `entity_id = quotation_code:line_number:section:attachment`
 - Child rows without `customer_id` → resolve `customer_id` from `quotations` via `quotation_code` when non-draft snapshot path does not apply
@@ -817,12 +800,8 @@ SELECT set_config('audit.request_id', :request_id, true);
 | quotation_line_items_qa INSERT/UPDATE/DELETE | `quotation.line_items_qa.created` / `.updated` / `.deleted` |
 | quotation_line_items_rnd INSERT/UPDATE/DELETE | `quotation.line_items_rnd.created` / `.updated` / `.deleted` |
 | quotation_line_items_rnd_print_plates INSERT/UPDATE/DELETE | `quotation.line_rnd_print_plate.created` / `.updated` / `.deleted` |
-| quotation_line_director INSERT | `quotation.line_director.created` |
-| quotation_line_director UPDATE | `quotation.line_director.updated` |
-| quotation_line_director DELETE | `quotation.line_director.deleted` |
 | quotation_executor_intake UPDATE | `quotation.executor_intake.updated` |
 | quotation_executor_consolidation UPDATE | `quotation.executor_consolidation.updated` |
-| quotation_accounting_data UPDATE | `quotation.accounting.updated` |
 | quotation_tasks UPDATE (status → completed) | `quotation.task.completed` when detectable, else `quotation.task.updated` |
 | quotation_attachments INSERT | `quotation.attachment.added` |
 | quotation_attachments UPDATE (`deleted_at` set) | `quotation.attachment.removed` |
@@ -859,11 +838,9 @@ Optional later: `audit.emit_event()` SECURITY DEFINER for non-row events.
 | SLA alert computation (SLA §10.1) | App or scheduled job; persist `sla_alert_state` on **`quotation_tasks` only** |
 | Task status / SLA timestamps | **`quotation_tasks` only** — one task per role per cycle. Role payload tables hold business fields only. |
 | ATT / CLN / RES / outcome rules | App |
-| Director line rollup | App, when the director task is submitted. Every line of the **current cycle** has a non-null `director_decision`. Every line `approved` → `quotations.workflow_status = approved`. Any line `rejected` → `quotations.workflow_status = rejected`. Approved lines on a rejected cycle stay stored. A new cycle gets new line ids and null director decisions. Do not implement this rollup in SQL. |
-| `rejection_reason` on reject | App requires a non-blank `rejection_reason` on **new** `rejected` lines. No DB CHECK: a historical row may have `director_decision` set and `rejection_reason` null. |
-| Line child rows | Creating a line in draft inserts the line header, one `quotation_line_items_sales` row, one `quotation_line_execution` row, one empty `quotation_line_items_qa`, one empty `quotation_line_items_rnd`, seven `quotation_line_items_rnd_print_plates`, and one `quotation_line_director` in the same transaction. Deleting a draft line deletes all children first (`ON DELETE RESTRICT`). |
+| Line child rows | Creating a line in draft inserts the line header, one `quotation_line_items_sales` row, one `quotation_line_execution` row, one empty `quotation_line_items_qa`, one empty `quotation_line_items_rnd`, and seven `quotation_line_items_rnd_print_plates` in the same transaction. Deleting a draft line deletes all children first (`ON DELETE RESTRICT`). |
 | Quotation business rules (`043`) | DB, only when `workflow_status <> draft`: layer/flute, paper prefix, dimensions, quantity, quantity unit, production volume pair, BM02 moisture/lamination/print/weight/bundle, R&D pallet bounds, and required `item_name` / `flute_type`. `assert_quotation_submitted_rules` runs on child writes and again when `workflow_status` leaves `draft`. Draft skips these. PK/FK, `line_number`, `plate_no`, username lowercase, draft/snapshot pair, and cancelled pair stay on every status. `cancelled` is not draft, so those rules apply. |
-| Executor consolidation complete (`054`) | App. Every SKU is either priced (`unit_price > 0`, not rejected) or rejected with a reason and no price. At least one priced SKU → `quotations.workflow_status = approved` (`business_outcome = not_updated`); every SKU rejected → `rejected`. No `director_review` task is created. |
+| Executor consolidation complete (`054`) | App. Every SKU is either priced (`unit_price > 0`, not rejected) or rejected with a reason and no price. At least one priced SKU → `quotations.workflow_status = approved` (`business_outcome = not_updated`); every SKU rejected → `rejected`. No later task (`055`). Do not implement this rollup in SQL. |
 
 ---
 
@@ -926,12 +903,14 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 
 | 53 | `053_rnd_form_logic.sql` | QUO-07: drop `quotation_development_minutes` (no meeting content in the software) and remove it from `audit.capture_row_change()`; add INSERT-only `quotation_cycle_attachments` (file versions a cycle used, written at R&D complete). Forward-only. |
 | 54 | `054_executor_consolidation_logic.sql` | QUO-08: drop `quotation_executor_consolidation.final_quotation_value`; add `quotation_line_execution.executor_rejected` / `executor_rejection_reason`; open `executor_consolidation` tasks `pending` → `in_progress`. Forward-only. |
+| 55 | `055_remove_director_accounting.sql` | DIRECTOR and ACCOUNTING read-only on quotations; workflow ends at consolidation. Quotations in `director_review` / `accounting_review` back to `executor_consolidation` (Executor task reopened `in_progress`, SLA restarts). Delete director/accounting tasks, workflow events, `accounting` attachments and audit rows; drop `quotation_line_director`, `quotation_accounting_data`, `director_decision_enum`; recreate `workflow_status_enum`, `task_type_enum`, `attachment_section_enum` without the removed values (attachment snapshot FKs and functions recreated). Forward-only. |
+| 56 | `056_recompile_submitted_rules_after_enum_swap.sql` | `CREATE OR REPLACE` `assert_quotation_submitted_rules` with the unchanged body so pooled backends recompile it after the `055` enum swap (stale type OID → "cache lookup failed for type"). No behaviour change. Forward-only. |
 
-Next migration: `055` (when needed).
+Next migration: `057` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 
-**FK order rationale:** `quotations` references customers/contacts; cycles reference quotations; `current_cycle_id` references cycles after cycles exist; payload tables reference cycles; line items reference the cycle; per-line QA/R&D/director rows and print plates reference the line; tasks/attachments reference quotation + cycle; history tables reference quotation + cycle; audit function replacement follows the tables it names.
+**FK order rationale:** `quotations` references customers/contacts; cycles reference quotations; `current_cycle_id` references cycles after cycles exist; payload tables reference cycles; line items reference the cycle; per-line QA/R&D rows and print plates reference the line; tasks/attachments reference quotation + cycle; history tables reference quotation + cycle; audit function replacement follows the tables it names.
 
 ---
 

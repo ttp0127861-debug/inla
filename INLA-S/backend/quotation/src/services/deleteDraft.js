@@ -8,7 +8,6 @@ const LINE_CHILD_TABLES = [
   "quotation_line_items_qa",
   "quotation_line_items_rnd",
   "quotation_line_items_sales",
-  "quotation_line_director",
   "quotation_line_execution",
 ];
 
@@ -16,7 +15,6 @@ const CYCLE_PAYLOAD_TABLES = [
   "quotation_sales_data",
   "quotation_executor_intake",
   "quotation_executor_consolidation",
-  "quotation_accounting_data",
 ];
 
 function deleteDraftQuotationTxStmts(txn, code) {

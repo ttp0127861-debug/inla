@@ -225,7 +225,7 @@ test("báo giá không tồn tại → 404", async () => {
   assert.equal(res.statusCode, 404);
 });
 
-for (const status of ["draft", "executor_consolidation", "director_review", "approved", "cancelled"]) {
+for (const status of ["draft", "executor_consolidation", "approved", "cancelled"]) {
   test(`QA lưu khi báo giá ở ${status} → ${status === "draft" ? 404 : 409}; body sai vẫn là 409, không phải 400`, async () => {
     quotationRow = { ...quotationRow, workflow_status: status };
     // draft không đọc được với QA → 404; các trạng thái khác → 409 trước khi kiểm body.

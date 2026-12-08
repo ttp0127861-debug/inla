@@ -185,7 +185,7 @@ Data type.
 Business Owner
 Trước DB field final.
 OQ-QUO-07
-Chi phí hoặc điều chỉnh tài chính là số tiền hay mô tả?
+Chi phí hoặc điều chỉnh tài chính là số tiền hay mô tả? **Đã đóng (2026-12-08): bỏ bước Kế toán, dữ liệu Kế toán đã xóa (migration 055).**
 Dùng field linh hoạt; không tham gia công thức tự động.
 Accounting form.
 Kế toán/BA
@@ -355,7 +355,7 @@ Navigation.
 UX/Tech Lead
 Trước Figma prototype.
 OQ-UI-03
-Giám đốc có nút Bắt đầu xử lý không?
+Giám đốc có nút Bắt đầu xử lý không? **Đã đóng (2026-12-08): bỏ bước Giám đốc, Giám đốc chỉ đọc báo giá.**
 Chỉ Approve/Reject trực tiếp là phương án tối giản; task vẫn có SLA.
 Director UI.
 Business Owner
@@ -588,7 +588,7 @@ Giải pháp không chặn CRUD.
 Khác kỳ vọng business.
 Chốt OQ-CUS-06.
 ASM-009
-Giám đốc không cần Start action, có thể Approve/Reject trực tiếp.
+Giám đốc không cần Start action, có thể Approve/Reject trực tiếp. **Đã đóng (2026-12-08): bỏ bước Giám đốc.**
 Simplified workflow.
 Thiếu IN_PROGRESS signal.
 Chốt OQ-UI-03.
@@ -646,7 +646,7 @@ Thiết kế và triển khai luồng end-to-end.
 Role & Permission
 Xây route guard, API authorization và data scope chính.
 Data fields cốt lõi
-Thiết kế form Sales/QA/R&D/EXECUTOR/Kế toán/Giám đốc.
+Thiết kế form Sales/QA/R&D/EXECUTOR.
 Attachment limits
 Xây upload validation và ownership theo task.
 SLA durations

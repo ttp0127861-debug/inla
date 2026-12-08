@@ -33,7 +33,7 @@ vi.mock("./quotationContext", async (original) => ({
   useQuotationDetailWhenReady: () => state.detail,
 }));
 
-import { QuoteApprovalPage, QuoteConsolidationPage } from "./QuotePages";
+import { QuoteConsolidationPage } from "./QuotePages";
 
 type LineSeed = { lineNumber: number; unitPrice?: number | null; rejected?: boolean; rejectionReason?: string | null };
 
@@ -227,16 +227,5 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(completeButton()).toBeNull();
     await openLine(1);
     expect(screen.queryByTestId("executor-reject-1")).toBeNull();
-  });
-
-  it("tab Phê duyệt chỉ hiện VAT, không còn giá trị cuối", () => {
-    state.groups = ["SALES"];
-    render(
-      <MemoryRouter>
-        <QuoteApprovalPage />
-      </MemoryRouter>,
-    );
-    expect(screen.getByText("8%")).toBeInTheDocument();
-    expect(screen.queryByText("Giá trị báo giá cuối")).toBeNull();
   });
 });

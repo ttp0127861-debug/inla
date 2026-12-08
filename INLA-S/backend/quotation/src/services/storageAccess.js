@@ -7,10 +7,12 @@ const { findQuotationHeaderByCode, canReadQuotation } = require("./access");
  * s3 không kết nối DB; quyền với báo giá cha chỉ quyết ở đây. Trả `false` thì s3 trả 404.
  */
 const OPERATIONS = new Set(["put", "get", "delete"]);
-const SECTIONS = new Set(["sales", "qa", "rnd", "executor_intake", "executor_consolidation", "accounting"]);
+const SECTIONS = new Set(["sales", "qa", "rnd", "executor_intake", "executor_consolidation"]);
 const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 /** Báo giá đã chốt hoặc đã hủy: không ai upload/xóa file. */
 const CLOSED_STATUSES = new Set(["approved", "rejected", "cancelled"]);
+/** Chỉ đọc với báo giá: không upload/xóa file ở mọi section (migration `055`). */
+const READ_ONLY_ROLES = new Set(["ADMIN", "DIRECTOR", "ACCOUNTING"]);
 
 function parseInput(input) {
   const operation = typeof input?.operation === "string" ? input.operation : "";
@@ -41,7 +43,7 @@ async function attachmentExists({ quotationCode, lineNumber, section, fileName }
 /**
  * - get: role đọc được báo giá (SALES chỉ báo giá của mình; role khác không thấy nháp)
  *   và có dòng `quotation_attachments` khớp code, line, section, tên file (kể cả đã xóa mềm).
- * - put/delete: role đọc được báo giá, không phải ADMIN, báo giá chưa chốt/hủy.
+ * - put/delete: role đọc được báo giá, không phải ADMIN / DIRECTOR / ACCOUNTING (chỉ đọc), báo giá chưa chốt/hủy.
  *   Section `sales`: chỉ SALES chủ khi báo giá còn là nháp.
  *   Section `rnd`: chỉ R&D khi báo giá ở `qa_rnd_review` (QUO-07); role khác hoặc trạng thái khác → 403 (forbidden).
  *   Section khác: tạm theo quyền đọc; điều kiện «task của role đang mở» làm cùng tính năng xử lý báo giá.
@@ -79,7 +81,7 @@ async function storageAccessDecision(input) {
 }
 
 function writeAllowed(parsed, role, row) {
-  if (role === "ADMIN") return false;
+  if (READ_ONLY_ROLES.has(role)) return false;
   if (CLOSED_STATUSES.has(row.workflow_status)) return false;
   if (parsed.section === "sales") return role === "SALES" && row.workflow_status === "draft";
   return true;

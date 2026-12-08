@@ -29,7 +29,6 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 | QUO-05 — Chi tiết — Yêu cầu Sales | `/quotations/:code` | `QuotePages.tsx` → `QuoteDefaultDetailPage` / `QuoteRequestPage` (trong `QuotationDetailRoute`) | `QuotationLayout`, `TabRow`, `sales/SaleViewForm`, `LineItemsEditor` | `src/pages/quotation/quotationContext.tsx`, `src/api/quotations.ts`, `src/lib/lineItems.ts` |
 | QUO-06 — Chi tiết — QA (+ QUO-07 R&D trong cùng tab) | `/quotations/:code/qa` | `QuotePages.tsx` → `QuoteQaPage` | `QaLineItemsTable`, `QuoteDevelopmentMinutesPage` | `src/lib/qaRndLineData.ts`, `src/lib/quotationLineQaCache.ts`, `src/api/quotations.ts` |
 | QUO-08 — Chi tiết — EXECUTOR Tổng hợp | `/quotations/:code/consolidation` | `QuotePages.tsx` → `QuoteConsolidationPage` | `PriceFormatGrid`, `Field`, `WorkflowStatusBadge` | `src/api/quotations.ts`, `src/lib/quotationAccess.ts` |
-| QUO-10 — Chi tiết — Phê duyệt | `/quotations/:code/approval` | `QuotePages.tsx` → `QuoteApprovalPage` | `Field`, `ViewOnlyField`, `Button` | `src/api/quotations.ts`, `src/lib/quotationAccess.ts` |
 | QUO-11 — Chi tiết — Tệp đính kèm | `/quotations/:code/files` | `QuotePages.tsx` → `QuoteFilesPage` | `SalesImageUpload`, `Dropzone`, `Badge` | `src/api/quotations.ts`, `src/lib/quotationAttachmentUpload.ts` |
 | QUO-12 — Chi tiết — Lịch sử (timeline) | `/quotations/:code/history` | `QuotePages.tsx` → `QuoteHistoryPage` | `Button`, `ListSkeleton` | `src/api/quotations.ts` (`getQuotationHistory`) |
 | HIS-02 — Danh sách revision | `/quotations/:code/revisions` | `QuotePages.tsx` → `QuoteRevisionsPage` | `Card`, `DataTable`, `ListEmptyState` | `src/api/quotations.ts` (`listRevisions`) |
@@ -71,9 +70,7 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 | SHR-10 — Upload tệp | `/shared/upload` | `SharedPages.tsx` → `UploadStatesPage` | `Dropzone`, `Card` | — |
 | SHR-11 — Preview/Download tệp | `/shared/preview` | `SharedPages.tsx` → `PreviewPage` | `Modal`, `Dropzone` | — |
 | SHR-17 — Conflict/Stale Data | `/shared/conflict` | `SharedPages.tsx` → `ConflictPage` | `QuoteRequestPage`, `Modal` | — |
-| SHR-02 — Xác nhận Hủy báo giá | `/shared/cancel` | `SharedPages.tsx` → `CancelQuotePage` | `QuoteApprovalPage`, `Modal` | — |
-| SHR-04 — Phê duyệt báo giá | `/shared/approve` | `SharedPages.tsx` → `ApprovePage` | `QuoteApprovalPage`, `Modal` | — |
-| SHR-05 — Từ chối báo giá | `/shared/reject` | `SharedPages.tsx` → `RejectPage` | `QuoteApprovalPage`, `Modal` | — |
+| SHR-02 — Xác nhận Hủy báo giá | `/shared/cancel` | `SharedPages.tsx` → `CancelQuotePage` | `QuoteRequestPage`, `Modal` | — |
 | SHR-03 — Xác nhận Hoàn thành Task | `/shared/complete` | `SharedPages.tsx` → `CompleteTaskPage` | `QuoteQaPage`, `Modal` | — |
 | SHR-06 — Cập nhật Outcome | `/shared/outcome` | `SharedPages.tsx` → `OutcomePage` | `Modal`, `Field` | — |
 | SHR-07 — Nhập lý do Re-submit | `/shared/resubmit-reason` | `SharedPages.tsx` → `ResubmitReasonPage` | `QuoteRequestPage`, `Modal` | — |
@@ -83,7 +80,8 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 ## Ghi chú nhanh
 
 - **Chrome báo giá (QUO-04):** Inventory có tab “Tổng quan”; app gom header/workflow/outcome vào `QuotationLayout` (`quotationContext.tsx`) chung mọi tab, không có route riêng cho QUO-04.
-- **TASK-02 … TASK-06:** Inventory tách panel theo role; app nhúng trong tab QUO-06 … QUO-10 (không route `/tasks/...` riêng). **TASK-01** đã bỏ — không route.
+- **TASK-02 … TASK-04:** Inventory tách panel theo role; app nhúng trong tab QUO-06 … QUO-08 (không route `/tasks/...` riêng). **TASK-01**, **TASK-05/06** (Kế toán, Giám đốc) đã bỏ — không route.
+- **Bước Giám đốc đã bỏ (2026-12-08):** QUO-10 `/quotations/:code/approval`, SHR-04 `/shared/approve`, SHR-05 `/shared/reject` không còn route. Catalog trong `routeAccess.ts` vẫn giữ pattern `/quotations/:code/approval` để chặn.
 - **Shell:** Mọi route trong `AppShell` dùng `src/components/ui/AppShell.tsx` + guard `RequireAuth` / `RequirePath` (`App.tsx`).
 
 ## Thống kê (đối chiếu `App.tsx`, 2026-11)

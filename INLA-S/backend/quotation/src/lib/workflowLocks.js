@@ -3,7 +3,6 @@ const { fail } = require("./http");
 const STATUS_FOR_TASK = {
   qa_rnd_review: "qa_rnd_review",
   executor_consolidation: "executor_consolidation",
-  director_review: "director_review",
 };
 
 /** Draft PUT guard (cycle submit lock). */

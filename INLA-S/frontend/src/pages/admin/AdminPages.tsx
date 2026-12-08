@@ -663,7 +663,6 @@ const sla = [
   ["Đánh giá chất lượng", "QA", "4,0", "2,0", "01/01/2026"],
   ["Kỹ thuật & Chi phí", "R&D", "5,0", "3,0", "01/01/2026"],
   ["Tổng hợp báo giá", "EXECUTOR", "2,0", "1,0", "01/01/2026"],
-  ["Phê duyệt báo giá", "DIRECTOR", "2,0", "1,0", "01/01/2026"],
 ];
 
 export function SlaConfigPage({ modal }: { modal?: "edit" | "history" }) {

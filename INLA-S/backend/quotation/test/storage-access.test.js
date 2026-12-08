@@ -114,11 +114,18 @@ test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không p
   assert.equal(await checkStorageAccess(input("put", "QA")), false);
 });
 
-test("section khác sales/rnd: tạm theo quyền đọc (trừ ADMIN)", async () => {
+test("section khác sales/rnd: tạm theo quyền đọc (trừ ADMIN, DIRECTOR, ACCOUNTING: chỉ đọc)", async () => {
   quotationRow.workflow_status = "executor_consolidation";
   const ex = { section: "executor_consolidation" };
   assert.equal(await checkStorageAccess(input("put", "EXECUTOR", ex)), true);
-  assert.equal(await checkStorageAccess(input("put", "ADMIN", ex)), false);
+  for (const role of ["ADMIN", "DIRECTOR", "ACCOUNTING"]) {
+    for (const op of ["put", "delete"]) {
+      assert.equal(await checkStorageAccess(input(op, role, ex)), false, `${role} ${op}`);
+    }
+    assert.equal(await checkStorageAccess(input("get", role, ex)), true, `${role} get`);
+  }
+  // Section `accounting` bị bỏ (migration 055).
+  assert.equal(await checkStorageAccess(input("get", "ACCOUNTING", { section: "accounting" })), false);
 });
 
 test("section rnd (QUO-07): chỉ R&D put/delete khi qa_rnd_review; role khác → forbidden (s3 trả 403)", async () => {
@@ -141,7 +148,7 @@ test("section rnd (QUO-07): chỉ R&D put/delete khi qa_rnd_review; role khác �
 });
 
 test("section rnd: R&D ngoài qa_rnd_review → forbidden; nháp (R&D không đọc được) → chỉ allowed false (404)", async () => {
-  for (const status of ["executor_consolidation", "director_review", "approved", "cancelled"]) {
+  for (const status of ["executor_consolidation", "approved", "cancelled"]) {
     quotationRow.workflow_status = status;
     assert.deepEqual(
       await storageAccessDecision(input("put", "R&D", { section: "rnd" })),

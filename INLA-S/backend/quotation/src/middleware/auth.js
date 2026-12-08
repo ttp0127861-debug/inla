@@ -12,7 +12,6 @@ const TASK_ROLE = {
   /** Shared QA + R&D task: only R&D starts / completes it; QA saves QA data without a task. */
   qa_rnd_review: "R&D",
   executor_consolidation: "EXECUTOR",
-  director_review: "DIRECTOR",
 };
 
 function claimsOf(event) {

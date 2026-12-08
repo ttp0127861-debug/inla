@@ -124,7 +124,6 @@ test("clone: CTE list copies header + quotation_line_items_sales, no nested CTE"
     "ins_line_qa",
     "ins_line_rnd",
     "ins_line_plates",
-    "ins_line_director",
     "ins_line_copy_done",
   ]);
   for (const [, c] of [...LINE_HEADER_COLUMNS, ...LINE_SALES_COLUMNS]) assert.ok(sql.includes(c), c);

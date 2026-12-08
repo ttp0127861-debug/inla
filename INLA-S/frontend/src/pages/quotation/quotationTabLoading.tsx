@@ -59,27 +59,6 @@ export function QuoteConsolidationTabLoading() {
   );
 }
 
-export function QuoteApprovalTabLoading() {
-  return (
-    <Card aria-busy aria-label="Đang tải tab Phê duyệt">
-      <h2 className="mb-4 font-semibold">Phê duyệt Báo giá</h2>
-      <LoadingStack className="mb-4 form-grid form-grid--tight md:grid-cols-3">
-        <SkeletonBar preset="barWide" className="h-12" />
-        <SkeletonBar preset="barWide" className="h-12" />
-        <SkeletonBar preset="barWide" className="h-12" />
-      </LoadingStack>
-      <ViewOnlyFieldValueLoading label="Ý kiến phê duyệt" iconKind="note" />
-      <div className="mt-4">
-        <ViewOnlyFieldValueLoading label="Lý do từ chối" iconKind="note" />
-      </div>
-      <div className="mt-6 flex justify-end gap-3">
-        <SkeletonBar preset="pill" className="h-10 w-32" />
-        <SkeletonBar preset="pill" className="h-10 w-32" />
-      </div>
-    </Card>
-  );
-}
-
 export function QuoteFilesTabLoading() {
   return (
     <Card aria-busy aria-label="Đang tải tab Tệp đính kèm">

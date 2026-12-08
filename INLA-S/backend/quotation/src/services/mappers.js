@@ -219,16 +219,6 @@ function mapRndLineRow(row) {
   return mapRndLineRowFromDb(row);
 }
 
-function mapDirectorLineRow(row) {
-  return {
-    lineNumber: row.line_number,
-    directorDecision: row.director_decision ?? null,
-    approvalNote: row.approval_note ?? null,
-    rejectionReason: row.rejection_reason ?? null,
-    decisionAt: row.decision_at ?? null,
-  };
-}
-
 function mapQaData(rows) {
   if (!rows?.length) return { qaLineData: [] };
   return { qaLineData: rows.map(mapQaLineRow) };
@@ -237,11 +227,6 @@ function mapQaData(rows) {
 function mapRndData(rows) {
   if (!rows?.length) return { rndLineData: [] };
   return { rndLineData: rows.map(mapRndLineRow) };
-}
-
-function mapDirectorData(rows) {
-  if (!rows?.length) return { directorLineData: [] };
-  return { directorLineData: rows.map(mapDirectorLineRow) };
 }
 
 function mapExecutorIntake(row) {
@@ -393,10 +378,8 @@ module.exports = {
   mapExecutorIntake,
   mapExecutorConsolidation,
   mapLineItem,
-  mapDirectorData,
   mapQaLineRow,
   mapRndLineRow,
-  mapDirectorLineRow,
   mapTask,
   mapAttachment,
   mapWorkflowEvent,

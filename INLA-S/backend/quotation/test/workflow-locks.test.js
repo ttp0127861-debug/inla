@@ -25,7 +25,7 @@ test("assertDraftQuotationEditable: ok", () => {
 });
 
 test("assertWorkflowStageForTask: wrong stage", () => {
-  const r = assertWorkflowStageForTask("director_review", "qa_rnd_review");
+  const r = assertWorkflowStageForTask("executor_consolidation", "qa_rnd_review");
   assert.equal(r.statusCode, 409);
 });
 

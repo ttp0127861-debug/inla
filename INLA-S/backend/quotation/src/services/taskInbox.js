@@ -9,7 +9,6 @@ const { QUOTATION_HEADER_JOINS } = require("./headerSnapshots");
 const ACTIVE_WORKFLOW = [
   "qa_rnd_review",
   "executor_consolidation",
-  "director_review",
 ];
 
 /** Mirrors `frontend/src/lib/taskInbox.ts` TASKS_BY_ROLE (+ ADMIN all types) */
@@ -18,10 +17,10 @@ const TASKS_BY_ROLE = {
   /** QA and R&D both see the shared task; only R&D completes it. */
   QA: ["qa_rnd_review"],
   "R&D": ["qa_rnd_review"],
-  /** Read-only role: no workflow task. */
+  /** Read-only roles on quotations: no workflow task. */
   ACCOUNTING: [],
-  DIRECTOR: ["director_review"],
-  ADMIN: ["qa_rnd_review", "executor_consolidation", "director_review"],
+  DIRECTOR: [],
+  ADMIN: ["qa_rnd_review", "executor_consolidation"],
 };
 
 const SLA_STATE_SQL = `
@@ -49,7 +48,6 @@ const STAGE_MATCH_SQL = `
   q.workflow_status = CASE t.task_type
     WHEN 'qa_rnd_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
     WHEN 'executor_consolidation'::task_type_enum THEN 'executor_consolidation'::workflow_status_enum
-    WHEN 'director_review'::task_type_enum THEN 'director_review'::workflow_status_enum
   END
 `;
 

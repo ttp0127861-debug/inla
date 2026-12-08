@@ -78,7 +78,7 @@ const PLAN: Record<Exclude<Role, "sales2">, Screen[]> = {
     { screen: "admin-sla", path: "/admin/sla", source: SOURCES.admin },
     FORBIDDEN("/quotations/new"),
   ],
-  director: [...COMMON("/dashboard/director"), { screen: "quotation-approval", path: quotationTab("/approval"), source: SOURCES.quotation }, REPORTS, FORBIDDEN("/customers")],
+  director: [...COMMON("/dashboard/director"), REPORTS, FORBIDDEN("/customers")],
   executor: [...COMMON("/dashboard/executor"), { screen: "quotation-consolidation", path: quotationTab("/consolidation"), source: SOURCES.quotation }, TASKS, REPORTS, FORBIDDEN("/customers")],
   qa: [...COMMON("/dashboard/qa"), { screen: "quotation-qa", path: quotationTab("/qa"), source: SOURCES.quotation }, TASKS, FORBIDDEN("/customers")],
   rnd: [...COMMON("/dashboard/rnd"), { screen: "quotation-qa", path: quotationTab("/qa"), source: SOURCES.quotation }, TASKS, FORBIDDEN("/customers")],

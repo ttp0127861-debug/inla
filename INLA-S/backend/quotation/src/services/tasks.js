@@ -14,7 +14,6 @@ const { quotationCode } = require("../lib/quotationKey");
 const STATUS_FOR_TASK = {
   qa_rnd_review: "qa_rnd_review",
   executor_consolidation: "executor_consolidation",
-  director_review: "director_review",
 };
 
 async function loadTask(cycleId, taskType) {
@@ -154,14 +153,6 @@ function nextTaskCte(taskType, cycleParam, hoursParam) {
 }
 
 async function completeTask(event, row, taskType) {
-  if (taskType === "director_review") {
-    return fail(
-      409,
-      "VALIDATION_ERROR",
-      "Use POST /quotations/{code}/director/decision to approve or reject."
-    );
-  }
-
   const stageErr = assertTaskStage(row.workflow_status, taskType);
   if (stageErr) return stageErr;
   const task = await loadTask(row.current_cycle_id, taskType);
@@ -225,7 +216,7 @@ async function completeTask(event, row, taskType) {
       );
     } else if (taskType === "executor_consolidation") {
       // QUO-08 (`054`): EXECUTOR Hoàn thành kết thúc chu kỳ. ≥ 1 SKU có giá → approved (outcome not_updated);
-      // mọi SKU bị từ chối → rejected. Không tạo task director.
+      // mọi SKU bị từ chối → rejected. Không còn bước Giám đốc (`055`).
       const { outcome, firstRejectionReason } = validation.executor;
       stmts.push(
         txn.query(

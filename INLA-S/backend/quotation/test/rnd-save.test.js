@@ -287,7 +287,7 @@ test("không token → 401", async () => {
   assert.equal(res.statusCode, 401);
 });
 
-for (const status of ["draft", "executor_consolidation", "director_review", "approved", "cancelled"]) {
+for (const status of ["draft", "executor_consolidation", "approved", "cancelled"]) {
   test(`R&D lưu khi báo giá ở ${status} → ${status === "draft" ? 404 : 409}, kể cả body sai`, async () => {
     quotationRow = { ...quotationRow, workflow_status: status };
     const expected = status === "draft" ? 404 : 409;
