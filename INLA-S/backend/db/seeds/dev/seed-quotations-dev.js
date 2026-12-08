@@ -1503,6 +1503,14 @@ async function seedResubmitRow(row, customer, scenarioOrdinal) {
         customer.contact_full_name,
       ]
     ),
+    // Như app khi re-submit (`resubmitCopyLineItemsSql`): xóa đơn giá, từ chối EXECUTOR và kết quả Sales chu kỳ cũ.
+    txn.query(
+      `UPDATE quotation_line_execution SET unit_price = NULL, executor_rejected = false,
+         executor_rejection_reason = NULL, sales_won = NULL, sales_actual_unit_price = NULL,
+         sales_lost_reason = NULL, updated_at = now()
+       WHERE quotation_code = $1`,
+      [quotationCode]
+    ),
     salesHeaderInsert(txn, cycle2Id, quotationCode),
     ...emptyPayloadStatements(txn, cycle2Id, quotationCode),
     txn.query(
