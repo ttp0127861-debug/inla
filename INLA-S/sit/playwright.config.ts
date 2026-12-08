@@ -30,7 +30,14 @@ export default defineConfig({
   // Mỗi bộ SIT là một project: chạy riêng bằng `--project draft` hoặc `--project sale-submit`, hoặc cả hai.
   // `ux` không phải SIT: chụp màn hình cho Claude UX Scan (`npm run ux`), chỉ chạy khi gọi `--project ux`.
   projects: [
-    { name: "draft", testDir: "tests", testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/ux/**"], use: browser },
+    // Case `@slow` (H3c, nháp 200 dòng) chỉ chạy khi đặt SIT_SLOW=1.
+    {
+      name: "draft",
+      testDir: "tests",
+      testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/ux/**"],
+      grepInvert: process.env.SIT_SLOW ? undefined : /@slow/,
+      use: browser,
+    },
     // Gửi xử lý của Sales (QUO-02): nháp và báo giá dùng chung dựng song song một lần mỗi file trong beforeAll, gọi API qua
     // phiên dùng lại theo role, dọn (ADMIN cancel / xóa nháp) trong afterAll. Case API tối đa 20 giây; case điền form BM02
     // qua UI đặt 45 giây ngay trong file (describe.configure hoặc test.setTimeout).

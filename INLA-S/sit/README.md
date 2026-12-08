@@ -107,7 +107,7 @@ Ngoài T19:
 | Case | Role | Kỳ vọng |
 |---|---|---|
 | G-{role} UI | admin, director, executor, qa, rnd, accounting | `/quotations/new` và `/quotations/{code}/edit` → `/shared/forbidden`; danh sách không có nháp, không có nút Xóa nháp; màn xem báo không tìm thấy, không lộ tên SP/file |
-| G-{role} API | như trên | POST tạo, PUT, DELETE, submit, clone, resubmit/prepare → 403; GET nháp, GET sales dòng → 404; cancel: ADMIN 404, role khác 403; attachments confirm/delete: ADMIN 403, role khác 404 |
+| G-api | cả 6, một test (`expect.soft` ghi role + request) | POST tạo, PUT, DELETE, submit, clone, resubmit/prepare → 403; GET nháp, GET sales dòng → 404; cancel: ADMIN 404, role khác 403; attachments confirm/delete: ADMIN 403, role khác 404 |
 | G-own | qa, rnd, director, executor | API nghiệp vụ của chính role (QA/R&D line, payload, task start, quyết định GĐ, tổng hợp của EXECUTOR) trên nháp → 4xx, không 5xx |
 | G-s3 | cả 6 | presign get/put/delete file của nháp → 404: Lambda s3 hỏi Lambda quotation quyền với báo giá cha (parent scope check). Test chỉ xin URL, không gọi URL |
 | G-intact | sales | Sau tất cả, nháp không đổi: tên SP, file, object S3 |
@@ -116,15 +116,13 @@ Ngoài T19:
 
 | Case | Nội dung |
 |---|---|
-| H1 | Không token: tạo, sửa, xóa, đọc, presign → 401 |
-| H2 | Token giả → 401 |
+| H1 | Không token: tạo, sửa, xóa, đọc, presign → 401; token giả → 401 (gộp H2 cũ) |
 | H3 | 32 body sai → 400, không tạo nháp: body không phải object; thiếu/sai uuid `customerId`, `contactId`; `lineItems` thiếu, không phải mảng, quá 200 dòng; `lineNumber` 0, âm, chữ, trùng; `includesSalesDetail` sai kiểu; file: quá 5, trùng tên, size 0/thập phân/quá 50 MB, `.gif`, `.exe`, mime lệch đuôi, thiếu mime, tên có `/`, `..`, rỗng, dấu cách, `--`, bắt đầu `.`, quá 120 ký tự |
-| H3c | 200 dòng (mức tối đa QUO-017): POST 201 và PUT 200, đọc lại đủ 200 dòng đúng thứ tự |
+| H3c | `@slow`, chỉ chạy khi `SIT_SLOW=1`. 200 dòng (mức tối đa QUO-017): POST 201 và PUT 200, đọc lại đủ 200 dòng đúng thứ tự |
 | H3b | `salesLineNote` (ghi chú theo dòng) > 4000 và `itemName` > 500 ký tự vẫn lưu 201, giá trị được giữ |
 | H4 | Khách không tồn tại, liên hệ không tồn tại, liên hệ của khách khác, khách không thuộc Sales → 400, không tạo nháp |
-| H5 | Mã sai định dạng → 400; mã không tồn tại → 404 (GET, PUT, DELETE, GET sales) |
+| H5 | Mã sai định dạng → 400; mã không tồn tại → 404 (GET, PUT, DELETE, GET sales); báo giá đã gửi: PUT, DELETE → 409 (gộp H7 cũ). Sales test chưa có báo giá đã gửi thì `nonDraftOf` tạo một báo giá qua API rồi gửi; báo giá này giữ lại cho các lần chạy sau |
 | H6 | PUT body sai trên nháp thật → 400, nháp không đổi; xóa rồi xóa lại / sửa / đọc → 404 |
-| H7 | Báo giá đã gửi: PUT, DELETE → 409. Sales test chưa có báo giá đã gửi thì `nonDraftOf` tạo một báo giá qua API rồi gửi; báo giá này giữ lại cho các lần chạy sau |
 | H8 | Presign sai (action, bucket, key ngoài prefix, traversal, `/` đầu, `\`, thiếu/0/âm contentLength, thiếu contentType) → 400 |
 | H9 | S3 từ chối upload khác dung lượng đã ký và URL dùng cho key khác |
 
@@ -139,7 +137,7 @@ Ngoài T19:
 | I5 | Thay ảnh mà xóa object cũ lỗi: vẫn báo thành công, ảnh cũ bị xóa mềm |
 | I6 | Sửa nháp đã bị xóa ở nơi khác: PUT 404, toast lỗi; Thử lại vẫn 404, không tạo nháp thay thế |
 | I7 | Màn sửa với mã không tồn tại → không tìm thấy |
-| I8 | Màn sửa của báo giá đã gửi → không Lưu nháp được (báo giá lấy như H7) |
+| I8 | Màn sửa của báo giá đã gửi → không Lưu nháp được (báo giá lấy như H5) |
 | I9 | Bấm đúp Lưu nháp ở màn sửa → 1 PUT |
 | I10 | POST đã lưu ở server nhưng mất phản hồi, bấm Thử lại → chỉ 1 nháp (T19 3). Thử lại gửi lại cùng `clientRequestId`, backend trả nháp đã tạo; test vẫn dọn mọi bản nếu sinh trùng |
 

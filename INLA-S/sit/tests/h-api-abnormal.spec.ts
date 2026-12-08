@@ -2,30 +2,47 @@ import { randomUUID } from "node:crypto";
 import {
   test,
   expect,
+  API_URL,
   apiCall,
   apiNoAuth,
+  cleanupDrafts,
   contactsOf,
   createDraftViaApi,
   customersOf,
   draftBody,
   draftCount,
   nonDraftOf,
-  pageAs,
   readDraft,
   validDraftRefs,
   ATTACHMENTS_BUCKET,
 } from "../lib/fixtures.ts";
 import { RUN_TAG } from "../lib/app.ts";
+import { inPool, rolePage } from "../lib/prepare.ts";
 
 /**
  * H. Request bất thường gửi thẳng tới API (bỏ qua chặn của UI): token, body, tham chiếu khách,
  * vòng đời nháp, presign S3. Mỗi request lỗi không được tạo nháp và không trả 5xx.
+ *
+ * Mỗi test gom một nhóm request (`expect.soft` ghi nhãn từng request, một lần chạy báo đủ các request sai). Khách + liên hệ
+ * hợp lệ tìm một lần mỗi file; gọi API qua phiên dùng lại theo role; nháp tạo trong test được xóa trong afterAll.
  */
 const MB = 1024 * 1024;
 const att = (fileName: string, mimeType: string, size: number) => ({ fileName, mimeType, size });
 
+let refs: Awaited<ReturnType<typeof validDraftRefs>>;
+const created: string[] = [];
+test.beforeAll(async ({ browser }) => {
+  refs = await validDraftRefs(await rolePage(browser, "sales"));
+});
+test.afterAll(async ({ browser }) => {
+  await cleanupDrafts(browser, created);
+});
+
 test.describe("H. API bất thường (Sales)", () => {
-  test("H1 không token: Lưu nháp, sửa, xóa, đọc, presign → 401", async ({ page }) => {
+  test.describe.configure({ timeout: 20_000 });
+
+  test("H1 token: không token (Lưu nháp, sửa, xóa, đọc, presign) và token giả/hết hạn → 401", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const code = "QUO-000101-000-01";
     const calls: [string, string, unknown?][] = [
       ["POST", "/quotations", { lineItems: [] }],
@@ -36,21 +53,17 @@ test.describe("H. API bất thường (Sales)", () => {
       ["POST", "/storage/presign", { action: "get", bucket: ATTACHMENTS_BUCKET, objectKey: `quotations/${code}/1/sales/a.png` }],
     ];
     for (const [method, path, body] of calls) {
-      expect(await apiNoAuth(page, method, path, body), `${method} ${path}`).toBe(401);
+      expect.soft(await apiNoAuth(page, method, path, body), `không token ${method} ${path}`).toBe(401);
     }
-  });
-
-  test("H2 token giả/hết hạn → 401", async ({ page }) => {
-    await page.goto("/dashboard");
-    const status = await page.evaluate(async (url) => {
+    const fakeToken = await page.evaluate(async (url) => {
       const fake = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4IiwiZXhwIjoxfQ.c2ln";
       return (await fetch(url, { headers: { authorization: `Bearer ${fake}` } })).status;
-    }, `${process.env.SIT_API_URL || "https://0awsflv60a.execute-api.ap-southeast-1.amazonaws.com"}/quotations`);
-    expect(status).toBe(401);
+    }, `${API_URL}/quotations`);
+    expect.soft(fakeToken, "token giả/hết hạn GET /quotations").toBe(401);
   });
 
-  test("H3 body Lưu nháp sai → 400 VALIDATION_ERROR, không tạo nháp", async ({ page }) => {
-    const refs = await validDraftRefs(page);
+  test("H3 body Lưu nháp sai → 400 VALIDATION_ERROR, không tạo nháp", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const ok = draftBody(refs);
     const line = (extra: Record<string, unknown>) => draftBody(refs, [{ lineNumber: 1, ...extra }]);
     const cases: [string, unknown][] = [
@@ -88,16 +101,15 @@ test.describe("H. API bất thường (Sales)", () => {
       ["tên file dài hơn 120 ký tự", line({ attachments: [att(`${"a".repeat(117)}.png`, "image/png", 10)] })],
     ];
     const before = await draftCount(page);
-    for (const [label, body] of cases) {
-      const res = await apiCall(page, "POST", "/quotations", body);
-      expect.soft(res.status, `${label}: ${JSON.stringify(res.json).slice(0, 200)}`).toBe(400);
-    }
+    // Request độc lập, đều phải bị từ chối: gửi song song (tối đa 8 cùng lúc).
+    const results = await inPool(cases, 8, ([, body]) => apiCall(page, "POST", "/quotations", body));
+    cases.forEach(([label], i) => expect.soft(results[i]!.status, `${label}: ${JSON.stringify(results[i]!.json).slice(0, 200)}`).toBe(400));
     expect(await draftCount(page), "request lỗi không được tạo nháp").toBe(before);
   });
 
   // QUO-017: tối đa 200 dòng. 201 dòng bị chặn ở H3; đây là biên trên hợp lệ, cả tạo (POST) lẫn sửa (PUT).
-  test("H3c 200 dòng (mức tối đa QUO-017): POST 201 và PUT 200 dòng 200, đọc lại đủ 200 dòng đúng thứ tự", async ({ page, created }) => {
-    const refs = await validDraftRefs(page);
+  test("H3c @slow 200 dòng (mức tối đa QUO-017): POST 201 và PUT 200 dòng 200, đọc lại đủ 200 dòng đúng thứ tự", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
     const lines = (tag: string) => numbers.map((n) => ({ lineNumber: n, itemName: `${RUN_TAG} ${tag}-${n}` }));
     const code = await createDraftViaApi(page, draftBody(refs, lines("H3c")));
@@ -113,8 +125,8 @@ test.describe("H. API bất thường (Sales)", () => {
     expect(second.lineItems.map((l) => l.itemName)).toEqual(lines("H3c-put").map((l) => l.itemName));
   });
 
-  test("H3b giá trị sai rule vẫn lưu nháp 201 và được giữ (salesLineNote > 4000, itemName > 500 ký tự)", async ({ page, created }) => {
-    const refs = await validDraftRefs(page);
+  test("H3b giá trị sai rule vẫn lưu nháp 201 và được giữ (salesLineNote > 4000, itemName > 500 ký tự)", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     // Ghi chú Sales chỉ có theo dòng (salesLineNote); header chu kỳ đã bỏ theo quyết định khách hàng (migration 049).
     const salesLineNote = "x".repeat(4001);
     const itemName = "y".repeat(501);
@@ -127,8 +139,8 @@ test.describe("H. API bất thường (Sales)", () => {
     expect((sales.json as { salesLineNote?: string | null }).salesLineNote).toBe(salesLineNote);
   });
 
-  test("H4 tham chiếu khách sai → 400, không tạo nháp: khách không tồn tại, khách không thuộc Sales, liên hệ của khách khác, liên hệ không tồn tại", async ({ browser, page }) => {
-    const refs = await validDraftRefs(page);
+  test("H4 tham chiếu khách sai → 400, không tạo nháp: khách không tồn tại, khách không thuộc Sales, liên hệ của khách khác, liên hệ không tồn tại", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const mine = await customersOf(page, "pageSize=100");
     const cases: [string, Record<string, unknown>][] = [
       ["khách không tồn tại", draftBody({ customerId: randomUUID(), contactId: refs.contactId })],
@@ -139,18 +151,16 @@ test.describe("H. API bất thường (Sales)", () => {
       const contact = (await contactsOf(page, otherOfMine.code))[0];
       if (contact) cases.push(["liên hệ thuộc khách khác", draftBody({ customerId: refs.customerId, contactId: contact.id })]);
     }
-    const admin = await pageAs(browser, "admin");
-    try {
-      const all = await customersOf(admin.page, "status=1&hasPrimaryContact=true&pageSize=100");
+    {
+      const admin = await rolePage(browser, "admin");
+      const all = await customersOf(admin, "status=1&hasPrimaryContact=true&pageSize=100");
       const foreign = all.find((c) => !mine.some((m) => m.id === c.id));
       if (foreign) {
-        const contact = (await contactsOf(admin.page, foreign.code)).find((x) => x.status === 1);
+        const contact = (await contactsOf(admin, foreign.code)).find((x) => x.status === 1);
         if (contact) cases.push(["khách không thuộc Sales", draftBody({ customerId: foreign.id, contactId: contact.id })]);
       } else {
         test.info().annotations.push({ type: "note", description: "Dev không có khách nào ngoài khách của test.sales: bỏ case khách không thuộc Sales." });
       }
-    } finally {
-      await admin.close();
     }
     const before = await draftCount(page);
     for (const [label, body] of cases) {
@@ -160,8 +170,8 @@ test.describe("H. API bất thường (Sales)", () => {
     expect(await draftCount(page)).toBe(before);
   });
 
-  test("H5 mã báo giá sai/không tồn tại: 400 khi sai định dạng, 404 khi không có", async ({ page }) => {
-    const refs = await validDraftRefs(page);
+  test("H5 mã báo giá: 400 khi sai định dạng, 404 khi không có, 409 khi sửa/xóa báo giá đã gửi (không còn là nháp)", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     for (const bad of ["abc", "QUO-1", "BG-2024-0001", "QUO-260101-001-1"]) {
       expect.soft((await apiCall(page, "GET", `/quotations/${encodeURIComponent(bad)}`)).status, `GET ${bad}`).toBe(400);
       expect.soft((await apiCall(page, "PUT", `/quotations/${encodeURIComponent(bad)}`, draftBody(refs))).status, `PUT ${bad}`).toBe(400);
@@ -172,10 +182,13 @@ test.describe("H. API bất thường (Sales)", () => {
     expect((await apiCall(page, "PUT", `/quotations/${missing}`, draftBody(refs))).status).toBe(404);
     expect((await apiCall(page, "DELETE", `/quotations/${missing}`)).status).toBe(404);
     expect((await apiCall(page, "GET", `/quotations/${missing}/line-items/1/sales`)).status).toBe(404);
+    const sent = await nonDraftOf(page);
+    expect.soft((await apiCall(page, "PUT", `/quotations/${sent}`, draftBody(refs))).status, `PUT báo giá đã gửi ${sent}`).toBe(409);
+    expect.soft((await apiCall(page, "DELETE", `/quotations/${sent}`)).status, `DELETE báo giá đã gửi ${sent}`).toBe(409);
   });
 
-  test("H6 vòng đời: nháp đã xóa thì xóa lại, sửa, đọc → 404; PUT body sai trên nháp thật → 400 và nháp không đổi", async ({ page, created }) => {
-    const refs = await validDraftRefs(page);
+  test("H6 vòng đời: nháp đã xóa thì xóa lại, sửa, đọc → 404; PUT body sai trên nháp thật → 400 và nháp không đổi", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const code = await createDraftViaApi(page, draftBody(refs, [{ lineNumber: 1, itemName: `${RUN_TAG} H6` }]));
     created.push(code);
 
@@ -192,14 +205,8 @@ test.describe("H. API bất thường (Sales)", () => {
     expect((await apiCall(page, "GET", `/quotations/${code}`)).status).toBe(404);
   });
 
-  test("H7 báo giá đã gửi (không còn là nháp): sửa → 409, xóa → 409", async ({ page }) => {
-    const code = await nonDraftOf(page);
-    const refs = await validDraftRefs(page);
-    expect((await apiCall(page, "PUT", `/quotations/${code}`, draftBody(refs))).status).toBe(409);
-    expect((await apiCall(page, "DELETE", `/quotations/${code}`)).status).toBe(409);
-  });
-
-  test("H8 presign sai → 400: action, bucket, key ngoài prefix, key traversal, key bắt đầu /, thiếu/sai contentLength", async ({ page }) => {
+  test("H8 presign sai → 400: action, bucket, key ngoài prefix, key traversal, key bắt đầu /, thiếu/sai contentLength", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const key = "quotations/QUO-000101-000-01/1/sales/a.png";
     const cases: [string, Record<string, unknown>][] = [
       ["action lạ", { action: "list", bucket: ATTACHMENTS_BUCKET, objectKey: key }],
@@ -214,13 +221,13 @@ test.describe("H. API bất thường (Sales)", () => {
       ["put contentLength âm", { action: "put", bucket: ATTACHMENTS_BUCKET, objectKey: key, contentType: "image/png", contentLength: -5 }],
       ["put thiếu contentType", { action: "put", bucket: ATTACHMENTS_BUCKET, objectKey: key, contentLength: 10 }],
     ];
-    for (const [label, body] of cases) {
-      expect.soft((await apiCall(page, "POST", "/storage/presign", body)).status, label).toBe(400);
-    }
+    // Request độc lập, đều bị từ chối: gửi song song.
+    const statuses = await Promise.all(cases.map(([, body]) => apiCall(page, "POST", "/storage/presign", body)));
+    cases.forEach(([label], i) => expect.soft(statuses[i]!.status, label).toBe(400));
   });
 
-  test("H9 S3 từ chối upload khác dung lượng đã ký, và URL PUT không dùng được cho key khác", async ({ page, created }) => {
-    const refs = await validDraftRefs(page);
+  test("H9 S3 từ chối upload khác dung lượng đã ký, và URL PUT không dùng được cho key khác", async ({ browser }) => {
+    const page = await rolePage(browser, "sales");
     const code = await createDraftViaApi(page, draftBody(refs, [{ lineNumber: 1, attachments: [att("h9.png", "image/png", 10)] }]));
     created.push(code);
     const key = `quotations/${code}/1/sales/h9.png`;
