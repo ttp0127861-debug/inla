@@ -1306,7 +1306,7 @@ function salesClosingTaskInsert(txn, quotationCode, cycleId, outcome) {
        quotation_code, cycle_id, task_type, task_status, started_at,
        sla_started_at, sla_duration_hours, sla_deadline_at
      ) VALUES ($1, $2, 'sales_closing'::task_type_enum, 'in_progress', now(),
-       now(), $3, now() + make_interval(hours => $3::int))
+       now(), $3::numeric, now() + ($3::numeric * interval '1 hour'))
      ON CONFLICT (cycle_id, task_type) DO NOTHING`,
     [quotationCode, cycleId, SALES_CLOSING_HOURS[outcome]]
   );
