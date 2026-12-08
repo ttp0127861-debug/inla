@@ -40,8 +40,16 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 3. «Theo SKU»: ghi chú phạm vi, 3 thẻ KPI (đã chốt trung tính, thành công xanh lá, thất bại đỏ).
 4. «Theo báo giá»: 3 thẻ KPI trung tính.
 5. Hai khối cạnh nhau (một cột trên mobile):
-   - «Tỷ lệ SKU thành công / thất bại»: donut, giữa là `skuSent` «SKU đã chốt», chú giải có số và %. Ẩn khi `skuSent = 0`.
+   - «Tỷ lệ SKU thành công / thất bại»: donut (mục dưới). Ẩn khi `skuSent = 0`.
    - «5 lý do thất bại gần nhất» (xem «Đã biết, chưa xử lý»).
+
+## Donut tỷ lệ SKU (`DonutChart`, phương án A user chọn 2026-12-08)
+
+- Vòng 232px, khúc dày 30px, đầu bo tròn, khe 8px giữa các khúc; khúc «Thành công» bắt đầu ở đỉnh, chạy theo chiều kim đồng hồ, rồi đến «Thất bại». Chỉ một khúc có giá trị → vòng kín, không bo, không khe. Khúc 0 không vẽ.
+- Màu theo badge: thành công như «Đã phê duyệt» (xanh lá `#047857`, nền `#ecfdf5`), thất bại như «Từ chối phê duyệt» (đỏ `#b91c1c`, nền `#fef2f2`); `OUTCOME_COLORS` trong `reportMappers.ts`. Mỗi khúc chuyển màu sáng → đậm (`#34d399` → `#047857`, `#f87171` → `#b91c1c`), cả vòng đổ bóng mềm; rãnh xám nhạt hiện qua khe; lõi chuyển trắng → nền trang.
+- Giữa vòng: tỷ lệ thắng theo SKU (chữ xanh lá, «—» khi chưa có SKU), «Tỷ lệ thắng», «{skuSent} SKU đã chốt».
+- Chú giải bên phải (xuống dưới khi hẹp): nhãn kiểu badge, «{n} SKU · {%}», thanh tiến độ cùng màu trên nền badge.
+- `aria-label` của SVG đọc đủ: tỷ lệ thắng, từng khúc (số SKU, %), tổng SKU.
 
 ## Trạng thái
 
@@ -52,4 +60,4 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 ## Đã biết, chưa xử lý
 
 - «5 lý do thất bại gần nhất» luôn rỗng và hiện chữ TODO: frontend đọc `recentLostOutcomes` nhưng API chưa trả field này. Lý do lost có sẵn theo SKU (`quotation_line_execution.sales_lost_reason`).
-- Màu donut và thẻ KPI là mã hex cứng.
+- Màu thẻ KPI và màu kết quả (`OUTCOME_COLORS`) là mã hex cứng lấy theo badge, chưa có token màu biểu đồ.

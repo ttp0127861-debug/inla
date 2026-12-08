@@ -9,6 +9,7 @@ import type {
 } from "../../api/reports";
 import { activeSlaTask, workflowStatusLabel } from "../../lib/quotationLabels";
 import type { ReportFilterState } from "./reportConstants";
+import type { DonutSegment } from "./donutGeometry";
 
 export type OpsDetailRow = {
   code: string;
@@ -33,10 +34,14 @@ export type BusinessReportView = {
   skuKpis: ReportKpi[];
   /** Hàng phụ: số báo giá đã chốt (báo giá won khi có ít nhất 1 SKU won). */
   quotationKpis: ReportKpi[];
-  /** Tỷ trọng SKU thành công / thất bại. */
-  outcomeSplit: { label: string; value: number; color: string }[];
+  /** Tỷ trọng SKU thành công / thất bại; màu theo badge (xanh lá / đỏ). */
+  outcomeSplit: DonutSegment[];
   sent: number;
   skuSent: number;
+  /** Tỷ lệ thắng theo SKU, ví dụ «62,5%»; «—» khi chưa có SKU chốt. */
+  skuWinRateLabel: string;
+  /** Dòng phụ giữa donut, ví dụ «48 SKU đã chốt». */
+  skuSentLabel: string;
   recentLostOutcomes: { code: string; dateLabel: string; reason: string }[];
 };
 
@@ -49,6 +54,12 @@ export type ResubmitReportView = {
   avgRounds: string;
   trend: { label: string; rate: number }[];
 };
+
+/** Màu kết quả theo badge của app: thành công như «Đã phê duyệt», thất bại như «Từ chối phê duyệt» (`workflowStatusVariantClass`). */
+export const OUTCOME_COLORS = {
+  won: { color: "#047857", lightColor: "#34d399", softColor: "#ecfdf5" },
+  lost: { color: "#b91c1c", lightColor: "#f87171", softColor: "#fef2f2" },
+} as const;
 
 const countFormatter = new Intl.NumberFormat("vi-VN");
 
@@ -153,6 +164,8 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
   return {
     sent,
     skuSent,
+    skuSentLabel: `${formatCount(skuSent)} SKU đã chốt`,
+    skuWinRateLabel: skuSent > 0 ? formatPercentFraction(skuWinRate ?? skuWon / skuSent) : "—",
     recentLostOutcomes: lostRows.slice(0, 5),
     skuKpis: [
       {
@@ -180,8 +193,8 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
       { label: "Báo giá thất bại", value: formatCount(lost), hint: "mọi SKU đều thất bại", tone: "neutral" },
     ],
     outcomeSplit: [
-      { label: "Thành công", value: skuWon, color: "#047857" },
-      { label: "Thất bại", value: skuLost, color: "#b91c1c" },
+      { label: "Thành công", value: skuWon, ...OUTCOME_COLORS.won },
+      { label: "Thất bại", value: skuLost, ...OUTCOME_COLORS.lost },
     ].filter((segment) => segment.value > 0),
   };
 }

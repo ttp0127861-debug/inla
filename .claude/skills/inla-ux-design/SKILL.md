@@ -42,7 +42,7 @@ Người dùng là nhân viên văn phòng INLA, không rành kỹ thuật, dùn
   - tỷ trọng ≤ 5 phần → donut, nhiều hơn thì dùng thanh;
   - xu hướng theo tháng → đường;
   - so với định mức (SLA) → thanh có vạch định mức.
-- **Không trang trí:** không 3D, không gradient, không dùng hai trục. Trục giá trị bắt đầu từ 0. Ghi số ngay trên cột hoặc lát; chú giải đặt gần dữ liệu.
+- **Không trang trí:** không 3D, không dùng hai trục. Gradient chỉ được dùng nhẹ trong cùng tông màu badge (sáng → đậm của một màu, kèm bóng mềm), như donut RPT-02 (user duyệt 2026-12-08); không gradient nhiều màu hay nền loang. Trục giá trị bắt đầu từ 0. Ghi số ngay trên cột hoặc lát; chú giải đặt gần dữ liệu.
 - **Màu:** một màu chính cho chuỗi đơn; nhiều chuỗi thì dùng bảng màu đã duyệt. Đỏ chỉ dành cho xấu (quá hạn, thua). Không mã hóa chỉ bằng màu: kèm nhãn hoặc icon. Chữ có độ tương phản ≥ 4.5:1.
 - **Định dạng (vi-VN):**
   - số dùng `Intl.NumberFormat("vi-VN")` (`1.234,5`);
