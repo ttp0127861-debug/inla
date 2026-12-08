@@ -4,7 +4,7 @@ import { listQuotations, listTaskInbox, quotationsErrorMessage } from "../../api
 import { viewerIsSales } from "../../lib/quotationAccess";
 import { isQuotationListForbidden, mapQuotationTableRowToWorkRow } from "../../lib/operationalQuotationList";
 import { QUOTATION_LIST_FORBIDDEN_HINT } from "../../lib/taskInbox";
-import { mapTaskInboxItem, type TaskInboxRow } from "../../lib/taskInbox";
+import { mapTaskInboxItem, type SlaFilter, type TaskInboxRow } from "../../lib/taskInbox";
 import type { TaskInboxCounts } from "./dashboardShared";
 import { useInfinitePages, type FetchedPage, type InfinitePages } from "./useInfinitePages";
 
@@ -21,21 +21,29 @@ function taskRowKey(row: TaskInboxRow): string {
   return `${row.quotationCode}|${row.stepLabel}`;
 }
 
+export type WorkListPages = InfinitePages<TaskInboxRow> & {
+  /** GET `/quotations` trả 403 ở trang 1 → đang phân trang `/tasks` thay thế. */
+  quotationListForbidden: boolean;
+};
+
 /**
- * Danh sách công việc trên Tổng quan (EXECUTOR, QA, R&D, DIRECTOR, ACCOUNTING; Sales dùng task inbox).
- * - Mở màn: một trang 20 dòng + hai lệnh đếm SLA (`pageSize=1`). Không tải toàn bộ báo giá.
- * - Ô «Báo giá (trừ nháp)» lấy `total` của trang 1 (backend đã bỏ nháp cho các role này).
- * - Cuộn tới đáy mới gọi trang kế.
- * - GET `/quotations` trả 403 ở trang 1 → chuyển hẳn sang `/tasks`, cùng cách phân trang.
+ * Danh sách công việc phân trang (Tổng quan và màn Công việc), giữ nguyên thứ tự API trả về.
+ * - SALES: GET `/tasks` (lọc SLA nếu có).
+ * - Role khác: GET `/quotations` (backend đã bỏ nháp); 403 ở trang 1 → chuyển hẳn sang `/tasks`.
+ * - Mở màn chỉ gọi trang 1 (`pageSize=20`); cuộn tới đáy mới gọi trang kế.
  */
-export function useDashboardWorkList(): DashboardWorkList {
+export function useWorkListPages({
+  slaFilter = "all",
+  resetOnReload = false,
+}: { slaFilter?: SlaFilter; resetOnReload?: boolean } = {}): WorkListPages {
   const { user } = useAuth();
   const salesOnly = viewerIsSales(user);
   const sourceRef = useRef<WorkListSource>(salesOnly ? "tasks" : "quotations");
   const [forbidden, setForbidden] = useState(false);
+  const slaAlertState = slaFilter === "all" ? undefined : slaFilter;
 
   const fetchTasks = (page: number, pageSize: number): Promise<FetchedPage<TaskInboxRow>> =>
-    listTaskInbox({ page, pageSize }).then((inbox) => ({
+    listTaskInbox({ page, pageSize, slaAlertState }).then((inbox) => ({
       items: inbox.tasks.map(mapTaskInboxItem),
       page: inbox.page,
       pageSize: inbox.pageSize,
@@ -66,8 +74,22 @@ export function useDashboardWorkList(): DashboardWorkList {
     fetchPage,
     getKey: taskRowKey,
     toErrorMessage: quotationsErrorMessage,
-    reloadKey: salesOnly,
+    reloadKey: `${salesOnly}|${slaAlertState ?? "all"}`,
+    resetOnReload,
   });
+
+  return { ...list, quotationListForbidden: forbidden };
+}
+
+/**
+ * Tổng quan (EXECUTOR, QA, R&D, DIRECTOR, ACCOUNTING; Sales dùng task inbox).
+ * - Mở màn: một trang 20 dòng + hai lệnh đếm SLA (`pageSize=1`). Không tải toàn bộ báo giá.
+ * - Ô «Báo giá (trừ nháp)» lấy `total` của trang 1.
+ */
+export function useDashboardWorkList(): DashboardWorkList {
+  const { user } = useAuth();
+  const salesOnly = viewerIsSales(user);
+  const { quotationListForbidden, ...list } = useWorkListPages();
 
   const [slaCounts, setSlaCounts] = useState({ warning: 0, overdue: 0 });
   const [countsError, setCountsError] = useState<string | null>(null);
@@ -102,6 +124,6 @@ export function useDashboardWorkList(): DashboardWorkList {
     ...list,
     counts: { pending: list.total, warning: slaCounts.warning, overdue: slaCounts.overdue },
     countsLoading,
-    notice: countsError ?? (forbidden ? QUOTATION_LIST_FORBIDDEN_HINT : null),
+    notice: countsError ?? (quotationListForbidden ? QUOTATION_LIST_FORBIDDEN_HINT : null),
   };
 }

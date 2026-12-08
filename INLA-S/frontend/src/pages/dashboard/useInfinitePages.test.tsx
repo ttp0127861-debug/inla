@@ -65,15 +65,18 @@ function deferred<T>() {
 function Harness({
   fetchPage,
   reloadKey,
+  resetOnReload,
 }: {
   fetchPage: (page: number, pageSize: number) => Promise<FetchedPage<Row>>;
   reloadKey?: unknown;
+  resetOnReload?: boolean;
 }) {
   const list = useInfinitePages<Row>({
     fetchPage,
     getKey: (row) => row.id,
     toErrorMessage: (error) => (error instanceof Error ? error.message : "lỗi"),
     reloadKey,
+    resetOnReload,
   });
   return (
     <main data-testid="scroll-root">
@@ -290,6 +293,28 @@ describe("useInfinitePages", () => {
     await act(async () => stalePage2.resolve(page(rows(21, 20), 2, 40)));
     expect(screen.queryByText("R21")).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(20);
+  });
+
+  it("keeps old rows while reloading by default, but clears them at once with resetOnReload", async () => {
+    const next = deferred<FetchedPage<Row>>();
+    const fetchPage = vi.fn((_page: number) =>
+      fetchPage.mock.calls.length === 1 ? Promise.resolve(page(rows(1, 20), 1, 40)) : next.promise,
+    );
+    const { rerender } = render(<Harness fetchPage={fetchPage} reloadKey="a" />);
+    await screen.findByText("R20");
+
+    rerender(<Harness fetchPage={fetchPage} reloadKey="b" />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(20);
+    expect(screen.queryByText("Đang tải")).not.toBeInTheDocument();
+
+    rerender(<Harness fetchPage={fetchPage} reloadKey="c" resetOnReload />);
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByText("Đang tải")).toBeInTheDocument();
+    expect(screen.queryByTestId("more")).not.toBeInTheDocument();
+
+    await act(async () => next.resolve(page(rows(501, 3), 1, 3)));
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByText("Đang tải")).not.toBeInTheDocument();
   });
 
   it("does not refetch on a re-render that keeps the same reloadKey", async () => {

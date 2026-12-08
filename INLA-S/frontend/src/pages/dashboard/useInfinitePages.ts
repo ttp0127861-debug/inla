@@ -18,6 +18,8 @@ export type InfinitePagesOptions<T> = {
   toErrorMessage: (error: unknown) => string;
   /** Đổi giá trị này để tải lại từ trang 1 (vd. sau khi lưu nháp). */
   reloadKey?: unknown;
+  /** true: đổi `reloadKey` thì xóa dòng cũ và shimmer lại (vd. đổi bộ lọc). false: giữ dòng tới khi trang 1 mới về. */
+  resetOnReload?: boolean;
   pageSize?: number;
 };
 
@@ -65,6 +67,19 @@ export function useInfinitePages<T>(options: InfinitePagesOptions<T>): InfiniteP
   const inFlightRef = useRef(false);
   /** Tăng khi tải lại hoặc unmount: kết quả của lượt cũ bị bỏ qua. */
   const generationRef = useRef(0);
+  // Đổi bộ lọc → xóa dòng cũ ngay trong render, không set state trong effect.
+  const [loadedKey, setLoadedKey] = useState(options.reloadKey);
+  if (loadedKey !== options.reloadKey) {
+    setLoadedKey(options.reloadKey);
+    if (options.resetOnReload) {
+      setRows([]);
+      setTotal(0);
+      setHasMore(false);
+      setError(null);
+      setMoreError(null);
+      setInitialLoading(true);
+    }
+  }
   const optionsRef = useRef(options);
   useEffect(() => {
     optionsRef.current = options;

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
 import { DataTable, PageTitle } from "../../components/ui/DataTable";
 import { TaskPriorityTable } from "../dashboard/dashboardShared";
-import { quotationsErrorMessage } from "../../api/quotations";
 import { viewerIsSales } from "../../lib/quotationAccess";
-import { loadTaskInbox, QUOTATION_LIST_FORBIDDEN_HINT, type SlaFilter, type TaskInboxRow } from "../../lib/taskInbox";
+import { QUOTATION_LIST_FORBIDDEN_HINT, type SlaFilter } from "../../lib/taskInbox";
+import { useWorkListPages } from "../dashboard/dashboardData";
+import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
 import { QuoteChrome } from "../quotation/QuotePages";
 
 const SLA_FILTERS: { id: SlaFilter; label: string }[] = [
@@ -18,46 +19,9 @@ export function TaskListPage() {
   const { user } = useAuth();
   const salesOnly = viewerIsSales(user);
   const [filter, setFilter] = useState<SlaFilter>("all");
-  const [rows, setRows] = useState<TaskInboxRow[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Tham số tải đổi → bật lại loading ngay trong render, không set trong effect.
-  const loadParams = { user, filter, salesOnly };
-  const [loadingFor, setLoadingFor] = useState(loadParams);
-  if (
-    loadingFor.user !== user ||
-    loadingFor.filter !== filter ||
-    loadingFor.salesOnly !== salesOnly
-  ) {
-    setLoadingFor(loadParams);
-    if (user) {
-      setLoading(true);
-      setError(null);
-    }
-  }
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    loadTaskInbox(user, salesOnly ? filter : "all")
-      .then((result) => {
-        if (!active) return;
-        setRows(result.rows);
-        if (result.quotationListForbidden) {
-          setError(QUOTATION_LIST_FORBIDDEN_HINT);
-        }
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [user, filter, salesOnly]);
+  // Mỗi lần chỉ một trang 20 dòng, thứ tự giữ nguyên như API trả về; cuộn tới đáy mới gọi trang kế.
+  const list = useWorkListPages({ slaFilter: salesOnly ? filter : "all", resetOnReload: true });
+  const notice = list.quotationListForbidden ? QUOTATION_LIST_FORBIDDEN_HINT : null;
 
   return (
     <>
@@ -70,6 +34,7 @@ export function TaskListPage() {
                 <button
                   key={id}
                   type="button"
+                  aria-pressed={filter === id}
                   onClick={() => setFilter(id)}
                   className={`rounded-[var(--radius-md)] border px-3 py-2 transition-colors ${
                     filter === id
@@ -84,12 +49,21 @@ export function TaskListPage() {
           ) : undefined
         }
       />
-      {error ? <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{error}</p> : null}
+      {notice ? <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{notice}</p> : null}
       <TaskPriorityTable
-        rows={rows ?? []}
-        loading={loading}
+        rows={list.rows}
+        loading={list.initialLoading}
+        errorMessage={list.error}
         salesTaskSteps={salesOnly}
         emptyHint={salesOnly ? "Không có công việc đang mở phù hợp vai trò của bạn." : "Không có báo giá (trừ nháp)."}
+      />
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="task-list-more"
       />
     </>
   );
