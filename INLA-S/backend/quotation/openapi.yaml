@@ -529,7 +529,8 @@ paths:
           `quotation_cycle_attachments` (same transaction).
 
         Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event) and opens the
-        `executor_consolidation` task `in_progress`.
+        `executor_consolidation` task `in_progress`. Response: `QaRndCompleteResponse` (quotation header + the QA and R&D
+        data of every SKU), not the full quotation detail.
 
         **Consolidation (`executor_consolidation`, EXECUTOR, QUO-08):** checks the stored data (`PUT …/executor/consolidation`
         does not check business rules), every error on its own line (400 `VALIDATION_ERROR`, nothing written):
@@ -547,10 +548,13 @@ paths:
         **`sales_closing`:** → 409; the SALES owner closes with `POST /quotations/{code}/close`.
       responses:
         "200":
+          description: "`qa_rnd_review` → `QaRndCompleteResponse`; `executor_consolidation` → `QuotationDetailResponse`."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/QaRndCompleteResponse"
+                  - $ref: "#/components/schemas/QuotationDetailResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2289,6 +2293,35 @@ components:
               items:
                 $ref: "#/components/schemas/Attachment"
       description: R&D data of one line (`quotation_line_items_rnd`, `037`) plus `printPlates` (7 entries, `quotation_line_items_rnd_print_plates`) and its living `rnd` files.
+    QaRndCompleteResponse:
+      type: object
+      required: [quotation, lineItems]
+      description: |
+        Response of completing the shared QA + R&D task: the quotation header (now `executor_consolidation`) and the QA
+        and R&D data each SKU was completed with. No Sales, EXECUTOR or attachment data.
+      properties:
+        quotation:
+          $ref: "#/components/schemas/Quotation"
+        lineItems:
+          type: array
+          description: Every line of the quotation, by `lineNumber`.
+          items:
+            type: object
+            required: [lineNumber, qaData, rndData]
+            properties:
+              lineNumber:
+                type: integer
+                minimum: 1
+              qaData:
+                description: Same shape as `GET …/line-items/{lineNumber}/qa`.
+                allOf:
+                  - $ref: "#/components/schemas/QaLineItemData"
+                nullable: true
+              rndData:
+                description: Same shape as an item of `RndSaveResponse.lineItems` (no attachments).
+                allOf:
+                  - $ref: "#/components/schemas/RndLineItemData"
+                nullable: true
     QuotationDetailResponse:
       type: object
       properties:

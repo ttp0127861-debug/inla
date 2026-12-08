@@ -1,7 +1,8 @@
 import { useDraftSavedListener } from "../../lib/draftSaveQueue";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  completeQaRndTask,
   completeTask,
   getQuotation,
   getQuotationHistory,
@@ -1432,6 +1433,7 @@ function QuoteQaPageBody() {
   const { code, applyDetail } = useQuotationContext();
   const detail = useQuotationDetail();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
   const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() =>
     buildQaLineState(detail, (n) => peekQuotationLineQa(code, n)),
@@ -1860,7 +1862,9 @@ function QuoteQaPageBody() {
         return;
       }
       await persistRnd(prepared);
-      applyDetail(await completeTask(code, "qa_rnd_review"));
+      await completeQaRndTask(code);
+      // Hoàn thành xong R&D không còn việc trên báo giá này: về danh sách báo giá.
+      navigate("/quotations");
     } catch (completeError: unknown) {
       setError(quotationsErrorMessage(completeError));
     } finally {

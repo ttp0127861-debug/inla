@@ -909,8 +909,26 @@ export function startTask(code: string, taskType: TaskType): Promise<QuotationDe
   return request(`${quotationPath(code)}/tasks/${encodeURIComponent(taskType)}/start`, { method: "POST" });
 }
 
-export function completeTask(code: string, taskType: TaskType): Promise<QuotationDetailResponse> {
+/** EXECUTOR Hoàn thành tổng hợp: trả chi tiết báo giá. R&D Hoàn thành task chung dùng `completeQaRndTask`. */
+export function completeTask(
+  code: string,
+  taskType: Exclude<TaskType, "qa_rnd_review">,
+): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/tasks/${encodeURIComponent(taskType)}/complete`, { method: "POST" });
+}
+
+/** Response của R&D Hoàn thành task chung: header báo giá + QA / R&D từng SKU (`QaRndCompleteResponse`). */
+export type QaRndCompleteResponse = {
+  quotation: Quotation;
+  lineItems: { lineNumber: number; qaData: QaLineDataRow | null; rndData: RndLineDataRow | null }[];
+};
+
+export async function completeQaRndTask(code: string): Promise<QaRndCompleteResponse> {
+  const raw = await request<{ quotation: unknown; lineItems: QaRndCompleteResponse["lineItems"] }>(
+    `${quotationPath(code)}/tasks/qa_rnd_review/complete`,
+    { method: "POST" },
+  );
+  return { quotation: mapQuotationFromApi(raw.quotation), lineItems: raw.lineItems ?? [] };
 }
 
 /** QA lưu mọi dòng trong một lần (route ghi QA duy nhất). */

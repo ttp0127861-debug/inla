@@ -427,7 +427,8 @@ export interface paths {
          *       `quotation_cycle_attachments` (same transaction).
          *
          *     Completing `qa_rnd_review` moves the quotation to `executor_consolidation` (one workflow transition event) and opens the
-         *     `executor_consolidation` task `in_progress`.
+         *     `executor_consolidation` task `in_progress`. Response: `QaRndCompleteResponse` (quotation header + the QA and R&D
+         *     data of every SKU), not the full quotation detail.
          *
          *     **Consolidation (`executor_consolidation`, EXECUTOR, QUO-08):** checks the stored data (`PUT …/executor/consolidation`
          *     does not check business rules), every error on its own line (400 `VALIDATION_ERROR`, nothing written):
@@ -1477,6 +1478,21 @@ export interface components {
              *     Read from the database only (no S3 call). Not paginated (max 10).
              */
             attachments: components["schemas"]["Attachment"][];
+        };
+        /**
+         * @description Response of completing the shared QA + R&D task: the quotation header (now `executor_consolidation`) and the QA
+         *     and R&D data each SKU was completed with. No Sales, EXECUTOR or attachment data.
+         */
+        QaRndCompleteResponse: {
+            quotation: components["schemas"]["Quotation"];
+            /** @description Every line of the quotation, by `lineNumber`. */
+            lineItems: {
+                lineNumber: number;
+                /** @description Same shape as `GET …/line-items/{lineNumber}/qa`. */
+                qaData: components["schemas"]["QaLineItemData"] | null;
+                /** @description Same shape as an item of `RndSaveResponse.lineItems` (no attachments). */
+                rndData: components["schemas"]["RndLineItemData"] | null;
+            }[];
         };
         QuotationDetailResponse: {
             quotation?: components["schemas"]["Quotation"];
@@ -2597,12 +2613,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description `qa_rnd_review` → `QaRndCompleteResponse`; `executor_consolidation` → `QuotationDetailResponse`. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuotationDetailResponse"];
+                    "application/json": components["schemas"]["QaRndCompleteResponse"] | components["schemas"]["QuotationDetailResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

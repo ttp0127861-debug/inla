@@ -6,8 +6,14 @@ const { computeSlaAlertState, slaSourceSql, slaColumnsSql, salesClosingHours } =
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
 const { fetchExecutorLinesForQuotation, evaluateExecutorComplete } = require("./lineItemExecutor");
-const { mapExecutorConsolidation } = require("./mappers");
-const { validateQaCompleteForQuotation, validateRndCompleteForQuotation } = require("./qaRndLinePayload");
+const { mapExecutorConsolidation, mapQuotation } = require("./mappers");
+const {
+  validateQaCompleteForQuotation,
+  validateRndCompleteForQuotation,
+  fetchLineNumbersOrdered,
+  fetchQaLinesForQuotation,
+  fetchRndLinesForQuotation,
+} = require("./qaRndLinePayload");
 const { assertTaskStage, assertTaskNotCompleted } = require("../lib/workflowLocks");
 const { quotationCode } = require("../lib/quotationKey");
 
@@ -314,7 +320,31 @@ async function completeTask(event, row, taskType) {
     return fail(409, "CONFLICT", "Task is already completed.");
   }
 
+  if (taskType === "qa_rnd_review") return loadQaRndCompleteResponse(quotationCode(row));
   return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
 }
 
-module.exports = { startTask, completeTask, loadTask, STATUS_FOR_TASK };
+/**
+ * Response của R&D Hoàn thành task chung (user 2026-12-08): header báo giá (trạng thái mới) và dữ liệu QA + R&D
+ * đã chốt của từng SKU, cùng khuôn `GET …/line-items/{n}/qa` và `PUT …/rnd`. Không kèm dữ liệu Sales hay EXECUTOR.
+ */
+async function loadQaRndCompleteResponse(code) {
+  const [quotationRow, lineNumbers, qaLines, rndLines] = await Promise.all([
+    fetchQuotationRow(code),
+    fetchLineNumbersOrdered(code),
+    fetchQaLinesForQuotation(code),
+    fetchRndLinesForQuotation(code),
+  ]);
+  const qaByLine = new Map(qaLines.map((l) => [l.lineNumber, l]));
+  const rndByLine = new Map(rndLines.map((l) => [l.lineNumber, l]));
+  return {
+    quotation: mapQuotation(quotationRow),
+    lineItems: lineNumbers.map((lineNumber) => ({
+      lineNumber,
+      qaData: qaByLine.get(lineNumber) ?? null,
+      rndData: rndByLine.get(lineNumber) ?? null,
+    })),
+  };
+}
+
+module.exports = { startTask, completeTask, loadTask, loadQaRndCompleteResponse, STATUS_FOR_TASK };

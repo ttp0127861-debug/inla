@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuotationsApiError, type QuotationDetailResponse, type RndLineDataRow, type RndSaveRequest } from "../../api/quotations";
 import { clearQuotationLineQaCache } from "../../lib/quotationLineQaCache";
@@ -27,7 +27,7 @@ vi.mock("../../api/quotations", async (original) => ({
   getQuotationLineItemSales: vi.fn(async (_code: string, n: number) => ({ lineNumber: n, attachments: [] })),
   listAttachments: state.listAttachments,
   saveQuotationRnd: state.saveRnd,
-  completeTask: state.completeTask,
+  completeQaRndTask: state.completeTask,
   getQuotation: state.getQuotation,
 }));
 vi.mock("../../auth/AuthContext", () => ({
@@ -82,7 +82,14 @@ function savedRnd(lineNumber = 1, overrides: Partial<RndLineDataRow> = {}): RndL
 }
 
 async function openRnd() {
-  render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+  render(
+    <MemoryRouter initialEntries={[`/quotations/${CODE}/qa`]}>
+      <Routes>
+        <Route path="/quotations/:code/qa" element={<QuoteQaPage />} />
+        <Route path="/quotations" element={<p data-testid="quote-list-page">Danh sách</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
   });
@@ -109,7 +116,7 @@ describe("form R&D (QUO-06/07)", () => {
       lineItems: body.lineItems.filter((l) => l.includesRndDetail).map(({ includesRndDetail: _flag, ...row }) => row),
     }));
     state.completeTask.mockReset();
-    state.completeTask.mockResolvedValue(detail());
+    state.completeTask.mockResolvedValue({ quotation: detail().quotation, lineItems: [] });
     state.getQuotation.mockReset();
     state.getQuotation.mockResolvedValue(detail());
     state.applyDetail.mockReset();
@@ -184,10 +191,19 @@ describe("form R&D (QUO-06/07)", () => {
     await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
     fireEvent.change(screen.getByTestId("rnd-field-productionPlan-1"), { target: { value: "PA mới" } });
     fireEvent.click(screen.getByTestId("rnd-complete"));
-    await waitFor(() => expect(state.completeTask).toHaveBeenCalledWith(CODE, "qa_rnd_review"));
+    await waitFor(() => expect(state.completeTask).toHaveBeenCalledWith(CODE));
     expect(state.saveRnd).toHaveBeenCalledTimes(1);
     expect(state.saveRnd.mock.invocationCallOrder[0]).toBeLessThan(state.completeTask.mock.invocationCallOrder[0]);
     await waitFor(() => expect(screen.getByTestId("rnd-error-banner")).toHaveTextContent("Cần ít nhất 1 tệp đính kèm R&D"));
+  });
+
+  it("Hoàn thành thành công: về danh sách báo giá, không cập nhật chi tiết", async () => {
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.click(screen.getByTestId("rnd-complete"));
+    await waitFor(() => expect(screen.getByTestId("quote-list-page")).toBeInTheDocument());
+    expect(state.completeTask).toHaveBeenCalledWith(CODE);
+    expect(state.applyDetail).not.toHaveBeenCalled();
   });
 
   it("Hoàn thành không gọi complete khi luật R&D sai", async () => {

@@ -407,7 +407,7 @@ test.describe("RND-E. Form R&D trên UI", () => {
     }
   });
 
-  test("RND-E11 Hoàn thành trên UI: thiếu tệp → banner lỗi; form dirty → PUT rồi complete; đủ → chỉ xem", async ({ browser }) => {
+  test("RND-E11 Hoàn thành trên UI: thiếu tệp → banner lỗi; form dirty → PUT rồi complete → về danh sách; mở lại → chỉ xem", async ({ browser }) => {
     // Hai lần complete qua UI và tải lại trang: cho 30 giây.
     test.setTimeout(30_000);
     const code = q("e11");
@@ -434,7 +434,9 @@ test.describe("RND-E. Form R&D trên UI", () => {
       expect((await readRnd(rnd.page, code, 1)).rndNote).toBe("E11 trước Hoàn thành");
       expect(await workflowStatusOf(rnd.page, code)).toBe("executor_consolidation");
 
-      await rnd.page.reload();
+      // Hoàn thành xong → về danh sách báo giá; mở lại báo giá thì chỉ xem.
+      await expect(rnd.page, "về danh sách báo giá").toHaveURL(/\/quotations$/);
+      await openPage(rnd.page, code);
       await expect(rnd.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
       await openLine(rnd.page, 1);
       await expect(rnd.page.getByTestId("rnd-line-body-1").locator("input, select, textarea"), "chỉ xem").toHaveCount(0);

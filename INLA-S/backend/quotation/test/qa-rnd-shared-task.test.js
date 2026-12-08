@@ -38,11 +38,22 @@ Module.prototype.require = function patched(id) {
     return {
       validateQaCompleteForQuotation: async () => (state.calls.push("qa"), state.qaErr),
       validateRndCompleteForQuotation: async () => (state.calls.push("rnd"), state.rndErr),
+      fetchLineNumbersOrdered: async () => [1, 2],
+      fetchQaLinesForQuotation: async () => [{ lineNumber: 1, runQaNote: "qa 1" }, { lineNumber: 2, runQaNote: "qa 2" }],
+      fetchRndLinesForQuotation: async () => [{ lineNumber: 2, dieCost: 5 }],
     };
   }
   if (id === "./aggregate") return { buildQuotationDetail: async () => ({ ok: true }) };
   if (id === "./access") {
-    return { fetchQuotationRow: async () => ({}), NON_DRAFT_READER_ROLES: [] };
+    return {
+      fetchQuotationRow: async () => ({
+        quotation_code: "QUO-261201-963-001",
+        workflow_status: "executor_consolidation",
+        business_outcome: "not_updated",
+        sales_owner_username: "s@example.com",
+      }),
+      NON_DRAFT_READER_ROLES: [],
+    };
   }
   return original.apply(this, arguments);
 };
@@ -105,7 +116,13 @@ test("completing the shared task checks QA and R&D data and moves to consolidati
   state.taskStatus = "in_progress";
   state.calls = [];
   const res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
-  assert.deepEqual(res, { ok: true });
+  // Response chỉ gồm header báo giá + QA / R&D từng SKU (không Sales, không EXECUTOR).
+  assert.deepEqual(Object.keys(res).sort(), ["lineItems", "quotation"]);
+  assert.equal(res.quotation.workflowStatus, "executor_consolidation");
+  assert.deepEqual(res.lineItems, [
+    { lineNumber: 1, qaData: { lineNumber: 1, runQaNote: "qa 1" }, rndData: null },
+    { lineNumber: 2, qaData: { lineNumber: 2, runQaNote: "qa 2" }, rndData: { lineNumber: 2, dieCost: 5 } },
+  ]);
   assert.deepEqual(state.calls, ["qa", "rnd"]);
   const move = state.statements.find((s) => /WITH moved/.test(s.sql));
   assert.match(move.sql, /workflow_status = 'executor_consolidation'::workflow_status_enum/);
