@@ -6,6 +6,7 @@ import {
   executorLineError,
   executorLineFromSaved,
   executorLineSignature,
+  executorPriceInput,
   executorSaveBody,
   executorSaveTypeErrors,
   setLineRejected,
@@ -101,5 +102,29 @@ describe("executorSaveBody", () => {
       "Thuế VAT phải là số",
       "Dòng 1 — Đơn giá phải là số",
     ]);
+  });
+});
+
+describe("executorPriceInput — ô Price (VNĐ) chỉ nhận chữ số", () => {
+  it("giữ nguyên chuỗi chỉ có chữ số, rỗng vẫn rỗng", () => {
+    expect(executorPriceInput("")).toBe("");
+    expect(executorPriceInput("5200")).toBe("5200");
+    expect(executorPriceInput("0")).toBe("0");
+  });
+
+  it("bỏ chữ, «e» / «E», dấu +/-, chấm, phẩy, khoảng trắng (gõ hoặc dán)", () => {
+    expect(executorPriceInput("e")).toBe("");
+    expect(executorPriceInput("E")).toBe("");
+    expect(executorPriceInput("abc")).toBe("");
+    expect(executorPriceInput("1e5")).toBe("15");
+    expect(executorPriceInput("1E+5")).toBe("15");
+    expect(executorPriceInput("-5200")).toBe("5200");
+    expect(executorPriceInput("1.500.000 VNĐ")).toBe("1500000");
+    expect(executorPriceInput("5 200,5")).toBe("52005");
+    expect(executorPriceInput(" ５２ ")).toBe("");
+  });
+
+  it("cắt ở 15 chữ số (dưới giới hạn 1e16 của backend)", () => {
+    expect(executorPriceInput("1234567890123456789")).toBe("123456789012345");
   });
 });

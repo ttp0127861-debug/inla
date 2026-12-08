@@ -111,9 +111,21 @@ describe("QUO-13 tab Kết quả", () => {
     expect(maybe("closing-lost-reason-3")).toBeNull();
   });
 
+  it("won: giá bán thực tế thấp hơn đơn giá EXECUTOR → lỗi dưới dòng và Submit tắt; bằng đơn giá thì hợp lệ", () => {
+    renderPage();
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.199" } });
+    fireEvent.change(byId("closing-actual-price-3"), { target: { value: "7000" } });
+    expect(byId("closing-hint").textContent).toContain("Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
+    expect(byId("closing-line-1").textContent).toContain("Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.200" } });
+    expect(maybe("closing-hint")).toBeNull();
+    expect(submitButton().disabled).toBe(false);
+  });
+
   it("nhập đủ → Submit bật → hộp xác nhận → POST close với won / lost", async () => {
     renderPage();
-    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.100" } });
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.300" } });
     fireEvent.click(byId("closing-won-3"));
     fireEvent.change(byId("closing-lost-reason-3"), { target: { value: "Khách chọn NCC khác" } });
     expect(maybe("closing-hint")).toBeNull();
@@ -124,7 +136,7 @@ describe("QUO-13 tab Kết quả", () => {
     await waitFor(() => expect(state.applyDetail).toHaveBeenCalled());
     expect(state.close).toHaveBeenCalledWith("QUO-261201-963-001", {
       lineItems: [
-        { lineNumber: 1, won: true, actualUnitPrice: 5100 },
+        { lineNumber: 1, won: true, actualUnitPrice: 5300 },
         { lineNumber: 3, won: false, lostReason: "Khách chọn NCC khác" },
       ],
     });
@@ -134,8 +146,8 @@ describe("QUO-13 tab Kết quả", () => {
     const { QuotationsApiError } = await import("../../api/quotations");
     state.close.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Sales closing task is not open."));
     renderPage();
-    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "1" } });
-    fireEvent.change(byId("closing-actual-price-3"), { target: { value: "2" } });
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5200" } });
+    fireEvent.change(byId("closing-actual-price-3"), { target: { value: "7000" } });
     fireEvent.click(submitButton());
     fireEvent.click(byId("closing-confirm-submit"));
     await waitFor(() => expect(byId("closing-confirm").textContent).toContain("Sales closing task is not open."));

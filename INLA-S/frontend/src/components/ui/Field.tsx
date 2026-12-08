@@ -13,6 +13,8 @@ type FieldProps = {
   readOnly?: boolean;
   disabled?: boolean;
   type?: string;
+  /** Bàn phím ảo trên mobile (`inputMode` của `<input>`), vd. `numeric` cho ô chỉ nhận số. */
+  inputMode?: "text" | "numeric" | "decimal";
   name?: string;
   autoComplete?: string;
   as?: "input" | "textarea" | "select";
@@ -59,6 +61,7 @@ export function Field({
   readOnly,
   disabled,
   type = "text",
+  inputMode,
   name,
   autoComplete,
   as = "input",
@@ -228,6 +231,7 @@ export function Field({
   ) : (
     <input
       type={type}
+      inputMode={inputMode}
       {...shared}
       className={`${control} ${padLeft} h-[var(--form-control-h)] ${padRight} ${border} ${trailing ? "pr-11" : ""}`}
     />

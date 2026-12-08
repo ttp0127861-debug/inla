@@ -69,6 +69,17 @@ export function executorHeaderFromSaved(data: ExecutorConsolidationData | null |
   };
 }
 
+/** Đơn giá tối đa 15 chữ số (backend `NUMERIC_LIMIT` = 1e16). */
+export const EXECUTOR_PRICE_MAX_DIGITS = 15;
+
+/**
+ * Ô «Price (VNĐ)» của EXECUTOR chỉ nhận chữ số 0–9: gõ hay dán chữ, «e», dấu, khoảng trắng đều bị bỏ
+ * (dán «1.500.000 VNĐ» → «1500000»), cắt ở {@link EXECUTOR_PRICE_MAX_DIGITS} chữ số.
+ */
+export function executorPriceInput(raw: string): string {
+  return raw.replace(/\D/g, "").slice(0, EXECUTOR_PRICE_MAX_DIGITS);
+}
+
 /** Chuỗi số → số (dấu phẩy thập phân thành chấm); rỗng → null; không phải số → NaN. */
 export function parseMoneyText(raw: string): number | null {
   const t = raw.trim().replace(",", ".");

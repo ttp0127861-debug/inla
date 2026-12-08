@@ -2,7 +2,8 @@ import type { CloseLineItemInput, LineClosingData } from "../api/quotations";
 
 /**
  * QUO-13 — Sales chốt kết quả báo giá approved (tab «Kết quả», `POST /quotations/{code}/close`).
- * Mỗi SKU EXECUTOR đã báo giá có một checkbox, mặc định tick (won): tick → nhập giá bán thực tế (VNĐ) > 0;
+ * Mỗi SKU EXECUTOR đã báo giá có một checkbox, mặc định tick (won): tick → nhập giá bán thực tế (VNĐ) > 0
+ * và ≥ đơn giá EXECUTOR của SKU đó;
  * bỏ tick (lost) → nhập lý do (nhiều dòng, ≤ 4000 ký tự). SKU EXECUTOR từ chối không có kết quả.
  */
 export const LOST_REASON_MAX = 4000;
@@ -53,14 +54,23 @@ export function parseVndText(text: string): number | null {
   return Number.isFinite(n) ? n : Number.NaN;
 }
 
-/** Lỗi một SKU (không tiền tố dòng) hoặc null. */
-export function closingLineError(line: ClosingLineState): string | null {
+/** «5200» → «5.200 VNĐ» (cùng cách hiển thị với backend). */
+export const formatVndText = (v: number) => `${v.toLocaleString("vi-VN")} VNĐ`;
+
+/**
+ * Lỗi một SKU (không tiền tố dòng) hoặc null.
+ * `executorUnitPrice`: đơn giá EXECUTOR của SKU; won thì giá bán thực tế phải ≥ giá này.
+ */
+export function closingLineError(line: ClosingLineState, executorUnitPrice?: number | null): string | null {
   if (line.won) {
     const price = parseVndText(line.actualUnitPrice);
     if (price == null) return "Nhập giá bán thực tế";
     if (Number.isNaN(price)) return "Giá bán thực tế phải là số";
     if (!(price > 0)) return "Giá bán thực tế phải lớn hơn 0";
     if (price >= 1e16) return "Giá bán thực tế quá lớn";
+    if (executorUnitPrice != null && price < executorUnitPrice) {
+      return `Giá bán thực tế phải ≥ đơn giá EXECUTOR (${formatVndText(executorUnitPrice)})`;
+    }
     return null;
   }
   if (!line.lostReason.trim()) return "Nhập lý do lost";
@@ -68,10 +78,12 @@ export function closingLineError(line: ClosingLineState): string | null {
   return null;
 }
 
-export function closingFormErrors(lines: ClosingLineState[]): string[] {
+/** `skuLines`: dòng SKU (`closingLinesFromItems`) để lấy đơn giá EXECUTOR so với giá bán thực tế. */
+export function closingFormErrors(lines: ClosingLineState[], skuLines: ClosingLine[] = []): string[] {
   if (lines.length === 0) return ["Báo giá không có SKU nào được EXECUTOR báo giá"];
+  const executorPrice = new Map(skuLines.map((l) => [l.lineNumber, l.unitPrice]));
   return lines.flatMap((l) => {
-    const err = closingLineError(l);
+    const err = closingLineError(l, executorPrice.get(l.lineNumber));
     return err ? [`Dòng ${l.lineNumber} — ${err}`] : [];
   });
 }

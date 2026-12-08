@@ -119,6 +119,7 @@ import {
   executorHeaderFromSaved,
   executorHeaderSignature,
   executorLineFromSaved,
+  executorPriceInput,
   executorLineSignature,
   executorLinesFromItems,
   executorSaveBody,
@@ -2257,7 +2258,8 @@ function QuoteConsolidationPageBody() {
                     iconKind="money"
                     required
                     value={state.rejected ? "" : state.unitPrice}
-                    onChange={(v) => patchLine(n, (l) => ({ ...l, unitPrice: v }))}
+                    inputMode="numeric"
+                    onChange={(v) => patchLine(n, (l) => ({ ...l, unitPrice: executorPriceInput(v) }))}
                     testId={`executor-unit-price-${n}`}
                   />
                   <EditableOrViewField

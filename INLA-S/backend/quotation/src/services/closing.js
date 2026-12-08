@@ -9,7 +9,8 @@ const { quotationCode } = require("../lib/quotationKey");
 /**
  * QUO-13 — Sales chốt kết quả (`POST /quotations/{code}/close`, migration `059`, user decision 2026-12-08).
  * Sau khi EXECUTOR Hoàn thành, báo giá `approved` / `rejected` về Sales chủ kèm task `sales_closing`.
- * - approved: mỗi SKU có giá (EXECUTOR không từ chối) chốt won (giá bán thực tế > 0) hoặc lost (lý do ≤ 4000);
+ * - approved: mỗi SKU có giá (EXECUTOR không từ chối) chốt won (giá bán thực tế > 0 và ≥ đơn giá EXECUTOR
+ *   của SKU đó) hoặc lost (lý do ≤ 4000);
  *   ≥ 1 SKU won → `business_outcome = won`, còn lại `lost`.
  * - rejected: không nhập gì; `business_outcome` giữ `not_updated`.
  * Cả hai → `workflow_status = closed`, task `sales_closing` completed, sự kiện `task_complete` + `close`.
@@ -19,10 +20,10 @@ const LOST_REASON_MAX = 4000;
 const NUMERIC_LIMIT = 1e16;
 const CLOSABLE = new Set(["approved", "rejected"]);
 
-/** SKU của báo giá kèm cờ EXECUTOR từ chối. */
+/** SKU của báo giá kèm cờ EXECUTOR từ chối và đơn giá EXECUTOR. */
 async function loadClosingLines(code) {
   const result = await query(
-    `SELECT li.line_number, COALESCE(ex.executor_rejected, false) AS executor_rejected
+    `SELECT li.line_number, COALESCE(ex.executor_rejected, false) AS executor_rejected, ex.unit_price
      FROM quotation_line_items li
      LEFT JOIN quotation_line_execution ex
        ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number
@@ -30,7 +31,11 @@ async function loadClosingLines(code) {
      ORDER BY li.line_number`,
     [code]
   );
-  return result.rows.map((r) => ({ lineNumber: r.line_number, executorRejected: r.executor_rejected === true }));
+  return result.rows.map((r) => ({
+    lineNumber: r.line_number,
+    executorRejected: r.executor_rejected === true,
+    unitPrice: r.unit_price == null ? null : Number(r.unit_price),
+  }));
 }
 
 async function loadSalesClosingTask(cycleId) {
@@ -97,7 +102,7 @@ function evaluateApprovedClose(body, lines) {
   const sorted = parsed.slice().sort((a, b) => a.lineNumber - b.lineNumber);
   const messages = [];
   for (const p of sorted) {
-    const err = closingLineRuleError(p);
+    const err = closingLineRuleError(p, byNumber.get(p.lineNumber).unitPrice);
     if (err) messages.push(`Dòng ${p.lineNumber} — ${err}`);
   }
   if (messages.length) return { error: fail(400, "VALIDATION_ERROR", messages.join("\n")) };
@@ -108,11 +113,19 @@ function evaluateApprovedClose(body, lines) {
   };
 }
 
-/** Luật một SKU: won → giá bán thực tế > 0, không lý do; lost → lý do (≤ 4000), không giá. */
-function closingLineRuleError(p) {
+const formatVnd = (v) => `${v.toLocaleString("vi-VN")} VNĐ`;
+
+/**
+ * Luật một SKU: won → giá bán thực tế > 0 và ≥ `executorUnitPrice` (nếu có), không lý do;
+ * lost → lý do (≤ 4000), không giá.
+ */
+function closingLineRuleError(p, executorUnitPrice = null) {
   if (p.won) {
     if (p.actualUnitPrice == null) return "Nhập giá bán thực tế";
     if (!(p.actualUnitPrice > 0)) return "Giá bán thực tế phải lớn hơn 0";
+    if (executorUnitPrice != null && p.actualUnitPrice < executorUnitPrice) {
+      return `Giá bán thực tế phải ≥ đơn giá EXECUTOR (${formatVnd(executorUnitPrice)})`;
+    }
     if (p.lostReason) return "SKU won không được có lý do lost";
     return null;
   }

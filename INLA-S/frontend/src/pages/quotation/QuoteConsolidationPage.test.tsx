@@ -117,6 +117,24 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(screen.getByText("250.000")).toBeInTheDocument();
   });
 
+  it("ô Price (VNĐ) chỉ nhận chữ số: gõ / dán chữ, «e», dấu chấm, khoảng trắng đều bị bỏ", async () => {
+    renderPage();
+    await openLine(2);
+    const price = input("executor-unit-price-2");
+    expect(price.type).toBe("text");
+    expect(price.inputMode).toBe("numeric");
+    fireEvent.change(price, { target: { value: "e" } });
+    expect(price.value).toBe("");
+    fireEvent.change(price, { target: { value: "abc" } });
+    expect(price.value).toBe("");
+    fireEvent.change(price, { target: { value: "1e5" } });
+    expect(price.value).toBe("15");
+    fireEvent.change(price, { target: { value: "1.500.000 VNĐ" } });
+    expect(price.value).toBe("1500000");
+    fireEvent.change(price, { target: { value: "-12,5" } });
+    expect(price.value).toBe("125");
+  });
+
   it("Lưu chỉ bật khi form khác bản đã lưu, không kiểm luật, chỉ gửi SKU đã sửa", async () => {
     renderPage();
     expect(saveButton().disabled).toBe(true);

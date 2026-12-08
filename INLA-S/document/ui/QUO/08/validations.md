@@ -25,7 +25,7 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 | Field | Quy tắc |
 |-------|---------|
-| Price (VNĐ) theo SKU | Khi Hoàn thành: bắt buộc và > 0 với SKU không bị từ chối; SKU bị từ chối không có đơn giá. Không tính từ đơn giá × số lượng. |
+| Price (VNĐ) theo SKU | Ô chỉ nhận chữ số 0–9 (tối đa 15): gõ hoặc dán chữ, «e», dấu chấm/phẩy, khoảng trắng đều bị bỏ (dán «1.500.000 VNĐ» → «1500000»). Khi Hoàn thành: bắt buộc và > 0 với SKU không bị từ chối; SKU bị từ chối không có đơn giá. Không tính từ đơn giá × số lượng. |
 | Remark theo SKU | Tùy chọn, tối đa 4000 ký tự. |
 | Lý do từ chối theo SKU | Bắt buộc khi Hoàn thành nếu SKU bị từ chối; nhiều dòng; tối đa 4000 ký tự. |
 | Chi phí bản in / khuôn | Chỉ đọc, lấy từ R&D. |

@@ -362,7 +362,7 @@ export interface paths {
          *     in one transaction: task `sales_closing` completed, events `task_complete` + `close`.
          *
          *     - **`approved`:** `lineItems` = exactly the SKUs EXECUTOR priced (a SKU EXECUTOR rejected has no result: sending it,
-         *       a missing / unknown / duplicate line → 400). Each SKU is **won** (`won: true`, `actualUnitPrice` > 0 VNĐ, no
+         *       a missing / unknown / duplicate line → 400). Each SKU is **won** (`won: true`, `actualUnitPrice` > 0 VNĐ and ≥ that SKU's EXECUTOR `unitPrice`, no
          *       `lostReason`) or **lost** (`won: false`, non-blank `lostReason` ≤ 4000 chars, no `actualUnitPrice`). Wrong type → 400
          *       `Invalid lineItems[i].field.`; rule errors → 400 listing every error, one per line (`Dòng n — …`), nothing written.
          *       At least one SKU won → `businessOutcome = won`, otherwise `lost`.

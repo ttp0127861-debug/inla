@@ -30,7 +30,7 @@ draft → qa_rnd_review → executor_consolidation → approved / rejected → c
 ## 4. Báo giá `approved`
 
 - Mỗi SKU có đơn giá EXECUTOR có một checkbox, mặc định tick = won.
-  - Tick: nhãn «won», bắt buộc «Giá bán thực tế (VNĐ)» > 0.
+  - Tick: nhãn «won», bắt buộc «Giá bán thực tế (VNĐ)» > 0 và ≥ đơn giá EXECUTOR của SKU đó (frontend và backend cùng kiểm).
   - Bỏ tick: nhãn «lost», bắt buộc «Lý do lost» (nhiều dòng, tối đa 4000 ký tự).
 - SKU bị EXECUTOR từ chối chỉ hiện «Đã từ chối» kèm lý do, không có kết quả.
 - Một nút Submit (không có Lưu tạm), mở hộp xác nhận.

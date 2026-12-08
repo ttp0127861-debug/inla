@@ -65,7 +65,7 @@ function QuoteClosingPageBody() {
     );
   }
 
-  const errors = status === "approved" && canClose ? closingFormErrors(form) : [];
+  const errors = status === "approved" && canClose ? closingFormErrors(form, lines) : [];
   const patch = (lineNumber: number, update: Partial<ClosingLineState>) =>
     setForm((prev) => prev.map((l) => (l.lineNumber === lineNumber ? { ...l, ...update } : l)));
 
@@ -187,7 +187,7 @@ function ClosingLineCard({
   onChange: (update: Partial<ClosingLineState>) => void;
 }) {
   const n = line.lineNumber;
-  const lineError = editable && state ? closingLineError(state) : null;
+  const lineError = editable && state ? closingLineError(state, line.unitPrice) : null;
   return (
     <section
       className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-4"

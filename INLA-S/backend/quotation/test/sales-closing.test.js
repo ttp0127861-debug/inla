@@ -156,6 +156,46 @@ test("approved: lỗi luật → 400 liệt kê mọi lỗi theo thứ tự dòn
   assert.equal(message(wonWithReason.error), "Dòng 1 — SKU won không được có lý do lost");
 });
 
+test("approved: SKU won phải có giá bán thực tế ≥ đơn giá EXECUTOR của SKU đó (bằng thì hợp lệ)", () => {
+  const lines = [
+    { lineNumber: 1, executorRejected: false, unitPrice: 5200 },
+    { lineNumber: 2, executorRejected: false, unitPrice: 5200 },
+    { lineNumber: 3, executorRejected: false, unitPrice: 1500000 },
+    { lineNumber: 4, executorRejected: false, unitPrice: 9000 },
+  ];
+  const out = evaluateApprovedClose(
+    {
+      lineItems: [
+        { lineNumber: 1, won: true, actualUnitPrice: 5199.99 },
+        { lineNumber: 2, won: true, actualUnitPrice: 5200 },
+        { lineNumber: 3, won: true, actualUnitPrice: 1000000 },
+        { lineNumber: 4, won: false, lostReason: "Giá cao" },
+      ],
+    },
+    lines
+  );
+  assert.deepEqual(message(out.error).split("\n"), [
+    "Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)",
+    "Dòng 3 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (1.500.000 VNĐ)",
+  ]);
+  const ok = evaluateApprovedClose(
+    { lineItems: [{ lineNumber: 1, won: true, actualUnitPrice: 5200 }, { lineNumber: 2, won: true, actualUnitPrice: 6000 }, { lineNumber: 3, won: false, lostReason: "x" }, { lineNumber: 4, won: false, lostReason: "x" }] },
+    lines
+  );
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.outcome, "won");
+});
+
+test("close approved: đơn giá EXECUTOR đọc từ DB (numeric dạng chuỗi) → giá thấp hơn bị 400, không ghi gì", async () => {
+  reset({ lines: [{ line_number: 1, executor_rejected: false, unit_price: "5200.00" }] });
+  const res = await closeQuotation(event(), row("approved"), {
+    lineItems: [{ lineNumber: 1, won: true, actualUnitPrice: 5100 }],
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(message(res), "Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
+  assert.equal(state.statements.length, 0);
+});
+
 test("close approved: một câu lệnh → closed + outcome won, ghi kết quả SKU, đóng task, sự kiện task_complete + close", async () => {
   reset({ lines: [priced(1), rejected(2), priced(3)] });
   const res = await closeQuotation(event(), row("approved"), {

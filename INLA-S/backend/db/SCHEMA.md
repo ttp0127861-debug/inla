@@ -517,7 +517,7 @@ One row per line. PK/FK **`(quotation_code, line_number)`** → `quotation_line_
 | `executor_rejected` | `rejected` | `boolean NOT NULL DEFAULT false` (`054`). EXECUTOR rejects the SKU (QUO-08). At complete: rejected → `unit_price` NULL and reason required (app) |
 | `executor_rejection_reason` | `rejectionReason` | `text` (`054`), ≤ 4000 chars (app). Required at complete when `executor_rejected` |
 | `sales_won` | landing `closingData.won` | `boolean` NULL (`059`). Sales result at close (QUO-13): `true` won, `false` lost, NULL not closed or SKU rejected by EXECUTOR |
-| `sales_actual_unit_price` | landing `closingData.actualUnitPrice` | `numeric(18,2)` NULL (`059`). Actual selling price, > 0, only when `sales_won = true` |
+| `sales_actual_unit_price` | landing `closingData.actualUnitPrice` | `numeric(18,2)` NULL (`059`). Actual selling price, > 0 and ≥ the line's `unit_price` (app), only when `sales_won = true` |
 | `sales_lost_reason` | landing `closingData.lostReason` | `text` NULL (`059`), ≤ 4000 chars (app). Required non-blank when `sales_won = false` |
 
 CHECK `quotation_line_execution_sales_result_chk` (`059`): all three `sales_*` NULL; or won with price > 0 and no reason; or lost with a non-blank reason and no price. Resubmit clears them with the other execution values.
