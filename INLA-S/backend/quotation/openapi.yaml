@@ -1146,8 +1146,11 @@ components:
           format: date
         periodAnchor:
           type: string
-          enum: [quotationCreatedAt]
-          description: Interim anchor; may change when OQ-RPT-05/06 close.
+          enum: [quotationCreatedAt, cycleSubmittedAt]
+          description: >-
+            Which date the period filters on. `quotationCreatedAt` (operations, business, departments;
+            interim until OQ-RPT-05/06 close) = quotation creation date. `cycleSubmittedAt` (resubmit,
+            user decision 2026-12-08) = workflow cycle submit date.
     OperationsReportResponse:
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"
@@ -1240,6 +1243,11 @@ components:
           type: number
           nullable: true
     ResubmitReportResponse:
+      description: >-
+        periodAnchor = cycleSubmittedAt. submittedQuotations = quotations with at least one cycle submitted in
+        the period; quotationsWithResubmit = those with a re_submit cycle submitted in the period;
+        avgCyclesPerQuotation = cycles submitted in the period / submittedQuotations. monthlySeries uses the
+        same cycles, grouped by submit month.
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"
         - type: object

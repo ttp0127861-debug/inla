@@ -11,7 +11,7 @@ import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
 import { workflowStatusVariantClass } from "../../lib/quotationLabels";
 import { OUTCOME_COLORS, type DeptReportRowView, type OpsDetailRow, type ResubmitTrendPoint } from "./reportMappers";
-import { percentScaleMax, slaAxisTicks, slaScaleMax } from "./chartScale";
+import { countAxis, slaAxisTicks, slaScaleMax } from "./chartScale";
 import {
   DONUT_CENTER,
   DONUT_CIRCUMFERENCE,
@@ -327,127 +327,157 @@ export function RevenueBarChart({ points }: { points: { label: string; value: nu
 }
 
 /** Đường xu hướng tỷ lệ Re-submit theo tháng (RPT-04): mỗi tháng trong kỳ một mốc; tháng không có dữ liệu để trống và ngắt đường. */
-export function LineTrendChart({ points }: { points: ResubmitTrendPoint[] }) {
+const RESUBMIT_TOTAL_FROM = "color-mix(in srgb, var(--color-action-primary) 7%, var(--color-surface-base))";
+const RESUBMIT_TOTAL_TO = "color-mix(in srgb, var(--color-action-primary) 16%, var(--color-surface-base))";
+const RESUBMIT_PART_FROM = "color-mix(in srgb, var(--color-action-primary) 60%, var(--color-surface-base))";
+const RESUBMIT_PART_TO = "var(--color-action-primary)";
+
+/**
+ * RPT-04 phương án B: mỗi tháng một cột = số báo giá được gửi; phần đáy xanh đậm = báo giá có vòng Re-submit;
+ * trên cột ghi tỷ lệ và «x/n báo giá». Tháng không có báo giá gửi ghi «—».
+ */
+export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[] }) {
   const id = useId().replace(/:/g, "");
   if (points.length === 0) return null;
-  const width = 640;
-  const height = 230;
   const left = 44;
-  const right = 20;
-  const top = 26;
+  const right = 16;
+  const top = 44;
   const bottom = 34;
+  const slotMin = 88;
+  const width = Math.max(640, left + right + points.length * slotMin);
+  const height = 300;
   const plotH = height - top - bottom;
-  const scale = percentScaleMax(points.map((point) => point.rate));
-  /** 5 khoảng đều: trần 10/20/25/50/100% cho mốc 2/4/5/10/20% — luôn tròn. */
-  const gridSteps = [0, 1, 2, 3, 4, 5].map((step) => (step / 5) * scale);
-  /** Lùi điểm đầu / cuối vào trong để nhãn % không đè nhãn trục. */
-  const inset = 28;
-  const xOf = (index: number) =>
-    points.length === 1
-      ? (left + width - right) / 2
-      : left + inset + (index / (points.length - 1)) * (width - left - right - 2 * inset);
-  const yOf = (rate: number) => top + plotH - (rate / scale) * plotH;
-  const segments: { x: number; y: number }[][] = [];
-  points.forEach((point, index) => {
-    if (point.rate == null) {
-      segments.push([]);
-      return;
-    }
-    if (segments.length === 0) segments.push([]);
-    segments[segments.length - 1]!.push({ x: xOf(index), y: yOf(point.rate) });
-  });
-  const lines = segments.filter((segment) => segment.length > 0);
   const baseY = top + plotH;
-  const percent = (value: number) => `${Math.round(value * 100)}%`;
-  const ariaLabel = points.map((point) => `${point.label}: ${point.rate == null ? "không có báo giá gửi" : point.rateLabel}`).join(". ");
+  const slot = (width - left - right) / points.length;
+  const barW = Math.min(72, slot * 0.62);
+  const axis = countAxis(points.map((point) => point.submitted));
+  const yOf = (value: number) => baseY - (value / axis.max) * plotH;
+  const ariaLabel = points
+    .map((point) =>
+      point.rate == null
+        ? `${point.label}: không có báo giá gửi`
+        : `${point.label}: ${point.countLabel} phải gửi lại (${point.rateLabel})`,
+    )
+    .join(". ");
 
   return (
-    <div className="overflow-x-auto">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full min-w-[520px]"
-        role="img"
-        aria-label={`Tỷ lệ báo giá phải gửi lại theo tháng. ${ariaLabel}`}
-        data-testid="resubmit-trend"
-      >
-        <defs>
-          <linearGradient id={`${id}-fill`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" style={{ stopColor: "var(--color-action-primary)", stopOpacity: 0.22 }} />
-            <stop offset="100%" style={{ stopColor: "var(--color-action-primary)", stopOpacity: 0 }} />
-          </linearGradient>
-          <filter id={`${id}-shadow`} x="-10%" y="-30%" width="120%" height="160%">
-            <feDropShadow dx="0" dy="4" stdDeviation="4" style={{ floodColor: "var(--color-action-primary)" }} floodOpacity="0.25" />
-          </filter>
-        </defs>
-        {gridSteps.map((value) => (
-          <g key={value}>
-            <line x1={left} x2={width - right} y1={yOf(value)} y2={yOf(value)} style={{ stroke: "var(--color-border)" }} />
-            <text x={left - 8} y={yOf(value) + 4} textAnchor="end" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
-              {percent(value)}
-            </text>
-          </g>
-        ))}
-        {lines.map((segment, index) => (
-          <g key={index}>
-            {segment.length > 1 ? (
-              <>
-                <polygon
-                  fill={`url(#${id}-fill)`}
-                  points={`${segment[0]!.x},${baseY} ${segment.map((p) => `${p.x},${p.y}`).join(" ")} ${segment[segment.length - 1]!.x},${baseY}`}
-                />
-                <polyline
-                  data-testid="resubmit-trend-line"
-                  fill="none"
-                  strokeWidth="3"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  filter={`url(#${id}-shadow)`}
-                  style={{ stroke: "var(--color-action-primary)" }}
-                  points={segment.map((p) => `${p.x},${p.y}`).join(" ")}
-                />
-              </>
-            ) : null}
-          </g>
-        ))}
-        {points.map((point, index) => {
-          const x = xOf(index);
-          return (
-            <g key={point.month}>
-              {point.rate == null ? (
-                <text x={x} y={baseY - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-text-placeholder)" }}>
-                  —
-                </text>
-              ) : (
-                <>
-                  <circle
-                    data-testid="resubmit-trend-point"
-                    cx={x}
-                    cy={yOf(point.rate)}
-                    r="5"
-                    strokeWidth="2.5"
-                    style={{ fill: "var(--color-surface-base)", stroke: "var(--color-action-primary)" }}
-                  />
-                  <text
-                    x={x}
-                    y={yOf(point.rate) - 11}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fontWeight="600"
-                    style={{ fill: "var(--color-text-strong)" }}
-                  >
-                    {point.rateLabel}
-                  </text>
-                </>
-              )}
-              <text x={x} y={height - 12} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
-                {point.label}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--color-text-muted)]" data-testid="resubmit-legend">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-3.5 w-3.5 rounded"
+            style={{ backgroundImage: `linear-gradient(180deg, ${RESUBMIT_TOTAL_FROM}, ${RESUBMIT_TOTAL_TO})` }}
+            aria-hidden="true"
+          />
+          Báo giá được gửi trong tháng
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="h-3.5 w-3.5 rounded"
+            style={{ backgroundImage: `linear-gradient(180deg, ${RESUBMIT_PART_FROM}, ${RESUBMIT_PART_TO})` }}
+            aria-hidden="true"
+          />
+          Trong đó phải gửi lại (Re-submit)
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full"
+          style={{ minWidth: Math.min(width, 520) }}
+          role="img"
+          aria-label={`Số báo giá được gửi và phần phải gửi lại theo tháng. ${ariaLabel}`}
+          data-testid="resubmit-columns"
+        >
+          <defs>
+            <linearGradient id={`${id}-total`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" style={{ stopColor: RESUBMIT_TOTAL_FROM }} />
+              <stop offset="100%" style={{ stopColor: RESUBMIT_TOTAL_TO }} />
+            </linearGradient>
+            <linearGradient id={`${id}-part`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" style={{ stopColor: RESUBMIT_PART_FROM }} />
+              <stop offset="100%" style={{ stopColor: RESUBMIT_PART_TO }} />
+            </linearGradient>
+            <filter id={`${id}-shadow`} x="-20%" y="-10%" width="140%" height="130%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" style={{ floodColor: "var(--color-action-primary)" }} floodOpacity="0.18" />
+            </filter>
+          </defs>
+          {axis.ticks.map((value) => (
+            <g key={value}>
+              <line x1={left} x2={width - right} y1={yOf(value)} y2={yOf(value)} style={{ stroke: "var(--color-border)" }} />
+              <text x={left - 8} y={yOf(value) + 4} textAnchor="end" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
+                {formatAxisCount(value)}
               </text>
             </g>
-          );
-        })}
-      </svg>
+          ))}
+          {points.map((point, index) => {
+            const cx = left + slot * index + slot / 2;
+            const x = cx - barW / 2;
+            const totalH = (point.submitted / axis.max) * plotH;
+            const partH = (point.withResubmit / axis.max) * plotH;
+            return (
+              <g key={point.month} data-testid="resubmit-column">
+                {point.rate == null ? (
+                  <text x={cx} y={baseY - 8} textAnchor="middle" fontSize="12" style={{ fill: "var(--color-text-placeholder)" }}>
+                    —
+                  </text>
+                ) : (
+                  <>
+                    <rect
+                      x={x}
+                      y={baseY - totalH}
+                      width={barW}
+                      height={totalH}
+                      rx={Math.min(10, totalH / 2)}
+                      fill={`url(#${id}-total)`}
+                      filter={`url(#${id}-shadow)`}
+                    />
+                    {partH > 0 ? (
+                      <rect
+                        data-testid="resubmit-column-part"
+                        x={x}
+                        y={baseY - partH}
+                        width={barW}
+                        height={partH}
+                        rx={Math.min(10, partH / 2)}
+                        fill={`url(#${id}-part)`}
+                      />
+                    ) : null}
+                    {partH >= 20 ? (
+                      <text x={cx} y={baseY - partH + 15} textAnchor="middle" fontSize="11" fontWeight="700" style={{ fill: "var(--color-surface-base)" }}>
+                        {point.withResubmit}
+                      </text>
+                    ) : null}
+                    <text
+                      x={cx}
+                      y={baseY - totalH - 22}
+                      textAnchor="middle"
+                      fontSize="13"
+                      fontWeight="700"
+                      style={{ fill: "var(--color-action-primary)" }}
+                    >
+                      {point.rateLabel}
+                    </text>
+                    <text x={cx} y={baseY - totalH - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--color-text-muted)" }}>
+                      {point.countLabel}
+                    </text>
+                  </>
+                )}
+                <text x={cx} y={height - 12} textAnchor="middle" fontSize="12" style={{ fill: "var(--color-text-muted)" }}>
+                  {point.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
     </div>
   );
+}
+
+const axisCountFormat = new Intl.NumberFormat("vi-VN");
+function formatAxisCount(value: number) {
+  return axisCountFormat.format(value);
 }
 
 /** Thanh trong cột phải đủ rộng (theo % thang) mới ghi số giờ bên trong; hẹp hơn thì ghi ngay sau thanh. */

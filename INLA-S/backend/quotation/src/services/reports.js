@@ -2,11 +2,13 @@ const { query } = require("inla-s-db");
 const { getPrincipal, isSales } = require("../middleware/auth");
 const { NON_DRAFT_READER_ROLES } = require("./access");
 /**
- * Reporting period anchor (OQ-RPT-05/06 pending):
- * all RPT endpoints filter quotations by `quotations.created_at` in [fromDate, toDate] (inclusive calendar days, UTC).
- * Revisit if business KPIs should use cycle `submitted_at` instead.
+ * Reporting period anchor (inclusive calendar days, UTC):
+ * - RPT-01..03 filter quotations by `quotations.created_at` (OQ-RPT-05/06 pending for these).
+ * - RPT-04 filters by cycle `workflow_cycles.submitted_at` (user decision 2026-12-08): a quotation counts
+ *   when at least one of its cycles was submitted in the period, whatever its creation date.
  */
 const PERIOD_ANCHOR = "quotationCreatedAt";
+const RESUBMIT_PERIOD_ANCHOR = "cycleSubmittedAt";
 
 const DEPARTMENT_LABELS = {
   qa_rnd_review: "QA / R&D",
@@ -24,20 +26,23 @@ const WORKFLOW_STATUS_ORDER = [
   "cancelled",
 ];
 
-function meta(filters) {
+function meta(filters, periodAnchor = PERIOD_ANCHOR) {
   return {
     fromDate: filters.fromDate,
     toDate: filters.toDate,
-    periodAnchor: PERIOD_ANCHOR,
+    periodAnchor,
   };
 }
 
-function buildQuotationScope(event, filters) {
+/**
+ * `$1`/`$2` are always fromDate/toDate. `anchorOnCreatedAt: false` keeps role scope only, so the caller
+ * applies the period to another column (RPT-04: `workflow_cycles.submitted_at`).
+ */
+function buildQuotationScope(event, filters, { anchorOnCreatedAt = true } = {}) {
   const params = [filters.fromDate, filters.toDate];
-  const where = [
-    `q.created_at >= $1::date`,
-    `q.created_at < ($2::date + interval '1 day')`,
-  ];
+  const where = anchorOnCreatedAt
+    ? [`q.created_at >= $1::date`, `q.created_at < ($2::date + interval '1 day')`]
+    : [];
 
   const { role, username } = getPrincipal(event);
   if (role === "SALES") {
@@ -60,7 +65,7 @@ function buildQuotationScope(event, filters) {
     );
   }
 
-  return { whereSql: where.join(" AND "), params };
+  return { whereSql: where.length > 0 ? where.join(" AND ") : "true", params };
 }
 
 async function getOperationsReport(event, filters) {
@@ -212,29 +217,40 @@ async function getDepartmentsReport(event, filters) {
 }
 
 async function getResubmitReport(event, filters) {
-  const { whereSql, params } = buildQuotationScope(event, filters);
+  const { whereSql, params } = buildQuotationScope(event, filters, { anchorOnCreatedAt: false });
 
-  const summaryResult = await query(
-    `WITH scoped AS (
+  /** Các vòng gửi trong kỳ (`submitted_at` ∈ [$1, $2]) của báo giá trong phạm vi role. */
+  const periodCycles = `scoped AS (
        SELECT q.quotation_code
        FROM quotations q
        WHERE ${whereSql}
      ),
-     cycle_stats AS (
-       SELECT
-         q.quotation_code,
-         count(wc.id)::int AS cycle_count,
-         bool_or(wc.cycle_type = 're_submit'::cycle_type_enum) AS has_resubmit
+     period_cycles AS (
+       SELECT wc.quotation_code, wc.cycle_type, wc.submitted_at
        FROM scoped q
        JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
        WHERE wc.submitted_at IS NOT NULL
-       GROUP BY q.quotation_code
-     )
+         AND wc.submitted_at >= $1::date
+         AND wc.submitted_at < ($2::date + interval '1 day')
+     )`;
+
+  /**
+   * Báo giá đã gửi = có ≥ 1 vòng gửi trong kỳ; phải gửi lại = có vòng `re_submit` gửi trong kỳ;
+   * số vòng trung bình = số vòng gửi trong kỳ / số báo giá đã gửi (user chốt 2026-12-08: trên mọi báo giá đã gửi).
+   */
+  const summaryResult = await query(
+    `WITH ${periodCycles}
      SELECT
-       count(*)::int AS submitted_quotations,
-       count(*) FILTER (WHERE has_resubmit)::int AS quotations_with_resubmit,
-       avg(cycle_count)::float8 AS avg_cycles_per_quotation
-     FROM cycle_stats`,
+       count(DISTINCT quotation_code)::int AS submitted_quotations,
+       count(DISTINCT quotation_code) FILTER (
+         WHERE cycle_type = 're_submit'::cycle_type_enum
+       )::int AS quotations_with_resubmit,
+       CASE
+         WHEN count(DISTINCT quotation_code) > 0
+           THEN count(*)::float8 / count(DISTINCT quotation_code)
+         ELSE NULL
+       END AS avg_cycles_per_quotation
+     FROM period_cycles`,
     params
   );
 
@@ -249,23 +265,15 @@ async function getResubmitReport(event, filters) {
     submittedQuotations > 0 ? quotationsWithResubmit / submittedQuotations : null;
 
   const seriesResult = await query(
-    `WITH scoped AS (
-       SELECT q.quotation_code
-       FROM quotations q
-       WHERE ${whereSql}
-     ),
+    `WITH ${periodCycles},
      months AS (
        SELECT
-         to_char(date_trunc('month', wc.submitted_at), 'YYYY-MM') AS month,
-         count(DISTINCT wc.quotation_code)::int AS submitted_quotations,
-         count(DISTINCT wc.quotation_code) FILTER (
-           WHERE wc.cycle_type = 're_submit'::cycle_type_enum
+         to_char(date_trunc('month', submitted_at), 'YYYY-MM') AS month,
+         count(DISTINCT quotation_code)::int AS submitted_quotations,
+         count(DISTINCT quotation_code) FILTER (
+           WHERE cycle_type = 're_submit'::cycle_type_enum
          )::int AS quotations_with_resubmit
-       FROM scoped q
-       JOIN workflow_cycles wc ON wc.quotation_code = q.quotation_code
-       WHERE wc.submitted_at IS NOT NULL
-         AND wc.submitted_at >= $${params.length + 1}::date
-         AND wc.submitted_at < ($${params.length + 2}::date + interval '1 day')
+       FROM period_cycles
        GROUP BY 1
        ORDER BY 1
      )
@@ -279,7 +287,7 @@ async function getResubmitReport(event, filters) {
          ELSE NULL
        END AS resubmit_rate
      FROM months`,
-    [...params, filters.fromDate, filters.toDate]
+    params
   );
 
   const monthlySeries = seriesResult.rows.map((row) => ({
@@ -290,7 +298,7 @@ async function getResubmitReport(event, filters) {
   }));
 
   return {
-    ...meta(filters),
+    ...meta(filters, RESUBMIT_PERIOD_ANCHOR),
     avgResubmitRate,
     avgCyclesPerQuotation: summary.avg_cycles_per_quotation,
     submittedQuotations,
@@ -301,6 +309,7 @@ async function getResubmitReport(event, filters) {
 
 module.exports = {
   PERIOD_ANCHOR,
+  RESUBMIT_PERIOD_ANCHOR,
   getOperationsReport,
   getBusinessReport,
   getDepartmentsReport,

@@ -6,7 +6,8 @@ export type ReportDepartment = TaskType;
 export type ReportPeriodMeta = {
   fromDate: string;
   toDate: string;
-  periodAnchor: "quotationCreatedAt";
+  /** RPT-01..03: ngày tạo báo giá; RPT-04: ngày gửi vòng (user chốt 2026-12-08). */
+  periodAnchor: "quotationCreatedAt" | "cycleSubmittedAt";
 };
 
 export type OperationsReportResponse = ReportPeriodMeta & {

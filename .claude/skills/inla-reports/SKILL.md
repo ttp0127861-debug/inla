@@ -27,14 +27,14 @@ Mục **Hiện trạng** dưới đây là ảnh chụp ngày 2026-12-08. Đọc
 | RPT-01 Báo cáo vận hành | `/reports` | `GET /reports/operations` | `total`, `byWorkflowStatus[]` theo thứ tự draft → qa_rnd_review → executor_consolidation → approved → rejected → closed → cancelled |
 | RPT-02 Kết quả kinh doanh | `/reports/business` | `GET /reports/business` | Theo báo giá: `sent = won + lost` (báo giá `closed` có kết quả), `won`, `lost`, `winRate`. Theo SKU (tỷ lệ thắng chính, OQ-RPT-05 chốt 2026-12-08): `skuSent`, `skuWon`, `skuLost`, `skuWinRate` từ `quotation_line_execution.sales_won`, bỏ SKU EXECUTOR từ chối và báo giá chốt trước `059` |
 | RPT-03 Hiệu suất phòng ban | `/reports/departments` | `GET /reports/departments` | Mỗi loại task đã hoàn thành: `completedTasks`, `avgDurationHours` (started → completed), `avgSlaHours`, `overSlaCount` (hoàn thành sau deadline) |
-| RPT-04 Tỷ lệ Re-submit | `/reports/resubmit` | `GET /reports/resubmit` | `submittedQuotations`, `quotationsWithResubmit`, `avgResubmitRate`, `avgCyclesPerQuotation`, `monthlySeries[]` theo tháng `submitted_at` |
+| RPT-04 Tỷ lệ Re-submit | `/reports/resubmit` | `GET /reports/resubmit` | Theo các vòng gửi trong kỳ: `submittedQuotations`, `quotationsWithResubmit`, `avgResubmitRate`, `avgCyclesPerQuotation` (vòng / báo giá), `monthlySeries[]` theo tháng `submitted_at` |
 
 Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 
 ## Luật chung của API
 
 - Query: `fromDate`, `toDate` dạng `YYYY-MM-DD`, mặc định 30 ngày gần nhất (UTC, OQ-RPT-02); `fromDate > toDate` → 400. `department` = một `task_type` hoặc `all`.
-- Kỳ báo cáo lọc theo `quotations.created_at` (`PERIOD_ANCHOR = quotationCreatedAt`, OQ-RPT-05/06 chưa chốt). RPT-03 lọc thêm task theo `completed_at`; chuỗi tháng RPT-04 lọc theo `workflow_cycles.submitted_at`.
+- Mốc kỳ báo cáo (`periodAnchor`): RPT-01..03 lọc theo `quotations.created_at` (`quotationCreatedAt`); RPT-03 lọc thêm task theo `completed_at`. RPT-04 lọc theo `workflow_cycles.submitted_at` (`cycleSubmittedAt`, user chốt 2026-12-08), không theo ngày tạo.
 - Phạm vi dữ liệu (`buildQuotationScope`): SALES chỉ thấy báo giá mình là `sales_owner_username` (OQ-RPT-03); các role đọc khác (QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN) thấy mọi báo giá trừ nháp. RPT-03 trả 403 cho SALES.
 - Nhãn phòng ban: `qa_rnd_review` «QA / R&D», `executor_consolidation` «Tổng hợp», `sales_closing` «Sales chốt kết quả».
 - Tỷ lệ trả về dạng phân số 0..1, frontend tự đổi sang %.
@@ -45,7 +45,7 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 |---|---|
 | `api/reports.ts` | Kiểu response, `buildReportQuery`, `fetch*Report`, `reportsErrorMessage` |
 | `pages/reports/ReportPages.tsx` | 4 trang `ReportOpsPage`, `ReportBusinessPage`, `ReportDeptPage`, `ReportResubmitPage` |
-| `pages/reports/ReportShared.tsx` | `ReportNav`, `KpiCard`, `ReportSection`, trạng thái tải / rỗng / lỗi, biểu đồ SVG tự vẽ (`DonutChart` (hình học ở `donutGeometry.ts`), `VerticalBarChart`, `RevenueBarChart`, `LineTrendChart`, `SlaDepartmentBars`), `OperationsDetailTable` |
+| `pages/reports/ReportShared.tsx` | `ReportNav`, `KpiCard`, `ReportSection`, trạng thái tải / rỗng / lỗi, biểu đồ SVG tự vẽ (`DonutChart` (hình học ở `donutGeometry.ts`), `VerticalBarChart`, `RevenueBarChart`, `ResubmitMonthlyColumns`, `SlaDepartmentBars`), `OperationsDetailTable` |
 | `pages/reports/ReportFilters.tsx` | Bộ lọc theo `variant` (`ops`, `business`, `departments`, `resubmit`) và role |
 | `pages/reports/reportConstants.ts` | `ReportFilterState`, khoảng ngày mặc định, `REPORT_NAV`, danh sách phòng ban |
 | `pages/reports/reportMappers.ts` | Response → view model, định dạng số, kiểm «rỗng» |
@@ -64,13 +64,13 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.
 9. RPT-02: tỷ lệ thắng theo SKU (hàng KPI «Theo SKU» + «Theo báo giá» chỉ số lượng), làm ngày 2026-12-08. Donut phương án A (khúc bo tròn có khe, màu badge chuyển sáng → đậm, giữa là tỷ lệ thắng). Khối «5 lý do thất bại gần nhất» vẫn chờ `recentLostOutcomes`.
 10. RPT-03: sửa thang thanh SLA theo dữ liệu (trước cố định 5 giờ), hiện số task hoàn thành / trễ, «Vượt định mức» theo trung bình, null → «—», tên phòng theo `taskTypeLabel`, làm ngày 2026-12-08. Thiết kế lại phương án A (hàng KPI tổng + thanh định mức bóng màu badge, trục giờ, `chartScale.ts`).
-11. RPT-04: KPI đúng nghĩa (đã gửi, % phải gửi lại kèm x / n, số vòng trên mọi báo giá), đường theo tháng đủ tháng trong kỳ, tháng không dữ liệu ngắt đường, trục % mốc tròn; làm ngày 2026-12-08. Thiết kế lại (B) chờ mockup.
+11. RPT-04: KPI đúng nghĩa (đã gửi, % phải gửi lại kèm x / n, số vòng trên mọi báo giá); phương án B: cột số báo giá gửi mỗi tháng, phần đáy xanh đậm là báo giá phải gửi lại, đủ tháng trong kỳ, tháng trống «—»; kỳ theo ngày gửi vòng. Làm ngày 2026-12-08.
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 
-- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ báo cáo (`created_at` hay `submitted_at`); thêm hay bỏ chỉ số.
+- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ của RPT-01..03 (`created_at` hay ngày khác); thêm hay bỏ chỉ số.
 - RPT-03 «Vượt định mức» = thời gian trung bình > SLA trung bình (đã chốt 2026-12-08, không phải «có task trễ»).
-- RPT-04 «Số vòng trung bình» tính trên mọi báo giá đã gửi (đã chốt 2026-12-08). Mốc kỳ (`created_at` vs `submitted_at`): user giữ nguyên và muốn được hỏi lại sau.
+- RPT-04 «Số vòng trung bình» tính trên mọi báo giá đã gửi (đã chốt 2026-12-08). Mốc kỳ RPT-04: theo ngày gửi vòng (`submitted_at`, chốt 2026-12-08). RPT-01..03 chưa đổi.
 - Thời gian xử lý và SLA tính theo giờ lịch 24/7, không phải giờ làm việc (đã chốt 2026-12-08).
 - Thêm thư viện biểu đồ (ảnh hưởng bundle) hay giữ SVG tự vẽ.
 - **API báo cáo mới:** hỏi đặt ở module nào (đang ở `backend/quotation`; có thể tách module riêng như `configuration`), kèm phương án. Không tự xếp.

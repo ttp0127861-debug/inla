@@ -78,6 +78,8 @@ export type ResubmitTrendPoint = {
   rateLabel: string;
   submitted: number;
   withResubmit: number;
+  /** «7/28 báo giá»; «—» khi tháng không có báo giá gửi. */
+  countLabel: string;
 };
 
 export type ResubmitReportView = {
@@ -323,7 +325,7 @@ export function mapResubmitReport(response: ResubmitReportResponse): ResubmitRep
   return {
     submitted,
     kpis: [
-      { label: "Báo giá đã gửi", value: formatCount(submitted), hint: "báo giá tạo trong kỳ đã gửi xử lý", tone: "neutral" },
+      { label: "Báo giá đã gửi", value: formatCount(submitted), hint: "báo giá có vòng gửi trong kỳ", tone: "neutral" },
       {
         label: "Báo giá phải gửi lại",
         value: formatPercentFraction(response.avgResubmitRate),
@@ -348,6 +350,8 @@ export function mapResubmitReport(response: ResubmitReportResponse): ResubmitRep
         rateLabel: formatPercentFraction(rate),
         submitted: point?.submittedQuotations ?? 0,
         withResubmit: point?.quotationsWithResubmit ?? 0,
+        countLabel:
+          rate == null || !point ? "—" : `${formatCount(point.quotationsWithResubmit)}/${formatCount(point.submittedQuotations)} báo giá`,
       };
     }),
   };

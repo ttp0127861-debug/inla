@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { percentScaleMax, slaAxisTicks, slaScaleMax } from "./chartScale";
+import { countAxis, slaAxisTicks, slaScaleMax } from "./chartScale";
 
 describe("chartScale (RPT-03)", () => {
   it("thang = max(thực tế, SLA) + 10%, bỏ qua null, tối thiểu 1 giờ", () => {
@@ -15,12 +15,14 @@ describe("chartScale (RPT-03)", () => {
   });
 });
 
-describe("percentScaleMax (RPT-04)", () => {
-  it("chọn mốc tròn nhỏ nhất ≥ max + 10%", () => {
-    expect(percentScaleMax([0.05, null])).toBe(0.1);
-    expect(percentScaleMax([0.3])).toBe(0.5);
-    expect(percentScaleMax([0.2])).toBe(0.25);
-    expect(percentScaleMax([0.95])).toBe(1);
-    expect(percentScaleMax([null])).toBe(0.1);
+describe("countAxis (RPT-04)", () => {
+  it("bước tròn, tối đa 5 khoảng, trần ≥ giá trị lớn nhất + 15%", () => {
+    expect(countAxis([28, 12, 0])).toEqual({ max: 40, ticks: [0, 10, 20, 30, 40] });
+    expect(countAxis([3])).toEqual({ max: 4, ticks: [0, 1, 2, 3, 4] });
+    expect(countAxis([120])).toEqual({ max: 150, ticks: [0, 50, 100, 150] });
+  });
+
+  it("không có dữ liệu → trần tối thiểu", () => {
+    expect(countAxis([])).toEqual({ max: 2, ticks: [0, 1, 2] });
   });
 });

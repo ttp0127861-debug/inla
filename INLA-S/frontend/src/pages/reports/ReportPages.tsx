@@ -11,7 +11,7 @@ import { ReportFilters } from "./ReportFilters";
 import {
   DonutChart,
   KpiCard,
-  LineTrendChart,
+  ResubmitMonthlyColumns,
   ReportEmptyState,
   ReportErrorBanner,
   ReportLoadingBlock,
@@ -213,7 +213,8 @@ export function ReportResubmitPage() {
       <ReportNav />
       <PageTitle kicker="Phân tích vòng xử lý" title="Báo cáo tỷ lệ Re-submit" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình.
+        Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình. Kỳ báo cáo tính theo ngày gửi
+        từng vòng (khác các báo cáo khác: theo ngày tạo báo giá).
       </p>
       <ReportFilters variant="resubmit" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -228,10 +229,10 @@ export function ReportResubmitPage() {
           </div>
           {data.trend.length > 0 ? (
             <ReportSection
-              title="Tỷ lệ báo giá phải gửi lại theo tháng"
-              subtitle="% báo giá được gửi trong tháng có vòng Re-submit; «—» = tháng không có báo giá nào được gửi"
+              title="Báo giá được gửi và phần phải gửi lại theo tháng"
+              subtitle="Cột: số báo giá được gửi trong tháng; phần xanh đậm: báo giá có vòng Re-submit; số trên cột: tỷ lệ. «—» = tháng không có báo giá nào được gửi"
             >
-              <LineTrendChart points={data.trend} />
+              <ResubmitMonthlyColumns points={data.trend} />
             </ReportSection>
           ) : null}
         </>

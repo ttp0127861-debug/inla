@@ -6,36 +6,39 @@
 
 API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `ResubmitReportResponse`). Mọi role vào được; dữ liệu theo phạm vi: SALES chỉ thấy báo giá mình phụ trách, các role khác thấy mọi báo giá trừ nháp. Mặc định 30 ngày gần nhất.
 
-## Mốc thời gian (đã biết, giữ nguyên)
+## Mốc thời gian: ngày gửi vòng (user chốt 2026-12-08)
 
-- Số tổng: báo giá **tạo** trong kỳ (`quotations.created_at`) có ít nhất một vòng đã gửi.
-- Chuỗi theo tháng: báo giá tạo trong kỳ, tính theo tháng **gửi** vòng (`workflow_cycles.submitted_at`) nằm trong kỳ.
-- Hệ quả: báo giá tạo trước kỳ nhưng gửi lại trong kỳ không được đếm. User giữ nguyên ngày 2026-12-08 và sẽ quyết sau (OQ-RPT-05/06, mốc kỳ báo cáo).
+- `periodAnchor = cycleSubmittedAt`. Kỳ lọc theo `workflow_cycles.submitted_at`, không theo ngày tạo báo giá. Báo giá tạo trước kỳ nhưng gửi (hoặc gửi lại) trong kỳ **được** đếm.
+- Phạm vi role giữ như cũ: SALES chỉ báo giá mình phụ trách; role khác bỏ báo giá đang ở `draft` (kể cả báo giá đang mở vòng Re-submit chưa gửi).
+- RPT-01..03 vẫn lọc theo ngày tạo báo giá; dòng mô tả của màn ghi rõ điểm khác này.
 
 ## Hàng KPI
 
 | Thẻ | Giá trị | Dòng phụ |
 |---|---|---|
-| Báo giá đã gửi | `submittedQuotations` | «báo giá tạo trong kỳ đã gửi xử lý» |
-| Báo giá phải gửi lại | `avgResubmitRate` (%) = `quotationsWithResubmit / submittedQuotations` | «{x} / {n} báo giá có vòng Re-submit» |
-| Số vòng trung bình | `avgCyclesPerQuotation` («1,3 vòng») | «trên mỗi báo giá đã gửi · {x} báo giá phải gửi lại». Trung bình trên **mọi** báo giá đã gửi, không chỉ báo giá có Re-submit (user chốt 2026-12-08) |
+| Báo giá đã gửi | `submittedQuotations` = báo giá có ≥ 1 vòng gửi trong kỳ | «báo giá có vòng gửi trong kỳ» |
+| Báo giá phải gửi lại | `avgResubmitRate` (%) = `quotationsWithResubmit / submittedQuotations`; `quotationsWithResubmit` = báo giá có vòng `re_submit` gửi trong kỳ | «{x} / {n} báo giá có vòng Re-submit» |
+| Số vòng trung bình | `avgCyclesPerQuotation` («1,3 vòng») = số vòng gửi trong kỳ / `submittedQuotations` | «trên mỗi báo giá đã gửi · {x} báo giá phải gửi lại». Trung bình trên **mọi** báo giá đã gửi, không chỉ báo giá có Re-submit (user chốt 2026-12-08) |
 
-## Biểu đồ đường theo tháng (`LineTrendChart`)
+## Biểu đồ cột theo tháng (`ResubmitMonthlyColumns`, phương án B, user chọn 2026-12-08)
 
-- Khối «Tỷ lệ báo giá phải gửi lại theo tháng», phụ đề «% báo giá được gửi trong tháng có vòng Re-submit; «—» = tháng không có báo giá nào được gửi».
-- Mỗi tháng trong kỳ một mốc (`monthsInRange`, tối đa 36), kể cả tháng API không trả. Nhãn «T11»; kỳ qua nhiều năm thì «T11/2026».
-- Tháng không có báo giá gửi: không vẽ điểm, ghi «—», đường bị ngắt (không vẽ thành 0%).
-- Trục %: trần là mốc tròn nhỏ nhất (10, 20, 25, 50, 100%) ≥ tỷ lệ lớn nhất + 10% (`percentScaleMax`); 6 đường lưới chia 5 khoảng đều nên mốc luôn tròn (2/4/5/10/20%). Điểm đầu và cuối lùi vào 28px để nhãn % không đè nhãn trục.
-- Màu hành động (`--color-action-primary`), đường dày 3px có bóng mềm, vùng dưới đường tô nhạt dần; điểm tròn rỗng; số % trên mỗi điểm.
-- Một tháng duy nhất: điểm ở giữa, không có đường.
-- `aria-label` đọc từng tháng: «T10: không có báo giá gửi», «T11: 30,0%».
+- Khối «Báo giá được gửi và phần phải gửi lại theo tháng», phụ đề «Cột: số báo giá được gửi trong tháng; phần xanh đậm: báo giá có vòng Re-submit; số trên cột: tỷ lệ. «—» = tháng không có báo giá nào được gửi».
+- Chú giải trên biểu đồ: «Báo giá được gửi trong tháng» (xanh rất nhạt), «Trong đó phải gửi lại (Re-submit)» (xanh đậm).
+- Mỗi tháng trong kỳ một cột (`monthsInRange`, tối đa 36), kể cả tháng API không trả. Nhãn «T11»; kỳ qua nhiều năm thì «T11/2026».
+- Cột = `submittedQuotations` của tháng; phần đáy = `quotationsWithResubmit`, có số trắng bên trong khi đủ cao (≥ 20px). Trên cột: tỷ lệ («25,0%», màu hành động) và «7/28 báo giá».
+- Một báo giá gửi ở nhiều tháng được đếm ở mỗi tháng, nên tổng các cột có thể lớn hơn thẻ «Báo giá đã gửi».
+- Tháng không có báo giá gửi: không có cột, ghi «—» (không vẽ thành 0%).
+- Trục số báo giá bắt đầu từ 0, bước tròn (1, 2, 5, 10, 20, 25, 50…), tối đa 5 khoảng, trần ≥ giá trị lớn nhất + 15% để chừa chỗ cho nhãn (`countAxis` ở `chartScale.ts`).
+- Màu: pha từ `--color-action-primary` (`color-mix`), chuyển sáng → đậm trong cùng tông, bóng mềm; không mã hex.
+- Mỗi cột rộng tối đa 72px; mỗi tháng tối thiểu 88px, nhiều tháng thì khung cuộn ngang.
+- `aria-label` đọc từng tháng: «T10: không có báo giá gửi», «T11: 7/28 báo giá phải gửi lại (25,0%)».
 
 ## Bố cục
 
-1. Thanh tab, tiêu đề «Báo cáo tỷ lệ Re-submit», mô tả «Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình.»
+1. Thanh tab, tiêu đề «Báo cáo tỷ lệ Re-submit», mô tả «Theo dõi tỷ lệ báo giá phải gửi lại (Re-submit) và số vòng xử lý trung bình. Kỳ báo cáo tính theo ngày gửi từng vòng (khác các báo cáo khác: theo ngày tạo báo giá).»
 2. Bộ lọc (`ReportFilters` variant `resubmit`): khoảng ngày; «Nguồn kích hoạt», «Người phụ trách», «Trạng thái hiện tại» bị khóa, tooltip «Chưa hỗ trợ».
 3. Hàng 3 thẻ KPI.
-4. Biểu đồ đường theo tháng.
+4. Biểu đồ cột theo tháng.
 
 ## Trạng thái
 
@@ -44,4 +47,3 @@ API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `Resubmit
 ## Đã biết, chưa xử lý
 
 - Lý do Re-submit (`workflow_cycles.resubmit_reason`, chữ tự do) chưa có trên màn và chưa có trong API.
-- Thiết kế lại (B): chờ chọn phương án mockup.

@@ -13,8 +13,17 @@ export function slaAxisTicks(scaleMax: number): number[] {
   return ticks;
 }
 
-/** Trần trục % (RPT-04): mốc tròn nhỏ nhất (10, 20, 25, 50, 100%) ≥ tỷ lệ lớn nhất + 10%; tỷ lệ 0..1. */
-export function percentScaleMax(rates: (number | null)[]): number {
-  const max = Math.max(0, ...rates.map((rate) => rate ?? 0)) * 1.1;
-  return [0.1, 0.2, 0.25, 0.5, 1].find((candidate) => candidate >= max) ?? 1;
+const COUNT_STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000];
+
+/**
+ * Trục số báo giá (RPT-04): bước tròn nhỏ nhất cho tối đa 5 khoảng, trần ≥ giá trị lớn nhất + 15%
+ * (chừa chỗ cho nhãn trên cột). Trả về trần và các mốc từ 0.
+ */
+export function countAxis(values: number[]): { max: number; ticks: number[] } {
+  const target = Math.max(1, ...values) * 1.15;
+  const step = COUNT_STEPS.find((candidate) => target / candidate <= 5) ?? Math.ceil(target / 5);
+  const max = Math.ceil(target / step) * step;
+  const ticks: number[] = [];
+  for (let tick = 0; tick <= max; tick += step) ticks.push(tick);
+  return { max, ticks };
 }

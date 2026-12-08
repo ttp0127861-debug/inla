@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { workflowStatusLabel, workflowStatusVariantClass } from "../../lib/quotationLabels";
 import type { WorkflowStatus } from "../../api/quotations";
-import { DonutChart, LineTrendChart, SlaDepartmentBars, VerticalBarChart, WorkflowStatusBarChart } from "./ReportShared";
+import { DonutChart, ResubmitMonthlyColumns, SlaDepartmentBars, VerticalBarChart, WorkflowStatusBarChart } from "./ReportShared";
 import type { DeptReportRowView, ResubmitTrendPoint } from "./reportMappers";
 import { donutArcs, type DonutSegment } from "./donutGeometry";
 
@@ -124,30 +124,43 @@ describe("SlaDepartmentBars (RPT-03, phương án A)", () => {
   });
 });
 
-describe("LineTrendChart (RPT-04)", () => {
+describe("ResubmitMonthlyColumns (RPT-04)", () => {
   afterEach(cleanup);
-  const pt = (month: string, rate: number | null): ResubmitTrendPoint => ({
-    month,
-    label: `T${Number(month.slice(5))}`,
-    rate,
-    rateLabel: rate == null ? "—" : `${(rate * 100).toFixed(1).replace(".", ",")}%`,
-    submitted: rate == null ? 0 : 10,
-    withResubmit: 0,
-  });
+  const pt = (month: string, submitted: number, withResubmit: number): ResubmitTrendPoint => {
+    const rate = submitted > 0 ? withResubmit / submitted : null;
+    return {
+      month,
+      label: `T${Number(month.slice(5))}`,
+      rate,
+      rateLabel: rate == null ? "—" : `${(rate * 100).toFixed(1).replace(".", ",")}%`,
+      submitted,
+      withResubmit,
+      countLabel: rate == null ? "—" : `${withResubmit}/${submitted} báo giá`,
+    };
+  };
 
-  it("tháng null ngắt đường, không vẽ điểm 0%; trục % có mốc tròn", () => {
-    render(<LineTrendChart points={[pt("2026-08", 0.1), pt("2026-09", 0.2), pt("2026-10", null), pt("2026-11", 0.3), pt("2026-12", 0.25)]} />);
-    expect(screen.getAllByTestId("resubmit-trend-point")).toHaveLength(4);
-    expect(screen.getAllByTestId("resubmit-trend-line")).toHaveLength(2);
-    const svg = screen.getByTestId("resubmit-trend");
-    expect(svg).toHaveTextContent("0%10%20%30%40%50%");
+  it("mỗi tháng một cột; phần Re-submit chỉ vẽ khi > 0; tháng trống ghi «—»", () => {
+    render(<ResubmitMonthlyColumns points={[pt("2026-09", 25, 4), pt("2026-10", 0, 0), pt("2026-11", 28, 7), pt("2026-12", 12, 0)]} />);
+    const columns = screen.getAllByTestId("resubmit-column");
+    expect(columns).toHaveLength(4);
+    expect(screen.getAllByTestId("resubmit-column-part")).toHaveLength(2);
+    expect(columns[1]).toHaveTextContent("—");
+    expect(columns[2]).toHaveTextContent("25,0%");
+    expect(columns[2]).toHaveTextContent("7/28 báo giá");
+    expect(columns[3]).toHaveTextContent("0,0%");
+    const svg = screen.getByTestId("resubmit-columns");
+    expect(svg).toHaveTextContent("010203040");
     expect(svg.getAttribute("aria-label")).toContain("T10: không có báo giá gửi");
+    expect(svg.getAttribute("aria-label")).toContain("T11: 7/28 báo giá phải gửi lại (25,0%)");
+    expect(screen.getByTestId("resubmit-legend")).toHaveTextContent("Trong đó phải gửi lại (Re-submit)");
   });
 
-  it("một tháng → điểm ở giữa, không có đường", () => {
-    render(<LineTrendChart points={[pt("2026-11", 0.3)]} />);
-    const point = screen.getByTestId("resubmit-trend-point");
-    expect(point.getAttribute("cx")).toBe(String((44 + 640 - 20) / 2));
-    expect(screen.queryByTestId("resubmit-trend-line")).toBeNull();
+  it("phần Re-submit cao tương ứng tỷ lệ trong cột", () => {
+    render(<ResubmitMonthlyColumns points={[pt("2026-11", 20, 5)]} />);
+    const column = screen.getByTestId("resubmit-column");
+    const rects = column.querySelectorAll("rect");
+    const total = Number(rects[0]!.getAttribute("height"));
+    const part = Number(rects[1]!.getAttribute("height"));
+    expect(part / total).toBeCloseTo(0.25);
   });
 });

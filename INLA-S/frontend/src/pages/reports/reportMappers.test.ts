@@ -152,7 +152,7 @@ describe("mapResubmitReport (RPT-04)", () => {
   it("KPI đúng nghĩa: số vòng trung bình trên mọi báo giá đã gửi, kèm số báo giá phải gửi lại", () => {
     const view = mapResubmitReport(base);
     expect(view.kpis.map((kpi) => [kpi.label, kpi.value, kpi.hint])).toEqual([
-      ["Báo giá đã gửi", "40", "báo giá tạo trong kỳ đã gửi xử lý"],
+      ["Báo giá đã gửi", "40", "báo giá có vòng gửi trong kỳ"],
       ["Báo giá phải gửi lại", "25,0%", "10 / 40 báo giá có vòng Re-submit"],
       ["Số vòng trung bình", "1,3 vòng", "trên mỗi báo giá đã gửi · 10 báo giá phải gửi lại"],
     ]);
@@ -160,11 +160,11 @@ describe("mapResubmitReport (RPT-04)", () => {
 
   it("đủ mọi tháng trong kỳ; tháng không có dữ liệu là null (không phải 0%)", () => {
     const view = mapResubmitReport(base);
-    expect(view.trend.map((p) => [p.label, p.rate, p.rateLabel])).toEqual([
-      ["T9", 0.125, "12,5%"],
-      ["T10", null, "—"],
-      ["T11", 0.3, "30,0%"],
-      ["T12", null, "—"],
+    expect(view.trend.map((p) => [p.label, p.rate, p.rateLabel, p.countLabel])).toEqual([
+      ["T9", 0.125, "12,5%", "1/8 báo giá"],
+      ["T10", null, "—", "—"],
+      ["T11", 0.3, "30,0%", "6/20 báo giá"],
+      ["T12", null, "—", "—"],
     ]);
   });
 
