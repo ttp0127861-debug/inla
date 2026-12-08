@@ -1,3 +1,4 @@
+import { SkeletonBar } from "./Skeleton";
 import { resolveFieldIcon } from "./fieldIcons";
 import { formatAttachmentBytes, attachmentExtensionBadge } from "./attachmentFormat";
 
@@ -36,15 +37,18 @@ function IconActionButton({
   onClick,
   disabled,
   destructive,
+  testId,
 }: {
   label: string;
   onClick?: () => void;
   disabled?: boolean;
   destructive?: boolean;
+  testId?: string;
 }) {
   return (
     <button
       type="button"
+      data-testid={testId}
       aria-label={label}
       title={label}
       disabled={disabled || !onClick}
@@ -72,6 +76,9 @@ type Props = {
   downloadDisabledReason?: string;
   onDownload?: () => void;
   onDelete?: () => void;
+  /** `data-testid` của nút tải xuống / xóa (SIT). */
+  downloadTestId?: string;
+  deleteTestId?: string;
 };
 
 export function AttachmentItemCard({
@@ -86,6 +93,8 @@ export function AttachmentItemCard({
   downloadDisabledReason = "Tải xuống sẽ khả dụng sau khi có API S3.",
   onDownload,
   onDelete,
+  downloadTestId,
+  deleteTestId,
 }: Props) {
   const badge = attachmentExtensionBadge(fileName, mimeType, fileExtension);
   const sizeLabel = fileSizeBytes != null ? formatAttachmentBytes(fileSizeBytes) : "—";
@@ -128,9 +137,10 @@ export function AttachmentItemCard({
         label={downloadTitle}
         onClick={canDownload ? onDownload : undefined}
         disabled={!canDownload}
+        testId={downloadTestId}
       />
       {!readOnly && onDelete ? (
-        <IconActionButton label="Xóa" onClick={onDelete} destructive />
+        <IconActionButton label="Xóa" onClick={onDelete} destructive testId={deleteTestId} />
       ) : null}
     </div>
   );
@@ -178,6 +188,22 @@ export function AttachmentItemCard({
         </div>
       </div>
       {actions}
+    </div>
+  );
+}
+/** Shimmer đúng khung một thẻ tệp (ô biểu tượng 40px, tên, dòng phụ) — dùng khi danh sách tệp đang tải. */
+export function AttachmentItemCardSkeleton({ testId }: { testId?: string }) {
+  return (
+    <div
+      className="flex w-full min-w-0 items-center gap-3 rounded-[var(--radius-sm)] border border-[#e5e7eb] bg-white px-3.5 py-2.5"
+      data-testid={testId}
+      aria-hidden
+    >
+      <SkeletonBar className="h-10 w-10 shrink-0 rounded-[var(--radius-sm)]" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <SkeletonBar className="h-4 w-48" />
+        <SkeletonBar className="h-3 w-24" />
+      </div>
     </div>
   );
 }

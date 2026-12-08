@@ -309,6 +309,13 @@ describe("form R&D (QUO-06/07)", () => {
     expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("Tối đa 10 files");
     expect(screen.getAllByTestId("rnd-file-1")).toHaveLength(1);
     expect(screen.getByTestId("rnd-file-delete-1")).toBeInTheDocument();
+    // Thẻ tệp giống form Sales (AttachmentItemCard): nhãn đuôi tệp, dung lượng, nút icon Tải xuống / Xóa.
+    const card = screen.getByTestId("rnd-file-1");
+    expect(card).toHaveTextContent("PDF");
+    expect(card).toHaveTextContent("10 B");
+    expect(screen.getByTestId("rnd-file-download-1")).toHaveAccessibleName("Tải xuống");
+    expect(screen.getByTestId("rnd-file-delete-1")).toHaveAccessibleName("Xóa");
+    expect(card).not.toHaveTextContent("r@b.vn");
     expect(state.getRnd).toHaveBeenCalledTimes(1);
     expect(state.listAttachments).not.toHaveBeenCalled();
   });

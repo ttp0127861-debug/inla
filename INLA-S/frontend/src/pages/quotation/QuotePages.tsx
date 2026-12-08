@@ -85,6 +85,7 @@ import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, 
 import { patchQaLine, patchRndLine, PRINT_TITLES } from "./quoteQaHelpers";
 import type { QuotationLineItemSales } from "../../api/quotations";
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
+import { AttachmentItemCard, AttachmentItemCardSkeleton } from "../../components/ui/AttachmentItemCard";
 import { quotationAttachmentMaxFiles } from "../../lib/quotationAttachmentUpload";
 import { EditableOrViewField, ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { fieldIcons, qaIcons } from "../../components/ui/fieldIcons";
@@ -1137,9 +1138,9 @@ function RndAttachmentBlockLoading({ lineNumber }: { lineNumber: number }) {
   return (
     <div data-testid={`rnd-attachments-${lineNumber}`} aria-busy>
       <p className={`mb-2 ${qaRndFakeLinkLabelClass}`}>Tệp đính kèm R&D</p>
-      <div className="form-stack">
-        <SkeletonBar preset="barWide" className="h-12 w-full max-w-none" />
-        <SkeletonBar preset="barWide" className="h-12 w-full max-w-none" />
+      <div className="flex w-full min-w-0 flex-col gap-2">
+        <AttachmentItemCardSkeleton />
+        <AttachmentItemCardSkeleton />
       </div>
     </div>
   );
@@ -1200,11 +1201,8 @@ function LineAttachmentsBlockLoading({
           <SkeletonBar preset="barWide" className="absolute inset-0 h-full w-full max-w-none rounded-[var(--radius-md)]" />
         </div>
       ) : null}
-      <div className={`${canUpload ? "mt-3" : ""} flex items-center justify-between rounded border px-3 py-2`}>
-        <div className="flex-1 space-y-1.5">
-          <SkeletonBar className="h-4 w-48" />
-          <SkeletonBar className="h-3 w-64" />
-        </div>
+      <div className={canUpload ? "mt-4" : ""}>
+        <AttachmentItemCardSkeleton />
       </div>
     </div>
   );
@@ -1271,6 +1269,15 @@ function LineAttachmentsBlock({
     }
   };
 
+  const onDownload = async (file: QuotationAttachment) => {
+    setError(null);
+    try {
+      await downloadStoredAttachment(file.storageKey, file.fileName);
+    } catch (downloadError: unknown) {
+      setError(downloadError instanceof Error ? downloadError.message : String(downloadError));
+    }
+  };
+
   const maxFiles = quotationAttachmentMaxFiles(section);
   const full = files.length >= maxFiles;
 
@@ -1297,29 +1304,23 @@ function LineAttachmentsBlock({
         </p>
       ) : null}
       {files.length > 0 ? (
-        <ul className="mt-3 space-y-2">
+        // Cùng thẻ tệp với form Sales (`AttachmentItemCard`): sửa được → dung lượng + Tải xuống / Xóa;
+        // chỉ xem → dung lượng + thời gian tải lên + Tải xuống.
+        <ul className="mt-4 flex w-full min-w-0 flex-col gap-2">
           {files.map((file) => (
-            <li
-              key={file.id}
-              className="flex items-center justify-between rounded border px-3 py-2 text-sm"
-              data-testid={`${testIdPrefix}-file-${lineNumber}`}
-            >
-              <div>
-                <p className="font-semibold">{file.fileName}</p>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {file.uploadedBy} · {formatDateTime(file.uploadedAt)}
-                </p>
-              </div>
-              {canUpload ? (
-                <button
-                  type="button"
-                  className="print-hide cursor-pointer text-[var(--color-action-primary)]"
-                  data-testid={`${testIdPrefix}-file-delete-${lineNumber}`}
-                  onClick={() => void onDelete(file.id)}
-                >
-                  Xóa
-                </button>
-              ) : null}
+            <li key={file.id} data-testid={`${testIdPrefix}-file-${lineNumber}`}>
+              <AttachmentItemCard
+                fileName={file.fileName}
+                fileSizeBytes={file.fileSizeBytes}
+                uploadedAt={canUpload ? undefined : file.uploadedAt}
+                mimeType={file.mimeType}
+                fileExtension={file.fileExtension}
+                state={canUpload ? "default" : "read-only"}
+                onDownload={() => void onDownload(file)}
+                onDelete={canUpload ? () => void onDelete(file.id) : undefined}
+                downloadTestId={`${testIdPrefix}-file-download-${lineNumber}`}
+                deleteTestId={`${testIdPrefix}-file-delete-${lineNumber}`}
+              />
             </li>
           ))}
         </ul>

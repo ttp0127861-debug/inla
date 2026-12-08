@@ -14,6 +14,12 @@ const state = vi.hoisted(() => ({
   upload: vi.fn(),
   remove: vi.fn(),
   listFiles: vi.fn(),
+  download: vi.fn(),
+}));
+
+vi.mock("../../lib/attachmentDownload", async (original) => ({
+  ...(await original<typeof import("../../lib/attachmentDownload")>()),
+  downloadStoredAttachment: state.download,
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
@@ -110,6 +116,10 @@ const attachment = ({ lineNumber, name, section = "executor_consolidation" }: Fi
   lineNumber,
   uploadedBy: "a@b.vn",
   uploadedAt: "2026-12-08T00:00:00Z",
+  fileSizeBytes: 2048,
+  mimeType: "application/pdf",
+  fileExtension: "pdf",
+  storageKey: `quotations/q/${name}`,
 });
 const filesResponse = (seeds: FileSeed[]) => ({ attachments: seeds.map(attachment) });
 
@@ -694,7 +704,8 @@ describe("QUO-08 mở dòng: shimmer khung tệp trong lúc tải, không giật
     fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
     const loading = screen.getByTestId("executor-attachments-loading-1");
     expect(loading.querySelector(".invisible")).toBeNull();
-    expect(loading.querySelectorAll(".skeleton-shimmer")).toHaveLength(2);
+    // Một thẻ tệp shimmer (ô biểu tượng, tên, dòng phụ) như thẻ tệp thật.
+    expect(loading.querySelectorAll(".skeleton-shimmer")).toHaveLength(3);
   });
 });
 
@@ -738,5 +749,48 @@ describe("QUO-08 tiêu đề cột Price theo từ chối; cột icon không ti�
     expect(th.querySelector(".sr-only")).toHaveTextContent("Từ chối");
     const cols = screen.getByRole("table").querySelectorAll("colgroup col");
     expect((cols[cols.length - 1] as HTMLElement).style.width).toBe("2.75rem");
+  });
+});
+
+describe("QUO-08 thẻ tệp EXECUTOR giống form Sales (AttachmentItemCard)", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    state.detail = detail();
+    for (const fn of [state.getLine, state.download, state.remove]) fn.mockReset();
+    state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 1, name: "bao-gia.pdf" }]));
+  });
+
+  it("EXECUTOR: thẻ có nhãn đuôi tệp, tên, dung lượng; nút icon Tải xuống và Xóa", async () => {
+    state.groups = ["EXECUTOR"];
+    renderPage();
+    await openLine(1);
+    const card = screen.getByTestId("executor-file-1");
+    expect(card).toHaveTextContent("PDF");
+    expect(card).toHaveTextContent("bao-gia.pdf");
+    expect(card).toHaveTextContent("2.0 KB");
+    expect(within(card).getByRole("button", { name: "Tải xuống" })).toBe(screen.getByTestId("executor-file-download-1"));
+    expect(within(card).getByRole("button", { name: "Xóa" })).toBe(screen.getByTestId("executor-file-delete-1"));
+    // Không còn dòng «người tải · thời gian» kiểu cũ.
+    expect(card).not.toHaveTextContent("a@b.vn");
+  });
+
+  it("Tải xuống gọi presign get theo storageKey của tệp", async () => {
+    state.groups = ["EXECUTOR"];
+    state.download.mockResolvedValue(undefined);
+    renderPage();
+    await openLine(1);
+    fireEvent.click(screen.getByTestId("executor-file-download-1"));
+    await waitFor(() => expect(state.download).toHaveBeenCalledWith("quotations/q/bao-gia.pdf", "bao-gia.pdf"));
+  });
+
+  it("role chỉ xem: thẻ hiện thời gian tải lên, chỉ có Tải xuống, không có Xóa", async () => {
+    state.groups = ["SALES"];
+    renderPage();
+    await openLine(1);
+    const card = screen.getByTestId("executor-file-1");
+    expect(card).toHaveTextContent("08/12/2026");
+    expect(within(card).getByRole("button", { name: "Tải xuống" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Xóa" })).toBeNull();
   });
 });
