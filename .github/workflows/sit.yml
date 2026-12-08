@@ -9,7 +9,7 @@ name: SIT
 # qa để lại khoảng 28 báo giá cancelled mỗi lần chạy trên dev (mỗi case nhóm A, B, D một báo giá đã gửi, nhóm C dùng chung một; ADMIN cancel khi dọn).
 # rnd để lại khoảng 32 báo giá cancelled mỗi lần chạy trên dev (dữ liệu dựng một lần mỗi file; case @slow 200 dòng không chạy ở đây).
 # executor để lại khoảng 20 báo giá mỗi lần chạy trên dev (dựng một lần mỗi file; báo giá đã approved / rejected không cancel được nên giữ nguyên).
-# sla để lại 2 báo giá cancelled và khoảng 4 phiên bản cấu hình SLA mỗi lần chạy (phiên bản là lịch sử, không xóa được); giá trị SLA được khôi phục về như lúc bắt đầu.
+# sla để lại 4 báo giá cancelled và khoảng 11 phiên bản cấu hình SLA mỗi lần chạy (phiên bản là lịch sử, không xóa được); giá trị SLA được khôi phục về như lúc bắt đầu.
 on:
   # Full suite hằng tuần: 19:17 UTC thứ 5 = 02:17 sáng thứ 6 giờ Việt Nam (UTC+7). Phút lẻ để tránh giờ chẵn GitHub hay dồn lịch.
   # Lần chạy theo lịch không có inputs: bật sáu bộ draft, sale-submit, qa, rnd, executor, sla, base_url mặc định, grep và grep_invert trống (không bỏ @gap).

@@ -250,8 +250,8 @@ EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàn
 
 ADMIN xem, lưu và xem lịch sử cấu hình SLA qua `/sla-configurations` (`GET`, `POST`, `GET …/history`; module `backend/configuration`). Mỗi lần lưu là một phiên bản có thời điểm hiệu lực; task tạo sau hiệu lực dùng giá trị mới, task đã tạo giữ bản chụp. Kiểm qua API đọc, không truy vấn DB.
 
-- Bộ này **đổi cấu hình SLA dùng chung của dev**: đọc giá trị gốc khi bắt đầu, khôi phục ngay trong case đổi giá trị (SLA-A4) và kiểm lại trong `afterAll`. Phiên bản «đã lên lịch» (SLA-A6) dùng đúng giá trị gốc, hiệu lực sau 30 giây, nên khi tới hạn không đổi gì. SIT chạy một worker nên không có case nào của bộ khác tạo task trong lúc giá trị đang đổi.
-- Mỗi lần chạy để lại 2 báo giá cancelled và khoảng 4 phiên bản cấu hình (bảng phiên bản là lịch sử, INSERT-only).
+- Bộ này **đổi cấu hình SLA dùng chung của dev**: đọc giá trị gốc khi bắt đầu, khôi phục ngay trong case đổi giá trị (SLA-A4, A7, A8) và kiểm lại trong `afterAll`. Trước khi đổi hoặc khôi phục, case chờ (poll API) tới khi không còn phiên bản «đã lên lịch», để phiên bản đến hạn sau không ghi đè giá trị vừa lưu; bộ chỉ lên lịch ≤ 30 giây. SIT chạy một worker nên không có case nào của bộ khác tạo task trong lúc giá trị đang đổi.
+- Mỗi lần chạy để lại 4 báo giá cancelled và khoảng 11 phiên bản cấu hình (bảng phiên bản là lịch sử, INSERT-only).
 - Một số case bộ khác (SS-C3, `expectSubmitted`) kỳ vọng task `qa_rnd_review` 5 giờ: đúng khi cấu hình dev giữ 5 giờ luồng Mới.
 
 | Case | Nội dung |
@@ -262,3 +262,6 @@ ADMIN xem, lưu và xem lịch sử cấu hình SLA qua `/sla-configurations` (`
 | SLA-A4 | Lưu giá trị mới hiệu lực ngay → báo giá gửi sau có task dùng giờ mới (deadline = bắt đầu + giờ); báo giá gửi trước giữ giờ cũ; lịch sử: phiên bản mới `active`, người lưu = ADMIN, giá trị trước = giá trị gốc; khôi phục |
 | SLA-A5 | UI: `/admin/sla` có 2 dòng (không còn công đoạn «Tiếp nhận»), Sửa điền sẵn giá trị, Lưu → `POST` 201 đúng body, về bảng; Lịch sử hiện người lưu và «Đang áp dụng» |
 | SLA-A6 | Lên lịch sau 30 giây: phiên bản nằm ở `scheduled`, phiên bản đang dùng chưa đổi, lịch sử `state = scheduled` |
+| SLA-A7 | Đổi giờ cả 2 công đoạn: báo giá qua QA → R&D Hoàn thành có task `executor_consolidation` dùng giờ luồng Mới của «Tổng hợp báo giá»; EXECUTOR từ chối → Sales Re-submit → task `qa_rnd_review` của chu kỳ mới dùng giờ luồng Re-submit; khôi phục |
+| SLA-A8 | Lên lịch giá trị mới sau 15 giây → poll tới khi thành phiên bản đang dùng (hết ở `scheduled`, lịch sử `active`, giá trị trước = gốc); báo giá gửi sau dùng giá trị đó; khôi phục |
+| SLA-A9 | UI form Sửa: công đoạn không hợp lệ → «Không tìm thấy công đoạn cần sửa.»; giờ trống / 0 / âm / chữ / 3 chữ số thập phân / quá 8760 và hiệu lực trống / quá khứ / quá 1 năm → đúng thông báo dưới đúng ô, không gọi `POST`; nhập «,» thập phân → `POST` 201 đúng số |
