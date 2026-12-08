@@ -6,7 +6,6 @@ import { viewerIsSales } from "../../lib/quotationAccess";
 import { type SlaFilter } from "../../lib/taskInbox";
 import { useWorkListPages } from "../dashboard/dashboardData";
 import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
-import { QuoteChrome } from "../quotation/QuotePages";
 
 const SLA_FILTERS: { id: SlaFilter; label: string }[] = [
   { id: "all", label: "Tất cả" },
@@ -68,9 +67,10 @@ export function TaskListPage() {
   );
 }
 
+/** Route `/quotations/:code/sla` đã bọc `QuotationDetailRoute` (đầu trang + tab): trang này không bọc thêm. */
 export function SlaHistoryPage() {
   return (
-    <QuoteChrome>
+    <>
       <PageTitle title="Lịch sử SLA theo Task" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
         So sánh thời gian xử lý thực tế giữa các vòng báo giá. Tab này vẫn dùng mock — dữ liệu task đầy đủ có trong{" "}
@@ -84,6 +84,6 @@ export function SlaHistoryPage() {
           ["Vòng 1", "Tổng hợp báo giá", "Phạm Văn D", "20/01/2026 · 09:00", "20/01/2026 · 11:00", "20/01/2026 · 15:40", "6,6 giờ", "Quá hạn"],
         ]}
       />
-    </QuoteChrome>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { useDraftSavedListener } from "../../lib/draftSaveQueue";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   completeQaRndTask,
@@ -139,7 +139,6 @@ import {
   type ExecutorLineState,
 } from "../../lib/executorLineData";
 import { quoteHref, useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
-import { QuotationLayout } from "./QuotationLayout";
 import { QuoteRequestViewLoading } from "./QuoteRequestViewLoading";
 import { QuotationCloneCell, QuotationCodeLink, QuotationDeleteDraftDialog, QuotationDraftDeleteCell } from "./quotationListUi";
 import { businessOutcomeListCell } from "./quotationListHelpers";
@@ -354,10 +353,6 @@ export function QuoteCreatePage() {
 
 export function QuoteEditPage() {
   return <SaleQuoteForm mode="edit" />;
-}
-
-export function QuoteChrome({ children }: { children: ReactNode }) {
-  return <QuotationLayout>{children}</QuotationLayout>;
 }
 
 export function QuoteDefaultDetailPage() {
