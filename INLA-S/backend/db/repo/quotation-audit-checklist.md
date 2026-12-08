@@ -29,7 +29,6 @@ Attach to every **mutable** quotation business table:
 - [x] `quotation_line_sales_manufactural_spec` (`025` — `quotation.line_sales_manufactural.created` / `.updated` / `.deleted`)
 - [x] `quotation_line_sales_package_spec` (`025` — `quotation.line_sales_package.created` / `.updated` / `.deleted`)
 - [x] `quotation_line_execution` (`025` — `quotation.line_execution.created` / `.updated` / `.deleted`)
-- [ ] `quotation_executor_intake`
 - [ ] `quotation_executor_consolidation`
 - [ ] `quotation_accounting_data`
 - [ ] `quotation_tasks`
@@ -55,7 +54,7 @@ Attach to every **mutable** quotation business table:
 | quotations workflow_status change | `quotation.status_changed` |
 | workflow_cycles INSERT | `quotation.cycle.created` |
 | sales_data UPDATE | `quotation.sales.updated` |
-| executor/accounting UPDATE | `quotation.executor_intake.updated`, `quotation.executor_consolidation.updated`, `quotation.accounting.updated` |
+| executor/accounting UPDATE | `quotation.executor_consolidation.updated`, `quotation.accounting.updated` |
 | development_minutes INSERT/UPDATE/DELETE | `quotation.development_minutes.updated` / `.deleted` |
 | line_items INSERT/UPDATE/DELETE | `quotation.line_item.created` / `.updated` / `.deleted` |
 | line_qa / line_rnd / line_director INSERT/UPDATE/DELETE | `quotation.line_qa.created` / `.updated` / `.deleted` (same pattern for `line_rnd` and `line_director`). `entity_id` is `line_item_id::text`. |

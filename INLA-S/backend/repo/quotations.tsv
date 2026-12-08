@@ -2,7 +2,7 @@ scenario_id	customer_name	sales_label	workflow_status	business_outcome	cycle_typ
 Q01	HEINEKEN	TỒN	draft	-	new	Thùng nắp đối khẩu	420	310	280	5000	-	Multi-line (3 SKU) — nháp — sales.ton
 Q02	KHÔI NGUYÊN	PHƯƠNG	draft	-	new	Thùng âm dương	380	290	260	3000	-	Multi-line (3 SKU) — nháp — sales.phuong
 Q03	ANH KHOA	PHƯƠNG	cancelled	-	new	Thùng nắp cài	360	280	240	2500	-	Multi-line — nháp đã hủy
-Q04	VIGLACERA	TỒN	qa_rnd_review	-	new	Thùng nắp cài	450	320	300	8000	-	Multi-line — vừa submit (031+: không còn executor_intake)
+Q04	VIGLACERA	TỒN	qa_rnd_review	-	new	Thùng nắp cài	450	320	300	8000	-	Multi-line — vừa submit
 Q05	TTI	TỒN	qa_rnd_review	-	new	Thùng nắp đối khẩu	400	300	250	6000	qa_done	Multi-line — QA xong, R&D chờ
 Q06	Intersnack	PHƯƠNG	qa_rnd_review	-	new	Thùng nắp đối khẩu	410	305	270	4500	both_active	Multi-line — QA và R&D đang xử lý
 Q07	TÂN Á ĐẠI THÀNH	TỒN	executor_consolidation	-	new	Thùng nắp đối khẩu	415	308	275	5800	-	Multi-line — tổng hợp báo giá

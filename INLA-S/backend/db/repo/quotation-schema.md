@@ -47,7 +47,6 @@ erDiagram
   quotation_line_items ||--o{ quotation_line_rnd_print_plates : print_plates
   quotation_line_items ||--|| quotation_line_director : director
   workflow_cycles ||--|| quotation_development_minutes : bm03
-  workflow_cycles ||--|| quotation_executor_intake : intake
   workflow_cycles ||--|| quotation_executor_consolidation : consolidation
   workflow_cycles ||--|| quotation_accounting_data : accounting
   workflow_cycles ||--o{ quotation_tasks : sla
@@ -66,7 +65,7 @@ Create Postgres enums in migration `007_quotation_enums.sql` (names fixed until 
 
 | Enum | Values | Source |
 |------|--------|--------|
-| `workflow_status_enum` | `draft`, `cancelled`, `executor_intake`, **`qa_rnd_review`** (parallel QA+R&D gate), `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected` — per Workflow State Machine §4. One shared **`task_type_enum`** value `qa_rnd_review` for QA and R&D (`051`; was `qa_review` / `rnd_review`). |
+| `workflow_status_enum` | `draft`, `cancelled`, **`qa_rnd_review`** (parallel QA+R&D gate), `executor_consolidation`, `accounting_review`, `director_review`, `approved`, `rejected` — per Workflow State Machine §4. One shared **`task_type_enum`** value `qa_rnd_review` for QA and R&D (`051`; was `qa_review` / `rnd_review`). |
 | `business_outcome_enum` | `not_updated`, `sent_to_customer`, `won`, `lost` | SYS-04 |
 | `cycle_type_enum` | `new`, `re_submit` | SYS-05 |
 | `task_type_enum` | `qa_review` (legacy, no rows since `051`), `qa_rnd_review`, `executor_consolidation`, `accounting_review`, `director_review` | Permission matrix §7 — one shared QA + R&D task (`051`) |
@@ -74,7 +73,7 @@ Create Postgres enums in migration `007_quotation_enums.sql` (names fixed until 
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 (Lọt lòng / Phủ bì) |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SYS-12, SLA doc |
 | `director_decision_enum` | `approved`, `rejected` | DIR-01 |
-| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation` (`accounting` dropped in `055`); app uses only `sales`, `rnd` | ATT-08/09 |
+| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_consolidation` (`accounting` dropped in `055`, `executor_intake` in `060`); app uses only `sales`, `rnd`, `executor_consolidation` | ATT-08/09 |
 | `workflow_action_type_enum` | `submit`, `cancel`, `task_start`, `task_complete`, `approve`, `reject`, `outcome_update`, `resubmit_open`, `clone` | HIS-06 |
 
 Use `snake_case` enum labels in Postgres; map to camelCase in API.
@@ -220,14 +219,6 @@ Seven rows per line (`plate_no` 1–7). UNIQUE `(line_item_id, plate_no)`. Compo
 | `created_at`, `updated_at` | timestamptz |
 
 Annex: `document/annex/Annex_BM03_Development_Minutes_MVP.md`. One row per cycle. Per-line R&D technical data and print plates live on **`quotation_line_rnd`** / **`quotation_line_rnd_print_plates`**. The BM03 quality-standard mirror reads **`quotation_line_qa`**, not a cycle-level QA row.
-
----
-
-### 4.7 `quotation_executor_intake`
-
-| Column | Type |
-|--------|------|
-| `intake_note` | text NULL | EXI-05 optional; stays on the cycle. Task/SLA on `quotation_tasks` |
 
 ---
 
