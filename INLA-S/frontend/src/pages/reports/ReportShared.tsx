@@ -10,7 +10,7 @@ import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
 import { workflowStatusVariantClass } from "../../lib/quotationLabels";
-import type { OpsDetailRow } from "./reportMappers";
+import type { DeptReportRowView, OpsDetailRow } from "./reportMappers";
 import {
   DONUT_CENTER,
   DONUT_CIRCUMFERENCE,
@@ -367,41 +367,66 @@ export function LineTrendChart({ points }: { points: { label: string; rate: numb
   );
 }
 
-export function SlaDepartmentBars({
-  departments,
-}: {
-  departments: { name: string; actualHours: number; slaHours: number; overSla?: boolean }[];
-}) {
-  const scaleMax = 5;
+/** Thang thanh SLA: giá trị lớn nhất (thực tế hoặc định mức) cộng 10% khoảng trống; tối thiểu 1 giờ. */
+function slaScaleMax(departments: DeptReportRowView[]): number {
+  const values = departments.flatMap((dept) => [dept.avgHours ?? 0, dept.slaHours ?? 0]);
+  return Math.max(1, ...values) * 1.1;
+}
+
+export function SlaDepartmentBars({ departments }: { departments: DeptReportRowView[] }) {
+  const scaleMax = slaScaleMax(departments);
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--color-text-muted)]" data-testid="sla-legend">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-5 rounded-full bg-[var(--color-brand-primary)]" aria-hidden="true" />
+          Thời gian xử lý trung bình
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-5 rounded-full bg-[var(--color-semantic-error)]" aria-hidden="true" />
+          Vượt định mức
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3.5 w-0.5 bg-[var(--color-text-strong)]" aria-hidden="true" />
+          Định mức SLA trung bình
+        </span>
+      </div>
       {departments.map((dept) => {
-        const widthPct = Math.min(100, (dept.actualHours / scaleMax) * 100);
-        const markerPct = Math.min(100, (dept.slaHours / scaleMax) * 100);
+        const widthPct = dept.avgHours == null ? 0 : (dept.avgHours / scaleMax) * 100;
+        const markerPct = dept.slaHours == null ? null : (dept.slaHours / scaleMax) * 100;
         return (
           <div
-            key={dept.name}
-            className={`rounded-[var(--radius-sm)] px-3 py-2 ${dept.overSla ? "bg-[#fef2f2]" : ""}`}
+            key={dept.taskType}
+            data-testid="sla-dept-row"
+            className={`rounded-[var(--radius-sm)] px-3 py-2 ${dept.overSla ? "bg-[var(--color-semantic-error-soft)]" : ""}`}
           >
-            <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-medium">{dept.name}</span>
-              <span className="text-[var(--color-text-muted)]">
-                {dept.actualHours.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} giờ /{" "}
-                {dept.slaHours.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} giờ SLA
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="flex items-center gap-2 font-medium text-[var(--color-text-strong)]">
+                {dept.name}
+                {dept.overSla ? <Badge tone="danger">Vượt định mức</Badge> : null}
               </span>
-              {dept.overSla ? <Badge tone="danger">Vượt định mức</Badge> : null}
+              <span className="text-[var(--color-text-body)]">
+                <b className="text-[var(--color-text-strong)]">{dept.avgLabel}</b> / {dept.slaLabel} giờ SLA
+              </span>
             </div>
-            <div className="relative h-3 rounded-full bg-[#efe7e0]">
+            <div className="relative h-3 rounded-full bg-[var(--color-avatar)]">
               <div
-                className={`h-3 rounded-full ${dept.overSla ? "bg-[#ef4444]" : "bg-[var(--color-brand-primary)]"}`}
+                data-testid="sla-dept-bar"
+                className={`h-3 rounded-full ${dept.overSla ? "bg-[var(--color-semantic-error)]" : "bg-[var(--color-brand-primary)]"}`}
                 style={{ width: `${widthPct}%` }}
               />
-              <div
-                className="absolute top-[-4px] h-5 w-0.5 bg-[#f97316]"
-                style={{ left: `${markerPct}%` }}
-                aria-hidden
-              />
+              {markerPct == null ? null : (
+                <div
+                  data-testid="sla-dept-marker"
+                  className="absolute top-[-4px] h-5 w-0.5 bg-[var(--color-text-strong)]"
+                  style={{ left: `${markerPct}%` }}
+                  aria-hidden="true"
+                />
+              )}
             </div>
+            <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">
+              {dept.completedTasks.toLocaleString("vi-VN")} task hoàn thành · {dept.overSlaLabel}
+            </p>
           </div>
         );
       })}

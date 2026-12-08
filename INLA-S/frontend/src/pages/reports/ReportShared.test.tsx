@@ -2,7 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { workflowStatusLabel, workflowStatusVariantClass } from "../../lib/quotationLabels";
 import type { WorkflowStatus } from "../../api/quotations";
-import { DonutChart, VerticalBarChart, WorkflowStatusBarChart } from "./ReportShared";
+import { DonutChart, SlaDepartmentBars, VerticalBarChart, WorkflowStatusBarChart } from "./ReportShared";
+import type { DeptReportRowView } from "./reportMappers";
 import { donutArcs, type DonutSegment } from "./donutGeometry";
 
 const won: DonutSegment = { label: "Thành công", value: 30, color: "#047857", lightColor: "#34d399", softColor: "#ecfdf5" };
@@ -69,5 +70,49 @@ describe("DonutChart (RPT-02, phương án A)", () => {
     const arcs = screen.getAllByTestId("donut-segment");
     expect(arcs).toHaveLength(1);
     expect(arcs[0]).toHaveAttribute("stroke-linecap", "butt");
+  });
+});
+
+describe("SlaDepartmentBars (RPT-03)", () => {
+  afterEach(cleanup);
+  const dept = (patch: Partial<DeptReportRowView>): DeptReportRowView => ({
+    taskType: "qa_rnd_review",
+    name: "QA / R&D đánh giá",
+    avgHours: 12,
+    slaHours: 24,
+    avgLabel: "12,0",
+    slaLabel: "24,0",
+    completedTasks: 8,
+    overSlaCount: 1,
+    overSlaLabel: "1 task trễ hạn (12,5%)",
+    overSla: false,
+    ...patch,
+  });
+
+  it("thang theo dữ liệu (không cắt ở 5 giờ): thanh và vạch SLA đúng tỷ lệ", () => {
+    render(<SlaDepartmentBars departments={[dept({}), dept({ taskType: "executor_consolidation", avgHours: 30, slaHours: 24, overSla: true })]} />);
+    const bars = screen.getAllByTestId("sla-dept-bar");
+    const markers = screen.getAllByTestId("sla-dept-marker");
+    const scale = 30 * 1.1;
+    expect(parseFloat(bars[0]!.style.width)).toBeCloseTo((12 / scale) * 100, 5);
+    expect(parseFloat(bars[1]!.style.width)).toBeCloseTo((30 / scale) * 100, 5);
+    expect(parseFloat(markers[0]!.style.left)).toBeCloseTo((24 / scale) * 100, 5);
+    expect(bars[1]).toHaveClass("bg-[var(--color-semantic-error)]");
+    expect(bars[0]).toHaveClass("bg-[var(--color-brand-primary)]");
+  });
+
+  it("hiện số task hoàn thành, task trễ, nhãn Vượt định mức chỉ khi overSla, và chú giải vạch SLA", () => {
+    render(<SlaDepartmentBars departments={[dept({}), dept({ taskType: "sales_closing", name: "Chốt kết quả", overSla: true })]} />);
+    const rows = screen.getAllByTestId("sla-dept-row");
+    expect(rows[0]).toHaveTextContent("8 task hoàn thành · 1 task trễ hạn (12,5%)");
+    expect(rows[0]).not.toHaveTextContent("Vượt định mức");
+    expect(rows[1]).toHaveTextContent("Vượt định mức");
+    expect(screen.getByTestId("sla-legend")).toHaveTextContent("Định mức SLA trung bình");
+  });
+
+  it("thiếu SLA → không vẽ vạch, giờ hiện «—»", () => {
+    render(<SlaDepartmentBars departments={[dept({ avgHours: null, slaHours: null, avgLabel: "—", slaLabel: "—" })]} />);
+    expect(screen.queryByTestId("sla-dept-marker")).toBeNull();
+    expect(screen.getByTestId("sla-dept-row")).toHaveTextContent("— / — giờ SLA");
   });
 });

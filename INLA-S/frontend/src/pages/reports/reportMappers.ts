@@ -1,4 +1,4 @@
-import type { CycleType, WorkflowStatus } from "../../api/quotations";
+import type { CycleType, TaskType, WorkflowStatus } from "../../api/quotations";
 import { getQuotation, listQuotations } from "../../api/quotations";
 import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import type {
@@ -7,7 +7,7 @@ import type {
   OperationsReportResponse,
   ResubmitReportResponse,
 } from "../../api/reports";
-import { activeSlaTask, workflowStatusLabel } from "../../lib/quotationLabels";
+import { activeSlaTask, taskTypeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
 import type { ReportFilterState } from "./reportConstants";
 import type { DonutSegment } from "./donutGeometry";
 
@@ -45,8 +45,25 @@ export type BusinessReportView = {
   recentLostOutcomes: { code: string; dateLabel: string; reason: string }[];
 };
 
+export type DeptReportRowView = {
+  taskType: string;
+  name: string;
+  /** Thời gian xử lý trung bình (giờ); null khi không có task nào đủ giờ bắt đầu / hoàn thành. */
+  avgHours: number | null;
+  /** Định mức SLA trung bình (giờ) của các task đó. */
+  slaHours: number | null;
+  avgLabel: string;
+  slaLabel: string;
+  completedTasks: number;
+  overSlaCount: number;
+  /** «3 task trễ hạn (12,5%)». */
+  overSlaLabel: string;
+  /** Vượt định mức = thời gian trung bình > SLA trung bình (user chốt 2026-12-08), không phải «có task trễ». */
+  overSla: boolean;
+};
+
 export type DeptReportView = {
-  departments: { name: string; actualHours: number; slaHours: number; overSla?: boolean }[];
+  departments: DeptReportRowView[];
 };
 
 export type ResubmitReportView = {
@@ -65,6 +82,14 @@ const countFormatter = new Intl.NumberFormat("vi-VN");
 
 function formatCount(value: number): string {
   return countFormatter.format(value);
+}
+
+const TASK_TYPES: readonly TaskType[] = ["qa_rnd_review", "executor_consolidation", "sales_closing"];
+
+/** Giờ dạng vi-VN 1 chữ số thập phân («12,5»); null → «—». */
+function formatHours(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) return "—";
+  return value.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
 function formatPercentFraction(value: number | null | undefined): string {
@@ -207,12 +232,21 @@ export function mapDepartmentsReport(response: DepartmentsReportResponse): DeptR
   return {
     departments: response.departments
       .filter((row) => row.completedTasks > 0)
-      .map((row) => ({
-        name: row.departmentLabel,
-        actualHours: row.avgDurationHours ?? 0,
-        slaHours: row.avgSlaHours ?? 0,
-        overSla: row.overSlaCount > 0,
-      })),
+      .map((row) => {
+        const known = (TASK_TYPES as readonly string[]).includes(row.taskType);
+        return {
+          taskType: row.taskType,
+          name: known ? taskTypeLabel(row.taskType as TaskType) : row.departmentLabel,
+          avgHours: row.avgDurationHours,
+          slaHours: row.avgSlaHours,
+          avgLabel: formatHours(row.avgDurationHours),
+          slaLabel: formatHours(row.avgSlaHours),
+          completedTasks: row.completedTasks,
+          overSlaCount: row.overSlaCount,
+          overSlaLabel: `${formatCount(row.overSlaCount)} task trễ hạn (${formatPercentFraction(row.overSlaCount / row.completedTasks)})`,
+          overSla: row.avgDurationHours != null && row.avgSlaHours != null && row.avgDurationHours > row.avgSlaHours,
+        };
+      }),
   };
 }
 
