@@ -8,6 +8,8 @@ import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { DataTable } from "../../components/ui/DataTable";
 import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
+import type { WorkflowStatus } from "../../api/quotations";
+import { workflowStatusVariantClass } from "../../lib/quotationLabels";
 import type { OpsDetailRow } from "./reportMappers";
 import { SkeletonBar } from "../../components/ui/Skeleton";
 import { TabRow } from "../../components/ui/Tabs";
@@ -159,21 +161,48 @@ export function DonutChart({
   );
 }
 
-export function VerticalBarChart({ bars, maxHeight = 192 }: { bars: { label: string; value: number }[]; maxHeight?: number }) {
+type VerticalBar = {
+  label: string;
+  value: number;
+  /** Màu cột; mặc định màu thương hiệu. */
+  barClassName?: string;
+  /** Nhãn dưới cột thay cho chữ `label` (ví dụ badge trạng thái). */
+  labelNode?: ReactNode;
+};
+
+export function VerticalBarChart({ bars, maxHeight = 192 }: { bars: VerticalBar[]; maxHeight?: number }) {
   const peak = Math.max(...bars.map((bar) => bar.value), 1);
   return (
-    <div className="flex h-52 items-end gap-4 md:gap-6">
+    <div className="flex min-h-52 items-end gap-4 md:gap-6">
       {bars.map((bar) => (
-        <div key={bar.label} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+        <div key={bar.label} className="flex min-w-0 flex-1 flex-col items-center gap-2" data-testid="report-bar">
           <span className="text-sm font-semibold">{bar.value}</span>
           <div
-            className="w-full rounded-t bg-[var(--color-brand-primary)]"
+            className={`w-full rounded-t ${bar.barClassName ?? "bg-[var(--color-brand-primary)]"}`}
             style={{ height: `${Math.max(8, (bar.value / peak) * maxHeight)}px` }}
           />
-          <span className="text-center text-xs text-[var(--color-text-muted)]">{bar.label}</span>
+          {bar.labelNode ?? <span className="text-center text-xs text-[var(--color-text-muted)]">{bar.label}</span>}
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * Cột theo trạng thái workflow (RPT-01): mỗi cột tô đúng màu badge của trạng thái (`workflowStatusVariantClass`, cùng
+ * nguồn với `WorkflowStatusBadge`), thêm viền trên màu chữ của badge để cột nền nhạt vẫn rõ trên nền trắng; nhãn dưới
+ * cột là chính badge đó.
+ */
+export function WorkflowStatusBarChart({ bars }: { bars: { status: WorkflowStatus; label: string; value: number }[] }) {
+  return (
+    <VerticalBarChart
+      bars={bars.map((bar) => ({
+        label: bar.label,
+        value: bar.value,
+        barClassName: `${workflowStatusVariantClass(bar.status)} border-t-[3px] border-current`,
+        labelNode: <WorkflowStatusBadge status={bar.status} />,
+      }))}
+    />
   );
 }
 

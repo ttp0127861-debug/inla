@@ -21,7 +21,8 @@ export type OpsDetailRow = {
 
 export type OpsReportView = {
   total: number;
-  statusBars: { label: string; value: number }[];
+  /** Một cột mỗi trạng thái có báo giá, theo thứ tự API; màu và nhãn cột lấy từ badge của trạng thái. */
+  statusBars: { status: WorkflowStatus; label: string; value: number }[];
   detailRows: OpsDetailRow[];
 };
 
@@ -102,6 +103,7 @@ export async function mapOperationsReport(
   const statusBars = response.byWorkflowStatus
     .filter((row) => row.count > 0)
     .map((row) => ({
+      status: row.workflowStatus,
       label: workflowStatusLabel(row.workflowStatus),
       value: row.count,
     }));

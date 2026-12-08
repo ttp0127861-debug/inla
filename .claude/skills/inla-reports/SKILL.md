@@ -54,13 +54,14 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 
 ## Hiện trạng cần kiểm khi bắt đầu (2026-12-08)
 
-1. **Bộ lọc không có tác dụng:** `ReportFilterState` có `workflowStatus`, `cycleType`, `outcome`, `salesStaff`, `customerGroup`, `slaStatus`, `stage`, `triggerSource`, `assignee`, `currentStatus`, nhưng API chỉ nhận `fromDate`, `toDate`, `department`. Ô lọc hiện ra mà không đổi số liệu là lỗi UX: hoặc thêm vào API (openapi + handler + frontend cùng việc), hoặc ẩn đi. Hỏi user chọn.
+1. **Bộ lọc chưa có API:** `ReportFilterState` có `workflowStatus`, `cycleType`, `outcome`, `salesStaff`, `customerGroup`, `slaStatus`, `stage`, `triggerSource`, `assignee`, `currentStatus`, nhưng API chỉ nhận `fromDate`, `toDate`, `department`. Các ô đó hiện ra ở trạng thái khóa (`FilterSelect unsupported`, tooltip «Chưa hỗ trợ»). Muốn dùng thì thêm vào API (openapi + handler + frontend cùng việc); không dùng thì cân nhắc ẩn. Hỏi user chọn.
 2. **Lệch hợp đồng:** frontend khai `recentLostOutcomes?` trong `BusinessReportResponse`, nhưng `openapi.yaml` không có field này.
 3. **Bảng chi tiết RPT-01 tải phía client:** `loadOperationsDetailRows` gọi `GET /quotations?pageSize=100`, lọc theo ngày ở client, rồi gọi `GET /quotations/{code}` cho tối đa 50 báo giá. Chậm, thiếu dữ liệu khi có hơn 100 báo giá, và lệch phạm vi với số liệu tổng. Sửa đúng là thêm dữ liệu chi tiết vào API báo cáo.
 4. `ReportTableFooter` có `totalPages = 4` mặc định: kiểm xem có phải phân trang giả không.
 5. Biểu đồ dùng màu hex cứng (ví dụ `#1d4ed8`), chưa có token màu biểu đồ (xem `inla-ux-design`).
 6. Không có thư viện biểu đồ; mọi biểu đồ là SVG tự vẽ.
-7. Chưa có thư mục `INLA-S/document/ui/RPT/`.
+7. Đặc tả màn: mới có `INLA-S/document/ui/RPT/01/`; RPT-02..04 chưa có.
+8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.
 
 ## Quyết định thuộc về user (hỏi, không tự chọn)
 

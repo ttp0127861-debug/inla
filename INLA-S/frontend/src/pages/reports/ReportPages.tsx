@@ -19,7 +19,7 @@ import {
   OperationsDetailTable,
   ReportSection,
   SlaDepartmentBars,
-  VerticalBarChart,
+  WorkflowStatusBarChart,
 } from "./ReportShared";
 import { defaultReportFilters } from "./reportConstants";
 import {
@@ -61,7 +61,7 @@ export function ReportOpsPage() {
             title="Thống kê số lượng báo giá theo Trạng thái quy trình"
             subtitle={`Tổng số ${data.total} báo giá trong kỳ`}
           >
-            <VerticalBarChart bars={data.statusBars} />
+            <WorkflowStatusBarChart bars={data.statusBars} />
           </ReportSection>
           <ReportSection
             title="Chi tiết vận hành báo giá"

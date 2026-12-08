@@ -69,6 +69,7 @@ H1 trong `screens.md`:
 | QUO-12 | [QUO/12/](QUO/12/) | `/quotations/:code/history` | Lịch sử |
 | HIS-02 | [HIS/02/](HIS/02/) | `/quotations/:code/revisions` | Danh sách revision |
 | ADM-06..08 | [ADM/06/](ADM/06/) | `/admin/sla`, `/admin/sla/edit`, `/admin/sla/history` | Cấu hình SLA, sửa, lịch sử |
+| RPT-01 | [RPT/01/](RPT/01/) | `/reports` | Báo cáo vận hành |
 
 ## Liên kết
 
