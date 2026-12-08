@@ -315,6 +315,9 @@ test.describe("RND-E. Form R&D trên UI", () => {
       await expect(rnd.page.getByTestId("rnd-line-error-2")).toContainText("Không tải được dữ liệu R&D dòng 2");
       fail = false;
       await rnd.page.getByTestId("rnd-line-retry-2").click();
+      // Thử lại thì dòng tải lại: ô đang tải là shimmer cùng testid (RND-E6), chờ tải xong mới đọc giá trị.
+      await expect(rnd.page.getByTestId("rnd-line-error-2")).toHaveCount(0);
+      await expect(rnd.page.getByTestId("rnd-line-body-2")).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
       await rnd.page.getByTestId("rnd-analysis-toggle-2").click();
       await expect(f(rnd.page, "productionPlan", 2)).toHaveValue("R productionPlan 2");
       const sent = await saveAndWait(rnd.page);
@@ -438,7 +441,8 @@ test.describe("RND-E. Form R&D trên UI", () => {
       await openLine(rnd.page, 1);
       await expect(rnd.page.getByTestId("rnd-line-body-1").locator("input, select, textarea"), "chỉ xem").toHaveCount(0);
       await expect(rnd.page.getByTestId("rnd-complete")).toHaveCount(0);
-      await expect(rnd.page.getByTestId("rnd-attachments-1").locator('input[type="file"]')).toBeDisabled();
+      // Không được tải thì khung tải tệp không hiện (AttachmentUploadWizard trả null khi disabled).
+      await expect(rnd.page.getByTestId("rnd-attachments-1").locator('input[type="file"]')).toHaveCount(0);
     } finally {
       await rnd.close();
     }
@@ -456,7 +460,7 @@ test.describe("RND-E. Form R&D trên UI", () => {
         await expect.soft(f(as.page, "productionPlan", 1), "thấy giá trị").toContainText("E12 productionPlan 1");
         await expect.soft(as.page.getByTestId("rnd-file-1"), "thấy tệp").toContainText("e12.pdf");
         await expect.soft(as.page.getByTestId("rnd-file-delete-1"), "không xóa").toHaveCount(0);
-        await expect.soft(as.page.getByTestId("rnd-attachments-1").locator('input[type="file"]'), "không tải").toBeDisabled();
+        await expect.soft(as.page.getByTestId("rnd-attachments-1").locator('input[type="file"]'), "không tải (khung tải không hiện)").toHaveCount(0);
         await expect.soft(as.page.getByTestId("rnd-complete"), "không Hoàn thành").toHaveCount(0);
         await expect.soft(as.page.getByTestId("rnd-save"), "không Lưu R&D").toHaveCount(0);
       } finally {

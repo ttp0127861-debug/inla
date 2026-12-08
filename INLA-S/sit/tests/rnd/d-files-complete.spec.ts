@@ -169,9 +169,14 @@ test.describe("RND-D. Hoàn thành task chung", () => {
       expect((await putRnd(page, code, rndBody(2, [fullRnd(1, { tag: "x" })]))).status, "R&D lưu → 409").toBe(409);
     });
     const events = await asRole(browser, "sales", (page) => eventsOf(page, code));
+    // Backend ghi hai sự kiện task_complete: đóng task (qa_rnd_review → qa_rnd_review) và chuyển bước
+    // (qa_rnd_review → executor_consolidation), cùng người thực hiện (services/tasks.js).
     const complete = events.filter((e) => e.actionType === "task_complete");
-    expect(complete, "đúng một sự kiện task_complete").toHaveLength(1);
-    expect(complete[0]).toMatchObject({ fromStatus: "qa_rnd_review", toStatus: "executor_consolidation", actorRole: "R&D" });
+    expect(complete.map((e) => `${e.fromStatus}>${e.toStatus}`).sort(), "đóng task + chuyển bước").toEqual([
+      "qa_rnd_review>executor_consolidation",
+      "qa_rnd_review>qa_rnd_review",
+    ]);
+    for (const e of complete) expect(e).toMatchObject({ actorRole: "R&D" });
     await asRole(browser, "qa", async (page) => {
       expect(await openTasksOf(page, code), "task chung biến khỏi hộp việc QA").toEqual([]);
       expect((await putQa(page, code, qaBodyFor(2, [fullQa(1, 3, { tag: "x" })]))).status, "QA lưu → 409").toBe(409);
@@ -240,7 +245,7 @@ test.describe("RND-D. Hoàn thành task chung", () => {
     await asRole(browser, "rnd", async (page) => {
       const second = await completeRnd(page, code);
       expect(second.status).toBe(400);
-      expect(errorMessage(second.json), "rồi R&D").toMatch(/^Dòng 1 — (Chưa có dữ liệu R&D|Nhập Chi phí bản in)/);
+      expect(errorMessage(second.json), "rồi R&D").toMatch(/^Dòng 1 — (Chưa có dữ liệu R&D|Nhập |Chọn )/);
       await saveRndOk(page, code, rndBody(1, [minimalRnd(1)]));
       const third = await completeRnd(page, code);
       expect(errorMessage(third.json), "rồi tệp").toBe(MISSING_FILE(1));

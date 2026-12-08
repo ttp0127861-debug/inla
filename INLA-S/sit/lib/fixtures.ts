@@ -143,6 +143,33 @@ export async function findCustomerWithContacts(page: Page, min: number): Promise
   return null;
 }
 
+/**
+ * Gọi API từ Node (`page.request`) bằng access token của phiên trong page, không qua `fetch` của trình duyệt.
+ * Dùng cho route không tồn tại: API Gateway trả 404 không kèm header CORS nên `fetch` trong trang báo «Failed to fetch»
+ * thay vì cho đọc status.
+ */
+export async function apiCallDirect(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  if (page.url() === "about:blank") await page.goto("/dashboard");
+  const token = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("CognitoIdentityServiceProvider.") && k.endsWith(".accessToken"));
+    return key ? localStorage.getItem(key) : null;
+  });
+  const res = await page.request.fetch(`${API_URL}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    data: body ? JSON.stringify(body) : undefined,
+    timeout: 20_000,
+  });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = text;
+  }
+  return { status: res.status(), json };
+}
+
 /** Gọi API không kèm token (kiểm API Gateway trả 401). */
 export async function apiNoAuth(page: Page, method: string, path: string, body?: unknown): Promise<number> {
   if (page.url() === "about:blank") await page.goto("/");

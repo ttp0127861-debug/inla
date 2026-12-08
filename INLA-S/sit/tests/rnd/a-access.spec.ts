@@ -1,5 +1,5 @@
 import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
-import { apiCall, apiNoAuth, ATTACHMENTS_BUCKET } from "../../lib/fixtures.ts";
+import { apiCall, apiCallDirect, apiNoAuth, ATTACHMENTS_BUCKET } from "../../lib/fixtures.ts";
 import { RUN_TAG } from "../../lib/app.ts";
 import { bodyFor as qaBodyFor, fullQa, readAllQa, saveQaOk } from "../../lib/qa.ts";
 import {
@@ -72,15 +72,19 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     test(`RND-A2 @role ma trận PUT /rnd: mọi role ở ${status}`, async ({ browser }) => {
       const code = at(status);
       const body = rndBody(1, [fullRnd(1, { tag: "A2" })]);
+      const blocked = status !== "draft" && status !== "qa_rnd_review";
+      const before = blocked ? await asRole(browser, "rnd", (page) => readRnd(page, code, 1)) : undefined;
       await eachRole(browser, ALL_ROLES, async (page, role) => {
         const expected = role === "rnd" ? RND_PUT_BY_STATUS[status] : 403;
         const res = await putRnd(page, code, body);
         expect.soft(res.status, `${role} PUT /rnd ở ${status}: ${JSON.stringify(res.json)}`).toBe(expected);
       });
-      if (status !== "draft" && status !== "qa_rnd_review") {
-        // Bị chặn thì dữ liệu R&D giữ nguyên bản R&D đã lưu lúc Hoàn thành (tag mặc định "R").
+      if (blocked) {
+        // Bị chặn thì dữ liệu R&D giữ nguyên: bản lưu lúc Hoàn thành (tag mặc định "R"), hoặc chưa có gì với báo giá
+        // bị ADMIN cancel ngay ở qa_rnd_review. So với bản đọc trước khi PUT.
         const row = await asRole(browser, "rnd", (page) => readRnd(page, code, 1));
-        expect(row.productionPlan, "dữ liệu R&D không đổi").toBe("R productionPlan 1");
+        expect(row, "dữ liệu R&D không đổi").toEqual(before);
+        if (status !== "cancelled") expect(row.productionPlan).toBe("R productionPlan 1");
       }
     });
   }
@@ -133,12 +137,13 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     expect(await readAllQa(qa, code, 1), "R&D lưu → QA không đổi").toEqual(qaAfterQa);
   });
 
+  // Route không tồn tại: API Gateway trả 404 không kèm CORS, nên gọi từ Node (apiCallDirect) thay vì fetch trong trang.
   test("RND-A7 route R&D cũ đã bỏ: PUT …/line-items/{n}/rnd, GET/PUT development-minutes → 404", async ({ browser }) => {
     const code = at("qa_rnd_review");
     await asRole(browser, "rnd", async (page) => {
-      expect.soft((await apiCall(page, "PUT", `/quotations/${code}/line-items/1/rnd`, fullRnd(1))).status, "PUT theo dòng").toBe(404);
-      expect.soft((await apiCall(page, "GET", `/quotations/${code}/development-minutes`)).status, "GET biên bản").toBe(404);
-      expect.soft((await apiCall(page, "PUT", `/quotations/${code}/development-minutes`, { content: "x" })).status, "PUT biên bản").toBe(404);
+      expect.soft((await apiCallDirect(page, "PUT", `/quotations/${code}/line-items/1/rnd`, fullRnd(1))).status, "PUT theo dòng").toBe(404);
+      expect.soft((await apiCallDirect(page, "GET", `/quotations/${code}/development-minutes`)).status, "GET biên bản").toBe(404);
+      expect.soft((await apiCallDirect(page, "PUT", `/quotations/${code}/development-minutes`, { content: "x" })).status, "PUT biên bản").toBe(404);
       const detail = await apiCall(page, "GET", `/quotations/${code}`);
       expect(JSON.stringify(detail.json), "detail không còn developmentMinutes").not.toContain("developmentMinutes");
     });
