@@ -259,6 +259,7 @@ test('checks follow the touched parts', () => {
   assert.deepEqual(lib.checksFor(['INLA-S/frontend/src/a.ts']).map((c) => c.script), ['test', 'lint', 'build']);
   assert.deepEqual(lib.checksFor(['INLA-S/backend/db/src/index.js']).map((c) => c.dir), ['INLA-S/backend/quotation']);
   assert.deepEqual(lib.checksFor(['INLA-S/backend/customer/src/a.js']), []);
+  assert.deepEqual(lib.checksFor(['INLA-S/backend/configuration/src/index.js']), [{ dir: 'INLA-S/backend/configuration', script: 'test' }]);
 });
 
 test('UX scan: envelope, screenshot list and screens section', () => {

@@ -9,7 +9,7 @@
   "scripts": {
     "test": "playwright test --project draft --project sale-submit --project qa --project rnd --project executor --project sla",
     "report": "playwright show-report",
-    "gen:api": "openapi-typescript ../backend/quotation/openapi.yaml -o lib/api/quotation.ts && openapi-typescript ../backend/customer/openapi.yaml -o lib/api/customer.ts",
+    "gen:api": "openapi-typescript ../backend/quotation/openapi.yaml -o lib/api/quotation.ts && openapi-typescript ../backend/customer/openapi.yaml -o lib/api/customer.ts && openapi-typescript ../backend/configuration/openapi.yaml -o lib/api/configuration.ts",
     "typecheck": "npm run gen:api && tsc --noEmit",
     "ux": "playwright test --project ux"
   },

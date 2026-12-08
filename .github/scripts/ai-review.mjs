@@ -275,7 +275,7 @@ export function requireSkills(review, used) {
 
 const BE = 'INLA-S/backend/';
 const FE = 'INLA-S/frontend/';
-const MODULES = ['users', 'customer', 'quotation', 's3'];
+const MODULES = ['users', 'customer', 'quotation', 'configuration', 's3'];
 /**
  * Reference files a cross-module review needs for the changed paths, beyond the diff:
  * the db schema, the openapi of every backend module involved, and for frontend changes every module's openapi.

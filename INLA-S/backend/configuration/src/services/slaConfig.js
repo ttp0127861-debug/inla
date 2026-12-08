@@ -1,5 +1,12 @@
 const { query, runWithRequestContext } = require("inla-s-db");
-const { TASK_TYPES, WARNING_THRESHOLD_PERCENT } = require("./sla");
+
+/**
+ * Công đoạn mang SLA (enum `task_type_enum` trong DB). Module quotation dùng cùng danh sách khi tạo task
+ * (`backend/quotation/src/services/sla.js`); thêm công đoạn thì đổi cả hai nơi và migration.
+ */
+const TASK_TYPES = ["qa_rnd_review", "executor_consolidation"];
+/** Ngưỡng «Gần đến hạn» cố định 50% (ADM-008); quotation tính trạng thái cảnh báo theo cùng giá trị. */
+const WARNING_THRESHOLD_PERCENT = 50;
 
 /**
  * Cấu hình SLA (SLA spec §8, ADM-06..08; bảng `sla_configurations`, `057`).
@@ -168,5 +175,7 @@ module.exports = {
   listSlaConfigurations,
   createSlaConfiguration,
   listSlaConfigurationHistory,
+  TASK_TYPES,
+  WARNING_THRESHOLD_PERCENT,
   MAX_HOURS,
 };

@@ -129,8 +129,10 @@ test('counterparts: schema and the openapi of every module involved', () => {
   const be = 'INLA-S/backend/';
   assert.deepEqual(review.counterpartFiles([`${be}quotation/src/a.js`]), [`${be}db/SCHEMA.md`, `${be}quotation/openapi.yaml`]);
   assert.deepEqual(review.counterpartFiles(['INLA-S/frontend/src/api/quotations.ts']), [
-    `${be}db/SCHEMA.md`, `${be}users/openapi.yaml`, `${be}customer/openapi.yaml`, `${be}quotation/openapi.yaml`, `${be}s3/openapi.yaml`,
+    `${be}db/SCHEMA.md`, `${be}users/openapi.yaml`, `${be}customer/openapi.yaml`, `${be}quotation/openapi.yaml`, `${be}configuration/openapi.yaml`,
+    `${be}s3/openapi.yaml`,
   ]);
+  assert.deepEqual(review.counterpartFiles([`${be}configuration/src/a.js`]), [`${be}db/SCHEMA.md`, `${be}configuration/openapi.yaml`]);
   assert.deepEqual(review.counterpartFiles([`${be}s3/openapi.yaml`, `${be}s3/src/x.js`]), [`${be}db/SCHEMA.md`]);
   assert.deepEqual(review.counterpartFiles(['README.md']), []);
   assert.deepEqual(review.counterpartFiles([`${be}users/src/a.js`], (f) => !f.endsWith('SCHEMA.md')), [`${be}users/openapi.yaml`]);

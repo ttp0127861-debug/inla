@@ -1,23 +1,25 @@
 /**
  * Type của response API, sinh từ `backend/<module>/openapi.yaml` (hợp đồng API duy nhất) bằng `npm run gen:api`.
  * `npm run typecheck` sinh lại trước khi kiểm, nên assertion dùng field không có trong hợp đồng sẽ lỗi typecheck.
- * Không sửa tay `quotation.ts` / `customer.ts`.
+ * Không sửa tay `quotation.ts` / `customer.ts` / `configuration.ts`.
  */
 import type { components as Q, operations as QO } from "./quotation.ts";
 import type { components as C } from "./customer.ts";
+import type { components as G } from "./configuration.ts";
 
 type QS = Q["schemas"];
 type CS = C["schemas"];
+type GS = G["schemas"];
 
 export type Quotation = QS["Quotation"];
 /** `GET /quotations/{code}`: header + dòng tóm tắt (không có currentCycle, tasks, customerSnapshot). */
 export type QuotationLanding = QS["QuotationLandingResponse"];
 export type QuotationLineItemSales = QS["QuotationLineItemSales"];
 export type QuotationTask = QS["QuotationTask"];
-/** Cấu hình SLA (`/sla-configurations`, ADMIN). */
-export type SlaConfigurationVersion = QS["SlaConfigurationVersion"];
-export type SlaConfigurationListResponse = QS["SlaConfigurationListResponse"];
-export type SlaConfigurationHistoryResponse = QS["SlaConfigurationHistoryResponse"];
+/** Cấu hình SLA (`/sla-configurations`, ADMIN; module `backend/configuration`). */
+export type SlaConfigurationVersion = GS["SlaConfigurationVersion"];
+export type SlaConfigurationListResponse = GS["SlaConfigurationListResponse"];
+export type SlaConfigurationHistoryResponse = GS["SlaConfigurationHistoryResponse"];
 export type TaskInboxResponse = QS["TaskInboxResponse"];
 export type WorkflowCycle = QS["WorkflowCycle"];
 export type Revision = QS["Revision"];

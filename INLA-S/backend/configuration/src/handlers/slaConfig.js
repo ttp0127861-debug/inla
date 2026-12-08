@@ -1,10 +1,14 @@
 const { json, fail } = require("../lib/http");
 const { readBody } = require("../lib/request");
 const { getPrincipal } = require("../middleware/auth");
-const { TASK_TYPES } = require("../services/sla");
 const slaConfig = require("../services/slaConfig");
 
-/** ADM-001: chỉ ADMIN xem và sửa cấu hình SLA; role khác → 403. */
+const { TASK_TYPES } = slaConfig;
+
+/**
+ * ADM-001: chỉ ADMIN xem và sửa cấu hình SLA; role khác → 403. `src/index.js` đã chặn theo nhóm Cognito trước
+ * khi vào handler; kiểm lại ở đây để handler không phụ thuộc thứ tự gọi.
+ */
 function requireAdmin(event) {
   if (getPrincipal(event).role !== "ADMIN") {
     return fail(403, "FORBIDDEN", "Only ADMIN can manage SLA configuration.");

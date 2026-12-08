@@ -1,5 +1,5 @@
 output "api_url" {
-  description = "Base URL of the HTTP API (users, customer, quotation, and storage routes). Routes are served from this host with no stage prefix."
+  description = "Base URL of the HTTP API (users, customer, quotation, configuration, and storage routes). Routes are served from this host with no stage prefix."
   value       = aws_apigatewayv2_api.users.api_endpoint
 }
 
@@ -16,6 +16,11 @@ output "customer_lambda_function_name" {
 output "quotation_lambda_function_name" {
   description = "Name of the quotation Lambda function."
   value       = aws_lambda_function.quotation.function_name
+}
+
+output "configuration_lambda_function_name" {
+  description = "Name of the configuration Lambda function (ADMIN system configuration, e.g. SLA)."
+  value       = aws_lambda_function.configuration.function_name
 }
 
 output "s3_lambda_function_name" {

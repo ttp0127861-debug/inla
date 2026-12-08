@@ -358,7 +358,7 @@ export function checksFor(paths) {
   if (under('INLA-S/frontend/')) {
     for (const script of ['test', 'lint', 'build']) checks.push({ dir: 'INLA-S/frontend', script });
   }
-  for (const m of ['users', 'quotation', 's3']) {
+  for (const m of ['users', 'quotation', 'configuration', 's3']) {
     if (under(`INLA-S/backend/${m}/`) || (m === 'quotation' && under('INLA-S/backend/db/'))) {
       checks.push({ dir: `INLA-S/backend/${m}`, script: 'test' });
     }

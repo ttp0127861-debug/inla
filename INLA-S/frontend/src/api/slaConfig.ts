@@ -1,6 +1,6 @@
 import { apiJsonRequest, HttpRequestError } from "./http";
 
-/** Hợp đồng: `backend/quotation/openapi.yaml` — `/sla-configurations` (ADMIN, ADM-06..08). */
+/** Hợp đồng: `backend/configuration/openapi.yaml` — `/sla-configurations` (ADMIN, ADM-06..08). */
 export type SlaTaskType = "qa_rnd_review" | "executor_consolidation";
 
 export const SLA_TASK_TYPES: SlaTaskType[] = ["qa_rnd_review", "executor_consolidation"];

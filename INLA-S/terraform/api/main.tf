@@ -68,9 +68,6 @@ locals {
     report_business            = "GET /reports/business"
     report_departments         = "GET /reports/departments"
     report_resubmit            = "GET /reports/resubmit"
-    list_sla_configurations    = "GET /sla-configurations"
-    create_sla_configuration   = "POST /sla-configurations"
-    list_sla_config_history    = "GET /sla-configurations/history"
   }
 }
 

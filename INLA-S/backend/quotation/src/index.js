@@ -10,7 +10,6 @@ const customerQuotations = require("./handlers/customerQuotations");
 const reports = require("./handlers/reports");
 const lineItems = require("./handlers/lineItems");
 const internal = require("./handlers/internal");
-const slaConfig = require("./handlers/slaConfig");
 
 async function route(event) {
   {
@@ -62,10 +61,6 @@ async function route(event) {
     if (key === "GET /reports/business") return reports.business(event);
     if (key === "GET /reports/departments") return reports.departments(event);
     if (key === "GET /reports/resubmit") return reports.resubmit(event);
-
-    if (key === "GET /sla-configurations") return slaConfig.list(event);
-    if (key === "POST /sla-configurations") return slaConfig.create(event);
-    if (key === "GET /sla-configurations/history") return slaConfig.history(event);
 
     return fail(404, "NOT_FOUND", "Route not found.");
   }

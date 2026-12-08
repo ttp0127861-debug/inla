@@ -1,6 +1,6 @@
-# Users, customer, quotation, and storage API stack
+# Users, customer, quotation, configuration, and storage API stack
 
-Creates the users, customer, quotation, and S3 presign Lambdas, one HTTP API, a Cognito JWT authorizer, and IAM roles (Cognito management for users; CloudWatch logs only for DB-backed Lambdas; S3 object access for the storage Lambda).
+Creates the users, customer, quotation, configuration, and S3 presign Lambdas, one HTTP API, a Cognito JWT authorizer, and IAM roles (Cognito management for users; CloudWatch logs only for DB-backed Lambdas; S3 object access for the storage Lambda).
 
 The pool is `ap-southeast-1_2d8iwcBko` and the app client is `34g1h5s3oji7qjnj6695s21759`. The provider uses the `inla-admin` profile and region `ap-southeast-1`.
 
@@ -12,9 +12,9 @@ From `backend/`, double-click or run:
 deploy-api.bat
 ```
 
-The script should package `backend/customer`, `backend/quotation`, `backend/users`, and `backend/s3` (not `db`), then runs `terraform init` and `terraform apply -auto-approve` once, and prints `api_url`. Until `backend/deploy-api.bat` also calls `s3\deploy-s3-api.bat package`, run that step manually before apply so `s3.zip` is not stale.
+The script packages `backend/customer`, `backend/quotation`, `backend/users`, `backend/configuration`, and `backend/s3` (not `db`), then runs `terraform init` and `terraform apply -auto-approve` once.
 
-Each module also has its own script: `backend/customer/deploy-customer-api.bat`, `backend/quotation/deploy-quotation-api.bat`, `backend/users/deploy-user-api.bat`, `backend/s3/deploy-s3-api.bat`. Set **`DATABASE_URL`** in the environment before `terraform plan` or `apply` (customer and quotation Lambdas). Optional override: `-var="database_url=..."` or `TF_VAR_database_url`.
+Each module also has its own script: `backend/customer/deploy-customer-api.bat`, `backend/quotation/deploy-quotation-api.bat`, `backend/users/deploy-user-api.bat`, `backend/configuration/deploy-configuration-api.bat`, `backend/s3/deploy-s3-api.bat`. These apply only their Lambda (`-target`); new routes need the full apply. Set **`DATABASE_URL`** in the environment before `terraform plan` or `apply` (customer, quotation, and configuration Lambdas). Optional override: `-var="database_url=..."` or `TF_VAR_database_url`.
 
 `s3.zip` must exist at `backend/s3/dist/s3.zip` before plan/apply (run `backend/s3/deploy-s3-api.bat package` or the full deploy script).
 
@@ -27,6 +27,8 @@ CORS allows `http://localhost:5173` and `https://d2i3ye055vm13o.cloudfront.net`.
 Users routes: `GET/POST /users`, `GET/PUT /users/{username}`, enable/disable/reset-password, `GET /roles`.
 
 Customer routes (15): `/customers`, `/customers/{code}`, contacts, sales, and history under `/customers/{code}/…`.
+
+Configuration routes (`configuration.tf`, ADMIN only): `GET /sla-configurations`, `POST /sla-configurations`, `GET /sla-configurations/history`. They were first declared on the quotation Lambda; `moved` blocks retarget them in place. `configuration.zip` must exist at `backend/configuration/dist/configuration.zip` before plan/apply.
 
 Quotation routes: task inbox (`GET /tasks`), PR1 workflow/history/similar, plus attachment APIs (metadata only on quotation Lambda):
 

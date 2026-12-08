@@ -6,7 +6,7 @@
 | ADM-07 | `/admin/sla/edit?taskType={taskType}` | Modal sửa cấu hình một công đoạn |
 | ADM-08 | `/admin/sla/history` | Modal lịch sử cấu hình |
 
-Chỉ ADMIN (route guard `routeAccess`, API 403 với role khác). API: `backend/quotation/openapi.yaml` — `GET /sla-configurations`, `POST /sla-configurations`, `GET /sla-configurations/history`. Nghiệp vụ: [spec-delta 2026-12-08-sla-configuration](../../../spec-deltas/2026-12-08-sla-configuration.md).
+Chỉ ADMIN (route guard `routeAccess`, API 403 với role khác). API: `backend/configuration/openapi.yaml` (module configuration) — `GET /sla-configurations`, `POST /sla-configurations`, `GET /sla-configurations/history`. Nghiệp vụ: [spec-delta 2026-12-08-sla-configuration](../../../spec-deltas/2026-12-08-sla-configuration.md).
 
 ## Tài liệu trong thư mục
 

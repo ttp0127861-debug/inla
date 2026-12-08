@@ -110,7 +110,7 @@ jobs:
         run: node "$RUNNER_TEMP/trusted-github/scripts/ai-review-cli.mjs" claude pr "$RUNNER_TEMP/trusted-github/prompts/claude-review.schema.json" "$RUNNER_TEMP/out"
       - name: Install dependencies
         run: |
-          for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
+          for dir in frontend backend/db backend/users backend/customer backend/quotation backend/configuration backend/s3; do
             npm ci --prefix "pr/INLA-S/$dir" --no-audit --no-fund
           done
       - uses: hashicorp/setup-terraform@v4

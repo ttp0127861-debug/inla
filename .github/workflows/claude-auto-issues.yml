@@ -97,7 +97,7 @@ jobs:
           node .github/scripts/ai-issues-cli.mjs implement-prompt "$ISSUE" .github/prompts/claude-implement.md "$RUNNER_TEMP/prompt.md"
       - name: Install dependencies
         run: |
-          for dir in frontend backend/db backend/users backend/customer backend/quotation backend/s3; do
+          for dir in frontend backend/db backend/users backend/customer backend/quotation backend/configuration backend/s3; do
             npm ci --prefix "INLA-S/$dir" --no-audit --no-fund
           done
       - name: Install Claude Code CLI

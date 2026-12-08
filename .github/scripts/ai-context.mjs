@@ -40,7 +40,7 @@ export const AREAS = [
   {
     id: 'frontend-rest',
     title: 'Frontend — phần còn lại',
-    refs: [`${BE}customer/openapi.yaml`, `${BE}users/openapi.yaml`],
+    refs: [`${BE}customer/openapi.yaml`, `${BE}users/openapi.yaml`, `${BE}configuration/openapi.yaml`],
     scan: ['auth', 'api', 'components', 'pages/customer', 'pages/dashboard', 'pages/reports', 'pages/admin', 'pages/history', 'pages/auth', 'pages/shared'].map((d) => `${FE}src/${d}/`),
     match: [FE],
     rules: feRules,

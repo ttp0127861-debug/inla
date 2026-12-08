@@ -15,7 +15,7 @@ Repo `INLA/` gồm các sub-project (`INLA-S`, sau này `INLA-Q`, `INLA-M`). M�
 INLA-S (Sales): phần mềm báo giá thùng carton.
 
 - `INLA-S/frontend/` — React 19, TypeScript, Vite, Tailwind v4.
-- `INLA-S/backend/{users,customer,quotation,s3}/` — Lambda Node ≥ 20 CommonJS; mỗi module sở hữu `openapi.yaml`, là hợp đồng API duy nhất.
+- `INLA-S/backend/{users,customer,quotation,configuration,s3}/` — Lambda Node ≥ 20 CommonJS; mỗi module sở hữu `openapi.yaml`, là hợp đồng API duy nhất.
 - `INLA-S/backend/db/` — Neon Postgres; `SCHEMA.md` là nguồn chuẩn, đổi schema bằng migration mới.
 - `INLA-S/document/` — đặc tả nghiệp vụ; `INLA-S/terraform/` — AWS; `terraform/` (gốc) — GitHub repo.
 
@@ -42,7 +42,7 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 | Phần | Lệnh |
 |---|---|
 | frontend | `npm test`, `npm run lint`, `npm run build` |
-| backend `users`, `customer`, `quotation`, `s3` | `npm test` |
+| backend `users`, `customer`, `quotation`, `configuration`, `s3` | `npm test` |
 | backend `db` | chưa có script test — nói rõ là chưa kiểm tra tự động |
 | terraform | `terraform fmt -check`, `terraform validate` |
 | `.github/` (workflow, script) | `node --test ".github/scripts/*.test.mjs"` ở gốc repo; `actionlint` cho file trong `.github/workflows/` |

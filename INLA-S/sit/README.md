@@ -48,7 +48,7 @@ Biến môi trường (đều tùy chọn):
 
 ### Type API sinh từ openapi
 
-Type response API trong `lib/api/` được sinh từ `backend/quotation/openapi.yaml` và `backend/customer/openapi.yaml` (`npm run gen:api`). Không sửa tay các file này. `npm run typecheck` sinh lại type rồi chạy `tsc`, nên assertion đọc field không có trong hợp đồng sẽ lỗi ngay khi typecheck, không đợi tới lúc chạy SIT. Nếu openapi đổi, `git diff lib/api/` sau typecheck cho thấy hợp đồng đã đổi ở đâu.
+Type response API trong `lib/api/` được sinh từ `backend/quotation/openapi.yaml`, `backend/customer/openapi.yaml` và `backend/configuration/openapi.yaml` (`npm run gen:api`). Không sửa tay các file này. `npm run typecheck` sinh lại type rồi chạy `tsc`, nên assertion đọc field không có trong hợp đồng sẽ lỗi ngay khi typecheck, không đợi tới lúc chạy SIT. Nếu openapi đổi, `git diff lib/api/` sau typecheck cho thấy hợp đồng đã đổi ở đâu.
 
 Sửa helper dùng chung thì chạy thử 1–2 case đại diện trước (ví dụ `--grep "SS-C1"`), rồi mới chạy cả project.
 
@@ -248,7 +248,7 @@ EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàn
 
 ## sla: cấu hình SLA của Admin (ADM-06..08)
 
-ADMIN xem, lưu và xem lịch sử cấu hình SLA qua `/sla-configurations` (`GET`, `POST`, `GET …/history`). Mỗi lần lưu là một phiên bản có thời điểm hiệu lực; task tạo sau hiệu lực dùng giá trị mới, task đã tạo giữ bản chụp. Kiểm qua API đọc, không truy vấn DB.
+ADMIN xem, lưu và xem lịch sử cấu hình SLA qua `/sla-configurations` (`GET`, `POST`, `GET …/history`; module `backend/configuration`). Mỗi lần lưu là một phiên bản có thời điểm hiệu lực; task tạo sau hiệu lực dùng giá trị mới, task đã tạo giữ bản chụp. Kiểm qua API đọc, không truy vấn DB.
 
 - Bộ này **đổi cấu hình SLA dùng chung của dev**: đọc giá trị gốc khi bắt đầu, khôi phục ngay trong case đổi giá trị (SLA-A4) và kiểm lại trong `afterAll`. Phiên bản «đã lên lịch» (SLA-A6) dùng đúng giá trị gốc, hiệu lực sau 30 giây, nên khi tới hạn không đổi gì. SIT chạy một worker nên không có case nào của bộ khác tạo task trong lúc giá trị đang đổi.
 - Mỗi lần chạy để lại 2 báo giá cancelled và khoảng 4 phiên bản cấu hình (bảng phiên bản là lịch sử, INSERT-only).

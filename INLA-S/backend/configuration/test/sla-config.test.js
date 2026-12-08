@@ -5,10 +5,12 @@ let queries;
 let txnCalls;
 let queryRows;
 let insertRow;
+let queryError;
 
 const stub = {
   query: async (text, params) => {
     queries.push({ text, params });
+    if (queryError) throw queryError;
     return { rows: queryRows };
   },
   runWithRequestContext: async (_event, fn) => {
@@ -24,8 +26,7 @@ Object.assign(require("inla-s-db"), stub);
 
 const { parseSlaConfigurationInput, MAX_HOURS } = require("../src/services/slaConfig");
 const handlers = require("../src/handlers/slaConfig");
-const { mapError } = require("../src/lib/http");
-const { computeSlaAlertState, WARNING_THRESHOLD_PERCENT } = require("../src/services/sla");
+const { handler } = require("../src/index");
 
 const NOW = new Date("2026-12-08T03:00:00.000Z");
 
@@ -40,6 +41,7 @@ function reset() {
   txnCalls = [];
   queryRows = [];
   insertRow = null;
+  queryError = null;
 }
 
 const valid = { taskType: "qa_rnd_review", newHours: 6, resubmitHours: 2.5 };
@@ -185,31 +187,80 @@ test("GET history: giá trị trước, trạng thái, lọc taskType; taskType 
   assert.equal(bad.statusCode, 400);
 });
 
-test("thiếu cấu hình khi tạo task (DB SLA_CONFIGURATION_MISSING) → 409 với thông báo §9.4", () => {
-  const res = mapError({ code: "P0001", message: "SLA_CONFIGURATION_MISSING: no SLA configuration for qa_rnd_review at …" });
-  assert.equal(res.statusCode, 409);
-  assert.deepEqual(bodyOf(res).error, {
-    code: "SLA_CONFIGURATION_MISSING",
-    message: "Không thể tạo công việc vì cấu hình SLA chưa đầy đủ. Vui lòng liên hệ Quản trị viên.",
-  });
-  // Lỗi rule khác của trigger vẫn 400 như cũ.
-  assert.equal(mapError({ code: "P0001", message: "other rule" }).statusCode, 400);
-});
-
-test("ngưỡng cảnh báo cố định 50% (ADM-008)", () => {
+test("TASK_TYPES và ngưỡng khớp quotation (2 công đoạn, 50%)", () => {
+  const { TASK_TYPES, WARNING_THRESHOLD_PERCENT } = require("../src/services/slaConfig");
+  assert.deepEqual(TASK_TYPES, ["qa_rnd_review", "executor_consolidation"]);
   assert.equal(WARNING_THRESHOLD_PERCENT, 50);
-  const start = "2026-12-08T00:00:00Z";
-  const deadline = "2026-12-08T10:00:00Z";
-  assert.equal(computeSlaAlertState(start, deadline, null, new Date("2026-12-08T04:59:00Z")), "normal");
-  assert.equal(computeSlaAlertState(start, deadline, null, new Date("2026-12-08T05:00:00Z")), "warning");
-  assert.equal(computeSlaAlertState(start, deadline, null, new Date("2026-12-08T10:00:01Z")), "overdue");
 });
 
-test("tạo task kế tiếp lấy SLA từ cấu hình (không còn số giờ ghi cứng)", () => {
-  const src = require("node:fs").readFileSync(require.resolve("../src/services/tasks.js"), "utf8");
-  assert.match(src, /slaSourceSql\(/);
-  assert.doesNotMatch(src, /slaHoursForTask/);
-  const sla = require("../src/services/sla");
-  assert.equal(sla.slaHoursForTask, undefined);
-  assert.equal(sla.NEW_HOURS, undefined);
+function httpEvent(routeKey, groups, extra = {}) {
+  return {
+    routeKey,
+    headers: {},
+    requestContext: {
+      requestId: "test",
+      authorizer: groups === null ? undefined : { jwt: { claims: { "cognito:groups": groups, email: "admin@inla.vn" } } },
+    },
+    ...extra,
+  };
+}
+
+test("handler: thiếu token → 401; không phải ADMIN → 403 cho cả 3 route, không chạm DB", async () => {
+  reset();
+  assert.equal((await handler(httpEvent("GET /sla-configurations", null))).statusCode, 401);
+  for (const route of ["GET /sla-configurations", "POST /sla-configurations", "GET /sla-configurations/history"]) {
+    for (const groups of ["SALES", "QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING"]) {
+      const res = await handler(httpEvent(route, groups, { body: JSON.stringify(valid) }));
+      assert.equal(res.statusCode, 403, `${route} ${groups}`);
+    }
+  }
+  assert.equal(queries.length + txnCalls.length, 0);
+});
+
+test("handler: ADMIN gọi được; body sai → 400 VALIDATION_ERROR; route lạ → 404", async () => {
+  reset();
+  queryRows = [];
+  const ok = await handler(httpEvent("GET /sla-configurations", "ADMIN"));
+  assert.equal(ok.statusCode, 200);
+  assert.equal(bodyOf(ok).items.length, 2);
+
+  const bad = await handler(httpEvent("POST /sla-configurations", "ADMIN", { body: JSON.stringify({ ...valid, newHours: -1 }) }));
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bodyOf(bad).error.code, "VALIDATION_ERROR");
+  assert.equal(txnCalls.length, 0);
+
+  const badJson = await handler(httpEvent("POST /sla-configurations", "ADMIN", { body: "{" }));
+  assert.equal(badJson.statusCode, 400);
+
+  assert.equal((await handler(httpEvent("GET /quotations", "ADMIN"))).statusCode, 404);
+});
+
+test("handler: không xác định được email người thao tác → 503, không ghi DB", async () => {
+  reset();
+  const ev = httpEvent("POST /sla-configurations", "ADMIN", { body: JSON.stringify(valid) });
+  ev.requestContext.authorizer.jwt.claims = { "cognito:groups": "ADMIN", sub: "uuid-1", username: "uuid-1" };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const res = await handler(ev);
+    assert.equal(res.statusCode, 503);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(txnCalls.length, 0);
+});
+
+test("handler: lỗi DB không lường trước → 500 INTERNAL_ERROR", async () => {
+  reset();
+  queryError = new Error("boom");
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const res = await handler(httpEvent("GET /sla-configurations", "ADMIN"));
+    assert.equal(res.statusCode, 500);
+    assert.equal(bodyOf(res).error.code, "INTERNAL_ERROR");
+  } finally {
+    queryError = null;
+    console.error = err;
+  }
 });

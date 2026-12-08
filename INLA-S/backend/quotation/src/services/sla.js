@@ -1,6 +1,6 @@
 /**
  * SLA của task (giờ, 24/7). Số giờ không còn ghi cứng ở đây: Admin cấu hình theo phiên bản trong bảng
- * `sla_configurations` (`057`, xem `slaConfig.js`). Khi tạo task, SQL gọi `public.sla_task_hours(task_type,
+ * `sla_configurations` (`057`; API cấu hình ở module `backend/configuration`). Khi tạo task, SQL gọi `public.sla_task_hours(task_type,
  * cycle_type, now())` để lấy phiên bản đang hiệu lực, ngay trong transaction đổi trạng thái: thiếu cấu hình thì DB
  * báo `SLA_CONFIGURATION_MISSING` và cả transition rollback (SLA §9.1).
  * QA và R&D dùng chung task `qa_rnd_review` (`051`); không có task Giám đốc (`055`).

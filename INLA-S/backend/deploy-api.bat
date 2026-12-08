@@ -42,6 +42,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
+call "%~dp0configuration\deploy-configuration-api.bat" package
+if errorlevel 1 (
+    echo configuration package failed.
+    pause
+    exit /b 1
+)
+
 call "%~dp0s3\deploy-s3-api.bat" package
 if errorlevel 1 (
     echo s3 package failed.

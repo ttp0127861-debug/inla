@@ -3,7 +3,7 @@
 | | |
 |--|--|
 | **Ngày** | 2026-12-08 |
-| **Phạm vi** | Cấu hình SLA (SLA spec §3, §8, §9.4; Screen Inventory ADM-06..08): DB `sla_configurations` (`057`), API `/sla-configurations` (`backend/quotation`), màn `/admin/sla` |
+| **Phạm vi** | Cấu hình SLA (SLA spec §3, §8, §9.4; Screen Inventory ADM-06..08): DB `sla_configurations` (`057`), API `/sla-configurations` (module `backend/configuration`), màn `/admin/sla` |
 | **Thay** | Giờ SLA ghi cứng trong code; «6 công đoạn»; mock 4 công đoạn (Tiếp nhận, QA, R&D, Tổng hợp) ở màn Admin |
 
 ## 1. Luật

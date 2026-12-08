@@ -18,9 +18,9 @@ info:
     (since `054` EXECUTOR complete ends consolidation; no director / accounting step since `055`; since `059` the quotation
     goes back to its SALES owner with task `sales_closing` and ends at `closed` via `POST …/close`). Each stage opens its
     task with an SLA on entry; the hours come from the SLA configuration version effective at that moment
-    (`/sla-configurations`, migration `057`) and are snapshotted on the task, except `sales_closing`, which has fixed
-    hours (24 h `approved`, 2 h `rejected`). `qa_rnd_review`, `executor_consolidation` and `sales_closing` tasks are
-    created `in_progress`.
+    (migration `057`; managed by `backend/configuration`, `/sla-configurations`) and are snapshotted on the task, except
+    `sales_closing`, which has fixed hours (24 h `approved`, 2 h `rejected`). `qa_rnd_review`, `executor_consolidation`
+    and `sales_closing` tasks are created `in_progress`.
     **ACCOUNTING** and **DIRECTOR** are read-only on quotations: no workflow task, no quotation write, no file upload/delete
     (reports unchanged).
 
@@ -41,7 +41,6 @@ tags:
   - name: History
   - name: CustomerTab
   - name: Reports
-  - name: SlaConfiguration
 paths:
   /tasks:
     get:
@@ -980,77 +979,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResubmitReportResponse"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "500": { $ref: "#/components/responses/InternalError" }
-  /sla-configurations:
-    get:
-      operationId: listSlaConfigurations
-      tags: [SlaConfiguration]
-      summary: ADM-06 — SLA configuration per task type (ADMIN only)
-      description: |
-        One item per task type (`qa_rnd_review`, `executor_consolidation`): the version effective now (`current`) and
-        versions scheduled for later (`scheduled`, oldest first). The «Gần đến hạn» threshold is fixed at
-        `warningThresholdPercent` = 50 (ADM-008). Role other than ADMIN → 403.
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlaConfigurationListResponse"
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "500": { $ref: "#/components/responses/InternalError" }
-    post:
-      operationId: createSlaConfiguration
-      tags: [SlaConfiguration]
-      summary: ADM-07 — save a new SLA configuration version (ADMIN only)
-      description: |
-        Every save inserts a new version (versions are never updated or deleted). A task created at time T uses the
-        version of its task type with the latest `effectiveFrom` ≤ T (tie → the later save). Tasks already created keep
-        their snapshot hours and deadline (ADM-005). To replace a scheduled version, save another one with the same
-        `effectiveFrom`. Role other than ADMIN → 403.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SlaConfigurationCreateRequest"
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [configuration]
-                properties:
-                  configuration:
-                    $ref: "#/components/schemas/SlaConfigurationVersion"
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "500": { $ref: "#/components/responses/InternalError" }
-  /sla-configurations/history:
-    get:
-      operationId: listSlaConfigurationHistory
-      tags: [SlaConfiguration]
-      summary: ADM-08 — SLA configuration history (ADMIN only)
-      description: |
-        Versions newest save first (at most 200). `previous` = the values effective just before this version for the
-        same task type (`null` for the first version). Role other than ADMIN → 403.
-      parameters:
-        - name: taskType
-          in: query
-          required: false
-          schema:
-            $ref: "#/components/schemas/SlaTaskType"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlaConfigurationHistoryResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3171,115 +3099,6 @@ components:
           default: 20
         total:
           type: integer
-    SlaTaskType:
-      type: string
-      enum: [qa_rnd_review, executor_consolidation]
-      description: Task types that carry an SLA (shared QA + R&D task, EXECUTOR consolidation).
-    SlaConfigurationVersion:
-      type: object
-      required: [id, taskType, newHours, resubmitHours, effectiveFrom, createdBy, createdAt]
-      properties:
-        id:
-          type: integer
-          format: int64
-        taskType:
-          $ref: "#/components/schemas/SlaTaskType"
-        newHours:
-          type: number
-          description: Hours for a new quotation cycle (24/7).
-        resubmitHours:
-          type: number
-          description: Hours for a re-submit cycle (24/7).
-        effectiveFrom:
-          type: string
-          format: date-time
-        createdBy:
-          type: string
-          description: Username of the ADMIN who saved it (`system:migration-057` for the initial values).
-        createdAt:
-          type: string
-          format: date-time
-    SlaConfigurationItem:
-      type: object
-      required: [taskType, current, scheduled]
-      properties:
-        taskType:
-          $ref: "#/components/schemas/SlaTaskType"
-        current:
-          description: Version effective now; `null` only if none exists (then tasks of this type cannot be created).
-          allOf:
-            - $ref: "#/components/schemas/SlaConfigurationVersion"
-          nullable: true
-        scheduled:
-          type: array
-          description: Versions with `effectiveFrom` later than now, oldest first.
-          items:
-            $ref: "#/components/schemas/SlaConfigurationVersion"
-    SlaConfigurationListResponse:
-      type: object
-      required: [warningThresholdPercent, items]
-      properties:
-        warningThresholdPercent:
-          type: integer
-          enum: [50]
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/SlaConfigurationItem"
-    SlaConfigurationCreateRequest:
-      type: object
-      required: [taskType, newHours, resubmitHours]
-      properties:
-        taskType:
-          $ref: "#/components/schemas/SlaTaskType"
-        newHours:
-          type: number
-          exclusiveMinimum: true
-          minimum: 0
-          maximum: 8760
-          multipleOf: 0.01
-          description: "> 0, at most 2 decimals, ≤ 8760 (one year). UI messages: empty «Vui lòng nhập thời lượng SLA.»; ≤ 0 «Thời lượng SLA phải lớn hơn 0 giờ.»"
-        resubmitHours:
-          type: number
-          exclusiveMinimum: true
-          minimum: 0
-          maximum: 8760
-          multipleOf: 0.01
-          description: Same rules as `newHours`.
-        effectiveFrom:
-          type: string
-          format: date-time
-          nullable: true
-          description: |
-            ISO 8601 with time zone. Omitted / null = effective when saved. Must not be more than 5 minutes in the past
-            (clock skew; stored as `max(effectiveFrom, now)`) and at most one year ahead.
-    SlaConfigurationHistoryItem:
-      allOf:
-        - $ref: "#/components/schemas/SlaConfigurationVersion"
-        - type: object
-          required: [state, previous]
-          properties:
-            state:
-              type: string
-              enum: [active, scheduled, superseded]
-              description: "`active`: effective now; `scheduled`: effectiveFrom later than now; `superseded`: replaced by a later version."
-            previous:
-              type: object
-              nullable: true
-              required: [newHours, resubmitHours]
-              properties:
-                newHours:
-                  type: number
-                resubmitHours:
-                  type: number
-    SlaConfigurationHistoryResponse:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/SlaConfigurationHistoryItem"
     Error:
       type: object
       required: [error]
