@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QuotationTask, TaskInboxItem } from "../api/quotations";
 import { activeSlaTask } from "./quotationLabels";
-import { mapTaskInboxItem } from "./taskInbox";
+import { mapTaskInboxItem, taskTabHref } from "./taskInbox";
 
 const quotation = {
   code: "QUO-261208-963-01",
@@ -65,5 +65,22 @@ describe("activeSlaTask", () => {
   it("picks the open workflow task over a completed sales_draft", () => {
     const qa = task({ taskType: "qa_rnd_review", slaAlertState: "warning" });
     expect(activeSlaTask([task({ taskType: "sales_draft", taskStatus: "completed" }), qa])).toBe(qa);
+  });
+});
+
+describe("taskTabHref", () => {
+  const code = "QUO-260101-963-01";
+
+  it("sends the shared QA + R&D task to the qa tab", () => {
+    expect(taskTabHref(code, "qa_rnd_review")).toBe("/quotations/QUO-260101-963-01/qa");
+  });
+
+  it("sends executor_consolidation to consolidation", () => {
+    expect(taskTabHref(code, "executor_consolidation")).toBe("/quotations/QUO-260101-963-01/consolidation");
+  });
+
+  it("sends sales_closing to closing and sales_draft to the draft edit page", () => {
+    expect(taskTabHref(code, "sales_closing")).toBe("/quotations/QUO-260101-963-01/closing");
+    expect(taskTabHref(code, "sales_draft")).toBe("/quotations/QUO-260101-963-01/edit");
   });
 });
