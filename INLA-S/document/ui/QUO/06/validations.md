@@ -40,7 +40,7 @@ Luật giống backend (`backend/quotation/src/services/qaLineRules.js`), fronte
 | Nén cạnh | `runEdgeCrushStandard` | | ⓘ như cũ |
 | Góc trượt (độ) | `runSlipAngleStandard` | | không prefill, không ⓘ |
 | Chống thấm | `runMoistureResistance` (control Sales `Bm02SubSelect`, 4 giá trị, không có lựa chọn trống) | ★ | prefill từ `moistureResistance`; ⓘ |
-| TC chống thấm | `runMoistureResistanceTc` (số; control Sales `InputWithInlineSuffix` đơn vị «s»; đọc số như Sales: `isRequiredText` + `strictDecimal`, chỉ chữ số, dấu phẩy/chấm thập phân) | ★ > 0 khi khác «Không chống thấm»; null khi «Không chống thấm» (ô chỉ xem «—») | dùng chung ⓘ với Chống thấm: «Chống thấm 2 mặt — 140» |
+| TC chống thấm | `runMoistureResistanceTc` (số; khi sửa: control Sales `InputWithInlineSuffix` đơn vị «s»; chỉ xem: như các field QA khác (`QaMetricSalesField`), giá trị rồi đơn vị «(s)» liền kề; đọc số như Sales: `isRequiredText` + `strictDecimal`, chỉ chữ số, dấu phẩy/chấm thập phân) | ★ > 0 khi khác «Không chống thấm»; null khi «Không chống thấm» (ô chỉ xem «—») | dùng chung ⓘ với Chống thấm: «Chống thấm 2 mặt — 140» |
 | Ghi chú | `runQaNote` (textarea) | | prefill từ `paperStructureNote`; ⓘ |
 | Kết cấu giấy 1..5 | `runPaperStructures` | ★ 1–5 kết cấu; lớp 1..N có loại giấy + định lượng; N+1..7 trống | ⓘ cạnh mỗi nhãn, cùng nội dung: `paperStructure1..N` kèm «Lớp n» |
 

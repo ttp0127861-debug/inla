@@ -299,6 +299,18 @@ describe("form QA (QUO-06)", () => {
     expect(screen.queryByRole("button", { name: /^Góc trượt - / })).toBeNull();
   });
 
+  it("chỉ xem: TC chống thấm hiện giá trị rồi đơn vị «(s)» liền kề, như các field QA khác", async () => {
+    state.groups = ["R&D"];
+    await openLine();
+    const field = screen.getByTestId("qa-field-runMoistureResistanceTc-1");
+    const value = within(field).getByText("140");
+    expect(value.nextElementSibling?.textContent).toBe("(s)");
+    // Cùng khung với «Góc trượt» (giá trị → đơn vị): giá trị không giãn hết chiều ngang.
+    expect(value.className).not.toMatch(/flex-1/);
+    const slipValue = within(screen.getByTestId("qa-field-runSlipAngleStandard-1")).getByText("(độ)").previousElementSibling;
+    expect(value.className).toBe(slipValue?.className);
+  });
+
   it.each([["QA", true], ["R&D", false]])("testid SIT ở chế độ %s (sửa = %s)", async (group, editable) => {
     state.groups = [group];
     await openLine();

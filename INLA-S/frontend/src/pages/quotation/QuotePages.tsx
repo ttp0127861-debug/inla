@@ -68,6 +68,7 @@ import {
   QA_BURST_COMPRESSION_UNIT,
   QA_COMPRESSION_UNIT,
   QA_EDGE_CRUSH_UNIT,
+  QA_MOISTURE_TC_UNIT,
   QA_SLIP_ANGLE_UNIT,
   QA_WEIGHT_UNIT,
   QaMetricSalesField,
@@ -600,6 +601,21 @@ function QaMoistureFields({
           <FieldSalesInfoButton fieldLabel="Chống thấm" salesValue={salesText} valueUnitSuffix="" disabled={loading} />
         </span>
       </div>
+      {disabled && !loading ? (
+        // Chỉ xem: cùng kiểu các field QA khác — icon → giá trị → đơn vị liền kề → ⓘ.
+        <QaMetricSalesField
+          fieldKey="runMoistureResistance"
+          viewOnly
+          label="TC chống thấm"
+          testId={`qa-field-runMoistureResistanceTc-${lineNumber}`}
+          icon={qaIcons.water}
+          unitSuffix={QA_MOISTURE_TC_UNIT}
+          salesUnitSuffix=""
+          sales={sales}
+          line={line}
+          value={none ? "" : tc}
+        />
+      ) : (
       <div className="form-field w-full text-left" data-testid={`qa-field-runMoistureResistanceTc-${lineNumber}`}>
         <PrintOnlyFieldLabel label="TC chống thấm" />
         <span className="flex w-full max-w-[12rem] items-center gap-1.5">
@@ -621,6 +637,7 @@ function QaMoistureFields({
           <FieldSalesInfoButton fieldLabel="TC chống thấm" salesValue={salesText} valueUnitSuffix="" disabled={loading} />
         </span>
       </div>
+      )}
     </>
   );
 }
