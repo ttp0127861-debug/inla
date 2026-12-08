@@ -7,9 +7,11 @@ import {
   canDeleteQuotationDraft,
   canViewQuotationDetail,
   quotationDetailLinkForViewer,
+  quotationListLinkTo,
   viewerIsAdmin,
   viewerIsSales,
 } from "./quotationAccess";
+import { taskTabHref } from "./taskInbox";
 
 function userWith(groups: string[]): AuthUser {
   return {
@@ -225,6 +227,28 @@ describe("quotationDetailLinkForViewer", () => {
 
   it("sends the sales owner of a draft to edit", () => {
     expect(quotationDetailLinkForViewer(code, ownDraft, userWith(["SALES"]))).toBe("/quotations/QUO-260101-963-01/edit");
+  });
+
+  it("QUO-13: Sales chủ báo giá approved / rejected (task sales_closing) → tab Kết quả, cùng đích với màn Công việc", () => {
+    for (const status of ["approved", "rejected"] as const) {
+      const own = quote(status, "sales@example.com");
+      expect(quotationDetailLinkForViewer(code, own, userWith(["SALES"]))).toBe("/quotations/QUO-260101-963-01/closing");
+      expect(quotationListLinkTo(code, own, userWith(["SALES"]))).toBe(taskTabHref(code, "sales_closing"));
+    }
+  });
+
+  it("QUO-13: Sales không phải chủ, báo giá closed, hoặc role khác → không vào tab Kết quả", () => {
+    expect(quotationDetailLinkForViewer(code, quote("approved", "other@example.com"), userWith(["SALES"]))).toBe(
+      "/quotations/QUO-260101-963-01",
+    );
+    expect(quotationDetailLinkForViewer(code, quote("closed", "sales@example.com"), userWith(["SALES"]))).toBe(
+      "/quotations/QUO-260101-963-01",
+    );
+    for (const group of ["DIRECTOR", "ACCOUNTING", "EXECUTOR", "QA"]) {
+      expect(quotationDetailLinkForViewer(code, quote("approved", "sales@example.com"), userWith([group]))).toBe(
+        "/quotations/QUO-260101-963-01",
+      );
+    }
   });
 });
 

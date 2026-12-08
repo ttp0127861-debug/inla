@@ -104,6 +104,15 @@ export function quotationDetailLinkForViewer(
   if (viewerIsSales(user) && quotation.workflowStatus === "draft" && quotationOwnerMatches(quotation, user)) {
     return quoteHref(code, "edit");
   }
+  // QUO-13: EXECUTOR Hoàn thành → `approved` / `rejected` kèm task `sales_closing` của Sales chủ → tab Kết quả,
+  // cùng đích với màn Công việc (`taskTabHref`).
+  if (
+    viewerIsSales(user) &&
+    (quotation.workflowStatus === "approved" || quotation.workflowStatus === "rejected") &&
+    quotationOwnerMatches(quotation, user)
+  ) {
+    return quoteHref(code, "closing");
+  }
   return quoteHref(code);
 }
 
