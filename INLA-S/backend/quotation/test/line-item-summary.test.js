@@ -2,10 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { mapLineItemSummaryRow, mapQuotation } = require("../src/services/mappers");
 
-test("mapLineItemSummaryRow: DB code -> fgCode, no id", () => {
+test("mapLineItemSummaryRow: no id, no FGCODE (dropped in 062)", () => {
   const mapped = mapLineItemSummaryRow({
     line_number: 2,
-    code: "FG-100",
     item_name: "Thùng A",
     quantity: 500,
     flute_type: "BC",
@@ -25,7 +24,7 @@ test("mapLineItemSummaryRow: DB code -> fgCode, no id", () => {
   assert.equal(mapped.lineNumber, 2);
   assert.equal(mapped.printingPlateCost, 1500000);
   assert.equal(mapped.dieCost, null);
-  assert.equal(mapped.fgCode, "FG-100");
+  assert.equal("fgCode" in mapped, false);
   assert.equal(mapped.itemName, "Thùng A");
   assert.equal(mapped.quantity, 500);
   assert.equal(mapped.fluteType, "BC");

@@ -170,7 +170,6 @@ function draftText(value) {
 
 const DRAFT_LINE_HEADER_FIELDS = {
   itemName: draftText,
-  fgCode: draftText,
   fluteType: draftText,
   layerCount: draftInt,
   quantity: draftInt,

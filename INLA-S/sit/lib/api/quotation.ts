@@ -13,12 +13,23 @@ export interface paths {
         };
         /**
          * Task inbox (open tasks on active workflow stages)
-         * @description Replaces client N+1 (`GET /quotations` + `GET /quotations/{code}` per row).
-         *     Returns open tasks (`pending` / `in_progress`) on the **current cycle** for quotations in active workflow stages.
-         *     Task types are scoped by JWT role (ADMIN = all types; QA and R&D both get the shared `qa_rnd_review` task;
-         *     SALES = owner quotations, all task types like FE fallback).
-         *     `slaAlertState` is computed on read (50% elapsed → `warning`, past deadline → `overdue`).
-         *     Sort: overdue → warning → normal, then `slaDeadlineAt` ascending.
+         * @description Replaces client N+1 (`GET /quotations` + `GET /quotations/{code}` per row). Scope by JWT role
+         *     (user decision 2026-12-08):
+         *
+         *     | Role | Rows |
+         *     |------|------|
+         *     | SALES | Own quotations only (`salesOwnerUsername`). `draft` with its open `sales_draft` task; `approved` / `rejected` with its open `sales_closing` task |
+         *     | QA, R&D | `qa_rnd_review` with the open shared `qa_rnd_review` task |
+         *     | EXECUTOR | `executor_consolidation` with the open `executor_consolidation` task |
+         *     | ACCOUNTING, DIRECTOR, ADMIN | **One row per quotation**, every status except `draft` (company-wide), with the latest task of the current cycle (stage order `sales_closing` > `executor_consolidation` > `qa_rnd_review` > `sales_draft`), **completed tasks included**; `task` is `null` when the cycle has no task |
+         *     | Other roles | Empty list |
+         *
+         *     SALES, QA, R&D, EXECUTOR rows are open tasks (`pending` / `in_progress`) on the **current cycle** whose type
+         *     matches the quotation status.
+         *     `slaAlertState` is computed on read (50% elapsed → `warning`, past deadline → `overdue`; no deadline → `normal`).
+         *     `closed` / `cancelled` quotations and rows without a task are always `normal`.
+         *     Sort: overdue → warning → normal, then `slaDeadlineAt` ascending (NULL last), then `createdAt` descending (newest
+         *     first), then code.
          */
         get: operations["listTaskInbox"];
         put?: never;
@@ -91,7 +102,7 @@ export interface paths {
         /**
          * Landing tab (Sales request) — header + line summary only
          * @description Two-table read (`quotations`, `quotation_line_items`). No cycle payloads, tasks, or nested BM02 regions.
-         *     Line `fgCode` maps DB column `quotation_line_items.code` (migration 034).
+         *     FGCODE (`fgCode`) was removed from the product (migration 062).
          */
         get: operations["getQuotation"];
         /**
@@ -264,7 +275,7 @@ export interface paths {
          *       `inkCoverageBand` bắt buộc khi số màu > 0 và trống khi = 0; TC chống thấm / quy cách cán màng khi bật.
          *     - Khoảng: kích thước trong/ngoài đã nhập > 0; `bundlesPerPallet` ≥ 1 khi nhập (bắt buộc khi xếp pallet có đai).
          *     - Cặp cờ: pallet có đai / không đai, màng co / không màng co không cùng bật.
-         *     - Độ dài: itemName 500, fgCode 100, fluteType 100, boxCategory/boxStyle 200, paperStructure 500/lớp,
+         *     - Độ dài: itemName 500, fluteType 100, boxCategory/boxStyle 200, paperStructure 500/lớp,
          *       laminationSpec/outerCoating/outerCoatingSpec/deliveryLocation 500, burst/compression 2000, salesLineNote 4000.
          *     Trigger DB `043` kiểm lại khi commit; vi phạm từ DB cũng trả 400 (không 500).
          *
@@ -392,7 +403,7 @@ export interface paths {
         /**
          * Start workflow task (matching role)
          * @description The shared QA + R&D task `qa_rnd_review` is created `in_progress` at Sales submit, so starting it changes
-         *     nothing; only `R&D` may call it (QA gets 403). `sales_closing` → 409 (close with `POST …/close`).
+         *     nothing; only `R&D` may call it (QA gets 403). `sales_closing` → 409 (close with `POST …/close`). `sales_draft` → 409 (closes on submit).
          */
         post: operations["startTask"];
         delete?: never;
@@ -444,6 +455,7 @@ export interface paths {
          *     2 h (`rejected`) (QUO-13, `059`).
          *
          *     **`sales_closing`:** → 409; the SALES owner closes with `POST /quotations/{code}/close`.
+         *     **`sales_draft`:** → 409; the draft task closes on `POST /quotations/{code}/submit`.
          */
         post: operations["completeTask"];
         delete?: never;
@@ -789,7 +801,9 @@ export interface paths {
          * RPT-02 — closed quotations with a result, won, lost, win rate
          * @description Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`), counted on
          *     `closed` quotations with a result (QUO-13, `059`; `sent_to_customer` no longer exists).
-         *     **`sent`** = `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
+         *     **`sent`** = `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0`.
+         *     Per-SKU (OQ-RPT-05, user decision 2026-12-08): **`skuWon`** / **`skuLost`** count the Sales result of each SKU
+         *     of those quotations; **`skuWinRate`** = `skuWon / skuSent` is the main win rate.
          *     SALES scope: own quotations only.
          */
         get: operations["getBusinessReport"];
@@ -859,10 +873,10 @@ export interface components {
             /** Format: date */
             toDate: string;
             /**
-             * @description Interim anchor; may change when OQ-RPT-05/06 close.
+             * @description Which date the period filters on (user decisions 2026-12-08). operations = quotationCreatedAt (quotation creation date); business = quotationClosedAt (latest Sales `close` workflow event); departments = taskCompletedAt (task completion date); resubmit = cycleSubmittedAt (cycle submit date).
              * @enum {string}
              */
-            periodAnchor: "quotationCreatedAt";
+            periodAnchor: "quotationCreatedAt" | "quotationClosedAt" | "taskCompletedAt" | "cycleSubmittedAt";
         };
         OperationsReportResponse: components["schemas"]["ReportPeriodMeta"] & {
             total: number;
@@ -876,8 +890,18 @@ export interface components {
             sent: number;
             won: number;
             lost: number;
-            /** @description won / sent when sent > 0 (OQ-RPT-05 pending) */
+            /** @description won / sent when sent > 0 (quotation level; a quotation is won when ≥ 1 SKU is won) */
             winRate?: number | null;
+            /**
+             * @description skuWon + skuLost. SKUs (`quotation_line_execution.sales_won` not null) of the same closed quotations
+             *     with a result. Excludes SKUs rejected by EXECUTOR and quotations closed before migration `059`
+             *     (no per-SKU result).
+             */
+            skuSent: number;
+            skuWon: number;
+            skuLost: number;
+            /** @description skuWon / skuSent when skuSent > 0, else null (main win rate, user decision 2026-12-08) */
+            skuWinRate?: number | null;
         };
         DepartmentReportRow: {
             taskType: string;
@@ -897,6 +921,7 @@ export interface components {
             quotationsWithResubmit: number;
             resubmitRate?: number | null;
         };
+        /** @description periodAnchor = cycleSubmittedAt. submittedQuotations = quotations with at least one cycle submitted in the period; quotationsWithResubmit = those with a re_submit cycle submitted in the period; avgCyclesPerQuotation = cycles submitted in the period / submittedQuotations. monthlySeries uses the same cycles, grouped by submit month. */
         ResubmitReportResponse: components["schemas"]["ReportPeriodMeta"] & {
             avgResubmitRate?: number | null;
             avgCyclesPerQuotation?: number | null;
@@ -1017,7 +1042,6 @@ export interface components {
         LineItemSalesProductSpec: {
             /** @description LIN-01 legacy SKU code */
             itemCode?: string | null;
-            fgCode?: string | null;
             sapCode?: string | null;
             itemName: string;
             quantity: number;
@@ -1108,7 +1132,6 @@ export interface components {
             lineNumber: number;
             /** @description LIN-01 legacy SKU code */
             itemCode?: string | null;
-            fgCode?: string | null;
             sapCode?: string | null;
             itemName: string;
             fluteType: string;
@@ -1175,7 +1198,6 @@ export interface components {
         LineItemSalesInput: {
             lineNumber?: number;
             itemCode?: string;
-            fgCode?: string;
             sapCode?: string;
             itemName: string;
             fluteType: string;
@@ -1352,7 +1374,6 @@ export interface components {
             /** @default true */
             includesSalesDetail: boolean;
             itemName?: string | null;
-            fgCode?: string | null;
             fluteType?: string | null;
             layerCount?: number | null;
             quantity?: number | null;
@@ -1398,8 +1419,6 @@ export interface components {
             /** @description BM02 «Kiểu dáng thùng» (`quotation_line_items_sales.box_style`). */
             boxStyle?: string | null;
             lineNumber: number;
-            /** @description Carton code — DB column `quotation_line_items.code` (not quotation business id). */
-            fgCode?: string | null;
             itemName: string;
             fluteType: string;
             /** @description NULL on draft when SL is empty; > 0 once submitted. */
@@ -1414,6 +1433,10 @@ export interface components {
             outerWidthMm?: number | null;
             outerHeightMm?: number | null;
             layerCount?: number | null;
+            /** @description R&D printing plate cost, VNĐ (`quotation_line_items_rnd.printing_plate_cost`); null until R&D enters it. Shown on the consolidation SKU row. */
+            readonly printingPlateCost?: number | null;
+            /** @description R&D die cost, VNĐ (`quotation_line_items_rnd.die_cost`); null until R&D enters it. Shown on the consolidation SKU row. */
+            readonly dieCost?: number | null;
             closingData?: components["schemas"]["LineClosingData"];
         };
         /**
@@ -1621,8 +1644,11 @@ export interface components {
             quotationId?: string;
             /** Format: uuid */
             cycleId?: string;
-            /** @enum {string} */
-            taskType?: "qa_rnd_review" | "executor_consolidation" | "sales_closing";
+            /**
+             * @description `sales_draft` (`061`): draft task, no SLA (`slaDeadlineAt`, `slaDurationHours` null).
+             * @enum {string}
+             */
+            taskType?: "qa_rnd_review" | "executor_consolidation" | "sales_closing" | "sales_draft";
             /** @enum {string} */
             taskStatus?: "pending" | "in_progress" | "completed";
             /** Format: date-time */
@@ -1640,7 +1666,11 @@ export interface components {
         };
         TaskInboxItem: {
             quotation: components["schemas"]["Quotation"];
-            task: components["schemas"]["QuotationTask"];
+            /**
+             * @description Always set for SALES, QA, R&D, EXECUTOR. `null` for ACCOUNTING, DIRECTOR, ADMIN when the quotation's current
+             *     cycle has no task.
+             */
+            task: components["schemas"]["QuotationTask"] | null;
         };
         TaskInboxResponse: {
             tasks: components["schemas"]["TaskInboxItem"][];
@@ -2137,7 +2167,7 @@ export interface components {
     };
     parameters: {
         QuotationCode: string;
-        TaskType: "qa_rnd_review" | "executor_consolidation" | "sales_closing";
+        TaskType: "qa_rnd_review" | "executor_consolidation" | "sales_closing" | "sales_draft";
         Query: string;
         /** @description Partial match on `quotation_code` or customer `name` (living / `quotation_customer_snapshot`). */
         ListQuotationQuery: string;

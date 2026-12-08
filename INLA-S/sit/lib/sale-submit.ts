@@ -336,7 +336,7 @@ export async function openTasksOf(page: Page, code: string): Promise<OpenTask[]>
     const res = await apiCall(page, "GET", `/tasks?page=${p}&pageSize=100`);
     expect(res.status, `GET /tasks trang ${p}`).toBe(200);
     const json = res.json as TaskInboxResponse;
-    for (const row of json.tasks) if (row.quotation.code === code) out.push(row.task);
+    for (const row of json.tasks) if (row.quotation.code === code && row.task) out.push(row.task);
     if (p * 100 >= json.total) break;
   }
   return out;

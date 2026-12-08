@@ -165,7 +165,6 @@ function validateSalesLineRow(row) {
  */
 const LINE_TEXT_MAX = [
   ["item_name", "itemName", 500],
-  ["fg_code", "fgCode", 100],
   ["flute_type", "fluteType", 100],
   ["box_category", "boxCategory", 200],
   ["box_style", "boxStyle", 200],

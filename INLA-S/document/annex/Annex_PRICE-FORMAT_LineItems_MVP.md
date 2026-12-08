@@ -35,7 +35,6 @@
 | LIN-08 | Số lượng | quantity | int | Có | — |
 | LIN-09 | Remark (EXC) | line_remark | text | Không | Không |
 | LIN-09s | Ghi chú Sales | sales_line_note | text | Không | — |
-| LIN-01a | FGCODE | fg_code | text | Không | — |
 | LIN-01b | SAPCODE | sap_code | text | Không | — |
 | LIN-04i…06i | Lọt lòng D/R/C (mm) | inner_length_mm, inner_width_mm, inner_height_mm | numeric | Có * | — |
 | LIN-04o…06o | Phủ bì D/R/C (mm) | outer_length_mm, outer_width_mm, outer_height_mm | numeric | Có * | — |

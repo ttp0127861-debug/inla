@@ -128,7 +128,6 @@ export type Bm02LineItemDraft = {
   /** File sales của dòng (nháp): đã lưu, đang chờ upload, đã bỏ. Chưa gửi trong body. */
   attachments: LineAttachmentsState;
   itemCode: string;
-  fgCode: string;
   sapCode: string;
   itemName: string;
   innerLengthMm: string;
@@ -291,7 +290,6 @@ export function emptyBm02LineItemDraft(lineNumber: number): Bm02LineItemDraft {
     salesDetailLoaded: true,
     attachments: emptyLineAttachments(),
     itemCode: defaultSkuCode(lineNumber),
-    fgCode: "",
     sapCode: "",
     itemName: "",
     innerLengthMm: "",
@@ -383,7 +381,6 @@ export function flattenQuotationLineItem(item: QuotationLineItem): LineItemFlatV
     id: item.id,
     lineNumber: item.lineNumber,
     itemCode: product.itemCode,
-    fgCode: product.fgCode,
     sapCode: product.sapCode,
     itemName: product.itemName,
     fluteType: product.fluteType,
@@ -441,7 +438,6 @@ function bm02LineItemFromFlat(item: LineItemFlatView): Bm02LineItemDraft {
     salesDetailLoaded: false,
     attachments: { existing: null, staged: [], removedStorageKeys: [] },
     itemCode: item.itemCode ?? defaultSkuCode(item.lineNumber),
-    fgCode: item.fgCode ?? "",
     sapCode: item.sapCode ?? "",
     itemName: item.itemName ?? "",
     innerLengthMm: strField(item.innerLengthMm ?? item.lengthMm),
@@ -675,7 +671,6 @@ export function validateBm02LineItemDrafts(drafts: Bm02LineItemDraft[]): LineIte
 
 export function lineItemFieldLabel(field: string): string {
   const map: Record<string, string> = {
-    fgCode: "Mã thùng",
     itemName: "Tên SP",
     fluteType: "Sóng",
     layerCount: "Lớp",
@@ -749,7 +744,6 @@ export function lineItemsToDraftInput(rows: Bm02LineItemDraft[]): DraftLineItemI
     const volume = strictInt(row.productionVolume);
     const out: DraftLineItemInput = {
       lineNumber: row.lineNumber,
-      fgCode: nullIfBlankText(row.fgCode),
       itemName: nullIfBlankText(row.itemName),
       quantity: strictInt(row.quantity),
       quantityUnit: nullIfBlankText(row.quantityUnit),
@@ -825,7 +819,6 @@ export function lineItemsToInput(drafts: Bm02LineItemDraft[]): LineItemSalesInpu
     return {
       lineNumber: row.lineNumber,
       itemCode: row.itemCode.trim() || defaultSkuCode(row.lineNumber),
-      fgCode: row.fgCode.trim() || undefined,
       sapCode: row.sapCode.trim() || undefined,
       itemName: row.itemName.trim(),
       fluteType: row.fluteType.trim(),
@@ -955,7 +948,6 @@ function salesInputAsLineItem(row: LineItemSalesInput, index: number): LineItemF
   return {
     lineNumber: row.lineNumber ?? index + 1,
     itemCode: row.itemCode ?? null,
-    fgCode: row.fgCode ?? null,
     sapCode: row.sapCode ?? null,
     itemName: row.itemName,
     fluteType: row.fluteType,

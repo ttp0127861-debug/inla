@@ -186,7 +186,6 @@ test("validateSalesLineRow: fluteType must match layerCount", () => {
 test("validateSalesLineRow: text quá độ dài tối đa → 400", () => {
   const cases = [
     ["item_name", 500, /itemName/],
-    ["fg_code", 100, /fgCode/],
     ["box_category", 200, /boxCategory/],
     ["box_style", 200, /boxStyle/],
     ["paper_structure_1", 500, /paperStructure1/],

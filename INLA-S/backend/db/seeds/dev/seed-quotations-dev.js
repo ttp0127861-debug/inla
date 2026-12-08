@@ -360,7 +360,6 @@ function bm02ForLine(row, sales, lineNumber, scenarioOrdinal) {
     fluteType: paper.fluteType,
     salesData: {
       productSpec: {
-        fgCode: `FG-${row.scenarioId}-L${lineNumber}`,
         sapCode: `45${String(lineNumber).padStart(2, "0")}${row.scenarioId.replace(/\D/g, "").padStart(6, "0")}`.slice(0, 18),
         quantity: sales.quantityPieces,
         lengthMm: sales.lengthMm,
@@ -681,15 +680,15 @@ function lineItemInsert(txn, quotationCode, row, sales, lineNumber = 1, scenario
   const childInsert = txn.query(
     `WITH inserted AS (
        INSERT INTO quotation_line_items (
-         quotation_code, line_number, code, item_name, quantity,
+         quotation_code, line_number, item_name, quantity,
          quantity_unit, production_volume, production_volume_unit,
          inner_length_mm, inner_width_mm, inner_height_mm,
          outer_length_mm, outer_width_mm, outer_height_mm,
          layer_count, flute_type
        ) VALUES (
-         $1, $2, $3, $4, $5,
-         $6, $7, $8,
-         $9, $10, $11, $12, $13, $14, $15, $16
+         $1, $2, $3, $4,
+         $5, $6, $7,
+         $8, $9, $10, $11, $12, $13, $14, $15
        )
        RETURNING quotation_code, line_number
      ),
@@ -697,7 +696,7 @@ function lineItemInsert(txn, quotationCode, row, sales, lineNumber = 1, scenario
        INSERT INTO quotation_line_execution (
          quotation_code, line_number, unit_price, line_remark
        )
-       SELECT quotation_code, line_number, $17, $18
+       SELECT quotation_code, line_number, $16, $17
        FROM inserted
      ),
      qa AS (
@@ -721,7 +720,6 @@ function lineItemInsert(txn, quotationCode, row, sales, lineNumber = 1, scenario
     [
       quotationCode,
       lineNumber,
-      p.fgCode,
       nested.itemName,
       p.quantity,
       quantityUnit,
@@ -1631,11 +1629,11 @@ async function seedAll(rows) {
      FROM quotation_line_items li
      INNER JOIN quotations q ON q.quotation_code = li.quotation_code
      WHERE q.created_by = $1
-       AND (li.code IS NULL OR li.quantity IS NULL OR li.layer_count IS NULL)`,
+       AND (li.quantity IS NULL OR li.layer_count IS NULL)`,
     [CREATED_BY]
   );
   if (Number(summaryGap.rows[0].n) > 0) {
-    throw new Error(`Seed line summary (033/034) failed: ${summaryGap.rows[0].n} row(s) missing code/qty/layer.`);
+    throw new Error(`Seed line summary (033/034) failed: ${summaryGap.rows[0].n} row(s) missing qty/layer.`);
   }
 
   const headerGap = await query(

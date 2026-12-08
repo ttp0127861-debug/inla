@@ -53,10 +53,10 @@ test("no dropped 041 tables; every table exists in SCHEMA.md", () => {
   }
 });
 
-test("header insert/update: 14 columns, placeholders match values", () => {
-  assert.equal(LINE_HEADER_COLUMNS.length, 14);
+test("header insert/update: 13 columns (FGCODE dropped in 062), placeholders match values", () => {
+  assert.equal(LINE_HEADER_COLUMNS.length, 13);
   const params = lineHeaderInsertParams("QUO-1", { lineNumber: 1 });
-  assert.equal(params.length, 16);
+  assert.equal(params.length, 15);
   assert.equal(maxPlaceholder(lineHeaderInsertSql()), params.length);
   assert.equal(maxPlaceholder(lineHeaderUpdateSql()), params.length);
   assert.match(lineHeaderInsertSql(), /quotation_line_items_sales/);

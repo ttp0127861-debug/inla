@@ -164,7 +164,7 @@ paths:
       summary: Landing tab (Sales request) — header + line summary only
       description: |
         Two-table read (`quotations`, `quotation_line_items`). No cycle payloads, tasks, or nested BM02 regions.
-        Line `fgCode` maps DB column `quotation_line_items.code` (migration 034).
+        FGCODE (`fgCode`) was removed from the product (migration 062).
       responses:
         "200":
           content:
@@ -367,7 +367,7 @@ paths:
           `inkCoverageBand` bắt buộc khi số màu > 0 và trống khi = 0; TC chống thấm / quy cách cán màng khi bật.
         - Khoảng: kích thước trong/ngoài đã nhập > 0; `bundlesPerPallet` ≥ 1 khi nhập (bắt buộc khi xếp pallet có đai).
         - Cặp cờ: pallet có đai / không đai, màng co / không màng co không cùng bật.
-        - Độ dài: itemName 500, fgCode 100, fluteType 100, boxCategory/boxStyle 200, paperStructure 500/lớp,
+        - Độ dài: itemName 500, fluteType 100, boxCategory/boxStyle 200, paperStructure 500/lớp,
           laminationSpec/outerCoating/outerCoatingSpec/deliveryLocation 500, burst/compression 2000, salesLineNote 4000.
         Trigger DB `043` kiểm lại khi commit; vi phạm từ DB cũng trả 400 (không 500).
 
@@ -1433,9 +1433,6 @@ components:
           type: string
           nullable: true
           description: LIN-01 legacy SKU code
-        fgCode:
-          type: string
-          nullable: true
         sapCode:
           type: string
           nullable: true
@@ -1648,9 +1645,6 @@ components:
           type: string
           nullable: true
           description: LIN-01 legacy SKU code
-        fgCode:
-          type: string
-          nullable: true
         sapCode:
           type: string
           nullable: true
@@ -1801,8 +1795,6 @@ components:
           type: integer
           minimum: 1
         itemCode:
-          type: string
-        fgCode:
           type: string
         sapCode:
           type: string
@@ -2084,7 +2076,6 @@ components:
         lineNumber: { type: integer, minimum: 1 }
         includesSalesDetail: { type: boolean, default: true }
         itemName: { type: string, nullable: true }
-        fgCode: { type: string, nullable: true }
         fluteType: { type: string, nullable: true }
         layerCount: { type: integer, nullable: true }
         quantity: { type: integer, nullable: true }
@@ -2149,10 +2140,6 @@ components:
         lineNumber:
           type: integer
           minimum: 1
-        fgCode:
-          type: string
-          nullable: true
-          description: Carton code — DB column `quotation_line_items.code` (not quotation business id).
         itemName:
           type: string
         fluteType:

@@ -5,7 +5,6 @@ const { quotationCode } = require("../lib/quotationKey");
 const LINE_ITEMS_SUMMARY_SQL = `
   SELECT
     li.line_number,
-    li.code,
     li.item_name,
     li.quantity,
     li.quantity_unit,

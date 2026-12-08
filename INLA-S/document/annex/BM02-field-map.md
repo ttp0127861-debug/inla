@@ -29,7 +29,6 @@ API naming: **camelCase**. DB: **snake_case** trên `quotation_line_items` trừ
 | BM02 | Spec ID | Column / API | Kiểu | Submit |
 |------|---------|--------------|------|--------|
 | STT | LIN-00 | `line_number` | int | System |
-| FGCODE | LIN-01a | `fg_code` | text | Không |
 | SAPCODE | LIN-01b | `sap_code` | text | Không |
 | TÊN SẢN PHẨM | LIN-02 | `item_name` | text | Có |
 | Quy cách lọt lòng D×R×C | LIN-04i…06i | `inner_length_mm`, `inner_width_mm`, `inner_height_mm` | numeric | Có * |
@@ -100,5 +99,5 @@ Read (GET / submit validate): `quotation_line_items_flat_v` (tạm; roadmap expl
 |----|-----|
 | Flat `lineItems[]` trên GET | `QuotationLineItem` + `salesData.*` |
 | `length_mm`, `width_mm`, `height_mm` (inner implicit) | Alias read → `inner_*`; write accepts cả hai |
-| `item_code` auto SKU | Giữ; hiển thị FGCODE ưu tiên `fg_code` |
+| `item_code` auto SKU | Giữ. FGCODE (`fg_code` → `quotation_line_items.code`) đã bỏ khỏi UI, API và DB (`062`, user chốt 2026-12-08) |
 | SAL-10…22 single-row trên `quotation_sales_data` | Per-line; không có header chu kỳ (`sales_note`, `printing_description`, `delivery_location`, `desired_delivery_time`, `additional_requirements` xóa ở `049`). Số YCBG = `quotations.quotation_code` (`customer_request_no` riêng đã xóa ở `042`) |

@@ -271,12 +271,8 @@ export function mapQuotationLineItemSalesFromApi(raw: unknown): QuotationLineIte
 /** `GET /quotations/{code}` landing rows (`QuotationLineItemSummary`). */
 export function mapLineItemSummaryFromApi(raw: unknown): QuotationLineItemSummary {
   const r = asRecord(raw);
-  const fgFromColumn =
-    pickNullableString(r, "fgCode", "fg_code") ??
-    pickNullableString(r, "code");
   return {
     lineNumber: pickInt(r, ["lineNumber", "line_number"], 1),
-    fgCode: fgFromColumn,
     itemName: pickString(r, "itemName", "item_name") ?? "",
     fluteType: pickString(r, "fluteType", "flute_type") ?? "",
     // Nháp để trống SL → null; SL = 0 đã lưu trên nháp giữ 0 (không đổi qua lại giữa trống và 0).

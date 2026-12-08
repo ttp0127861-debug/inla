@@ -38,7 +38,6 @@ function placeholdersFromIndex(columns, startIndex, typed = {}) {
 
 /** `quotation_line_items` header columns (API field → column), insert param order. */
 const LINE_HEADER_COLUMNS = [
-  ["fgCode", "code"],
   ["itemName", "item_name"],
   ["quantity", "quantity"],
   ["quantityUnit", "quantity_unit"],
@@ -203,7 +202,6 @@ const LINE_ITEMS_FLAT_SELECT = `
     li.quotation_code,
     li.line_number,
     NULL::text AS item_code,
-    li.code AS fg_code,
     NULL::text AS sap_code,
     li.item_name,
     li.flute_type,
@@ -366,7 +364,6 @@ function mapLineItemFlatFromDb(row) {
     id: lineKey,
     lineNumber: row.line_number,
     itemCode: row.item_code ?? null,
-    fgCode: row.fg_code ?? null,
     sapCode: row.sap_code ?? null,
     itemName: row.item_name,
     fluteType: row.flute_type,
@@ -426,7 +423,6 @@ function mapLineItemAggregateFromDb(row) {
     id,
     lineNumber,
     itemCode,
-    fgCode,
     sapCode,
     itemName,
     quantity,
@@ -475,7 +471,6 @@ function mapLineItemAggregateFromDb(row) {
     salesData: {
       productSpec: {
         itemCode,
-        fgCode,
         sapCode,
         itemName,
         quantity,

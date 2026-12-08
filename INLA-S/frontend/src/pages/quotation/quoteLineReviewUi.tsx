@@ -3,7 +3,7 @@ import {
   formatProductionVolumeWithUnit,
   formatQuantityWithUnit,
 } from "../../lib/bm02QuantityUnits";
-import { lineSkuCode, formatLineDimensions, lineContextSubtitle, lineContextTitle } from "./lineContext";
+import { formatLineDimensions, lineContextSubtitle, lineContextTitle } from "./lineContext";
 
 export function LineContextHeading({
   line,
@@ -47,7 +47,6 @@ export function LineItemsSummaryTable({ lines }: { lines: LineItem[] }) {
         <thead className="sticky top-0 z-10 bg-[#faf7f4] text-xs font-semibold text-[var(--color-text-muted)] shadow-[0_1px_0_0_var(--color-border)]">
           <tr>
             <th className="border-b px-3 py-2">#</th>
-            <th className="border-b px-3 py-2">FGCODE</th>
             <th className="border-b px-3 py-2">Tên SP</th>
             <th className="border-b px-3 py-2">Sóng</th>
             <th className="border-b px-3 py-2">Lớp</th>
@@ -60,7 +59,6 @@ export function LineItemsSummaryTable({ lines }: { lines: LineItem[] }) {
           {lines.map((row) => (
             <tr key={row.lineNumber} className="border-b border-[var(--color-border)]">
               <td className="px-3 py-2 font-medium">{row.lineNumber}</td>
-              <td className="px-3 py-2 text-[var(--color-text-muted)]">{lineSkuCode(row) || "—"}</td>
               <td className="px-3 py-2">{row.itemName}</td>
               <td className="px-3 py-2">{row.fluteType}</td>
               <td className="px-3 py-2 tabular-nums">{row.layerCount ?? "—"}</td>

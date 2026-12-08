@@ -82,8 +82,7 @@ const PRODUCTION_READONLY_VALUE_CLASS =
 const BM02_MAIN_COL_WIDTHS_VIEW = [
   "3%",
   "3%",
-  "9%",
-  "18%",
+  "27%",
   "9%",
   "8%",
   "12%",
@@ -94,8 +93,7 @@ const BM02_MAIN_COL_WIDTHS_VIEW = [
 const BM02_MAIN_COL_WIDTHS_EDIT = [
   "3%",
   "3%",
-  "8%",
-  "15%",
+  "23%",
   "9%",
   "9%",
   "10%",
@@ -116,15 +114,14 @@ const idxColW =
 const collapseCol = collapseColW;
 const idxCol = idxColW;
 const actionsCol = "w-8 min-w-[2rem] max-w-[2.5rem] box-border p-0 text-center align-middle";
-const fgCell = "min-w-0 overflow-hidden";
 const nameCell = "min-w-0 overflow-hidden";
 const narrowCell = "min-w-0";
 const dimColMin = "min-w-[11rem]";
 const BM02_SUMMARY_TABLE_MIN_W = { edit: "80rem", view: "72rem" } as const;
 const PRODUCTION_COL_MIN_REM = 4.5;
 const PRODUCTION_COL_DEFAULT_REM: readonly number[] = [5.5, 7.5, 8.5, 6.5, 8.5, 10, 9, 10];
-const MAIN_COL_COUNT_EDIT = 10;
-const MAIN_COL_COUNT_VIEW = 10;
+const MAIN_COL_COUNT_EDIT = 9;
+const MAIN_COL_COUNT_VIEW = 9;
 
 function bm02MainColumnCount(showActions?: boolean): number {
   return showActions ? MAIN_COL_COUNT_EDIT : MAIN_COL_COUNT_VIEW;
@@ -180,9 +177,9 @@ const SUMMARY_STICKY_Z_BASE = 24;
 /** Matches `.bm02-hscroll-proxy` height in index.css — reserved on shell, not over table rows */
 const BM02_HSCROLL_PROXY_HEIGHT_PX = 16;
 
-type Bm02PinLefts = { num: number; fg: number; name: number };
+type Bm02PinLefts = { num: number; name: number };
 
-const BM02_PIN_LEFT_FALLBACK: Bm02PinLefts = { num: 0, fg: 36, name: 108 };
+const BM02_PIN_LEFT_FALLBACK: Bm02PinLefts = { num: 0, name: 36 };
 
 function summaryStickyStyle(
   stackTopPx: number,
@@ -253,10 +250,9 @@ function useBm02PinColumnLefts(theadRef: RefObject<HTMLTableSectionElement | nul
     if (!thead) return;
     const measure = () => {
       const cells = thead.querySelectorAll<HTMLElement>("tr:first-child > th");
-      if (cells.length < 4) return;
+      if (cells.length < 3) return;
       const numW = cells[1].offsetWidth;
-      const fgW = cells[2].offsetWidth;
-      setPinLefts({ num: 0, fg: numW, name: numW + fgW });
+      setPinLefts({ num: 0, name: numW });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -506,14 +502,8 @@ function TableMainHead({
           #
         </th>
         <Th
-          className={`min-w-0 whitespace-nowrap ${pinClass()}`}
-          style={headPinThStyle(pinLefts.fg, 1, pageStickyTopPx)}
-        >
-          Mã thùng
-        </Th>
-        <Th
           className={`min-w-0 whitespace-nowrap ${pinClass(true)}`}
-          style={headPinThStyle(pinLefts.name, 2, pageStickyTopPx)}
+          style={headPinThStyle(pinLefts.name, 1, pageStickyTopPx)}
         >
           {req("Tên sản phẩm")}
         </Th>
@@ -1208,8 +1198,7 @@ function Bm02SummaryCells({
   });
   const pinForKey = (key: string) => {
     if (key === "num") return { pinLeftPx: pinLefts.num, pinColIndex: 0, isLastPinCol: false };
-    if (key === "fg") return { pinLeftPx: pinLefts.fg, pinColIndex: 1, isLastPinCol: false };
-    if (key === "name") return { pinLeftPx: pinLefts.name, pinColIndex: 2, isLastPinCol: true };
+    if (key === "name") return { pinLeftPx: pinLefts.name, pinColIndex: 1, isLastPinCol: true };
     return {};
   };
   return (
@@ -1234,18 +1223,6 @@ function Bm02SummaryCells({
           key: "num",
           className: `font-medium align-middle ${idxCol}`,
           content: row.lineNumber,
-        },
-        {
-          key: "fg",
-          className: `p-0.5 align-middle ${fgCell}`,
-          content: cellInput(
-            index,
-            lineNumber,
-            "fgCode",
-            row.fgCode,
-            "truncate",
-            false,
-          ),
         },
         {
           key: "name",

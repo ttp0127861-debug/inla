@@ -4,7 +4,6 @@ import type { Bm02LineItemDraft } from "./bm02LineItems";
 export type Bm02FieldMeta = { label: string; iconKind: FieldIconKind };
 
 export const BM02_FIELD_META: Partial<Record<keyof Bm02LineItemDraft, Bm02FieldMeta>> = {
-  fgCode: { label: "Mã thùng", iconKind: "product" },
   sapCode: { label: "SAPCODE", iconKind: "product" },
   itemName: { label: "Tên SP", iconKind: "product" },
   innerLengthMm: { label: "Lọt lòng D (mm)", iconKind: "dimension" },

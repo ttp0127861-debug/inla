@@ -26,11 +26,6 @@ export function QaLineItemsTable({
 }: QaLineItemsTableProps) {
   const columns: QaRndSummaryColumn[] = [
     {
-      key: "fg",
-      header: "FGCODE",
-      cell: (line) => <span className="font-medium">{line.fgCode?.trim() || "—"}</span>,
-    },
-    {
       key: "name",
       header: "Tên SP",
       cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span>,

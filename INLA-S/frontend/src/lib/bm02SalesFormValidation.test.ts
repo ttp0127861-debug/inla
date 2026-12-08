@@ -157,7 +157,7 @@ describe("sales form BM02 validation — current behavior", () => {
     expect(fields({ palletStackStrapped: true, bundlesPerPallet: "" })).toEqual(["bundlesPerPallet"]);
     expect(fields({ palletStackStrapped: true, bundlesPerPallet: "0" })).toEqual(["bundlesPerPallet"]);
     expect(fields({ palletStackStrapped: true, bundlesPerPallet: "2" })).toEqual([]);
-    expect(fields({ fgCode: "", sapCode: "", salesLineNote: "" })).toEqual([]);
+    expect(fields({ sapCode: "", salesLineNote: "" })).toEqual([]);
   });
 
   it("nhiều field lỗi cùng lúc giữ thứ tự if, và field detail đầu bị giấu khi summary còn lỗi", () => {

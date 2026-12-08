@@ -9,7 +9,7 @@ const headers = () => screen.getAllByRole("columnheader").map((th) => th.textCon
 describe("QaLineItemsTable", () => {
   afterEach(cleanup);
 
-  it("cột: FGCODE, Tên SP, Loại thùng, Kiểu dáng thùng (mô tả sản phẩm Sales), Sóng; không còn Bục / Nén", () => {
+  it("cột: Tên SP, Loại thùng, Kiểu dáng thùng (mô tả sản phẩm Sales), Sóng; không còn Bục / Nén", () => {
     const line = {
       lineNumber: 1,
       itemName: "Thùng A",
@@ -21,7 +21,7 @@ describe("QaLineItemsTable", () => {
     render(
       <QaLineItemsTable lines={[line]} rows={[row]} expanded={new Set()} onToggleLine={() => undefined} renderExpand={() => null} />,
     );
-    expect(headers()).toEqual(["", "#", "FGCODE", "Tên SP", "Loại thùng", "Kiểu dáng thùng", "Sóng"]);
+    expect(headers()).toEqual(["", "#", "Tên SP", "Loại thùng", "Kiểu dáng thùng", "Sóng"]);
     expect(screen.getByText("Thùng")).toBeInTheDocument();
     expect(screen.getByText("Thùng A1")).toBeInTheDocument();
     expect(screen.queryByText("QA bục")).toBeNull();
@@ -33,6 +33,6 @@ describe("QaLineItemsTable", () => {
     render(
       <QaLineItemsTable lines={[line]} rows={[]} expanded={new Set()} onToggleLine={() => undefined} renderExpand={() => null} />,
     );
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("—")).toHaveLength(2);
   });
 });

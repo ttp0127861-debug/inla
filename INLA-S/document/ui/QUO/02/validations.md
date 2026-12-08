@@ -98,7 +98,7 @@ Dòng mới trống lỗi đúng các field: `itemName`, `quantity`, `production
 
 ### Field có trên dòng nhưng không vào danh sách lỗi
 
-`fgCode`, `sapCode`, `itemCode`, `quantityUnit`, lọt lòng (`innerLengthMm` / `innerWidthMm` / `innerHeightMm`), `burstWithoutDriverNote`, `salesLineNote`, `lineSalesNote`, `palletColumnStrap`, `palletStackUnstrapped`, `shrinkWrap`, `noShrinkWrap`. `firstInvalidBm02SummaryStep` có bước `innerDimensions` nhưng hàm kiểm luôn trả false, nên lọt lòng không bao giờ là bước lỗi.
+`sapCode`, `itemCode`, `quantityUnit`, lọt lòng (`innerLengthMm` / `innerWidthMm` / `innerHeightMm`), `burstWithoutDriverNote`, `salesLineNote`, `lineSalesNote`, `palletColumnStrap`, `palletStackUnstrapped`, `shrinkWrap`, `noShrinkWrap`. `firstInvalidBm02SummaryStep` có bước `innerDimensions` nhưng hàm kiểm luôn trả false, nên lọt lòng không bao giờ là bước lỗi.
 
 ### Hai lối đọc lỗi
 

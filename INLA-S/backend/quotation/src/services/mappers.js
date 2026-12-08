@@ -121,7 +121,6 @@ function mapLineItemSummaryRow(row) {
   if (!row) return null;
   return {
     lineNumber: row.line_number,
-    fgCode: row.code ?? null,
     itemName: row.item_name,
     fluteType: row.flute_type,
     quantity: intOrNull(row.quantity),

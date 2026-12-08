@@ -244,7 +244,6 @@ export type RndData = {
 
 export type LineItemSalesProductSpec = {
   itemCode?: string | null;
-  fgCode?: string | null;
   sapCode?: string | null;
   itemName: string;
   quantity: number;
@@ -337,7 +336,6 @@ export type LineItemFlatView = {
   dieCost?: number | null;
   lineNumber: number;
   itemCode?: string | null;
-  fgCode?: string | null;
   sapCode?: string | null;
   itemName: string;
   fluteType: string;
@@ -429,7 +427,6 @@ export type QuotationLineItemSales = {
 
 export type QuotationLineItemSummary = {
   lineNumber: number;
-  fgCode?: string | null;
   itemName: string;
   fluteType: string;
   /** NULL khi nháp chưa nhập SL. */
@@ -473,7 +470,6 @@ export type QuotationDetailLineItem = QuotationLineItem | LineItemFlatView | Quo
 export type LineItemSalesInput = {
   lineNumber?: number;
   itemCode?: string;
-  fgCode?: string;
   sapCode?: string;
   itemName: string;
   fluteType: string;
@@ -665,7 +661,6 @@ type Nullable<T> = { [K in keyof T]?: T[K] | null };
 export type DraftLineItemInput = { lineNumber: number; includesSalesDetail?: boolean } & Nullable<
   Pick<
     LineItemSalesInput,
-    | "fgCode"
     | "itemName"
     | "quantity"
     | "quantityUnit"
