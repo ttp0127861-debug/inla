@@ -609,3 +609,41 @@ describe("QUO-08 tô đỏ ô Price còn thiếu giá, vẫn Lưu được", () 
     expect(screen.getByTestId("executor-rejection-reason-2")).not.toHaveAttribute("aria-invalid");
   });
 });
+
+describe("QUO-08 mở dòng: shimmer khung tệp trong lúc tải, không giật", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    state.groups = ["EXECUTOR"];
+    state.detail = landingDetail();
+    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail]) fn.mockReset();
+  });
+
+  it("EXECUTOR: đang tải → shimmer khung upload + hàng tệp ngay khi mở; dữ liệu về → khung tệp thật, hết shimmer", async () => {
+    let resolve!: (row: ReturnType<typeof lineRow>) => void;
+    state.getLine.mockImplementation(() => new Promise((r) => (resolve = r)));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    const loading = screen.getByTestId("executor-attachments-loading-1");
+    expect(within(screen.getByTestId("executor-line-form-1")).getByTestId("executor-attachments-loading-1")).toBe(loading);
+    expect(loading).toHaveAttribute("aria-busy", "true");
+    expect(loading.querySelectorAll(".skeleton-shimmer").length).toBeGreaterThanOrEqual(3);
+    // Khung upload ẩn chỉ để giữ chỗ: không bấm / tab vào được, không có ô chọn tệp thật.
+    expect(within(loading).queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId("executor-attachments-1")).toBeNull();
+
+    resolve(lineRow(1, { attachments: [] }));
+    expect(await screen.findByTestId("executor-attachments-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("executor-attachments-loading-1")).toBeNull();
+  });
+
+  it("role chỉ xem: đang tải chỉ shimmer hàng tệp, không giữ chỗ khung upload", () => {
+    state.groups = ["SALES"];
+    state.getLine.mockImplementation(() => new Promise(() => {}));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    const loading = screen.getByTestId("executor-attachments-loading-1");
+    expect(loading.querySelector(".invisible")).toBeNull();
+    expect(loading.querySelectorAll(".skeleton-shimmer")).toHaveLength(2);
+  });
+});

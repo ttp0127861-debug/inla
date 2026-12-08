@@ -93,14 +93,19 @@ export function LoginPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!email.trim() || !password) {
+    if (pending) return;
+    // Đọc thẳng từ form: trình duyệt tự điền (autofill) có thể chưa bắn onChange vào state.
+    const form = new FormData(event.currentTarget);
+    const emailValue = String(form.get("email") ?? email);
+    const passwordValue = String(form.get("password") ?? password);
+    if (!emailValue.trim() || !passwordValue) {
       setError("Nhập email và mật khẩu.");
       return;
     }
     setPending(true);
     setError(null);
     try {
-      const step = await signInWithPassword(email, password);
+      const step = await signInWithPassword(emailValue, passwordValue);
       if (step.step === "new-password") {
         navigate("/reset", { state: { newPasswordRequired: true, from } });
         return;
@@ -121,6 +126,7 @@ export function LoginPage() {
           required
           requiredInside
           type="email"
+          name="email"
           icon={fieldIcons.email}
           autoComplete="username"
           placeholder="nhapemail@inla.vn"
@@ -132,6 +138,7 @@ export function LoginPage() {
           required
           requiredInside
           type={show ? "text" : "password"}
+          name="password"
           icon={fieldIcons.password}
           autoComplete="current-password"
           placeholder="Nhập mật khẩu"
@@ -149,7 +156,7 @@ export function LoginPage() {
           }
         />
         {error ? <p className="text-sm text-[var(--color-semantic-error)]">{error}</p> : null}
-        <Button type="submit" block disabled={pending || status === "loading"} loading={pending}>
+        <Button type="submit" block disabled={pending} loading={pending}>
           {pending ? "Đang đăng nhập" : "Đăng nhập"}
         </Button>
         <Link to="/forgot" className={textLinkClass}>

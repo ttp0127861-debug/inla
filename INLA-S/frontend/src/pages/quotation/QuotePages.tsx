@@ -1156,6 +1156,39 @@ function RndAttachmentBlockLoaded({ lineNumber }: { lineNumber: number }) {
  * Khung tệp một SKU theo phân vùng (R&D, EXECUTOR): tải lên / xóa xong thì đọc lại danh sách qua `load`.
  * `initialFiles` không có → đọc ngay khi mở. Test id: `{prefix}-attachments-{n}`, `{prefix}-file-{n}`, `{prefix}-file-delete-{n}`.
  */
+/**
+ * Khung tệp của một SKU khi dữ liệu dòng đang tải: shimmer đúng kích thước khung upload (đo bằng chính
+ * `AttachmentUploadWizard` ẩn đi) và một hàng tệp, để mở dòng không bị giật khi dữ liệu về.
+ */
+function LineAttachmentsBlockLoading({
+  lineNumber,
+  testIdPrefix,
+  canUpload,
+}: {
+  lineNumber: number;
+  testIdPrefix: string;
+  canUpload: boolean;
+}) {
+  return (
+    <div aria-busy aria-label="Đang tải tệp đính kèm" data-testid={`${testIdPrefix}-attachments-loading-${lineNumber}`}>
+      {canUpload ? (
+        <div className="relative">
+          <div className="invisible" aria-hidden>
+            <AttachmentUploadWizard currentCount={0} onFilesAccepted={() => {}} />
+          </div>
+          <SkeletonBar preset="barWide" className="absolute inset-0 h-full w-full max-w-none rounded-[var(--radius-md)]" />
+        </div>
+      ) : null}
+      <div className={`${canUpload ? "mt-3" : ""} flex items-center justify-between rounded border px-3 py-2`}>
+        <div className="flex-1 space-y-1.5">
+          <SkeletonBar className="h-4 w-48" />
+          <SkeletonBar className="h-3 w-64" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LineAttachmentsBlock({
   lineNumber,
   section,
@@ -2422,6 +2455,8 @@ function QuoteConsolidationPageBody() {
                     canUpload={canEdit}
                     load={() => getQuotationLineItemExecutor(code, n).then((row) => row.attachments ?? [])}
                   />
+                ) : load.state === "loading" ? (
+                  <LineAttachmentsBlockLoading lineNumber={n} testIdPrefix="executor" canUpload={canEdit} />
                 ) : null}
               </div>
             );
