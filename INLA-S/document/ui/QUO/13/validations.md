@@ -28,7 +28,7 @@
 | Lý do lost | Hiện khi lost. Bắt buộc (không chỉ khoảng trắng), nhiều dòng, tối đa 4000 ký tự. |
 
 - Đổi checkbox xóa giá trị của ô kia (won xóa lý do, lost xóa giá).
-- Không có Lưu tạm. Nút Submit chỉ bật khi không còn lỗi; dưới form liệt kê «Chưa submit được:» + «Dòng n — …».
+- Không có Lưu tạm. Nút Submit chỉ bật khi không còn lỗi; lỗi hiện ngay dưới từng dòng, không liệt kê lại «Chưa submit được» dưới form.
 - Submit mở hộp xác nhận; Xác nhận gọi `POST /quotations/{code}/close` với `lineItems`. Lỗi API hiện trong hộp và trên form, hộp không đóng.
 - Kết quả: `closed`; won nếu ≥ 1 SKU won, ngược lại lost.
 

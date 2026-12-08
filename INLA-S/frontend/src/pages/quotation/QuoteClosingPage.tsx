@@ -126,11 +126,7 @@ function QuoteClosingPageBody() {
 
       {status === "approved" && canClose ? (
         <>
-          {errors.length > 0 ? (
-            <p className="mt-4 whitespace-pre-line text-sm text-[var(--color-text-muted)]" data-testid="closing-hint">
-              {`Chưa submit được:\n${errors.join("\n")}`}
-            </p>
-          ) : null}
+          {/* Lỗi hiện ngay dưới từng dòng; không liệt kê lại «Chưa submit được» dưới form. */}
           <div className="mt-6 flex justify-end">
             <Button disabled={pending || errors.length > 0} onClick={() => setConfirming(true)} testId="closing-submit">
               Submit

@@ -98,7 +98,10 @@ describe("QUO-13 tab Kết quả", () => {
     expect(byId("closing-rejection-reason-2").textContent).toContain("Không đủ máy");
     expect(maybe("closing-won-2")).toBeNull();
     expect(submitButton().disabled).toBe(true);
-    expect(byId("closing-hint").textContent).toContain("Dòng 1 — Nhập giá bán thực tế");
+    expect(byId("closing-line-1").textContent).toContain("Nhập giá bán thực tế");
+    // Không còn danh sách «Chưa submit được» dưới form.
+    expect(maybe("closing-hint")).toBeNull();
+    expect(document.body.textContent).not.toContain("Chưa submit được");
   });
 
   it("bỏ tick → nhãn lost, ẩn ô giá, hiện ô lý do (bắt buộc); tick lại → won, ẩn lý do", () => {
@@ -107,7 +110,7 @@ describe("QUO-13 tab Kết quả", () => {
     expect(byId("closing-won-label-3").textContent).toBe("lost");
     expect(maybe("closing-actual-price-3")).toBeNull();
     expect(byId("closing-lost-reason-3").tagName).toBe("TEXTAREA");
-    expect(byId("closing-hint").textContent).toContain("Dòng 3 — Nhập lý do lost");
+    expect(byId("closing-line-3").textContent).toContain("Nhập lý do lost");
     fireEvent.click(byId("closing-won-3"));
     expect(byId("closing-won-label-3").textContent).toBe("won");
     expect(maybe("closing-lost-reason-3")).toBeNull();
@@ -117,7 +120,6 @@ describe("QUO-13 tab Kết quả", () => {
     renderPage();
     fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.199" } });
     fireEvent.change(byId("closing-actual-price-3"), { target: { value: "7000" } });
-    expect(byId("closing-hint").textContent).toContain("Dòng 1 — Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)");
     expect(byId("closing-line-1").textContent).toContain("Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)");
     expect(submitButton().disabled).toBe(true);
     fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.200" } });
