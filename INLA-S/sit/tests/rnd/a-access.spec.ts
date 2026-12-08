@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
 import { apiCall, apiCallDirect, apiNoAuth, ATTACHMENTS_BUCKET, urlStatus } from "../../lib/fixtures.ts";
 import { hasAccount, type Role } from "../../lib/accounts.ts";
@@ -235,23 +236,36 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     const code = at("executor_consolidation");
     const roles: Role[] = [...ALL_ROLES, ...(hasAccount("sales2") ? (["sales2"] as Role[]) : [])];
     const pdf = { contentType: "application/pdf", contentLength: 100 };
-    await eachRole(browser, roles, async (page, role) => {
-      for (const section of ["executor_intake", "executor_consolidation"]) {
-        const key = storageKey(code, 1, section, "a16.pdf");
-        // Chỉ xin URL, không gọi URL nhận được.
-        expect.soft((await presign(page, "get", key)).status, `${role} presign get ${section}`).toBe(404);
-        expect.soft((await presign(page, "put", key, pdf)).status, `${role} presign put ${section}`).toBe(403);
-        expect.soft((await presign(page, "delete", key)).status, `${role} presign delete ${section}`).toBe(403);
-        // sales2 không đọc được báo giá của sales: API quotation trả 404 trước khi xét section.
-        const api = role === "sales2" ? 404 : 403;
-        expect.soft((await confirmOnly(page, code, 1, "a16.pdf", { section })).status, `${role} confirm ${section}`).toBe(api);
-        expect.soft((await deleteFile(page, code, attachmentId(1, "a16.pdf", section))).status, `${role} xóa ${section}`).toBe(api);
-      }
-      // Section sales: chỉ SALES chủ khi còn nháp; báo giá đã gửi → 404 với mọi role, kể cả SALES chủ.
+    // Mọi role và mọi lệnh chạy song song (chỉ đọc / bị chặn, không phụ thuộc nhau) để case nằm trong 20 giây.
+    const checks = (page: Page, role: Role): [string, Promise<{ status: number }>, number][] => {
+      // sales2 không đọc được báo giá của sales: API quotation trả 404 trước khi xét section.
+      const api = role === "sales2" ? 404 : 403;
       const salesKey = storageKey(code, 1, "sales", "a16.pdf");
-      expect.soft((await presign(page, "put", salesKey, pdf)).status, `${role} presign put sales`).toBe(404);
-      expect.soft((await presign(page, "delete", salesKey)).status, `${role} presign delete sales`).toBe(404);
-    });
+      return [
+        ...["executor_intake", "executor_consolidation"].flatMap((section): [string, Promise<{ status: number }>, number][] => {
+          const key = storageKey(code, 1, section, "a16.pdf");
+          // Chỉ xin URL, không gọi URL nhận được.
+          return [
+            [`presign get ${section}`, presign(page, "get", key), 404],
+            [`presign put ${section}`, presign(page, "put", key, pdf), 403],
+            [`presign delete ${section}`, presign(page, "delete", key), 403],
+            [`confirm ${section}`, confirmOnly(page, code, 1, "a16.pdf", { section }), api],
+            [`xóa ${section}`, deleteFile(page, code, attachmentId(1, "a16.pdf", section)), api],
+          ];
+        }),
+        // Section sales: chỉ SALES chủ khi còn nháp; báo giá đã gửi → 404 với mọi role, kể cả SALES chủ.
+        ["presign put sales", presign(page, "put", salesKey, pdf), 404],
+        ["presign delete sales", presign(page, "delete", salesKey), 404],
+      ];
+    };
+    await Promise.all(
+      roles.map(async (role) => {
+        const page = await rolePage(browser, role);
+        const list = checks(page, role);
+        const statuses = await Promise.all(list.map(([, res]) => res.then((r) => r.status)));
+        list.forEach(([name, , expected], i) => expect.soft(statuses[i], `${role} ${name}`).toBe(expected));
+      }),
+    );
     const files = await asRole(browser, "rnd", async (page) => (await readRnd(page, code, 1)).attachments.map((f) => f.fileName));
     expect(files, "tệp R&D không đổi").toEqual(["rnd-1.pdf"]);
   });
