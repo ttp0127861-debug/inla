@@ -36,7 +36,12 @@ import {
   QuoteFilesTabLoading,
   QuoteQaTabLoading,
 } from "./quotationTabLoading";
-import { CONSOLIDATION_ACTIONS_HEADER, CONSOLIDATION_COLUMN_HEADERS } from "./consolidationColumns";
+import {
+  CONSOLIDATION_ACTIONS_HEADER,
+  CONSOLIDATION_ACTIONS_WIDTH,
+  CONSOLIDATION_COLUMN_HEADERS,
+  consolidationPriceHeader,
+} from "./consolidationColumns";
 import { FILTER_EMPTY_HINT, SkeletonBar } from "../../components/ui/Skeleton";
 import {
   clearQuotationLineSalesCache,
@@ -2285,7 +2290,8 @@ function QuoteConsolidationPageBody() {
     },
     {
       key: "price",
-      header: CONSOLIDATION_COLUMN_HEADERS.price,
+      // SKU từ chối: ô Price thành ô «Lý do từ chối» → tiêu đề đổi theo.
+      header: <span data-testid="executor-price-header">{consolidationPriceHeader(lines.map((l) => l.rejected))}</span>,
       cell: (line) => {
         const state = lines.find((l) => l.lineNumber === line.lineNumber);
         if (state?.rejected) {
@@ -2381,7 +2387,8 @@ function QuoteConsolidationPageBody() {
           onToggleLine={toggleLine}
           summaryColumns={summaryColumns}
           testIdPrefix="executor"
-          rowActionsHeader={CONSOLIDATION_ACTIONS_HEADER}
+          rowActionsHeader={<span className="sr-only">{CONSOLIDATION_ACTIONS_HEADER}</span>}
+          rowActionsWidth={CONSOLIDATION_ACTIONS_WIDTH}
           renderRowActions={(line) => {
             // QUO-08: Từ chối / Bỏ từ chối ngay trên hàng SKU; chỉ EXECUTOR khi được sửa.
             if (!canEdit) return null;

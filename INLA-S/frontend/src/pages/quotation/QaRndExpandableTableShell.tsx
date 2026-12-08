@@ -21,7 +21,9 @@ type QaRndExpandableTableShellProps = {
   renderExpand: (line: LineItem, lineIndex: number) => ReactNode;
   renderRowActions?: (line: LineItem, lineIndex: number) => ReactNode;
   /** Tiêu đề cột thao tác cuối hàng (mặc định «In» của tab Kỹ thuật). */
-  rowActionsHeader?: string;
+  rowActionsHeader?: ReactNode;
+  /** Độ rộng cột thao tác (giá trị CSS, ví dụ `"2.75rem"`); bỏ trống thì giữ như cũ. */
+  rowActionsWidth?: string;
   /** e.g. `data-print-root="qa"` */
   printRoot?: string;
   /** Tiền tố `data-testid` của hàng dòng: `{prefix}-line-{lineNumber}` (SIT). */
@@ -59,6 +61,7 @@ export function QaRndExpandableTableShell({
   renderExpand,
   renderRowActions,
   rowActionsHeader = "In",
+  rowActionsWidth,
   printRoot,
   testIdPrefix,
   stickySummary = false,
@@ -91,7 +94,7 @@ export function QaRndExpandableTableShell({
           {summaryColumns.map((col) => (
             <col key={col.key} />
           ))}
-          {renderRowActions ? <col style={{ width: ACTIONS_COL }} /> : null}
+          {renderRowActions ? <col style={{ width: rowActionsWidth ?? ACTIONS_COL }} /> : null}
         </colgroup>
         <thead ref={theadRef}>
           <tr className="bg-[#faf7f4] text-left text-xs text-[var(--color-text-muted)]">

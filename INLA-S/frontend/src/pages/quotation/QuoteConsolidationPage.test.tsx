@@ -697,3 +697,46 @@ describe("QUO-08 mở dòng: shimmer khung tệp trong lúc tải, không giật
     expect(loading.querySelectorAll(".skeleton-shimmer")).toHaveLength(2);
   });
 });
+
+describe("QUO-08 tiêu đề cột Price theo từ chối; cột icon không tiêu đề, vừa một icon", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    state.groups = ["EXECUTOR"];
+    for (const fn of [state.save, state.getLine, state.complete, state.getDetail, state.applyDetail]) fn.mockReset();
+  });
+
+  const priceHeader = () => screen.getByTestId("executor-price-header");
+
+  it("không SKU nào từ chối → «Price (VNĐ) *»; từ chối một phần → «Price (VNĐ) / Lý do từ chối *»; tất cả → «Lý do từ chối *»; bỏ từ chối thì đổi lại", () => {
+    state.detail = detail();
+    renderPage();
+    expect(priceHeader()).toHaveTextContent(/^Price \(VNĐ\) \*$/);
+    fireEvent.click(screen.getByTestId("executor-reject-1"));
+    expect(priceHeader()).toHaveTextContent("Price (VNĐ) / Lý do từ chối *");
+    fireEvent.click(screen.getByTestId("executor-reject-2"));
+    expect(priceHeader()).toHaveTextContent(/^Lý do từ chối \*$/);
+    fireEvent.click(screen.getByTestId("executor-unreject-1"));
+    expect(priceHeader()).toHaveTextContent("Price (VNĐ) / Lý do từ chối *");
+    fireEvent.click(screen.getByTestId("executor-unreject-2"));
+    expect(priceHeader()).toHaveTextContent(/^Price \(VNĐ\) \*$/);
+  });
+
+  it("mở trang với mọi SKU đã từ chối (landing) → tiêu đề «Lý do từ chối *»", () => {
+    state.detail = detail([
+      { lineNumber: 1, rejected: true, rejectionReason: "a" },
+      { lineNumber: 2, rejected: true, rejectionReason: "b" },
+    ]);
+    renderPage();
+    expect(priceHeader()).toHaveTextContent(/^Lý do từ chối \*$/);
+  });
+
+  it("cột icon −/+: tiêu đề chỉ cho trình đọc màn hình (ẩn), rộng 2.75rem", () => {
+    state.detail = detail();
+    renderPage();
+    const th = screen.getByRole("columnheader", { name: "Từ chối" });
+    expect(th.querySelector(".sr-only")).toHaveTextContent("Từ chối");
+    const cols = screen.getByRole("table").querySelectorAll("colgroup col");
+    expect((cols[cols.length - 1] as HTMLElement).style.width).toBe("2.75rem");
+  });
+});

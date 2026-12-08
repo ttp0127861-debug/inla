@@ -3,7 +3,7 @@ import { Card } from "../../components/ui/DataTable";
 import { SkeletonBar } from "../../components/ui/Skeleton";
 import { ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { QaRndExpandableTableShell } from "./QaRndExpandableTableShell";
-import { CONSOLIDATION_ACTIONS_HEADER, CONSOLIDATION_COLUMN_HEADERS } from "./consolidationColumns";
+import { CONSOLIDATION_ACTIONS_HEADER, CONSOLIDATION_ACTIONS_WIDTH, CONSOLIDATION_COLUMN_HEADERS } from "./consolidationColumns";
 
 function QuotationRoleActionBarLoading() {
   return (
@@ -24,7 +24,8 @@ function PriceFormatTableLoading() {
       summaryColumns={Object.entries(CONSOLIDATION_COLUMN_HEADERS).map(([key, header]) => ({ key, header, cell: () => null }))}
       renderExpand={() => null}
       renderRowActions={() => null}
-      rowActionsHeader={CONSOLIDATION_ACTIONS_HEADER}
+      rowActionsHeader={<span className="sr-only">{CONSOLIDATION_ACTIONS_HEADER}</span>}
+      rowActionsWidth={CONSOLIDATION_ACTIONS_WIDTH}
       testIdPrefix="executor"
       loadingRows={3}
     />
