@@ -1,0 +1,78 @@
+---
+name: inla-reports
+description: Nghiệp vụ, hợp đồng API và bản đồ code của màn Báo cáo INLA-S (RPT-01..04, `/reports/*`, `GET /reports/*` ở backend quotation). Nạp khi làm bất kỳ việc gì với báo cáo: sửa giao diện, số liệu, bộ lọc, API, đặc tả. Luôn nạp kèm skill `inla-ux-design`.
+---
+
+# Báo cáo INLA-S (RPT-01..04)
+
+Nạp skill này cùng `inla-ux-design` mỗi khi việc chạm báo cáo. Theo `CLAUDE.md`, trước khi sửa vẫn phải đọc rule của từng vùng (`INLA-S/frontend/.cursor/rules/*.mdc`, `INLA-S/backend/quotation/.cursor/rules/*.mdc`, `backend/db/SCHEMA.md` khi viết SQL).
+
+Mục **Hiện trạng** dưới đây là ảnh chụp ngày 2026-12-08. Đọc lại code trước khi dựa vào nó; code thay đổi thì code đúng, rồi sửa skill này.
+
+## Nguồn sự thật
+
+| Cần biết | Đọc |
+|---|---|
+| Hợp đồng API (field, kiểu, nullable) | `INLA-S/backend/quotation/openapi.yaml`: path `/reports/*`, schema `*ReportResponse`, `ReportPeriodMeta`, `DepartmentReportRow`, `ResubmitMonthlyPoint` |
+| Cách tính số liệu | `INLA-S/backend/quotation/src/services/reports.js` (SQL), `src/handlers/reports.js`, `parseReportFilters` trong `src/services/validation.js` |
+| Màn hình | `INLA-S/document/Screen_Inventory_Quotation_Management_MVP.md` mục «9. Reporting Screens»; `document/ui/RPT/{NN}/` khi đã có |
+| Quyền xem | `INLA-S/document/Role_Permission_Matrix_Quotation_Management_MVP.md`, `frontend/src/auth/routeAccess.ts` (`reportPatterns`) |
+| Câu hỏi chưa chốt | `INLA-S/document/Open_Questions_Assumptions_Quotation_Management_MVP.md` OQ-RPT-01..06 |
+| Workflow hiện hành | `INLA-S/document/spec-deltas/` (mới nhất thắng đặc tả gốc), nhất là `2026-12-08-sales-closing.md` (QUO-13), `2026-12-08-remove-director-accounting.md` |
+
+## Bốn báo cáo
+
+| Màn | Route frontend | API | Nội dung |
+|---|---|---|---|
+| RPT-01 Báo cáo vận hành | `/reports` | `GET /reports/operations` | `total`, `byWorkflowStatus[]` theo thứ tự draft → qa_rnd_review → executor_consolidation → approved → rejected → closed → cancelled |
+| RPT-02 Kết quả kinh doanh | `/reports/business` | `GET /reports/business` | `sent = won + lost` (báo giá `closed` có kết quả), `won`, `lost`, `winRate = won / sent` (null khi sent = 0) |
+| RPT-03 Hiệu suất phòng ban | `/reports/departments` | `GET /reports/departments` | Mỗi loại task đã hoàn thành: `completedTasks`, `avgDurationHours` (started → completed), `avgSlaHours`, `overSlaCount` (hoàn thành sau deadline) |
+| RPT-04 Tỷ lệ Re-submit | `/reports/resubmit` | `GET /reports/resubmit` | `submittedQuotations`, `quotationsWithResubmit`, `avgResubmitRate`, `avgCyclesPerQuotation`, `monthlySeries[]` theo tháng `submitted_at` |
+
+Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
+
+## Luật chung của API
+
+- Query: `fromDate`, `toDate` dạng `YYYY-MM-DD`, mặc định 30 ngày gần nhất (UTC, OQ-RPT-02); `fromDate > toDate` → 400. `department` = một `task_type` hoặc `all`.
+- Kỳ báo cáo lọc theo `quotations.created_at` (`PERIOD_ANCHOR = quotationCreatedAt`, OQ-RPT-05/06 chưa chốt). RPT-03 lọc thêm task theo `completed_at`; chuỗi tháng RPT-04 lọc theo `workflow_cycles.submitted_at`.
+- Phạm vi dữ liệu (`buildQuotationScope`): SALES chỉ thấy báo giá mình là `sales_owner_username` (OQ-RPT-03); các role đọc khác (QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, ADMIN) thấy mọi báo giá trừ nháp. RPT-03 trả 403 cho SALES.
+- Nhãn phòng ban: `qa_rnd_review` «QA / R&D», `executor_consolidation` «Tổng hợp», `sales_closing` «Sales chốt kết quả».
+- Tỷ lệ trả về dạng phân số 0..1, frontend tự đổi sang %.
+
+## Bản đồ code frontend (`INLA-S/frontend/src/`)
+
+| File | Vai trò |
+|---|---|
+| `api/reports.ts` | Kiểu response, `buildReportQuery`, `fetch*Report`, `reportsErrorMessage` |
+| `pages/reports/ReportPages.tsx` | 4 trang `ReportOpsPage`, `ReportBusinessPage`, `ReportDeptPage`, `ReportResubmitPage` |
+| `pages/reports/ReportShared.tsx` | `ReportNav`, `KpiCard`, `ReportSection`, trạng thái tải / rỗng / lỗi, biểu đồ SVG tự vẽ (`DonutChart`, `VerticalBarChart`, `RevenueBarChart`, `LineTrendChart`, `SlaDepartmentBars`), `OperationsDetailTable` |
+| `pages/reports/ReportFilters.tsx` | Bộ lọc theo `variant` (`ops`, `business`, `departments`, `resubmit`) và role |
+| `pages/reports/reportConstants.ts` | `ReportFilterState`, khoảng ngày mặc định, `REPORT_NAV`, danh sách phòng ban |
+| `pages/reports/reportMappers.ts` | Response → view model, định dạng số, kiểm «rỗng» |
+| `pages/reports/useReportQuery.ts` | Hook tải dữ liệu |
+| `App.tsx`, `auth/routeAccess.ts`, `components/ui/Sidebar.tsx` | Route, quyền route, mục menu «Báo cáo» |
+
+## Hiện trạng cần kiểm khi bắt đầu (2026-12-08)
+
+1. **Bộ lọc không có tác dụng:** `ReportFilterState` có `workflowStatus`, `cycleType`, `outcome`, `salesStaff`, `customerGroup`, `slaStatus`, `stage`, `triggerSource`, `assignee`, `currentStatus`, nhưng API chỉ nhận `fromDate`, `toDate`, `department`. Ô lọc hiện ra mà không đổi số liệu là lỗi UX: hoặc thêm vào API (openapi + handler + frontend cùng việc), hoặc ẩn đi. Hỏi user chọn.
+2. **Lệch hợp đồng:** frontend khai `recentLostOutcomes?` trong `BusinessReportResponse`, nhưng `openapi.yaml` không có field này.
+3. **Bảng chi tiết RPT-01 tải phía client:** `loadOperationsDetailRows` gọi `GET /quotations?pageSize=100`, lọc theo ngày ở client, rồi gọi `GET /quotations/{code}` cho tối đa 50 báo giá. Chậm, thiếu dữ liệu khi có hơn 100 báo giá, và lệch phạm vi với số liệu tổng. Sửa đúng là thêm dữ liệu chi tiết vào API báo cáo.
+4. `ReportTableFooter` có `totalPages = 4` mặc định: kiểm xem có phải phân trang giả không.
+5. Biểu đồ dùng màu hex cứng (ví dụ `#1d4ed8`), chưa có token màu biểu đồ (xem `inla-ux-design`).
+6. Không có thư viện biểu đồ; mọi biểu đồ là SVG tự vẽ.
+7. Chưa có thư mục `INLA-S/document/ui/RPT/`.
+
+## Quyết định thuộc về user (hỏi, không tự chọn)
+
+- OQ-RPT-01 xuất Excel/PDF; OQ-RPT-05 mẫu số tỷ lệ thắng; OQ-RPT-06 giá trị Won lấy từ chu kỳ nào; đổi mốc kỳ báo cáo (`created_at` hay `submitted_at`); thêm hay bỏ chỉ số.
+- Thêm thư viện biểu đồ (ảnh hưởng bundle) hay giữ SVG tự vẽ.
+- **API báo cáo mới:** hỏi đặt ở module nào (đang ở `backend/quotation`; có thể tách module riêng như `configuration`), kèm phương án. Không tự xếp.
+
+## Quy trình
+
+1. Nạp `inla-ux-design`, đọc các nguồn ở trên và đặc tả màn nếu đã có.
+2. Đổi giao diện đáng kể → làm mockup trong artifact Design, user duyệt rồi mới code (chi tiết ở `inla-ux-design`).
+3. Đổi field hoặc chỉ số → sửa `openapi.yaml`, `services/reports.js` + handler, test backend, `api/reports.ts` và trang trong **cùng một việc**.
+4. Viết hoặc cập nhật `INLA-S/document/ui/RPT/{NN}/README.md` (theo skill `frontend-screen-ui-spec`): bố cục, chỉ số và công thức, bộ lọc, trạng thái tải / rỗng / lỗi, quyền theo role.
+5. Báo cáo **không cần SIT** (user chốt 2026-12-08). Kiểm theo `CLAUDE.md`: frontend `npm test`, `npm run lint`, `npm run build`; backend `quotation` `npm test` khi có sửa. Thêm test vitest cho mapper và định dạng số; thêm test backend cho SQL hoặc phạm vi theo role khi đổi.
+6. Kiểm bằng mắt theo `inla-ux-design` trước khi báo xong.

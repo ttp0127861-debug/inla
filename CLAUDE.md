@@ -29,6 +29,7 @@ Claude Code không tự nạp rule Cursor. **Trước khi sửa, đọc rule c�
 | `INLA-S/backend/<module>/` | `INLA-S/backend/<module>/.cursor/rules/*.mdc`; viết SQL → thêm `backend/db/SCHEMA.md` |
 | `INLA-S/terraform/` | `INLA-S/terraform/.cursor/rules/terraform.mdc` |
 
+- **Báo cáo** (`frontend/src/pages/reports/`, `api/reports.ts`, `GET /reports/*` ở backend quotation, `document/ui/RPT/`): nạp skill `inla-reports` và `inla-ux-design` (`.claude/skills/`) trước khi làm. Việc look and feel, thiết kế lại màn hoặc dashboard khác: nạp `inla-ux-design`.
 - **Áp dụng:** stack, pattern, quy ước, điều cấm kỹ thuật, quyền sở hữu hợp đồng, cổng plan, regression gate.
 - **Không áp dụng:** vai trò và ranh giới workspace của agent Cursor (câu từ chối, «chỉ sửa trong module X», orchestrator cấm sửa code). Claude Code làm được việc xuyên frontend/backend/db trong phạm vi user giao.
 - `INLA-S/document/` (gồm `document/ui`): tự cập nhật khi việc đang làm đổi nghiệp vụ, field, luật hoặc hành vi màn hình, để tài liệu khớp code; nêu file tài liệu đã sửa khi báo xong. Không viết lại hay đổi nghiệp vụ trong tài liệu ngoài phạm vi việc được giao. `contracts/`: user làm tay.
