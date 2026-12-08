@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import type { BusinessReportResponse } from "../../api/reports";
+import { isBusinessEmpty, mapBusinessReport } from "./reportMappers";
+
+const base: BusinessReportResponse = {
+  fromDate: "2026-11-01",
+  toDate: "2026-11-30",
+  periodAnchor: "quotationCreatedAt",
+  sent: 3,
+  won: 2,
+  lost: 1,
+  winRate: 2 / 3,
+  skuSent: 8,
+  skuWon: 3,
+  skuLost: 5,
+  skuWinRate: 3 / 8,
+};
+
+describe("mapBusinessReport (RPT-02)", () => {
+  it("tỷ lệ thắng / thua tính theo SKU, hàng báo giá chỉ hiện số lượng", () => {
+    const view = mapBusinessReport(base);
+    expect(view.skuKpis.map((kpi) => [kpi.label, kpi.value, kpi.hint])).toEqual([
+      ["SKU đã chốt", "8", "SKU có kết quả won / lost"],
+      ["SKU thành công (Won)", "3", "Tỷ lệ thắng 37,5%"],
+      ["SKU thất bại (Lost)", "5", "Tỷ lệ thua 62,5%"],
+    ]);
+    expect(view.quotationKpis.map((kpi) => [kpi.label, kpi.value])).toEqual([
+      ["Báo giá đã chốt", "3"],
+      ["Báo giá thành công", "2"],
+      ["Báo giá thất bại", "1"],
+    ]);
+    expect(view.quotationKpis.some((kpi) => kpi.hint.includes("%"))).toBe(false);
+    expect(view.outcomeSplit.map((segment) => [segment.label, segment.value])).toEqual([
+      ["Thành công", 3],
+      ["Thất bại", 5],
+    ]);
+  });
+
+  it("có báo giá chốt nhưng chưa có SKU chốt (báo giá cũ) → tỷ lệ «—», không có donut, không coi là rỗng", () => {
+    const view = mapBusinessReport({ ...base, skuSent: 0, skuWon: 0, skuLost: 0, skuWinRate: null });
+    expect(view.skuKpis[0]!.hint).toBe("Chưa có SKU chốt kết quả trong kỳ");
+    expect(view.skuKpis[1]!.hint).toBe("Tỷ lệ thắng —");
+    expect(view.skuKpis[2]!.hint).toBe("Tỷ lệ thua —");
+    expect(view.outcomeSplit).toEqual([]);
+    expect(isBusinessEmpty(view)).toBe(false);
+  });
+
+  it("số lớn định dạng vi-VN", () => {
+    const view = mapBusinessReport({ ...base, skuSent: 1500, skuWon: 1200, skuLost: 300, skuWinRate: 0.8 });
+    expect(view.skuKpis[0]!.value).toBe("1.500");
+    expect(view.skuKpis[1]!.hint).toBe("Tỷ lệ thắng 80,0%");
+  });
+});

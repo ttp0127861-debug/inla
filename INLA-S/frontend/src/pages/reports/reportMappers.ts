@@ -26,10 +26,17 @@ export type OpsReportView = {
   detailRows: OpsDetailRow[];
 };
 
+export type ReportKpi = { label: string; value: string; hint: string; tone?: "ok" | "danger" | "neutral" };
+
 export type BusinessReportView = {
-  kpis: { label: string; value: string; hint: string; tone?: "ok" | "danger" | "neutral" }[];
+  /** Hàng chính: tỷ lệ thắng tính theo SKU. */
+  skuKpis: ReportKpi[];
+  /** Hàng phụ: số báo giá đã chốt (báo giá won khi có ít nhất 1 SKU won). */
+  quotationKpis: ReportKpi[];
+  /** Tỷ trọng SKU thành công / thất bại. */
   outcomeSplit: { label: string; value: number; color: string }[];
   sent: number;
+  skuSent: number;
   recentLostOutcomes: { code: string; dateLabel: string; reason: string }[];
 };
 
@@ -42,6 +49,12 @@ export type ResubmitReportView = {
   avgRounds: string;
   trend: { label: string; rate: number }[];
 };
+
+const countFormatter = new Intl.NumberFormat("vi-VN");
+
+function formatCount(value: number): string {
+  return countFormatter.format(value);
+}
 
 function formatPercentFraction(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return "—";
@@ -129,7 +142,8 @@ function formatReportDate(iso: string): string {
 }
 
 export function mapBusinessReport(response: BusinessReportResponse): BusinessReportView {
-  const { sent, won, lost, winRate, recentLostOutcomes } = response;
+  const { sent, won, lost, skuSent, skuWon, skuLost, skuWinRate, recentLostOutcomes } = response;
+  const skuLostRate = skuSent > 0 ? skuLost / skuSent : null;
   const lostRows =
     recentLostOutcomes?.map((row) => ({
       code: row.quotationCode,
@@ -138,25 +152,36 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
     })) ?? [];
   return {
     sent,
+    skuSent,
     recentLostOutcomes: lostRows.slice(0, 5),
-    kpis: [
-      { label: "Đã kết thúc", value: String(sent), hint: "báo giá có kết quả", tone: "neutral" },
+    skuKpis: [
       {
-        label: "Thành công (Won)",
-        value: String(won),
-        hint: sent > 0 ? `báo giá · ${formatPercentFraction(winRate ?? won / sent)}` : "báo giá",
+        label: "SKU đã chốt",
+        value: formatCount(skuSent),
+        hint: skuSent > 0 ? "SKU có kết quả won / lost" : "Chưa có SKU chốt kết quả trong kỳ",
+        tone: "neutral",
+      },
+      {
+        label: "SKU thành công (Won)",
+        value: formatCount(skuWon),
+        hint: skuSent > 0 ? `Tỷ lệ thắng ${formatPercentFraction(skuWinRate ?? skuWon / skuSent)}` : "Tỷ lệ thắng —",
         tone: "ok",
       },
       {
-        label: "Thất bại (Lost)",
-        value: String(lost),
-        hint: sent > 0 ? `báo giá · ${formatPercentFraction(lost / sent)}` : "báo giá",
+        label: "SKU thất bại (Lost)",
+        value: formatCount(skuLost),
+        hint: skuSent > 0 ? `Tỷ lệ thua ${formatPercentFraction(skuLostRate)}` : "Tỷ lệ thua —",
         tone: "danger",
       },
     ],
+    quotationKpis: [
+      { label: "Báo giá đã chốt", value: formatCount(sent), hint: "báo giá có kết quả", tone: "neutral" },
+      { label: "Báo giá thành công", value: formatCount(won), hint: "có ít nhất 1 SKU thành công", tone: "neutral" },
+      { label: "Báo giá thất bại", value: formatCount(lost), hint: "mọi SKU đều thất bại", tone: "neutral" },
+    ],
     outcomeSplit: [
-      { label: "Thành công", value: won, color: "#047857" },
-      { label: "Thất bại", value: lost, color: "#b91c1c" },
+      { label: "Thành công", value: skuWon, color: "#047857" },
+      { label: "Thất bại", value: skuLost, color: "#b91c1c" },
     ].filter((segment) => segment.value > 0),
   };
 }

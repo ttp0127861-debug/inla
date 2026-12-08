@@ -116,12 +116,38 @@ async function getBusinessReport(event, filters) {
    */
   const winRate = sent > 0 ? won / sent : null;
 
+  /**
+   * Tỷ lệ thắng theo SKU (user chốt 2026-12-08): mỗi SKU Sales đã chốt (`quotation_line_execution.sales_won`
+   * khác NULL) của báo giá closed + won/lost trong phạm vi. Không đếm SKU bị EXECUTOR từ chối (không có kết quả)
+   * và báo giá chốt trước `059` (không có kết quả theo SKU).
+   */
+  const skuResult = await query(
+    `SELECT count(*) FILTER (WHERE e.sales_won)::int AS sku_won,
+            count(*) FILTER (WHERE NOT e.sales_won)::int AS sku_lost
+     FROM quotations q
+     JOIN quotation_line_execution e ON e.quotation_code = q.quotation_code
+     WHERE ${whereSql}
+       AND q.workflow_status = 'closed'::workflow_status_enum
+       AND q.business_outcome IN ('won'::business_outcome_enum, 'lost'::business_outcome_enum)
+       AND e.executor_rejected = false
+       AND e.sales_won IS NOT NULL`,
+    params
+  );
+  const skuWon = skuResult.rows[0]?.sku_won || 0;
+  const skuLost = skuResult.rows[0]?.sku_lost || 0;
+  const skuSent = skuWon + skuLost;
+  const skuWinRate = skuSent > 0 ? skuWon / skuSent : null;
+
   return {
     ...meta(filters),
     sent,
     won,
     lost,
     winRate,
+    skuSent,
+    skuWon,
+    skuLost,
+    skuWinRate,
   };
 }
 

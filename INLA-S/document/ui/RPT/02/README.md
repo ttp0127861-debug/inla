@@ -1,0 +1,55 @@
+# RPT-02 — Báo cáo kết quả kinh doanh
+
+| Screen ID | Route | Code |
+|-----------|-------|------|
+| RPT-02 | `/reports/business` | `frontend/src/pages/reports/ReportPages.tsx` → `ReportBusinessPage` |
+
+API: `GET /reports/business` (`backend/quotation/openapi.yaml`, schema `BusinessReportResponse`). Mọi role vào được; dữ liệu theo phạm vi: SALES chỉ thấy báo giá mình phụ trách, các role khác thấy mọi báo giá trừ nháp. Kỳ báo cáo lọc theo ngày tạo báo giá, mặc định 30 ngày gần nhất.
+
+## Chỉ số
+
+Chỉ đếm báo giá `closed` có kết quả `won` / `lost` (Sales đã chốt, QUO-13).
+
+**Theo SKU (hàng chính, OQ-RPT-05 chốt 2026-12-08):**
+
+| Thẻ | Giá trị | Dòng phụ |
+|---|---|---|
+| SKU đã chốt | `skuSent` = `skuWon` + `skuLost` | «SKU có kết quả won / lost»; 0 SKU → «Chưa có SKU chốt kết quả trong kỳ» |
+| SKU thành công (Won) | `skuWon` | «Tỷ lệ thắng {skuWinRate}» |
+| SKU thất bại (Lost) | `skuLost` | «Tỷ lệ thua {skuLost / skuSent}» |
+
+- Mỗi SKU là kết quả Sales chốt trên dòng sản phẩm (`quotation_line_execution.sales_won`).
+- Không đếm SKU bị từ chối ở bước Tổng hợp báo giá (không có kết quả).
+- Không đếm báo giá chốt trước khi có kết quả theo SKU (trước migration `059`). Vì vậy ở kỳ cũ số SKU có thể ít hơn số báo giá. Màn hình ghi chú điều này ngay dưới tiêu đề «Theo SKU».
+- Tỷ lệ hiện `%` với 1 chữ số thập phân (`37,5%`); `skuSent = 0` → «—».
+
+**Theo báo giá (hàng phụ, chỉ số lượng, không có tỷ lệ):**
+
+| Thẻ | Giá trị | Dòng phụ |
+|---|---|---|
+| Báo giá đã chốt | `sent` = `won` + `lost` | «báo giá có kết quả» |
+| Báo giá thành công | `won` | «có ít nhất 1 SKU thành công» |
+| Báo giá thất bại | `lost` | «mọi SKU đều thất bại» |
+
+API vẫn trả `winRate` (theo báo giá); màn hình không hiện để tránh hai tỷ lệ thắng.
+
+## Bố cục
+
+1. Thanh tab báo cáo, tiêu đề «Báo cáo kết quả kinh doanh», dòng mô tả.
+2. Bộ lọc (`ReportFilters` variant `business`): khoảng ngày; «Kết quả», «Nhóm khách hàng» và «Nhân viên kinh doanh» (chỉ ADMIN, DIRECTOR) bị khóa, tooltip «Chưa hỗ trợ» (API chưa nhận).
+3. «Theo SKU»: ghi chú phạm vi, 3 thẻ KPI (đã chốt trung tính, thành công xanh lá, thất bại đỏ).
+4. «Theo báo giá»: 3 thẻ KPI trung tính.
+5. Hai khối cạnh nhau (một cột trên mobile):
+   - «Tỷ lệ SKU thành công / thất bại»: donut, giữa là `skuSent` «SKU đã chốt», chú giải có số và %. Ẩn khi `skuSent = 0`.
+   - «5 lý do thất bại gần nhất» (xem «Đã biết, chưa xử lý»).
+
+## Trạng thái
+
+- Đang tải: skeleton (`ReportLoadingBlock`).
+- Rỗng: `sent = 0` → «Không có dữ liệu» (`ReportEmptyState`). Có báo giá chốt nhưng 0 SKU: không coi là rỗng, thẻ SKU hiện 0 và tỷ lệ «—».
+- Lỗi API: thông báo đỏ (`ReportErrorBanner`).
+
+## Đã biết, chưa xử lý
+
+- «5 lý do thất bại gần nhất» luôn rỗng và hiện chữ TODO: frontend đọc `recentLostOutcomes` nhưng API chưa trả field này. Lý do lost có sẵn theo SKU (`quotation_line_execution.sales_lost_reason`).
+- Màu donut và thẻ KPI là mã hex cứng.
