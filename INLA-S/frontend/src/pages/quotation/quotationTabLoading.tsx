@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Card } from "../../components/ui/DataTable";
 import { SkeletonBar } from "../../components/ui/Skeleton";
 import { ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
+import { QaRndExpandableTableShell } from "./QaRndExpandableTableShell";
+import { CONSOLIDATION_ACTIONS_HEADER, CONSOLIDATION_COLUMN_HEADERS } from "./consolidationColumns";
 
 function QuotationRoleActionBarLoading() {
   return (
@@ -12,8 +14,21 @@ function QuotationRoleActionBarLoading() {
   );
 }
 
+/** Bảng SKU đang tải: header hiện ngay, chỉ ô dữ liệu (từ API) shimmer. */
 function PriceFormatTableLoading() {
-  return <SkeletonBar preset="barWide" className="h-40 w-full min-w-[720px]" />;
+  return (
+    <QaRndExpandableTableShell
+      lines={[]}
+      expanded={new Set()}
+      onToggleLine={() => {}}
+      summaryColumns={Object.entries(CONSOLIDATION_COLUMN_HEADERS).map(([key, header]) => ({ key, header, cell: () => null }))}
+      renderExpand={() => null}
+      renderRowActions={() => null}
+      rowActionsHeader={CONSOLIDATION_ACTIONS_HEADER}
+      testIdPrefix="executor"
+      loadingRows={3}
+    />
+  );
 }
 
 function LoadingStack({ className, children }: { className?: string; children: ReactNode }) {

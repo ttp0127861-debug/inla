@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import type { LineItem } from "../../api/quotations";
 import { CollapseChevron } from "../../components/ui/CollapsibleSection";
+import { SkeletonBar } from "../../components/ui/Skeleton";
 import { skuStackTopPx } from "../../lib/skuStickyStack";
 import { useSkuStickyStack } from "./useSkuStickyStack";
 
@@ -30,6 +31,11 @@ type QaRndExpandableTableShellProps = {
    * Bật ở tab QA / R&D; tắt ở bảng Tổng hợp.
    */
   stickySummary?: boolean;
+  /**
+   * Đang tải: header bảng (chữ tĩnh) hiện ngay, thân bảng là `loadingRows` hàng shimmer —
+   * chỉ ô lấy từ API mới shimmer. Bỏ qua `lines`.
+   */
+  loadingRows?: number;
 };
 
 const CHEVRON_COL = "w-[3%]";
@@ -56,6 +62,7 @@ export function QaRndExpandableTableShell({
   printRoot,
   testIdPrefix,
   stickySummary = false,
+  loadingRows,
 }: QaRndExpandableTableShellProps) {
   const colSpan = 2 + summaryColumns.length + (renderRowActions ? 1 : 0);
   const { containerRef, theadRef, ...sticky } = useSkuStickyStack(
@@ -105,7 +112,29 @@ export function QaRndExpandableTableShell({
           </tr>
         </thead>
         <tbody>
-          {lines.map((line, lineIndex) => {
+          {loadingRows != null
+            ? Array.from({ length: loadingRows }, (_, i) => (
+                <tr key={i} className="bg-white" data-testid={testIdPrefix ? `${testIdPrefix}-line-loading-${i}` : undefined}>
+                  <td className={`border-l ${CELL_BORDER} px-1 py-2.5`}>
+                    <SkeletonBar className="mx-auto h-3 w-3" />
+                  </td>
+                  <td className={`${CELL_BORDER} px-1 py-2.5`}>
+                    <SkeletonBar className="mx-auto h-3 w-3" />
+                  </td>
+                  {summaryColumns.map((col) => (
+                    <td key={col.key} className={`${CELL_BORDER} px-2 py-2.5`}>
+                      <SkeletonBar className="h-3 w-3/4" />
+                    </td>
+                  ))}
+                  {renderRowActions ? (
+                    <td className={`${CELL_BORDER} px-1 py-2.5`}>
+                      <SkeletonBar className="mx-auto h-4 w-4 rounded-full" />
+                    </td>
+                  ) : null}
+                </tr>
+              ))
+            : null}
+          {(loadingRows != null ? [] : lines).map((line, lineIndex) => {
             const open = expanded.has(line.lineNumber);
             const active = stickySummary && sticky.activeIndex === lineIndex;
             const frozen = stickyOn && lineIndex < sticky.frozenCount;

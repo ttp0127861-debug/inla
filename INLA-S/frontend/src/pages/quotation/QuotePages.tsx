@@ -37,6 +37,7 @@ import {
   QuoteFilesTabLoading,
   QuoteQaTabLoading,
 } from "./quotationTabLoading";
+import { CONSOLIDATION_ACTIONS_HEADER, CONSOLIDATION_COLUMN_HEADERS } from "./consolidationColumns";
 import { FILTER_EMPTY_HINT, SkeletonBar } from "../../components/ui/Skeleton";
 import {
   clearQuotationLineSalesCache,
@@ -2254,25 +2255,25 @@ function QuoteConsolidationPageBody() {
   };
 
   const summaryColumns: QaRndSummaryColumn[] = [
-    { key: "name", header: "Tên SP", cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
-    { key: "customer", header: "Khách hàng", cell: () => <span className="text-[var(--color-text-muted)]">{customerName}</span> },
-    { key: "flute", header: "Sóng", cell: (line) => line.fluteType?.trim() || "—" },
+    { key: "name", header: CONSOLIDATION_COLUMN_HEADERS.name, cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
+    { key: "customer", header: CONSOLIDATION_COLUMN_HEADERS.customer, cell: () => <span className="text-[var(--color-text-muted)]">{customerName}</span> },
+    { key: "flute", header: CONSOLIDATION_COLUMN_HEADERS.flute, cell: (line) => line.fluteType?.trim() || "—" },
     // Tab Tổng hợp chỉ hiện kích thước phủ bì.
-    { key: "dims", header: "D×R×C phủ bì (mm)", cell: (line) => <span data-testid={`executor-outer-dims-${line.lineNumber}`}>{formatLineOuterDimensions(line)}</span> },
-    { key: "qty", header: "Qty", cell: (line) => (line.quantity != null ? line.quantity.toLocaleString("vi-VN") : "—") },
+    { key: "dims", header: CONSOLIDATION_COLUMN_HEADERS.dims, cell: (line) => <span data-testid={`executor-outer-dims-${line.lineNumber}`}>{formatLineOuterDimensions(line)}</span> },
+    { key: "qty", header: CONSOLIDATION_COLUMN_HEADERS.qty, cell: (line) => (line.quantity != null ? line.quantity.toLocaleString("vi-VN") : "—") },
     {
       key: "plateCost",
-      header: "Chi phí bản in (VNĐ)",
+      header: CONSOLIDATION_COLUMN_HEADERS.plateCost,
       cell: (line) => <span data-testid={`executor-plate-cost-${line.lineNumber}`}>{formatMoney(lineCost(line, "printingPlateCost"))}</span>,
     },
     {
       key: "dieCost",
-      header: "Chi phí khuôn bế (VNĐ)",
+      header: CONSOLIDATION_COLUMN_HEADERS.dieCost,
       cell: (line) => <span data-testid={`executor-die-cost-${line.lineNumber}`}>{formatMoney(lineCost(line, "dieCost"))}</span>,
     },
     {
       key: "price",
-      header: "Price (VNĐ) *",
+      header: CONSOLIDATION_COLUMN_HEADERS.price,
       cell: (line) => {
         const state = lines.find((l) => l.lineNumber === line.lineNumber);
         if (state?.rejected) {
@@ -2368,7 +2369,7 @@ function QuoteConsolidationPageBody() {
           onToggleLine={toggleLine}
           summaryColumns={summaryColumns}
           testIdPrefix="executor"
-          rowActionsHeader="Từ chối"
+          rowActionsHeader={CONSOLIDATION_ACTIONS_HEADER}
           renderRowActions={(line) => {
             // QUO-08: Từ chối / Bỏ từ chối ngay trên hàng SKU; chỉ EXECUTOR khi được sửa.
             if (!canEdit) return null;
