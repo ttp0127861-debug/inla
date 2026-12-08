@@ -697,14 +697,14 @@ Giám đốc
 Admin
 Quy tắc
 Upload trong phần của mình
-A Owner
+A Owner/Draft
+-
+-
 A Task
 -
-A Task
 -
 -
--
-Tối đa 10 tệp mỗi role/task.
+Chỉ SALES (section sales, nháp) và R&D (section rnd, QA_RND_REVIEW) tải tệp. R&D tối đa 10 tệp mỗi SKU, Sales 5.
 Xem attachment
 V Owner
 V
@@ -725,13 +725,13 @@ V
 Theo loại file được hỗ trợ.
 Xóa file trước Complete
 A Owner/Draft
-A Task
-A Task
+-
+-
 A Task
 -
 -
 -
-Chỉ file do mình upload, task còn mở.
+Chỉ file do mình upload: Sales khi còn nháp, R&D khi QA_RND_REVIEW.
 Xóa file sau Complete
 -
 -
@@ -760,7 +760,7 @@ A Owner
 -
 Không copy mặc định.
 
-R&D (task chung QA_RND_REVIEW) và EXECUTOR tổng hợp bắt buộc có ít nhất một attachment do chính role/task cung cấp trước Complete. QA không upload file.
+R&D (task chung QA_RND_REVIEW) bắt buộc có ít nhất một tệp R&D mỗi SKU trước Complete. Chỉ SALES và R&D tải tệp; QA, EXECUTOR không upload (section qa, executor_*: presign get → 404, put/delete và confirm/xóa → 403).
 Sales attachment tùy chọn. Kế toán, Giám đốc và Admin không upload, không xóa tệp. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
 Frontend và backend cùng validate; backend là lớp kiểm soát cuối.
 10. History, Dashboard và Reporting Permissions

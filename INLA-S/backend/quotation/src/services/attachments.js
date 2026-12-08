@@ -3,7 +3,7 @@ const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { mapAttachment } = require("./mappers");
 const { quotationCode } = require("../lib/quotationKey");
-const { CLOSED_STATUSES } = require("./storageAccess");
+const { CLOSED_STATUSES, FILE_SECTIONS } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
 /** Tối đa file mỗi dòng theo section: R&D 10 (RND-06, QUO-07), section khác 5. */
@@ -21,12 +21,12 @@ function assertRndSectionOpen(section, row) {
   return null;
 }
 
-/** ATT-007/008: section must match caller role. Section `qa` không còn dùng (QUO-06): mọi role → 403. */
+/**
+ * ATT-007/008: chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác (`qa`, `executor_*`): mọi role → 403.
+ */
 const SECTION_ROLE = {
   sales: "SALES",
   rnd: "R&D",
-  executor_intake: "EXECUTOR",
-  executor_consolidation: "EXECUTOR",
 };
 
 function assertSectionRole(section, role) {
@@ -138,6 +138,16 @@ async function softDeleteAttachment(event, row, attachmentId) {
   const parsed = parseAttachmentId(attachmentId);
   if (!parsed) {
     return fail(400, "VALIDATION_ERROR", "Invalid attachment id.");
+  }
+  if (!FILE_SECTIONS.has(parsed.section)) {
+    return fail(403, "FORBIDDEN", "Attachment section does not match your role.");
+  }
+  if (parsed.section === "sales") {
+    const roleDenied = assertSectionRole("sales", getPrincipal(event).role);
+    if (roleDenied) return roleDenied;
+    if (row.workflow_status !== "draft") {
+      return fail(409, "CONFLICT", "Sales attachments can only change while the quotation is a draft.");
+    }
   }
   if (parsed.section === "rnd") {
     const roleDenied = assertSectionRole("rnd", getPrincipal(event).role);

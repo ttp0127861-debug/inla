@@ -2363,20 +2363,20 @@ function QuoteConsolidationPageBody() {
   );
 }
 
-// QUO-06: QA không upload và không xem file; section `qa` cũ không hiển thị ở đâu cả (dữ liệu cũ vẫn giữ).
-type UploadSection = "rnd" | "executor_consolidation" | "sales";
+// Chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác (`qa`, `executor_*`) không tải lên,
+// không hiển thị: presign get trả 404, put/delete trả 403 (dữ liệu cũ vẫn giữ).
+type UploadSection = "rnd" | "sales";
+const FILE_SECTIONS: readonly string[] = ["sales", "rnd"];
 
 const UPLOAD_SECTION_OPTIONS: { value: UploadSection; label: string }[] = [
   { value: "sales", label: "Sales" },
   { value: "rnd", label: "R&D" },
-  { value: "executor_consolidation", label: "Tổng hợp" },
 ];
 
 function uploadSectionsForRole(role: string | undefined): { value: UploadSection; label: string }[] {
-  if (role === "QA") return [];
+  if (role === "SALES") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "sales");
   if (role === "R&D") return UPLOAD_SECTION_OPTIONS.filter((option) => option.value === "rnd");
-  // Tệp R&D chỉ R&D tải / xóa (backend trả 403 với role khác).
-  return UPLOAD_SECTION_OPTIONS.filter((option) => option.value !== "rnd");
+  return [];
 }
 
 function defaultUploadSection(role: string | undefined): UploadSection {
@@ -2423,7 +2423,7 @@ function QuoteFilesPageBody() {
     }
     listAttachments(code, { cycleId })
       .then((result) => {
-        setAttachments(result.attachments.filter((a) => !a.deletedAt && a.section !== "qa"));
+        setAttachments(result.attachments.filter((a) => !a.deletedAt && FILE_SECTIONS.includes(a.section)));
         setLoading(false);
       })
       .catch((loadError: unknown) => {

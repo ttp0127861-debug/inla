@@ -168,20 +168,23 @@ test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và k
   assert.equal(invokes.length, 0);
 });
 
-for (const action of ["get", "put", "delete"]) {
-  for (const group of ["QA", "R&D", "ADMIN", "SALES"]) {
-    test(`section qa → 403 cho ${group} (${action}), không hỏi quotation`, async () => {
-      const res = await handler(
-        presignEvent(
-          {
-            ...(action === "put" ? { action, contentType: "application/pdf", contentLength: 10 } : { action }),
-            objectKey: "quotations/QUO-261204-123-01/1/qa/kq.pdf",
-          },
-          { ...CLAIMS, "cognito:groups": group }
-        )
-      );
-      assert.equal(res.statusCode, 403);
-      assert.equal(invokes.length, 0);
-    });
+// Chỉ SALES (`sales`) và R&D (`rnd`) có tệp: section khác GET → 404, PUT/DELETE → 403, không hỏi quotation.
+for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
+  for (const action of ["get", "put", "delete"]) {
+    for (const group of ["QA", "R&D", "EXECUTOR", "ADMIN", "SALES"]) {
+      test(`section ${section} → ${action === "get" ? 404 : 403} cho ${group} (${action}), không hỏi quotation`, async () => {
+        const res = await handler(
+          presignEvent(
+            {
+              ...(action === "put" ? { action, contentType: "application/pdf", contentLength: 10 } : { action }),
+              objectKey: `quotations/QUO-261204-123-01/1/${section}/kq.pdf`,
+            },
+            { ...CLAIMS, "cognito:groups": group }
+          )
+        );
+        assert.equal(res.statusCode, action === "get" ? 404 : 403);
+        assert.equal(invokes.length, 0);
+      });
+    }
   }
 }

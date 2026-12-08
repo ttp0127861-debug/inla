@@ -552,7 +552,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 5 for other sections. Section must match the caller role (403). Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise); the same rule applies to deleting an `rnd` file. Section `qa` is no longer used (QUO-06): 403 for every role; old `qa` rows stay in the DB. */
+        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 5 for other sections. Only SALES (section `sales`) and R&D (section `rnd`) upload; section must match the caller role (403). Other sections (`qa`, `executor_intake`, `executor_consolidation`): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise); the same rule applies to deleting an `rnd` file. */
         post: operations["confirmAttachment"];
         delete?: never;
         options?: never;
@@ -577,7 +577,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Soft-delete own attachment */
+        /**
+         * Soft-delete own attachment
+         * @description Own file only (403). Section `sales`: SALES while the quotation is draft (409 otherwise). Section `rnd`: R&D while `qa_rnd_review` (409 otherwise). Other sections: 403 for every role. Closed quotation (`approved`, `rejected`, `cancelled`): 409.
+         */
         delete: operations["deleteAttachment"];
         options?: never;
         head?: never;
@@ -1797,8 +1800,9 @@ export interface components {
             anilox?: string | null;
         };
         /**
-         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. `qa` stays in the enum for old rows only:
-         *     confirm and presign for `qa` return 403 for every role (QUO-06).
+         * @description Matches `attachment_section_enum` / validation `ATTACHMENT_SECTIONS`. Only `sales` and `rnd` hold files;
+         *     `qa`, `executor_intake`, `executor_consolidation` stay in the enum for old rows only: confirm, delete and
+         *     presign put/delete → 403, presign get → 404, for every role.
          * @enum {string}
          */
         AttachmentSection: "sales" | "qa" | "rnd" | "executor_intake" | "executor_consolidation";

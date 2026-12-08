@@ -343,7 +343,7 @@ Lưu.
 5
 Attachment QA
 Không upload, không xem file.
-QA không có attachment (section qa → 403).
+QA không có attachment (section qa: presign get → 404, put/delete → 403).
 Lưu.
 6
 Form QA
@@ -619,7 +619,7 @@ Sales tạo Draft, nhập dữ liệu carton, upload file tùy chọn và Submit
 Đăng nhập EXECUTOR, hoàn thành Intake trực tiếp.
 Đăng nhập QA, nhập dữ liệu, upload file và Complete.
 Đăng nhập R&D, nhập chi phí/ngày, upload file và Complete.
-Đăng nhập EXECUTOR, xem hai nhóm báo giá tương tự, nhập đơn giá, upload file và Complete.
+Đăng nhập EXECUTOR, xem hai nhóm báo giá tương tự, nhập đơn giá và Complete.
 Nếu APPROVED, Sales cập nhật trực tiếp Won hoặc Sent rồi Won/Lost.
 Nếu Reject/Lost, Sales nhập lý do và Re-submit; workflow chạy lại với SLA Re-submit.
 Trong quá trình demo, cho thấy alert cam/đỏ và data scope giữa hai Sales.

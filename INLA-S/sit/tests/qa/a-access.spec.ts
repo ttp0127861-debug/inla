@@ -7,7 +7,7 @@ import { bodyFor, createQaQuotation, createQaQuotations, fullQa, putQa, QA_LAYER
 
 /**
  * QA-A. Quyền ghi QA (`PUT /quotations/{code}/qa`, openapi `saveQuotationQa`): chỉ role QA, chỉ khi báo giá ở
- * qa_rnd_review; presign section `qa` trả 403 mọi role; QA không start/complete task chung.
+ * qa_rnd_review; presign section `qa`: get → 404, put/delete → 403 mọi role (chỉ `sales`, `rnd` có tệp); QA không start/complete task chung.
  */
 const sit = useSitCustomer();
 /** Mỗi case một báo giá riêng (tên case → số lớp từng dòng), dựng song song một lần trong `beforeAll`. */
@@ -98,7 +98,7 @@ test.describe("QA-A. Quyền ghi QA", () => {
     }
   });
 
-  test("QA-A6 @role presign section qa (put/get/delete) → 403 mọi role, kể cả QA và ADMIN", async ({ browser }) => {
+  test("QA-A6 @role presign section qa: get → 404, put/delete → 403 mọi role, kể cả QA và ADMIN", async ({ browser }) => {
     const code = q("QA-A6");
     const objectKey = `quotations/${code}/1/qa/qa-a6.png`;
     const bodies = {
@@ -110,7 +110,7 @@ test.describe("QA-A. Quyền ghi QA", () => {
       const as = await apiSession(browser, role);
       try {
         for (const [action, body] of Object.entries(bodies)) {
-          expect.soft((await apiCall(as.page, "POST", "/storage/presign", body)).status, `${role} ${action}`).toBe(403);
+          expect.soft((await apiCall(as.page, "POST", "/storage/presign", body)).status, `${role} ${action}`).toBe(action === "get" ? 404 : 403);
         }
       } finally {
         await as.close();

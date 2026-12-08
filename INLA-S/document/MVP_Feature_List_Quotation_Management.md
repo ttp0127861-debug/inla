@@ -512,7 +512,7 @@ Hệ thống
 MUST
 ATT-08
 ~~QA attachment bắt buộc~~ (đã bỏ)
-QA không upload, không xem file và không Complete (QUO-06, `052`); presign section qa → 403 mọi role.
+QA không upload, không xem file và không Complete (QUO-06, `052`); presign section qa: get → 404, put/delete → 403 mọi role.
 QA
 MUST
 ATT-09
@@ -522,7 +522,7 @@ R&D
 MUST
 ATT-10
 EXECUTOR tổng hợp bắt buộc
-Ít nhất 1 file do EXECUTOR upload ở task tổng hợp trước Complete.
+Không yêu cầu tệp; EXECUTOR không upload (chỉ SALES và R&D tải tệp, 2026-12-08).
 EXECUTOR
 MUST
 ATT-11
@@ -898,7 +898,7 @@ Sales
 Customer liên quan; tạo/sửa Draft của mình; submit; clone; xóa nháp của mình; Sent/Won/Lost; re-submit; xem history của mình.
 Quotation của chính mình, mọi trạng thái; Customer có quan hệ.
 EXECUTOR
-Tổng hợp khi executor_consolidation; upload; xem báo giá tương tự; xem history trừ draft.
+Tổng hợp khi executor_consolidation; không upload; xem báo giá tương tự; xem history trừ draft.
 Mọi quotation trừ draft; Customer toàn bộ.
 QA
 Lưu dữ liệu QA khi qa_rnd_review (không upload, không complete).
@@ -950,7 +950,7 @@ Sales tạo Customer doanh nghiệp, Người liên hệ và liên kết Custome
 Sales tạo quotation Draft, nhập thông tin carton, upload file và submit.
 Hệ thống tạo một task chung qa_rnd_review cho QA và R&D ngay khi Sales submit.
 QA lưu dữ liệu QA; R&D lưu dữ liệu R&D, upload file R&D và hoàn thành task chung.
-EXECUTOR xem báo giá tương tự, nhập đơn giá, upload file và hoàn thành tổng hợp.
+EXECUTOR xem báo giá tương tự, nhập đơn giá và hoàn thành tổng hợp.
 Báo giá approved; Sales cập nhật trực tiếp Won hoặc đi qua Sent to Customer.
 EXECUTOR từ chối mọi SKU của một quotation khác (rejected); Sales nhập lý do và re-submit.
 Hiển thị task màu cam/đỏ theo SLA; dashboard áp dụng đúng data scope.

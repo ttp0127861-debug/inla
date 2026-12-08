@@ -11,8 +11,8 @@ const SECTIONS = new Set(["sales", "qa", "rnd", "executor_intake", "executor_con
 const QUOTATION_CODE_RE = /^QUO-\d{6}-\d{3}-\d{2,3}$/;
 /** Báo giá đã chốt hoặc đã hủy: không ai upload/xóa file. */
 const CLOSED_STATUSES = new Set(["approved", "rejected", "cancelled"]);
-/** Chỉ đọc với báo giá: không upload/xóa file ở mọi section (migration `055`). */
-const READ_ONLY_ROLES = new Set(["ADMIN", "DIRECTOR", "ACCOUNTING"]);
+/** Chỉ SALES (section `sales`) và R&D (section `rnd`) có tệp. Section khác: get → 404, put/delete → 403. */
+const FILE_SECTIONS = new Set(["sales", "rnd"]);
 
 function parseInput(input) {
   const operation = typeof input?.operation === "string" ? input.operation : "";
@@ -41,12 +41,11 @@ async function attachmentExists({ quotationCode, lineNumber, section, fileName }
 }
 
 /**
- * - get: role đọc được báo giá (SALES chỉ báo giá của mình; role khác không thấy nháp)
+ * Chỉ section `sales` và `rnd` có tệp; section khác (`qa`, `executor_*`): get → 404, put/delete → 403 (forbidden).
+ * - get: mọi role đọc được báo giá (SALES chỉ báo giá của mình; role khác không thấy nháp)
  *   và có dòng `quotation_attachments` khớp code, line, section, tên file (kể cả đã xóa mềm).
- * - put/delete: role đọc được báo giá, không phải ADMIN / DIRECTOR / ACCOUNTING (chỉ đọc), báo giá chưa chốt/hủy.
- *   Section `sales`: chỉ SALES chủ khi báo giá còn là nháp.
- *   Section `rnd`: chỉ R&D khi báo giá ở `qa_rnd_review` (QUO-07); role khác hoặc trạng thái khác → 403 (forbidden).
- *   Section khác: tạm theo quyền đọc; điều kiện «task của role đang mở» làm cùng tính năng xử lý báo giá.
+ * - put/delete `sales`: chỉ SALES chủ khi báo giá còn là nháp.
+ * - put/delete `rnd`: chỉ R&D khi báo giá ở `qa_rnd_review` (QUO-07); role khác hoặc trạng thái khác → 403 (forbidden).
  *   Không đòi dòng attachment: PUT chạy trước/song song lúc lưu, DELETE chạy sau khi DB đã xóa dòng.
  */
 async function checkStorageAccess(input) {
@@ -54,15 +53,17 @@ async function checkStorageAccess(input) {
 }
 
 /**
- * Như `checkStorageAccess` nhưng nói rõ lý do: `{ allowed: false, forbidden: true }` khi người gọi đọc được báo giá
- * nhưng không được thêm/xóa file section `rnd` (không phải R&D hoặc báo giá không ở `qa_rnd_review`) → s3 trả 403.
- * Mọi trường hợp từ chối khác chỉ `{ allowed: false }` → s3 trả 404.
+ * Như `checkStorageAccess` nhưng nói rõ lý do: `{ allowed: false, forbidden: true }` → s3 trả 403 khi put/delete
+ * section khác `sales`/`rnd`, hoặc người gọi đọc được báo giá nhưng không được thêm/xóa file `rnd` (không phải R&D
+ * hoặc báo giá không ở `qa_rnd_review`). Mọi trường hợp từ chối khác chỉ `{ allowed: false }` → s3 trả 404.
  */
 async function storageAccessDecision(input) {
   const parsed = parseInput(input);
   if (!parsed) return { allowed: false };
-  // QUO-06: section `qa` không còn dùng; s3 trả 403 trước khi hỏi. Chặn thêm ở đây cho chắc.
-  if (parsed.section === "qa") return { allowed: false };
+  // Chỉ `sales` và `rnd` có tệp; s3 cũng chặn trước khi hỏi. Chặn thêm ở đây cho chắc.
+  if (!FILE_SECTIONS.has(parsed.section)) {
+    return parsed.operation === "get" ? { allowed: false } : { allowed: false, forbidden: true };
+  }
 
   const event = { requestContext: input.requestContext, headers: input.headers || {} };
   if (requireQuotationModule(event)) return { allowed: false };
@@ -77,14 +78,8 @@ async function storageAccessDecision(input) {
     const ok = role === "R&D" && row.workflow_status === "qa_rnd_review";
     return ok ? { allowed: true } : { allowed: false, forbidden: true };
   }
-  return { allowed: writeAllowed(parsed, role, row) };
+  // Section `sales`: SALES chủ (canReadQuotation đã giới hạn SALES vào báo giá của mình) khi còn nháp.
+  return { allowed: role === "SALES" && row.workflow_status === "draft" };
 }
 
-function writeAllowed(parsed, role, row) {
-  if (READ_ONLY_ROLES.has(role)) return false;
-  if (CLOSED_STATUSES.has(row.workflow_status)) return false;
-  if (parsed.section === "sales") return role === "SALES" && row.workflow_status === "draft";
-  return true;
-}
-
-module.exports = { checkStorageAccess, storageAccessDecision, parseInput, SECTIONS, CLOSED_STATUSES };
+module.exports = { checkStorageAccess, storageAccessDecision, parseInput, SECTIONS, FILE_SECTIONS, CLOSED_STATUSES };

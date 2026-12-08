@@ -299,7 +299,7 @@ Tùy chọn.
 Ghi chú tổng hợp
 Tùy chọn.
 Attachment
-Bắt buộc khi hoàn thành; ít nhất 1 tệp do EXECUTOR upload.
+Không yêu cầu; EXECUTOR không upload tệp (chỉ SALES và R&D, 2026-12-08).
 
 Hệ thống không tự tính đơn giá. Cuối form hiển thị hai carousel: báo giá tương tự theo sản phẩm và theo khách hàng, mỗi nhóm tối đa 5 kết quả; nếu không có, hiển thị “Không có báo giá tương tự trước đây.”
 13.5 Kế toán (đã bỏ)

@@ -684,7 +684,7 @@ Upload
 Có
 0 tệp
 EXECUTOR
-Ít nhất 1, tối đa 10 tệp do EXECUTOR upload trong task tổng hợp.
+Đã bỏ (2026-12-08): EXECUTOR không upload tệp; chỉ SALES và R&D tải tệp.
 EXC-08
 Trạng thái task tổng hợp
 consolidationTaskStatus

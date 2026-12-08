@@ -114,18 +114,33 @@ test("đã gửi: section sales chỉ SALES chủ khi còn nháp → QA không p
   assert.equal(await checkStorageAccess(input("put", "QA")), false);
 });
 
-test("section khác sales/rnd: tạm theo quyền đọc (trừ ADMIN, DIRECTOR, ACCOUNTING: chỉ đọc)", async () => {
-  quotationRow.workflow_status = "executor_consolidation";
-  const ex = { section: "executor_consolidation" };
-  assert.equal(await checkStorageAccess(input("put", "EXECUTOR", ex)), true);
-  for (const role of ["ADMIN", "DIRECTOR", "ACCOUNTING"]) {
-    for (const op of ["put", "delete"]) {
-      assert.equal(await checkStorageAccess(input(op, role, ex)), false, `${role} ${op}`);
+test("chỉ sales/rnd có tệp: section khác get → 404 (allowed false), put/delete → forbidden (403), mọi role", async () => {
+  for (const status of ["qa_rnd_review", "executor_consolidation", "approved"]) {
+    quotationRow.workflow_status = status;
+    for (const section of ["qa", "executor_intake", "executor_consolidation"]) {
+      for (const role of ["SALES", "QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
+        assert.deepEqual(await storageAccessDecision(input("get", role, { section })), { allowed: false }, `${role} get ${section}`);
+        for (const op of ["put", "delete"]) {
+          assert.deepEqual(
+            await storageAccessDecision(input(op, role, { section })),
+            { allowed: false, forbidden: true },
+            `${role} ${op} ${section}`
+          );
+        }
+      }
     }
-    assert.equal(await checkStorageAccess(input("get", role, ex)), true, `${role} get`);
   }
-  // Section `accounting` bị bỏ (migration 055).
+  // Section `accounting` bị bỏ (migration 055): không còn là key hợp lệ.
   assert.equal(await checkStorageAccess(input("get", "ACCOUNTING", { section: "accounting" })), false);
+});
+
+test("get sales/rnd: mọi role đọc được báo giá đều tải được", async () => {
+  quotationRow.workflow_status = "approved";
+  for (const section of ["sales", "rnd"]) {
+    for (const role of ["QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
+      assert.equal(await checkStorageAccess(input("get", role, { section })), true, `${role} get ${section}`);
+    }
+  }
 });
 
 test("section rnd (QUO-07): chỉ R&D put/delete khi qa_rnd_review; role khác → forbidden (s3 trả 403)", async () => {

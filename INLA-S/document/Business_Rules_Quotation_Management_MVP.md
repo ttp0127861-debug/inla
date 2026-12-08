@@ -411,7 +411,7 @@ Attachment của role/task trước không thỏa validation bắt buộc của 
 MUST
 Ownership theo task.
 ATT-009
-Đã bỏ: QA không upload và không xem file, không có task riêng để Complete (task chung QA_RND_REVIEW, `051`). Presign và xác nhận file section qa trả 403 với mọi role; file qa cũ vẫn lưu nhưng không hiển thị.
+Đã bỏ: QA không upload và không xem file, không có task riêng để Complete (task chung QA_RND_REVIEW, `051`). Chỉ section sales và rnd có tệp: section qa (và executor_*) presign get → 404, presign put/delete, xác nhận và xóa → 403 với mọi role; file cũ vẫn lưu nhưng không hiển thị.
 MUST
 Frontend + backend.
 ATT-010
@@ -419,9 +419,9 @@ R&D phải có ít nhất một tệp do chính R&D upload trước khi Complete
 MUST
 Frontend + backend.
 ATT-011
-EXECUTOR tổng hợp phải có ít nhất một tệp do chính EXECUTOR upload trong task tổng hợp.
+Đã bỏ (2026-12-08): EXECUTOR không upload tệp; Hoàn thành tổng hợp không yêu cầu tệp. Chỉ SALES và R&D tải tệp.
 MUST
-File của bước tiếp nhận cũ không được tính.
+Section executor_* : presign get → 404, put/delete → 403.
 ATT-012
 Sales không có attachment bắt buộc trong baseline.
 MUST

@@ -269,7 +269,7 @@ Tùy chọn.
 Kết quả
 Sai bất kỳ luật nào → 400 VALIDATION_ERROR nêu dòng, field, kết cấu, lớp; không ghi gì. Complete dùng cùng hàm kiểm (tạm thời, đến khi có R&D submit).
 Attachment
-Không yêu cầu. QA không upload file; presign và xác nhận file section qa trả 403 với mọi role.
+Không yêu cầu. QA không upload file; section qa: presign get → 404, presign put/delete và xác nhận → 403 với mọi role.
 
 7.4 R&D Complete task chung QA_RND_REVIEW
 Validation
