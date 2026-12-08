@@ -69,7 +69,7 @@ export function closingLineError(line: ClosingLineState, executorUnitPrice?: num
     if (!(price > 0)) return "Giá bán thực tế phải lớn hơn 0";
     if (price >= 1e16) return "Giá bán thực tế quá lớn";
     if (executorUnitPrice != null && price < executorUnitPrice) {
-      return `Giá bán thực tế phải ≥ đơn giá EXECUTOR (${formatVndText(executorUnitPrice)})`;
+      return `Giá bán thực tế phải ≥ đơn giá được duyệt. (${formatVndText(executorUnitPrice)})`;
     }
     return null;
   }

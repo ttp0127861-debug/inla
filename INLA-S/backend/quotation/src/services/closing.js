@@ -124,7 +124,7 @@ function closingLineRuleError(p, executorUnitPrice = null) {
     if (p.actualUnitPrice == null) return "Nhập giá bán thực tế";
     if (!(p.actualUnitPrice > 0)) return "Giá bán thực tế phải lớn hơn 0";
     if (executorUnitPrice != null && p.actualUnitPrice < executorUnitPrice) {
-      return `Giá bán thực tế phải ≥ đơn giá EXECUTOR (${formatVnd(executorUnitPrice)})`;
+      return `Giá bán thực tế phải ≥ đơn giá được duyệt. (${formatVnd(executorUnitPrice)})`;
     }
     if (p.lostReason) return "SKU won không được có lý do lost";
     return null;

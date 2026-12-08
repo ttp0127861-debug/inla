@@ -53,13 +53,13 @@ describe("QUO-13 form Sales chốt kết quả", () => {
 
   it("won: giá bán thực tế ≥ đơn giá EXECUTOR của SKU (bằng thì hợp lệ); lost / không có đơn giá thì không so", () => {
     const sku = closingLinesFromItems(items);
-    expect(closingLineError(won(1, "5.199"), 5200)).toBe("Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
+    expect(closingLineError(won(1, "5.199"), 5200)).toBe("Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)");
     expect(closingLineError(won(1, "5.200"), 5200)).toBeNull();
     expect(closingLineError(won(1, "5.201"), 5200)).toBeNull();
     expect(closingLineError(won(1, "1"), null)).toBeNull();
     expect(closingLineError(lost(1, "Khách chọn NCC khác"), 5200)).toBeNull();
     expect(closingFormErrors([won(1, "5000"), won(3, "1")], sku)).toEqual([
-      "Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)",
+      "Dòng 1 — Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)",
     ]);
   });
 

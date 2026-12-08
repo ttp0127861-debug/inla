@@ -24,7 +24,7 @@
 | Field | Quy tắc |
 |-------|---------|
 | Checkbox won/lost theo SKU | Mặc định tick (won). Nhãn «won» / «lost» theo checkbox. |
-| Giá bán thực tế (VNĐ) | Hiện khi won. Bắt buộc, là số, > 0 và ≥ đơn giá EXECUTOR của SKU đó (bằng thì hợp lệ). Thấp hơn → «Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)». Dấu chấm là phân cách nghìn, dấu phẩy là thập phân. |
+| Giá bán thực tế (VNĐ) | Hiện khi won. Bắt buộc, là số, > 0 và ≥ đơn giá EXECUTOR của SKU đó (bằng thì hợp lệ). Thấp hơn → «Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)». Dấu chấm là phân cách nghìn, dấu phẩy là thập phân. |
 | Lý do lost | Hiện khi lost. Bắt buộc (không chỉ khoảng trắng), nhiều dòng, tối đa 4000 ký tự. |
 
 - Đổi checkbox xóa giá trị của ô kia (won xóa lý do, lost xóa giá).

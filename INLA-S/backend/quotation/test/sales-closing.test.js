@@ -175,8 +175,8 @@ test("approved: SKU won phải có giá bán thực tế ≥ đơn giá EXECUTOR
     lines
   );
   assert.deepEqual(message(out.error).split("\n"), [
-    "Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)",
-    "Dòng 3 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (1.500.000 VNĐ)",
+    "Dòng 1 — Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)",
+    "Dòng 3 — Giá bán thực tế phải ≥ đơn giá được duyệt. (1.500.000 VNĐ)",
   ]);
   const ok = evaluateApprovedClose(
     { lineItems: [{ lineNumber: 1, won: true, actualUnitPrice: 5200 }, { lineNumber: 2, won: true, actualUnitPrice: 6000 }, { lineNumber: 3, won: false, lostReason: "x" }, { lineNumber: 4, won: false, lostReason: "x" }] },
@@ -192,7 +192,7 @@ test("close approved: đơn giá EXECUTOR đọc từ DB (numeric dạng chuỗi
     lineItems: [{ lineNumber: 1, won: true, actualUnitPrice: 5100 }],
   });
   assert.equal(res.statusCode, 400);
-  assert.equal(message(res), "Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
+  assert.equal(message(res), "Dòng 1 — Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)");
   assert.equal(state.statements.length, 0);
 });
 

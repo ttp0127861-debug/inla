@@ -115,8 +115,8 @@ describe("QUO-13 tab Kết quả", () => {
     renderPage();
     fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.199" } });
     fireEvent.change(byId("closing-actual-price-3"), { target: { value: "7000" } });
-    expect(byId("closing-hint").textContent).toContain("Dòng 1 — Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
-    expect(byId("closing-line-1").textContent).toContain("Giá bán thực tế phải ≥ đơn giá EXECUTOR (5.200 VNĐ)");
+    expect(byId("closing-hint").textContent).toContain("Dòng 1 — Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)");
+    expect(byId("closing-line-1").textContent).toContain("Giá bán thực tế phải ≥ đơn giá được duyệt. (5.200 VNĐ)");
     expect(submitButton().disabled).toBe(true);
     fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.200" } });
     expect(maybe("closing-hint")).toBeNull();
