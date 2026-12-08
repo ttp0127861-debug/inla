@@ -31,7 +31,7 @@ S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lamb
 
 - Returns `{ "allowed": true | false }` (`src/handlers/internal.js` → `src/services/storageAccess.js`). The caller is resolved from the forwarded claims/token exactly as for HTTP routes.
 - `get`: the caller can read the quotation (`canReadQuotation`) **and** a `quotation_attachments` row exists for that code, line, section and file name (soft-deleted included).
-- `put` / `delete`: the caller can read the quotation, is not ADMIN, and the status is not `approved` / `rejected` / `cancelled`. Section `sales`: SALES owner while draft. Other sections: currently read access is enough; the "own task is open" rule comes with the QA/R&D processing feature.
+- `put` / `delete`: the caller can read the quotation, is not ADMIN, and the status is not `approved` / `rejected` / `closed` / `cancelled`. Section `sales`: SALES owner while draft. Other sections: currently read access is enough; the "own task is open" rule comes with the QA/R&D processing feature.
 - No attachment row is required for `put` (upload runs before or alongside the save) or `delete` (S3 delete runs after the DB row is gone).
 - DB error or missing `DATABASE_URL` → thrown (s3 sees `FunctionError` and answers 500, never 404).
 - Only the s3 Lambda role has `lambda:InvokeFunction` on this function (terraform `api/s3.tf`). API Gateway events always carry `routeKey`, so browsers cannot reach this branch.
@@ -51,7 +51,7 @@ Run migrations from `backend/db` first (includes `025_line_sales_regions_and_exe
 
 - Detail includes nested `lineItems[]` (`QuotationLineItem` / `salesData.*`) for the current cycle (LIN-01…09); write APIs use flat `LineItemSalesInput`.
 - Sales draft `PUT /quotations/{code}` accepts `lineItems` as a **full replace** when the field is present (ignored: `unitPrice`).
-- Submit requires ≥ 1 valid line (LIN-02…06, LIN-08). Consolidation `PUT …/executor/consolidation` saves the header and every SKU in one call (`includesExecutorDetail`, no business rule on save); complete consolidation needs every SKU priced (> 0) or rejected with a reason, VAT 0–100, and ends the cycle at `approved` / `rejected` (migration **054**). EXC-04 (`productionLeadTime`) and single-row `unitPricePerPiece` are removed.
+- Submit requires ≥ 1 valid line (LIN-02…06, LIN-08). Consolidation `PUT …/executor/consolidation` saves the header and every SKU in one call (`includesExecutorDetail`, no business rule on save); complete consolidation needs every SKU priced (> 0) or rejected with a reason, VAT 0–100, and ends consolidation at `approved` / `rejected` (migration **054**). The quotation then goes back to its SALES owner (task `sales_closing`, SLA 24 h approved / 2 h rejected); `POST …/close` records won (actual price > 0) / lost (reason) per priced SKU, or ends a rejected quotation, and moves it to `closed` (QUO-13, migrations **057**/**058**). EXC-04 (`productionLeadTime`) and single-row `unitPricePerPiece` are removed.
 
 ## Local invoke
 
@@ -109,7 +109,7 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | POST | /quotations/{code}/resubmit/prepare | `POST /quotations/{code}/resubmit/prepare` |
 | POST | /quotations/{code}/resubmit/submit | `POST /quotations/{code}/resubmit/submit` |
 | POST | /quotations/{code}/clone | `POST /quotations/{code}/clone` |
-| PATCH | /quotations/{code}/business-outcome | `PATCH /quotations/{code}/business-outcome` |
+| POST | /quotations/{code}/close | `POST /quotations/{code}/close` |
 | POST | /quotations/{code}/tasks/{taskType}/start | `POST /quotations/{code}/tasks/{taskType}/start` |
 | POST | /quotations/{code}/tasks/{taskType}/complete | `POST /quotations/{code}/tasks/{taskType}/complete` |
 | PUT | /quotations/{code}/qa | `PUT /quotations/{code}/qa` |

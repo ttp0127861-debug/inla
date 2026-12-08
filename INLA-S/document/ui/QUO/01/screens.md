@@ -37,7 +37,7 @@ Card trên bảng; `draft` vs `applied` — API chỉ khi **Lọc** hoặc **Đ�
 |---|---------------------|---------|-----------|---------|
 | 1 | Tìm theo Mã BG, Tên khách hàng... | input | `q` | Chuỗi tự do |
 | 2 | Trạng thái quy trình | select | `workflowStatus` | Xem bảng nhãn bên dưới |
-| 3 | Kết quả | select | `businessOutcome` | `not_updated`, `sent_to_customer`, `won`, `lost` |
+| 3 | Kết quả | select | `businessOutcome` | `not_updated`, `won`, `lost` |
 | 4 | Loại vòng | select | `cycleType` | `new`, `re_submit` |
 
 ### Nhãn `workflowStatus`
@@ -58,7 +58,6 @@ Badge tone: `WorkflowStatusBadge`.
 | API | UI |
 |-----|-----|
 | `not_updated` | Chưa có kết quả |
-| `sent_to_customer` | Đã gửi KH |
 | `won` | Thành công (Won) |
 | `lost` | Thất bại (Lost) |
 

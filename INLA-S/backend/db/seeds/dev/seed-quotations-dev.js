@@ -26,11 +26,15 @@ const WORKFLOW_STATUSES = new Set([
   "executor_consolidation",
   "approved",
   "rejected",
+  "closed",
 ]);
 
 const CYCLE_TYPES = new Set(["new", "re_submit"]);
 
-const OUTCOMES = new Set(["not_updated", "sent_to_customer", "won", "lost"]);
+const OUTCOMES = new Set(["not_updated", "won", "lost"]);
+
+/** Task Sales chốt kết quả (QUO-13, `058`): 24h khi approved, 2h khi rejected. */
+const SALES_CLOSING_HOURS = { approved: 24, rejected: 2 };
 
 /**
  * Dev quotation seed — natural keys (`032`), line summary + header display (`033`/`034`), sales expand (`035`):
@@ -480,11 +484,14 @@ function loadRows() {
       }
       businessOutcome = businessOutcomeRaw;
     }
-    if (workflowStatus === "approved" && !businessOutcome) {
-      throw new Error(`Row ${index}: approved rows need business_outcome (not '-').`);
+    if (workflowStatus === "approved" && businessOutcome !== "not_updated") {
+      throw new Error(`Row ${index}: approved rows need business_outcome not_updated (Sales has not closed yet).`);
     }
-    if (workflowStatus !== "approved" && businessOutcome) {
-      throw new Error(`Row ${index}: business_outcome only allowed when workflow_status is approved.`);
+    if (workflowStatus === "closed" && businessOutcome !== "won" && businessOutcome !== "lost") {
+      throw new Error(`Row ${index}: closed rows need business_outcome won or lost.`);
+    }
+    if (workflowStatus !== "approved" && workflowStatus !== "closed" && businessOutcome) {
+      throw new Error(`Row ${index}: business_outcome only allowed when workflow_status is approved or closed.`);
     }
     if (!Object.prototype.hasOwnProperty.call(map, salesLabel)) {
       throw new Error(`Row ${index}: sales_label ${JSON.stringify(salesLabel)} missing from sales-label-map.json.`);
@@ -1239,14 +1246,14 @@ function advanceToTarget(txn, ids, row) {
   stmts.push(...fillRoleDataStatements(txn, cycleId, quotationCode, scenarioOrdinal).slice(3, 5));
   stmts.push(setTaskStatus(txn, cycleId, "executor_consolidation", "completed"));
 
-  // `054`/`055`: EXECUTOR Hoàn thành kết thúc chu kỳ (không còn bước Giám đốc / Kế toán).
-  if (target === "approved") {
+  // `054`/`055`: EXECUTOR Hoàn thành → approved/rejected; `058`: mở task Sales chốt kết quả.
+  if (target === "approved" || target === "closed") {
     stmts.push(
       txn.query(
         `UPDATE quotations SET workflow_status = 'approved'::workflow_status_enum,
-           business_outcome = $2::business_outcome_enum
+           business_outcome = 'not_updated'::business_outcome_enum
          WHERE quotation_code = $1`,
-        [quotationCode, row.businessOutcome]
+        [quotationCode]
       ),
       txn.query(
         `INSERT INTO quotation_workflow_events (
@@ -1254,8 +1261,10 @@ function advanceToTarget(txn, ids, row) {
          ) VALUES ($1, $2, 'executor_consolidation'::workflow_status_enum, 'approved'::workflow_status_enum,
            'approve'::workflow_action_type_enum, $3, 'SYSTEM')`,
         [quotationCode, cycleId, CREATED_BY]
-      )
+      ),
+      salesClosingTaskInsert(txn, quotationCode, cycleId, "approved")
     );
+    if (target === "closed") stmts.push(...salesCloseStatements(txn, quotationCode, cycleId, row.businessOutcome));
     return stmts;
   }
 
@@ -1278,11 +1287,58 @@ function advanceToTarget(txn, ids, row) {
          ) VALUES ($1, $2, 'executor_consolidation'::workflow_status_enum, 'rejected'::workflow_status_enum,
            'reject'::workflow_action_type_enum, $3, 'SYSTEM', $4)`,
         [quotationCode, cycleId, CREATED_BY, SEED_REJECTION_REASON]
-      )
+      ),
+      salesClosingTaskInsert(txn, quotationCode, cycleId, "rejected")
     );
   }
 
   return stmts;
+}
+
+/** Task `sales_closing` mở `in_progress` ngay khi EXECUTOR hoàn thành (`058`). */
+function salesClosingTaskInsert(txn, quotationCode, cycleId, outcome) {
+  return txn.query(
+    `INSERT INTO quotation_tasks (
+       quotation_code, cycle_id, task_type, task_status, started_at,
+       sla_started_at, sla_duration_hours, sla_deadline_at
+     ) VALUES ($1, $2, 'sales_closing'::task_type_enum, 'in_progress', now(),
+       now(), $3, now() + make_interval(hours => $3::int))
+     ON CONFLICT (cycle_id, task_type) DO NOTHING`,
+    [quotationCode, cycleId, SALES_CLOSING_HOURS[outcome]]
+  );
+}
+
+const SEED_LOST_REASON = "Seed dev — khách chọn nhà cung cấp khác";
+
+/**
+ * Sales chốt kết quả (QUO-13): won → SKU 1 thắng (giá thực tế), SKU 2–3 thua;
+ * lost → mọi SKU thua. Báo giá → `closed`, task `sales_closing` completed, sự kiện `close`.
+ */
+function salesCloseStatements(txn, quotationCode, cycleId, outcome) {
+  return [
+    txn.query(
+      `UPDATE quotation_line_execution SET
+         sales_won = ($2::text = 'won' AND line_number = 1),
+         sales_actual_unit_price = CASE WHEN $2::text = 'won' AND line_number = 1 THEN unit_price - 100 END,
+         sales_lost_reason = CASE WHEN $2::text = 'won' AND line_number = 1 THEN NULL ELSE $3 END
+       WHERE quotation_code = $1 AND NOT executor_rejected`,
+      [quotationCode, outcome, SEED_LOST_REASON]
+    ),
+    txn.query(
+      `UPDATE quotations SET workflow_status = 'closed'::workflow_status_enum,
+         business_outcome = $2::business_outcome_enum
+       WHERE quotation_code = $1`,
+      [quotationCode, outcome]
+    ),
+    setTaskStatus(txn, cycleId, "sales_closing", "completed"),
+    txn.query(
+      `INSERT INTO quotation_workflow_events (
+         quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
+       ) VALUES ($1, $2, 'approved'::workflow_status_enum, 'closed'::workflow_status_enum,
+         'close'::workflow_action_type_enum, $3, 'SYSTEM')`,
+      [quotationCode, cycleId, CREATED_BY]
+    ),
+  ];
 }
 
 function insertQuotationLines(txn, quotationCode, row, sales, scenarioOrdinal) {
@@ -1389,8 +1445,8 @@ async function seedResubmitRow(row, customer, scenarioOrdinal) {
   );
   const bootstrapApproved = {
     ...row,
-    workflowStatus: "approved",
-    businessOutcome: "not_updated",
+    workflowStatus: "closed",
+    businessOutcome: "lost",
     seedFlags: "",
   };
 
@@ -1448,7 +1504,7 @@ async function seedResubmitRow(row, customer, scenarioOrdinal) {
     txn.query(
       `INSERT INTO quotation_workflow_events (
          quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
-       ) VALUES ($1, $2, 'approved'::workflow_status_enum, 'draft'::workflow_status_enum,
+       ) VALUES ($1, $2, 'closed'::workflow_status_enum, 'draft'::workflow_status_enum,
          'resubmit_open'::workflow_action_type_enum, $3, 'SYSTEM', $4)`,
       [quotationCode, cycle2Id, CREATED_BY, `Open re_submit cycle for ${row.scenarioId}`]
     ),

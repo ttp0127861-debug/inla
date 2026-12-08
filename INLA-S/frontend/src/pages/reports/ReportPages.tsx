@@ -87,7 +87,7 @@ export function ReportBusinessPage() {
       <ReportNav />
       <PageTitle kicker="Hiệu quả kinh doanh" title="Báo cáo kết quả kinh doanh" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        Theo dõi tỷ lệ chuyển đổi của báo giá đã gửi khách hàng.
+        Theo dõi tỷ lệ chuyển đổi của báo giá Sales đã chốt kết quả (won / lost).
       </p>
       <ReportFilters variant="business" role={role} value={filters} onChange={setFilters} onApply={apply} loading={loading} />
       {error ? <ReportErrorBanner message={error} /> : null}
@@ -103,7 +103,7 @@ export function ReportBusinessPage() {
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             {data.outcomeSplit.length > 0 ? (
               <ReportSection title="Tỷ lệ Won / Lost / Sent">
-                <DonutChart segments={data.outcomeSplit} centerValue={String(data.sent)} centerLabel="Đã gửi KH" />
+                <DonutChart segments={data.outcomeSplit} centerValue={String(data.sent)} centerLabel="Đã kết thúc" />
               </ReportSection>
             ) : null}
             <ReportSection title="5 lý do thất bại gần nhất">

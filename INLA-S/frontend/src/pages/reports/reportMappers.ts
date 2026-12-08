@@ -128,7 +128,6 @@ function formatReportDate(iso: string): string {
 
 export function mapBusinessReport(response: BusinessReportResponse): BusinessReportView {
   const { sent, won, lost, winRate, recentLostOutcomes } = response;
-  const sentOnly = Math.max(0, sent - won - lost);
   const lostRows =
     recentLostOutcomes?.map((row) => ({
       code: row.quotationCode,
@@ -139,7 +138,7 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
     sent,
     recentLostOutcomes: lostRows.slice(0, 5),
     kpis: [
-      { label: "Đã gửi khách hàng", value: String(sent), hint: "báo giá", tone: "neutral" },
+      { label: "Đã kết thúc", value: String(sent), hint: "báo giá có kết quả", tone: "neutral" },
       {
         label: "Thành công (Won)",
         value: String(won),
@@ -156,7 +155,6 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
     outcomeSplit: [
       { label: "Thành công", value: won, color: "#047857" },
       { label: "Thất bại", value: lost, color: "#b91c1c" },
-      { label: "Đã gửi", value: sentOnly, color: "#1d4ed8" },
     ].filter((segment) => segment.value > 0),
   };
 }

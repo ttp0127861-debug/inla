@@ -37,7 +37,7 @@ async function route(event) {
     if (key === "POST /quotations/{code}/resubmit/prepare") return quotations.resubmitPrepare(event);
     if (key === "POST /quotations/{code}/resubmit/submit") return quotations.resubmitSubmit(event);
     if (key === "POST /quotations/{code}/clone") return quotations.clone(event);
-    if (key === "PATCH /quotations/{code}/business-outcome") return quotations.patchOutcome(event);
+    if (key === "POST /quotations/{code}/close") return quotations.close(event);
 
     if (key === "POST /quotations/{code}/tasks/{taskType}/start") return tasks.start(event);
     if (key === "POST /quotations/{code}/tasks/{taskType}/complete") return tasks.complete(event);

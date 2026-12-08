@@ -12,6 +12,8 @@ const TASK_ROLE = {
   /** Shared QA + R&D task: only R&D starts / completes it; QA saves QA data without a task. */
   qa_rnd_review: "R&D",
   executor_consolidation: "EXECUTOR",
+  /** Sales owner closes with `POST /quotations/{code}/close` (QUO-13); generic start/complete answer 409. */
+  sales_closing: "SALES",
 };
 
 function claimsOf(event) {

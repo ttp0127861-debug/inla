@@ -72,6 +72,6 @@ Write-Host "3. POST /quotations/{code}/submit — expect 200 when lines match Sa
 Write-Host "4. Resubmit/clone regression: box_category + lamination_kind preserved on new cycle"
 Write-Host "5. POST .../tasks/qa_rnd_review/complete as R&D without QA payload -> expect 400 (QA -> 403)"
 Write-Host "6. PUT .../qa with qualityAssessmentResult; complete -> 200"
-Write-Host "7. PATCH .../business-outcome when approved (SALES owner)"
+Write-Host "7. POST .../close when approved / rejected (SALES owner, task sales_closing)"
 
 Write-Host "`nDone — configure tokens and -RunCreate for automated BM02 round-trip."

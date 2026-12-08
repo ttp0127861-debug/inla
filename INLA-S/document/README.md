@@ -37,6 +37,7 @@ Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/REA
 | [spec-deltas/2026-12-08-executor-consolidation.md](spec-deltas/2026-12-08-executor-consolidation.md) | Bước Tổng hợp: EXECUTOR duyệt/từ chối từng SKU, Hoàn thành → approved/rejected (không qua Giám đốc), bỏ giá trị báo giá cuối, Lưu không kiểm luật |
 | [spec-deltas/2026-12-08-remove-director-accounting.md](spec-deltas/2026-12-08-remove-director-accounting.md) | Bỏ bước Giám đốc (`director_review`, QUO-10, SHR-04/05); xóa dữ liệu Kế toán; DIRECTOR / ACCOUNTING chỉ đọc (migration `055`) |
 | [spec-deltas/2026-12-08-attachment-sections.md](spec-deltas/2026-12-08-attachment-sections.md) | Chỉ SALES (`sales`) và R&D (`rnd`) tải tệp; section khác: presign get → 404, put/delete / confirm / xóa → 403 |
+| [spec-deltas/2026-12-08-sales-closing.md](spec-deltas/2026-12-08-sales-closing.md) | Sales chốt kết quả (QUO-13): task `sales_closing` 24h/2h, won/lost theo SKU + giá bán thực tế, trạng thái `closed`, bỏ `sent_to_customer` và PATCH outcome (migration `057`/`058`) |
 | [annex/](annex/) | BM03, PRICE-FORMAT, **BM02-field-map** |
 | [reference/BM02-QT01-BH/](reference/BM02-QT01-BH/) | Ảnh + catalog biểu mẫu khách YCBG |
 

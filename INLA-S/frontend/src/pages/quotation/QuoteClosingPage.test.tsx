@@ -1,0 +1,197 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LineClosingData, QuotationDetailResponse, WorkflowStatus } from "../../api/quotations";
+
+const state = vi.hoisted(() => ({
+  groups: ["SALES"] as string[],
+  email: "s@b.vn",
+  detail: {} as unknown,
+  close: vi.fn(),
+  applyDetail: vi.fn(),
+}));
+
+vi.mock("../../api/quotations", async (original) => ({
+  ...(await original<typeof import("../../api/quotations")>()),
+  closeQuotation: state.close,
+}));
+vi.mock("../../auth/AuthContext", () => ({
+  useAuth: () => ({
+    status: "authenticated",
+    user: { email: state.email, username: state.email, name: "A", initials: "A", groups: state.groups, role: state.groups[0], level: "" },
+  }),
+}));
+vi.mock("./quotationContext", async (original) => ({
+  ...(await original<typeof import("./quotationContext")>()),
+  useQuotationContext: () => ({ code: "QUO-261201-963-001", applyDetail: state.applyDetail, reload: async () => undefined }),
+  useQuotationDetail: () => state.detail,
+  useQuotationDetailWhenReady: () => state.detail,
+}));
+
+import { QuoteClosingPage } from "./QuoteClosingPage";
+
+const open = (unitPrice: number | null, extra: Partial<LineClosingData> = {}): LineClosingData => ({
+  unitPrice,
+  executorRejected: false,
+  executorRejectionReason: null,
+  won: null,
+  actualUnitPrice: null,
+  lostReason: null,
+  ...extra,
+});
+const rejectedSku = (reason: string) => open(null, { executorRejected: true, executorRejectionReason: reason });
+
+function detail(
+  status: WorkflowStatus,
+  lines: LineClosingData[] = [open(5200), rejectedSku("Không đủ máy"), open(7000)],
+  businessOutcome = "not_updated",
+): QuotationDetailResponse {
+  return {
+    quotation: {
+      code: "QUO-261201-963-001",
+      workflowStatus: status,
+      salesOwnerUsername: "s@b.vn",
+      businessOutcome,
+      createdAt: "2026-12-01T00:00:00Z",
+    },
+    lineItems: lines.map((closingData, i) => ({
+      lineNumber: i + 1,
+      itemName: `Thùng ${i + 1}`,
+      fluteType: "B",
+      quantity: 100,
+      closingData,
+    })),
+    tasks: [],
+  } as unknown as QuotationDetailResponse;
+}
+
+const renderPage = () =>
+  render(
+    <MemoryRouter>
+      <QuoteClosingPage />
+    </MemoryRouter>,
+  );
+const byId = (id: string) => screen.getByTestId(id);
+const maybe = (id: string) => screen.queryByTestId(id);
+const submitButton = () => byId("closing-submit") as HTMLButtonElement;
+
+describe("QUO-13 tab Kết quả", () => {
+  afterEach(cleanup);
+  beforeEach(() => {
+    state.groups = ["SALES"];
+    state.email = "s@b.vn";
+    state.detail = detail("approved");
+    state.close.mockReset();
+    state.applyDetail.mockReset();
+    state.close.mockResolvedValue(detail("closed"));
+  });
+
+  it("approved, Sales chủ: SKU có giá mặc định won + ô giá thực tế; SKU từ chối chỉ hiện Đã từ chối; Submit tắt khi thiếu giá", () => {
+    renderPage();
+    expect((byId("closing-won-1") as HTMLInputElement).checked).toBe(true);
+    expect(byId("closing-won-label-1").textContent).toBe("won");
+    expect(byId("closing-actual-price-1")).toBeTruthy();
+    expect(byId("closing-unit-price-1").textContent).toContain("5.200");
+    expect(byId("closing-rejected-2").textContent).toBe("Đã từ chối");
+    expect(byId("closing-rejection-reason-2").textContent).toContain("Không đủ máy");
+    expect(maybe("closing-won-2")).toBeNull();
+    expect(submitButton().disabled).toBe(true);
+    expect(byId("closing-hint").textContent).toContain("Dòng 1 — Nhập giá bán thực tế");
+  });
+
+  it("bỏ tick → nhãn lost, ẩn ô giá, hiện ô lý do (bắt buộc); tick lại → won, ẩn lý do", () => {
+    renderPage();
+    fireEvent.click(byId("closing-won-3"));
+    expect(byId("closing-won-label-3").textContent).toBe("lost");
+    expect(maybe("closing-actual-price-3")).toBeNull();
+    expect(byId("closing-lost-reason-3").tagName).toBe("TEXTAREA");
+    expect(byId("closing-hint").textContent).toContain("Dòng 3 — Nhập lý do lost");
+    fireEvent.click(byId("closing-won-3"));
+    expect(byId("closing-won-label-3").textContent).toBe("won");
+    expect(maybe("closing-lost-reason-3")).toBeNull();
+  });
+
+  it("nhập đủ → Submit bật → hộp xác nhận → POST close với won / lost", async () => {
+    renderPage();
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5.100" } });
+    fireEvent.click(byId("closing-won-3"));
+    fireEvent.change(byId("closing-lost-reason-3"), { target: { value: "Khách chọn NCC khác" } });
+    expect(maybe("closing-hint")).toBeNull();
+    expect(submitButton().disabled).toBe(false);
+    fireEvent.click(submitButton());
+    expect(state.close).not.toHaveBeenCalled();
+    fireEvent.click(byId("closing-confirm-submit"));
+    await waitFor(() => expect(state.applyDetail).toHaveBeenCalled());
+    expect(state.close).toHaveBeenCalledWith("QUO-261201-963-001", {
+      lineItems: [
+        { lineNumber: 1, won: true, actualUnitPrice: 5100 },
+        { lineNumber: 3, won: false, lostReason: "Khách chọn NCC khác" },
+      ],
+    });
+  });
+
+  it("lỗi từ API hiện trong hộp xác nhận, không đóng hộp", async () => {
+    const { QuotationsApiError } = await import("../../api/quotations");
+    state.close.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Sales closing task is not open."));
+    renderPage();
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "1" } });
+    fireEvent.change(byId("closing-actual-price-3"), { target: { value: "2" } });
+    fireEvent.click(submitButton());
+    fireEvent.click(byId("closing-confirm-submit"));
+    await waitFor(() => expect(byId("closing-confirm").textContent).toContain("Sales closing task is not open."));
+    expect(state.applyDetail).not.toHaveBeenCalled();
+  });
+
+  it("rejected, Sales chủ: chỉ xem; Kết thúc báo giá (xác nhận) gọi close không kèm dòng; Báo giá lại tắt", async () => {
+    state.detail = detail("rejected", [rejectedSku("Giá giấy tăng"), rejectedSku("Không đủ máy")]);
+    state.close.mockResolvedValue(detail("closed"));
+    renderPage();
+    expect(maybe("closing-won-1")).toBeNull();
+    expect(maybe("closing-submit")).toBeNull();
+    expect(byId("closing-rejection-reason-1").textContent).toContain("Giá giấy tăng");
+    expect((byId("closing-resubmit") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(byId("closing-end"));
+    fireEvent.click(byId("closing-confirm-submit"));
+    await waitFor(() => expect(state.close).toHaveBeenCalledWith("QUO-261201-963-001", {}));
+  });
+
+  it.each([
+    ["QA", "s@b.vn"],
+    ["EXECUTOR", "s@b.vn"],
+    ["ADMIN", "s@b.vn"],
+    ["SALES", "other@b.vn"],
+  ])("%s (%s) chỉ xem: không checkbox, không Submit / Kết thúc / Báo giá lại", (group, email) => {
+    state.groups = [group];
+    state.email = email;
+    for (const status of ["approved", "rejected"] as const) {
+      state.detail = detail(status);
+      renderPage();
+      for (const id of ["closing-won-1", "closing-actual-price-1", "closing-submit", "closing-end", "closing-resubmit"]) {
+        expect(maybe(id), `${status} ${id}`).toBeNull();
+      }
+      expect(byId("closing-waiting")).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("closed: mọi role chỉ xem kết quả won / lost, giá thực tế, lý do và kết quả báo giá", () => {
+    state.detail = detail(
+      "closed",
+      [open(5200, { won: true, actualUnitPrice: 5100 }), rejectedSku("x"), open(7000, { won: false, lostReason: "Giá cao" })],
+      "won",
+    );
+    renderPage();
+    expect(byId("closing-result-1").textContent).toBe("won");
+    expect(byId("closing-actual-price-view-1").textContent).toContain("5.100");
+    expect(byId("closing-result-3").textContent).toBe("lost");
+    expect(byId("closing-lost-reason-view-3").textContent).toContain("Giá cao");
+    expect(screen.getByText("Thành công (Won)")).toBeTruthy();
+    expect(maybe("closing-submit")).toBeNull();
+  });
+
+  it("chưa tới bước kết quả: chỉ báo chưa có kết quả", () => {
+    state.detail = detail("executor_consolidation");
+    renderPage();
+    expect(byId("closing-not-ready")).toBeTruthy();
+  });
+});

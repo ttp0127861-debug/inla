@@ -53,7 +53,7 @@ Phạm vi xem quotation
 SALES
 Nhân viên Sales
 Nhiều
-Customer liên quan; tạo/submit/clone/re-submit quotation; cập nhật outcome.
+Customer liên quan; tạo/submit/clone/re-submit quotation; chốt kết quả báo giá (QUO-13, task SALES_CLOSING).
 Chỉ quotation do chính account sở hữu, mọi trạng thái.
 EXECUTOR
 Trưởng phòng Kế hoạch
@@ -872,7 +872,7 @@ Action có yêu cầu Sales Owner?
 Submit, clone, outcome, re-submit.
 Workflow status
 Action có hợp lệ ở trạng thái hiện tại?
-Hủy chỉ Admin và mọi trạng thái trừ cancelled. Outcome chỉ APPROVED và đúng Sales Owner. Xóa chỉ Sales Owner và chỉ draft.
+Hủy chỉ Admin và mọi trạng thái trừ cancelled. Chốt kết quả (close) chỉ APPROVED / REJECTED, task SALES_CLOSING đang mở và đúng Sales Owner; role khác chỉ xem tab Kết quả. Xóa chỉ Sales Owner và chỉ draft.
 Task assignment
 Task có active và thuộc role?
 QA không complete task; chỉ R&D complete task chung QA_RND_REVIEW. Lưu dữ liệu QA/R&D chỉ cần trạng thái QA_RND_REVIEW.
@@ -958,9 +958,9 @@ Active task của đúng role.
 CompleteTask
 EXECUTOR/QA/RND
 Active task + field/attachment validation.
-UpdateOutcome
+CloseQuotation (thay UpdateOutcome, spec-deltas/2026-12-08-sales-closing.md)
 SALES
-Owner + APPROVED + transition hợp lệ.
+Owner + APPROVED / REJECTED + task SALES_CLOSING đang mở. Task SALES_CLOSING không Start/Complete qua API task.
 PrepareResubmit
 SALES
 Owner + REJECTED hoặc LOST.

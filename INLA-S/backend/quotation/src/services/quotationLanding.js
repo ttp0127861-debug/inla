@@ -4,24 +4,32 @@ const { quotationCode } = require("../lib/quotationKey");
 
 const LINE_ITEMS_SUMMARY_SQL = `
   SELECT
-    line_number,
-    code,
-    item_name,
-    quantity,
-    quantity_unit,
-    production_volume,
-    production_volume_unit,
-    inner_length_mm,
-    inner_width_mm,
-    inner_height_mm,
-    outer_length_mm,
-    outer_width_mm,
-    outer_height_mm,
-    layer_count,
-    flute_type
-  FROM quotation_line_items
-  WHERE quotation_code = $1
-  ORDER BY line_number`;
+    li.line_number,
+    li.code,
+    li.item_name,
+    li.quantity,
+    li.quantity_unit,
+    li.production_volume,
+    li.production_volume_unit,
+    li.inner_length_mm,
+    li.inner_width_mm,
+    li.inner_height_mm,
+    li.outer_length_mm,
+    li.outer_width_mm,
+    li.outer_height_mm,
+    li.layer_count,
+    li.flute_type,
+    ex.unit_price,
+    ex.executor_rejected,
+    ex.executor_rejection_reason,
+    ex.sales_won,
+    ex.sales_actual_unit_price,
+    ex.sales_lost_reason
+  FROM quotation_line_items li
+  LEFT JOIN quotation_line_execution ex
+    ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number
+  WHERE li.quotation_code = $1
+  ORDER BY li.line_number`;
 
 /** GET `/quotations/{code}` landing — line-items summary plus the consolidation header (price, VAT, terms). */
 async function loadQuotationLanding(quotationRow) {

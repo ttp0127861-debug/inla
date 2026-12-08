@@ -45,6 +45,6 @@ User có thể bấm Lọc với tổ hợp bất kỳ; lỗi hiển thị qua `
 
 **WorkflowStatus:** `draft`, `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `cancelled`
 
-**BusinessOutcome:** `not_updated`, `sent_to_customer`, `won`, `lost`
+**BusinessOutcome:** `not_updated`, `won`, `lost` (`sent_to_customer` bỏ từ 2026-12-08)
 
 **CycleType (UI only, API reject):** `new`, `re_submit`

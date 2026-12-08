@@ -510,37 +510,6 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
   return buildQuotationDetail(await fetchQuotationRow(newCode));
 }
 
-async function updateBusinessOutcome(event, row, { businessOutcome }) {
-  if (row.workflow_status !== "approved") {
-    return fail(409, "CONFLICT", "Business outcome can only change when workflow is approved.");
-  }
-  const current = row.business_outcome;
-  const allowed = {
-    not_updated: ["sent_to_customer", "won", "lost"],
-    sent_to_customer: ["won", "lost"],
-    won: [],
-    lost: [],
-  };
-  if (!allowed[current]?.includes(businessOutcome)) {
-    return fail(409, "CONFLICT", "Invalid business outcome transition.");
-  }
-
-  const results = await runWithRequestContext(event, (txn) => [
-    txn.query(
-      `UPDATE quotations SET business_outcome = $1::business_outcome_enum WHERE quotation_code = $2 RETURNING quotation_code`,
-      [businessOutcome, quotationCode(row)]
-    ),
-    txn.query(
-      `INSERT INTO quotation_workflow_events (
-         quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
-       ) VALUES ($1, $2, 'approved'::workflow_status_enum, 'approved'::workflow_status_enum,
-         'outcome_update'::workflow_action_type_enum, $3, 'SALES', $4)`,
-      [quotationCode(row), row.current_cycle_id, getPrincipal(event).username, businessOutcome]
-    ),
-  ]);
-  return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
-}
-
 module.exports = {
   buildListQuotationsQuery,
   listQuotations,
@@ -550,6 +519,5 @@ module.exports = {
   cancelQuotation,
   prepareResubmit,
   cloneQuotation,
-  updateBusinessOutcome,
   buildQuotationDetail,
 };

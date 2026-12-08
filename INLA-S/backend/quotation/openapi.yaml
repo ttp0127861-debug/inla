@@ -3,7 +3,7 @@ info:
   title: INLA-S Quotation
   version: "1.0.0"
   description: |
-    Quotation MVP — workflow, tasks/SLA, role payloads, attachments (metadata in DB; S3 upload presign via `backend/s3`), history, clone/re-submit, outcome.
+    Quotation MVP — workflow, tasks/SLA, role payloads, attachments (metadata in DB; S3 upload presign via `backend/s3`), history, clone/re-submit, Sales closing.
 
     HTTP API v2 → Lambda `src/index.handler` via `event.routeKey`. Path `{code}` = `QUO-YYMMDD-XXX-NNN`. JSON camelCase.
 
@@ -11,12 +11,13 @@ info:
 
     **Read scope:** SALES — own quotations (`lower(salesOwnerUsername)`); QA/R&D/EXECUTOR/ACCOUNTING/DIRECTOR — all except `draft`;
     ADMIN — all except `draft`. A `draft` is readable by its SALES owner only (list, by-code reads, tasks, reports, similar). Out-of-scope reads → **404**.
-    **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/outcome; department roles edit at matching stages only (QA and R&D data: whole `qa_rnd_review` status; later stages: open task);
+    **Writes:** SALES owner mutations on own drafts/submit/clone/re-submit/close; department roles edit at matching stages only (QA and R&D data: whole `qa_rnd_review` status; later stages: open task);
     **ADMIN** does not mutate quotations. **Cancel** (`POST …/cancel`) — ADMIN only, non-draft (a draft is **404** for ADMIN). **Hard delete draft** (`DELETE …/{code}`) — SALES owner only.
     Uses `runWithRequestContext` (no JS `audit_events` inserts). Submit moves to `qa_rnd_review` with one shared QA + R&D task `qa_rnd_review`, created `in_progress` (no `executor_intake`).
-    **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `approved` / `rejected` (since `054` EXECUTOR complete ends the cycle;
-    no director / accounting step since `055`). Each stage opens its task with an SLA on entry;
-    `qa_rnd_review` and `executor_consolidation` tasks are created `in_progress`.
+    **Workflow:** `draft` → `qa_rnd_review` → `executor_consolidation` → `approved` / `rejected` → `closed`
+    (since `054` EXECUTOR complete ends consolidation; no director / accounting step since `055`; since `058` the quotation
+    goes back to its SALES owner with task `sales_closing` and ends at `closed` via `POST …/close`). Each stage opens its
+    task with an SLA on entry; `qa_rnd_review`, `executor_consolidation` and `sales_closing` tasks are created `in_progress`.
     **ACCOUNTING** and **DIRECTOR** are read-only on quotations: no workflow task, no quotation write, no file upload/delete
     (reports unchanged).
 
@@ -80,12 +81,12 @@ paths:
         QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, and ADMIN — every quotation except `draft` (no owner filter).
 
         **Sort** (then `createdAt` descending, then `code` ascending):
-        - SALES: `draft`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `cancelled`
-        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
-        - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
-        - DIRECTOR: `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
+        - SALES: `draft`, `approved`, `rejected`, `closed`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `closed`, `cancelled`
+        - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `closed`, `cancelled`
+        - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `closed`, `cancelled`
+        - DIRECTOR: `approved`, `rejected`, `closed`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+        - ADMIN: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `closed`, `cancelled`
       parameters:
         - $ref: "#/components/parameters/ListQuotationQuery"
         - $ref: "#/components/parameters/WorkflowStatus"
@@ -444,29 +445,38 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
-  /quotations/{code}/business-outcome:
+  /quotations/{code}/close:
     parameters:
       - $ref: "#/components/parameters/QuotationCode"
-    patch:
-      operationId: updateBusinessOutcome
+    post:
+      operationId: closeQuotation
       tags: [Workflow]
-      summary: Update business outcome (SALES owner, approved only)
+      summary: SALES owner closes an approved / rejected quotation (QUO-13)
+      description: |
+        **SALES owner only** (other roles 403, another SALES 404), while `workflow_status` is `approved` or `rejected` and the
+        current cycle's `sales_closing` task is open (409 otherwise, also on a second call). Ends the quotation at `closed`
+        in one transaction: task `sales_closing` completed, events `task_complete` + `close`.
+
+        - **`approved`:** `lineItems` = exactly the SKUs EXECUTOR priced (a SKU EXECUTOR rejected has no result: sending it,
+          a missing / unknown / duplicate line → 400). Each SKU is **won** (`won: true`, `actualUnitPrice` > 0 VNĐ, no
+          `lostReason`) or **lost** (`won: false`, non-blank `lostReason` ≤ 4000 chars, no `actualUnitPrice`). Wrong type → 400
+          `Invalid lineItems[i].field.`; rule errors → 400 listing every error, one per line (`Dòng n — …`), nothing written.
+          At least one SKU won → `businessOutcome = won`, otherwise `lost`.
+        - **`rejected`:** no input (`lineItems` absent or empty, otherwise 400). `businessOutcome` stays `not_updated`.
+
+        Results are read back in `GET /quotations/{code}` (`lineItems[].closingData`).
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
-              type: object
-              required: [businessOutcome]
-              properties:
-                businessOutcome:
-                  $ref: "#/components/schemas/BusinessOutcome"
+              $ref: "#/components/schemas/CloseQuotationRequest"
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                $ref: "#/components/schemas/QuotationLandingResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -483,7 +493,7 @@ paths:
       summary: Start workflow task (matching role)
       description: |
         The shared QA + R&D task `qa_rnd_review` is created `in_progress` at Sales submit, so starting it changes
-        nothing; only `R&D` may call it (QA gets 403).
+        nothing; only `R&D` may call it (QA gets 403). `sales_closing` → 409 (close with `POST …/close`).
       responses:
         "200":
           content:
@@ -526,8 +536,12 @@ paths:
           (`rejected` true, non-blank `rejectionReason` ≤ 4000 chars, no `unitPrice`).
         - No file minimum.
 
-        On success the cycle ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
-        every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No further task (no director step, `055`).
+        On success consolidation ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
+        every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No director step (`055`). The
+        quotation goes back to its SALES owner: task `sales_closing` opens `in_progress` with SLA 24 h (`approved`) or
+        2 h (`rejected`) (QUO-13, `058`).
+
+        **`sales_closing`:** → 409; the SALES owner closes with `POST /quotations/{code}/close`.
       responses:
         "200":
           content:
@@ -898,10 +912,11 @@ paths:
     get:
       operationId: getBusinessReport
       tags: [Reports]
-      summary: RPT-02 — sent, won, lost, win rate, total won value
+      summary: RPT-02 — closed quotations with a result, won, lost, win rate
       description: |
-        Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`).
-        **`sent`** = `sent_to_customer` + `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
+        Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`), counted on
+        `closed` quotations with a result (QUO-13, `058`; `sent_to_customer` no longer exists).
+        **`sent`** = `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
         SALES scope: own quotations only.
       parameters:
         - $ref: "#/components/parameters/ReportFromDate"
@@ -988,6 +1003,7 @@ components:
         enum:
           - qa_rnd_review
           - executor_consolidation
+          - sales_closing
     Query:
       name: q
       in: query
@@ -1060,6 +1076,7 @@ components:
         enum:
           - qa_rnd_review
           - executor_consolidation
+          - sales_closing
   schemas:
     ReportPeriodMeta:
       type: object
@@ -1101,7 +1118,7 @@ components:
           properties:
             sent:
               type: integer
-              description: sent_to_customer + won + lost
+              description: won + lost (closed quotations with a result)
             won:
               type: integer
             lost:
@@ -1184,9 +1201,13 @@ components:
         - executor_consolidation
         - approved
         - rejected
+        - closed
     BusinessOutcome:
       type: string
-      enum: [not_updated, sent_to_customer, won, lost]
+      description: |
+        Set when the SALES owner closes an `approved` quotation (`won` = at least one SKU won, else `lost`); `not_updated`
+        otherwise. `sent_to_customer` was removed in `058`.
+      enum: [not_updated, won, lost]
     Quotation:
       type: object
       properties:
@@ -2074,6 +2095,69 @@ components:
         layerCount:
           type: integer
           nullable: true
+        closingData:
+          $ref: "#/components/schemas/LineClosingData"
+    LineClosingData:
+      type: object
+      required: [executorRejected]
+      description: |
+        QUO-13 — EXECUTOR result and SALES closing result of one SKU (`quotation_line_execution`, `054` / `058`).
+        `won` is null until the SALES owner closes the quotation, and stays null for a SKU EXECUTOR rejected.
+      properties:
+        unitPrice:
+          type: number
+          nullable: true
+          description: EXECUTOR unit price (VNĐ per box).
+        executorRejected:
+          type: boolean
+        executorRejectionReason:
+          type: string
+          nullable: true
+        won:
+          type: boolean
+          nullable: true
+        actualUnitPrice:
+          type: number
+          nullable: true
+          description: Actual selling price (VNĐ per box) when won.
+        lostReason:
+          type: string
+          nullable: true
+    CloseQuotationRequest:
+      type: object
+      description: |
+        `approved`: `lineItems` with every SKU EXECUTOR priced. `rejected`: empty body (or `lineItems` empty).
+      properties:
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloseLineItemInput"
+      example:
+        lineItems:
+          - lineNumber: 1
+            won: true
+            actualUnitPrice: 5100
+          - lineNumber: 2
+            won: false
+            lostReason: Khách chọn nhà cung cấp khác
+    CloseLineItemInput:
+      type: object
+      required: [lineNumber, won]
+      properties:
+        lineNumber:
+          type: integer
+          minimum: 1
+        won:
+          type: boolean
+        actualUnitPrice:
+          type: number
+          nullable: true
+          description: Required > 0 when `won`; must be empty when lost.
+        lostReason:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: Required (non-blank) when lost; must be empty when `won`.
     QuotationLineItemSales:
       type: object
       required: [lineNumber]
@@ -2357,6 +2441,7 @@ components:
           enum:
             - qa_rnd_review
             - executor_consolidation
+            - sales_closing
         taskStatus:
           type: string
           enum: [pending, in_progress, completed]
@@ -2932,7 +3017,7 @@ components:
           $ref: "#/components/schemas/WorkflowStatus"
         actionType:
           type: string
-          enum: [submit, cancel, task_start, task_complete, approve, reject, outcome_update, resubmit_open, clone]
+          enum: [submit, cancel, task_start, task_complete, approve, reject, outcome_update, resubmit_open, clone, close]
         actorUsername:
           type: string
           nullable: true

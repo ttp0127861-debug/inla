@@ -57,6 +57,16 @@ export function viewerHasRole(user: AuthUser | null | undefined, role: string): 
   return user.groups.includes(role) || user.role === role;
 }
 
+/** QUO-13: chỉ Sales chủ chốt kết quả (approved) hoặc kết thúc báo giá (rejected); role khác chỉ xem. */
+export function canCloseQuotation(
+  detail: Pick<QuotationDetailResponse, "quotation">,
+  user: AuthUser | null | undefined,
+): boolean {
+  const status = detail.quotation.workflowStatus;
+  if (status !== "approved" && status !== "rejected") return false;
+  return viewerIsSales(user) && quotationOwnerMatches(detail.quotation, user);
+}
+
 export function taskIsOpen(task: QuotationTask | undefined): boolean {
   if (!task) return false;
   return task.taskStatus === "pending" || task.taskStatus === "in_progress";

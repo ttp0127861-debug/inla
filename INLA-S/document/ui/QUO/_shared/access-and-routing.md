@@ -15,7 +15,7 @@ Nguồn: `App.tsx` (`RequireAuth`, `RequirePath`), `src/auth/routeAccess.ts` (`m
 
 | Việc | Group được vào |
 |------|----------------|
-| Xem `/quotations/:code/*` (gồm `/quotations/:code`, `qa`, `consolidation`, `files`, `history`, `revisions`, `sla`, `snapshot`) | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
+| Xem `/quotations/:code/*` (gồm `/quotations/:code`, `qa`, `consolidation`, `closing`, `files`, `history`, `revisions`, `sla`, `snapshot`) | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | List `/quotations` | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | `/quotations/new`, `/resubmit`, `similar-product`, `similar-customer` | SALES |
 | `/quotations/clone` | SALES, ADMIN |
@@ -33,6 +33,8 @@ Ai mở được báo giá thì thấy mọi tab (`quoteTabs`). Group được s
 | `qa` | QA |
 | `rnd` | R&D |
 | `consolidation` | EXECUTOR |
+
+Tab «Kết quả» (`closing`, QUO-13) không qua `formEditGroups`: chỉ `canCloseQuotation` (SALES, chủ báo giá, `approved` / `rejected`).
 
 Page thêm điều kiện bản ghi (trạng thái, task mở, owner) qua `quotationAccess.ts`. Không đủ điều kiện: form chỉ đọc. ADMIN, DIRECTOR, ACCOUNTING chỉ đọc.
 
@@ -56,6 +58,7 @@ Page còn guard sửa form. Xem:
 | [QUO-05](../05/validations.md) | `/quotations/:code` | View BM02 + `canViewQuotationDetail` |
 | [QUO-06](../06/validations.md) | `/quotations/:code/qa` | Mọi người xem; sửa: QA / R&D (QUO-07 cùng tab) |
 | [QUO-08](../08/validations.md) | `/quotations/:code/consolidation` | Mọi người xem; sửa: EXECUTOR, `executor_consolidation` |
+| [QUO-13](../13/validations.md) | `/quotations/:code/closing` | Mọi người xem; chốt kết quả: Sales chủ, `approved` / `rejected` |
 | [QUO-11](../11/validations.md) | `/quotations/:code/files` | Đính kèm |
 | [QUO-12](../12/validations.md) | `/quotations/:code/history` | Lịch sử (đọc) |
 | [HIS-02](../../HIS/02/validations.md) | `/quotations/:code/revisions` | Revision (đọc) |
@@ -93,6 +96,7 @@ flowchart LR
     D[qa_rnd_review] --> QA[QA/R&D tabs]
     E[executor_consolidation] --> EX[EXECUTOR]
     EX -->|Hoàn thành| AR[approved / rejected]
+    AR -->|Sales chủ chốt kết quả QUO-13| CL[closed]
   end
   C --> D
 ```

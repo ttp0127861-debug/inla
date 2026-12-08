@@ -213,6 +213,12 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(completeButton()).toBeNull();
   });
 
+  it("detail từ landing (không có tasks): EXECUTOR vẫn có nút Hoàn thành", () => {
+    state.detail = { ...detail(), tasks: [] } as unknown as QuotationDetailResponse;
+    renderPage();
+    expect(completeButton()).not.toBeNull();
+  });
+
   it("không còn ô Giá trị báo giá cuối", () => {
     renderPage();
     expect(screen.queryByText("Giá trị báo giá cuối")).toBeNull();

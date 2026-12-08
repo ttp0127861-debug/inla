@@ -258,6 +258,13 @@ Theo scope
 Nhóm tệp theo cycle và role/task.
 Preview/download; upload/xóa theo task.
 MUST
+QUO-13
+Chi tiết - Kết quả
+Tab
+Theo scope
+Kết quả theo SKU: đơn giá EXECUTOR, won/lost, giá bán thực tế, lý do lost (`/quotations/:code/closing`).
+Sales Owner chốt kết quả khi APPROVED / REJECTED; role khác chỉ xem.
+MUST
 QUO-12
 Chi tiết - Lịch sử
 Tab

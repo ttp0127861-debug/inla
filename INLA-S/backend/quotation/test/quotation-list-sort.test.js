@@ -14,6 +14,7 @@ const EXPECTED = {
     "draft",
     "approved",
     "rejected",
+    "closed",
     "executor_consolidation",
     "qa_rnd_review",
     "cancelled",
@@ -23,6 +24,7 @@ const EXPECTED = {
     "executor_consolidation",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   "R&D": [
@@ -30,6 +32,7 @@ const EXPECTED = {
     "executor_consolidation",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   EXECUTOR: [
@@ -37,6 +40,7 @@ const EXPECTED = {
     "qa_rnd_review",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   ACCOUNTING: [
@@ -44,11 +48,13 @@ const EXPECTED = {
     "qa_rnd_review",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   DIRECTOR: [
     "approved",
     "rejected",
+    "closed",
     "executor_consolidation",
     "qa_rnd_review",
     "cancelled",
@@ -58,6 +64,7 @@ const EXPECTED = {
     "qa_rnd_review",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
 };
@@ -69,6 +76,7 @@ const ALL_STATUSES = [
   "executor_consolidation",
   "approved",
   "rejected",
+  "closed",
 ];
 
 const PAGE = { page: 2, pageSize: 20, offset: 20 };

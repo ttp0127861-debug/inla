@@ -135,6 +135,22 @@ function mapLineItemSummaryRow(row) {
     outerWidthMm: numOrNull(row.outer_width_mm),
     outerHeightMm: numOrNull(row.outer_height_mm),
     layerCount: intOrNull(row.layer_count),
+    closingData: mapLineClosingData(row),
+  };
+}
+
+/**
+ * QUO-13 (`058`): kết quả EXECUTOR + Sales chốt của một SKU, cho tab «Kết quả».
+ * `won` null = Sales chưa chốt (hoặc SKU bị EXECUTOR từ chối).
+ */
+function mapLineClosingData(row) {
+  return {
+    unitPrice: numOrNull(row.unit_price),
+    executorRejected: row.executor_rejected === true,
+    executorRejectionReason: row.executor_rejection_reason ?? null,
+    won: typeof row.sales_won === "boolean" ? row.sales_won : null,
+    actualUnitPrice: numOrNull(row.sales_actual_unit_price),
+    lostReason: row.sales_lost_reason ?? null,
   };
 }
 

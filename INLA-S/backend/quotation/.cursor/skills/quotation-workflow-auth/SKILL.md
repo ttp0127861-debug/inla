@@ -23,7 +23,7 @@ Task start/complete and role-specific PUT routes must enforce the matching role 
 ## SALES ownership
 
 - `sales_owner_username` on the quotation row; non-owner SALES gets **404** on restricted reads/writes (not 403).
-- Draft CRUD, submit, clone, resubmit, business outcome: owner only unless OpenAPI says otherwise.
+- Draft CRUD, submit, clone, resubmit, close (`POST …/close`, QUO-13): owner only unless OpenAPI says otherwise.
 
 ## Role payloads (handlers → `src/services/payloads.js`)
 
@@ -31,7 +31,8 @@ Task start/complete and role-specific PUT routes must enforce the matching role 
 |---------------|----------------|
 | `PUT …/qa` | QA, every line in one call (`lineItems` + `includesQaDetail`) |
 | `PUT …/rnd` | R&D line payloads |
-| `PUT …/executor/consolidation` | EXECUTOR, every line in one call (`lineItems` + `includesExecutorDetail`): unit price / remark / reject + reason per SKU; VAT, payment terms, delivery terms, note. No business rule on save; complete → `approved` / `rejected` |
+| `PUT …/executor/consolidation` | EXECUTOR, every line in one call (`lineItems` + `includesExecutorDetail`): unit price / remark / reject + reason per SKU; VAT, payment terms, delivery terms, note. No business rule on save; complete → `approved` / `rejected` + task `sales_closing` (24h / 2h) |
+| `POST …/close` | SALES owner, `approved` / `rejected` with task `sales_closing` open: won/lost per SKU (approved) or end (rejected) → `closed` |
 | `POST …/director/decision` | Director |
 
 QA `lineItems` must hold exactly the quotation's lines, each once (OpenAPI `QaSaveRequest`); bulk R&D `rndLineData` must match current `lineItems` length (OpenAPI `RndDataPut`).

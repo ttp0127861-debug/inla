@@ -4,6 +4,7 @@ const LIST_STATUS_ORDER = {
     "draft",
     "approved",
     "rejected",
+    "closed",
     "executor_consolidation",
     "qa_rnd_review",
     "cancelled",
@@ -13,6 +14,7 @@ const LIST_STATUS_ORDER = {
     "executor_consolidation",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   "R&D": [
@@ -20,6 +22,7 @@ const LIST_STATUS_ORDER = {
     "executor_consolidation",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   EXECUTOR: [
@@ -27,6 +30,7 @@ const LIST_STATUS_ORDER = {
     "qa_rnd_review",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   ACCOUNTING: [
@@ -34,11 +38,13 @@ const LIST_STATUS_ORDER = {
     "qa_rnd_review",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
   DIRECTOR: [
     "approved",
     "rejected",
+    "closed",
     "executor_consolidation",
     "qa_rnd_review",
     "cancelled",
@@ -48,6 +54,7 @@ const LIST_STATUS_ORDER = {
     "qa_rnd_review",
     "approved",
     "rejected",
+    "closed",
     "cancelled",
   ],
 };

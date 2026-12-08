@@ -40,6 +40,7 @@ export function workflowPhaseLabel(status: WorkflowStatus): string {
     executor_consolidation: "Tổng hợp báo giá",
     approved: "Đã phê duyệt",
     rejected: "Từ chối",
+    closed: "Đã kết thúc",
   };
   return map[status] ?? status;
 }
@@ -48,6 +49,7 @@ export function taskTabHref(code: string, taskType: TaskType): string {
   const segment: Partial<Record<TaskType, string>> = {
     qa_rnd_review: "qa",
     executor_consolidation: "consolidation",
+    sales_closing: "closing",
   };
   const path = segment[taskType];
   return path ? quoteHref(code, path) : quoteHref(code);

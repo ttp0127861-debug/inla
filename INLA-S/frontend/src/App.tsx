@@ -25,6 +25,7 @@ import {
 import { DashAdminPage, DashDirectorPage, DashExecutorPage, DashQaPage, DashRndPage, DashSalesPage, ProfilePage } from "./pages/dashboard/DashboardPages";
 import { SlaHistoryPage, TaskListPage } from "./pages/history/HistoryPages";
 import { QuotationDetailRoute } from "./pages/quotation/QuotationLayout";
+import { QuoteClosingPage } from "./pages/quotation/QuoteClosingPage";
 import {
   QuoteConsolidationPage,
   QuoteCreatePage,
@@ -107,6 +108,7 @@ function AppRoutes() {
           <Route path="/quotations/:code/qa" element={<QuotationDetailRoute><QuoteQaPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/rnd" element={<LegacyRndTabRedirect />} />
           <Route path="/quotations/:code/consolidation" element={<QuotationDetailRoute><QuoteConsolidationPage /></QuotationDetailRoute>} />
+          <Route path="/quotations/:code/closing" element={<QuotationDetailRoute><QuoteClosingPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/files" element={<QuotationDetailRoute><QuoteFilesPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/history" element={<QuotationDetailRoute><QuoteHistoryPage /></QuotationDetailRoute>} />
           <Route path="/quotations/:code/revisions" element={<QuotationDetailRoute><QuoteRevisionsPage /></QuotationDetailRoute>} />

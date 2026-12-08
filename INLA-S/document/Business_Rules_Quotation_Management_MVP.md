@@ -328,7 +328,7 @@ QUO-032
 —
 —
 QUO-033
-Đã bỏ: không còn bước Giám đốc; EXECUTOR Hoàn thành kết thúc chu kỳ ở APPROVED / REJECTED (spec-delta 2026-12-08-remove-director-accounting).
+Đã bỏ: không còn bước Giám đốc; EXECUTOR Hoàn thành đưa báo giá về APPROVED / REJECTED (spec-delta 2026-12-08-remove-director-accounting), rồi Sales Owner chốt kết quả → CLOSED (spec-delta 2026-12-08-sales-closing).
 —
 Giám đốc chỉ đọc báo giá.
 

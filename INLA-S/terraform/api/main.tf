@@ -50,7 +50,7 @@ locals {
     resubmit_prepare           = "POST /quotations/{code}/resubmit/prepare"
     resubmit_submit            = "POST /quotations/{code}/resubmit/submit"
     clone_quotation            = "POST /quotations/{code}/clone"
-    patch_business_outcome     = "PATCH /quotations/{code}/business-outcome"
+    post_close_quotation       = "POST /quotations/{code}/close"
     task_start                 = "POST /quotations/{code}/tasks/{taskType}/start"
     task_complete              = "POST /quotations/{code}/tasks/{taskType}/complete"
     put_qa                     = "PUT /quotations/{code}/qa"

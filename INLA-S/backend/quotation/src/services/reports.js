@@ -11,6 +11,7 @@ const PERIOD_ANCHOR = "quotationCreatedAt";
 const DEPARTMENT_LABELS = {
   qa_rnd_review: "QA / R&D",
   executor_consolidation: "Tổng hợp",
+  sales_closing: "Sales chốt kết quả",
 };
 
 const WORKFLOW_STATUS_ORDER = [
@@ -19,6 +20,7 @@ const WORKFLOW_STATUS_ORDER = [
   "executor_consolidation",
   "approved",
   "rejected",
+  "closed",
   "cancelled",
 ];
 
@@ -95,6 +97,8 @@ async function getBusinessReport(event, filters) {
     `SELECT q.business_outcome::text AS business_outcome, count(*)::int AS count
      FROM quotations q
      WHERE ${whereSql}
+       AND q.workflow_status = 'closed'::workflow_status_enum
+       AND q.business_outcome IN ('won'::business_outcome_enum, 'lost'::business_outcome_enum)
      GROUP BY q.business_outcome`,
     params
   );
@@ -104,8 +108,8 @@ async function getBusinessReport(event, filters) {
   );
   const won = byOutcome.won || 0;
   const lost = byOutcome.lost || 0;
-  const sentOnly = byOutcome.sent_to_customer || 0;
-  const sent = sentOnly + won + lost;
+  // QUO-13 (`058`): kết quả chỉ có khi Sales chốt báo giá approved (closed + won/lost); không còn sent_to_customer.
+  const sent = won + lost;
 
   /**
    * Win rate denominator (OQ-RPT-05 pending): won / sent when sent > 0, else null.
@@ -161,6 +165,7 @@ async function getDepartmentsReport(event, filters) {
      ORDER BY CASE t.task_type
        WHEN 'qa_rnd_review'::task_type_enum THEN 1
        WHEN 'executor_consolidation'::task_type_enum THEN 3
+       WHEN 'sales_closing'::task_type_enum THEN 4
        ELSE 99
      END`,
     taskParams

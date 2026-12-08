@@ -48,12 +48,12 @@ export interface paths {
          *     QA, R&D, EXECUTOR, ACCOUNTING, DIRECTOR, and ADMIN — every quotation except `draft` (no owner filter).
          *
          *     **Sort** (then `createdAt` descending, then `code` ascending):
-         *     - SALES: `draft`, `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-         *     - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `cancelled`
-         *     - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
-         *     - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
-         *     - DIRECTOR: `approved`, `rejected`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
-         *     - ADMIN: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `cancelled`
+         *     - SALES: `draft`, `approved`, `rejected`, `closed`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+         *     - QA, R&D: `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `closed`, `cancelled`
+         *     - EXECUTOR: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `closed`, `cancelled`
+         *     - ACCOUNTING: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `closed`, `cancelled`
+         *     - DIRECTOR: `approved`, `rejected`, `closed`, `executor_consolidation`, `qa_rnd_review`, `cancelled`
+         *     - ADMIN: `executor_consolidation`, `qa_rnd_review`, `approved`, `rejected`, `closed`, `cancelled`
          */
         get: operations["listQuotations"];
         put?: never;
@@ -344,7 +344,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/quotations/{code}/business-outcome": {
+    "/quotations/{code}/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -355,12 +355,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        /**
+         * SALES owner closes an approved / rejected quotation (QUO-13)
+         * @description **SALES owner only** (other roles 403, another SALES 404), while `workflow_status` is `approved` or `rejected` and the
+         *     current cycle's `sales_closing` task is open (409 otherwise, also on a second call). Ends the quotation at `closed`
+         *     in one transaction: task `sales_closing` completed, events `task_complete` + `close`.
+         *
+         *     - **`approved`:** `lineItems` = exactly the SKUs EXECUTOR priced (a SKU EXECUTOR rejected has no result: sending it,
+         *       a missing / unknown / duplicate line → 400). Each SKU is **won** (`won: true`, `actualUnitPrice` > 0 VNĐ, no
+         *       `lostReason`) or **lost** (`won: false`, non-blank `lostReason` ≤ 4000 chars, no `actualUnitPrice`). Wrong type → 400
+         *       `Invalid lineItems[i].field.`; rule errors → 400 listing every error, one per line (`Dòng n — …`), nothing written.
+         *       At least one SKU won → `businessOutcome = won`, otherwise `lost`.
+         *     - **`rejected`:** no input (`lineItems` absent or empty, otherwise 400). `businessOutcome` stays `not_updated`.
+         *
+         *     Results are read back in `GET /quotations/{code}` (`lineItems[].closingData`).
+         */
+        post: operations["closeQuotation"];
         delete?: never;
         options?: never;
         head?: never;
-        /** Update business outcome (SALES owner, approved only) */
-        patch: operations["updateBusinessOutcome"];
+        patch?: never;
         trace?: never;
     };
     "/quotations/{code}/tasks/{taskType}/start": {
@@ -378,7 +392,7 @@ export interface paths {
         /**
          * Start workflow task (matching role)
          * @description The shared QA + R&D task `qa_rnd_review` is created `in_progress` at Sales submit, so starting it changes
-         *     nothing; only `R&D` may call it (QA gets 403).
+         *     nothing; only `R&D` may call it (QA gets 403). `sales_closing` → 409 (close with `POST …/close`).
          */
         post: operations["startTask"];
         delete?: never;
@@ -423,8 +437,12 @@ export interface paths {
          *       (`rejected` true, non-blank `rejectionReason` ≤ 4000 chars, no `unitPrice`).
          *     - No file minimum.
          *
-         *     On success the cycle ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
-         *     every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No further task (no director step, `055`).
+         *     On success consolidation ends: at least one priced SKU → `approved` (`businessOutcome = not_updated`, event `approve`);
+         *     every SKU rejected → `rejected` (event `reject`, note = reason of the first SKU). No director step (`055`). The
+         *     quotation goes back to its SALES owner: task `sales_closing` opens `in_progress` with SLA 24 h (`approved`) or
+         *     2 h (`rejected`) (QUO-13, `058`).
+         *
+         *     **`sales_closing`:** → 409; the SALES owner closes with `POST /quotations/{code}/close`.
          */
         post: operations["completeTask"];
         delete?: never;
@@ -745,9 +763,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * RPT-02 — sent, won, lost, win rate, total won value
-         * @description Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`).
-         *     **`sent`** = `sent_to_customer` + `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
+         * RPT-02 — closed quotations with a result, won, lost, win rate
+         * @description Business outcome KPIs for quotations created in the reporting period (`quotations.created_at`), counted on
+         *     `closed` quotations with a result (QUO-13, `058`; `sent_to_customer` no longer exists).
+         *     **`sent`** = `won` + `lost`; **`winRate`** = `won / sent` when `sent > 0` (OQ-RPT-05 pending).
          *     SALES scope: own quotations only.
          */
         get: operations["getBusinessReport"];
@@ -830,7 +849,7 @@ export interface components {
             }[];
         };
         BusinessReportResponse: components["schemas"]["ReportPeriodMeta"] & {
-            /** @description sent_to_customer + won + lost */
+            /** @description won + lost (closed quotations with a result) */
             sent: number;
             won: number;
             lost: number;
@@ -865,9 +884,13 @@ export interface components {
         /** @enum {string} */
         SlaAlertState: "normal" | "warning" | "overdue";
         /** @enum {string} */
-        WorkflowStatus: "draft" | "cancelled" | "qa_rnd_review" | "executor_consolidation" | "approved" | "rejected";
-        /** @enum {string} */
-        BusinessOutcome: "not_updated" | "sent_to_customer" | "won" | "lost";
+        WorkflowStatus: "draft" | "cancelled" | "qa_rnd_review" | "executor_consolidation" | "approved" | "rejected" | "closed";
+        /**
+         * @description Set when the SALES owner closes an `approved` quotation (`won` = at least one SKU won, else `lost`); `not_updated`
+         *     otherwise. `sent_to_customer` was removed in `058`.
+         * @enum {string}
+         */
+        BusinessOutcome: "not_updated" | "won" | "lost";
         Quotation: {
             /** Format: uuid */
             id?: string;
@@ -1356,6 +1379,49 @@ export interface components {
             outerWidthMm?: number | null;
             outerHeightMm?: number | null;
             layerCount?: number | null;
+            closingData?: components["schemas"]["LineClosingData"];
+        };
+        /**
+         * @description QUO-13 — EXECUTOR result and SALES closing result of one SKU (`quotation_line_execution`, `054` / `058`).
+         *     `won` is null until the SALES owner closes the quotation, and stays null for a SKU EXECUTOR rejected.
+         */
+        LineClosingData: {
+            /** @description EXECUTOR unit price (VNĐ per box). */
+            unitPrice?: number | null;
+            executorRejected: boolean;
+            executorRejectionReason?: string | null;
+            won?: boolean | null;
+            /** @description Actual selling price (VNĐ per box) when won. */
+            actualUnitPrice?: number | null;
+            lostReason?: string | null;
+        };
+        /**
+         * @description `approved`: `lineItems` with every SKU EXECUTOR priced. `rejected`: empty body (or `lineItems` empty).
+         * @example {
+         *       "lineItems": [
+         *         {
+         *           "lineNumber": 1,
+         *           "won": true,
+         *           "actualUnitPrice": 5100
+         *         },
+         *         {
+         *           "lineNumber": 2,
+         *           "won": false,
+         *           "lostReason": "Khách chọn nhà cung cấp khác"
+         *         }
+         *       ]
+         *     }
+         */
+        CloseQuotationRequest: {
+            lineItems?: components["schemas"]["CloseLineItemInput"][];
+        };
+        CloseLineItemInput: {
+            lineNumber: number;
+            won: boolean;
+            /** @description Required > 0 when `won`; must be empty when lost. */
+            actualUnitPrice?: number | null;
+            /** @description Required (non-blank) when lost; must be empty when `won`. */
+            lostReason?: string | null;
         };
         /**
          * @description Read model `quotation_line_items_sales` (migration 035; paper layers migration 039).
@@ -1507,7 +1573,7 @@ export interface components {
             /** Format: uuid */
             cycleId?: string;
             /** @enum {string} */
-            taskType?: "qa_rnd_review" | "executor_consolidation";
+            taskType?: "qa_rnd_review" | "executor_consolidation" | "sales_closing";
             /** @enum {string} */
             taskStatus?: "pending" | "in_progress" | "completed";
             /** Format: date-time */
@@ -1906,7 +1972,7 @@ export interface components {
             fromStatus?: components["schemas"]["WorkflowStatus"] | null;
             toStatus: components["schemas"]["WorkflowStatus"];
             /** @enum {string} */
-            actionType: "submit" | "cancel" | "task_start" | "task_complete" | "approve" | "reject" | "outcome_update" | "resubmit_open" | "clone";
+            actionType: "submit" | "cancel" | "task_start" | "task_complete" | "approve" | "reject" | "outcome_update" | "resubmit_open" | "clone" | "close";
             actorUsername?: string | null;
             /** @description Role của người thao tác lúc ghi (ví dụ `SALES`). */
             actorRole?: string | null;
@@ -2019,7 +2085,7 @@ export interface components {
     };
     parameters: {
         QuotationCode: string;
-        TaskType: "qa_rnd_review" | "executor_consolidation";
+        TaskType: "qa_rnd_review" | "executor_consolidation" | "sales_closing";
         Query: string;
         /** @description Partial match on `quotation_code` or customer `name` (living / `quotation_customer_snapshot`). */
         ListQuotationQuery: string;
@@ -2035,7 +2101,7 @@ export interface components {
         /** @description ISO date (YYYY-MM-DD). Default = today (UTC). */
         ReportToDate: string;
         /** @description Filter by workflow task type (department). Used on operations and departments reports. */
-        ReportDepartment: "qa_rnd_review" | "executor_consolidation";
+        ReportDepartment: "qa_rnd_review" | "executor_consolidation" | "sales_closing";
     };
     requestBodies: never;
     headers: never;
@@ -2458,7 +2524,7 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    updateBusinessOutcome: {
+    closeQuotation: {
         parameters: {
             query?: never;
             header?: never;
@@ -2467,11 +2533,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": {
-                    businessOutcome: components["schemas"]["BusinessOutcome"];
-                };
+                "application/json": components["schemas"]["CloseQuotationRequest"];
             };
         };
         responses: {
@@ -2480,7 +2544,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuotationDetailResponse"];
+                    "application/json": components["schemas"]["QuotationLandingResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

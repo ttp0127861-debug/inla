@@ -10,13 +10,13 @@ const {
 const { loadQuotationLanding } = require("../services/quotationLanding");
 const quotationService = require("../services/quotations");
 const { submitQuotation } = require("../services/submit");
+const { closeQuotation } = require("../services/closing");
 const {
   parseDraftSave,
   parseListFilters,
   parseQuotationCodeParam,
   parseResubmitSubmit,
   parseClone,
-  parseBusinessOutcome,
 } = require("../services/validation");
 
 async function list(event) {
@@ -129,17 +129,14 @@ async function clone(event) {
   return json(201, result);
 }
 
-async function patchOutcome(event) {
+/** QUO-13: Sales chủ chốt kết quả báo giá approved / kết thúc báo giá rejected → `closed`. */
+async function close(event) {
   const denied = requireSales(event);
   if (denied) return denied;
   const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForSalesOwner(event, code);
   if (loaded.response) return loaded.response;
-  const result = await quotationService.updateBusinessOutcome(
-    event,
-    loaded.row,
-    parseBusinessOutcome(readBody(event))
-  );
+  const result = await closeQuotation(event, loaded.row, readBody(event));
   if (result.statusCode) return result;
   return json(200, result);
 }
@@ -155,5 +152,5 @@ module.exports = {
   resubmitPrepare,
   resubmitSubmit,
   clone,
-  patchOutcome,
+  close,
 };

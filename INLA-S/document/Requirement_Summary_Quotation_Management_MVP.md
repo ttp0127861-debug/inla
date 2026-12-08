@@ -164,7 +164,7 @@ Actor
 Quy tắc
 Hoàn thành tổng hợp
 EXECUTOR
-Kết thúc chu kỳ ở APPROVED hoặc REJECTED; luật xem spec-deltas/2026-12-08-executor-consolidation.md. Không còn bước Giám đốc.
+Đưa báo giá về APPROVED hoặc REJECTED; luật xem spec-deltas/2026-12-08-executor-consolidation.md. Không còn bước Giám đốc. Sau đó Sales Owner chốt kết quả → CLOSED (spec-deltas/2026-12-08-sales-closing.md).
 Hủy
 ADMIN
 Mọi trạng thái trừ cancelled. Không xóa dòng.

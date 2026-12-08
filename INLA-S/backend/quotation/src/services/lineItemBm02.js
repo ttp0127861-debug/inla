@@ -331,11 +331,12 @@ function copyLineItemsInsertSql(sourceQuotationCodeParamIndex) {
   });
 }
 
-/** Re-submit CTE (no leading WITH): lines stay on the same quotation; clear unit prices and EXECUTOR rejections. */
+/** Re-submit CTE (no leading WITH): lines stay on the same quotation; clear unit prices, EXECUTOR rejections and Sales results. */
 function resubmitCopyLineItemsSql() {
   return `ins_line_reset AS (
     UPDATE quotation_line_execution ex
-    SET unit_price = NULL, executor_rejected = false, executor_rejection_reason = NULL, updated_at = now()
+    SET unit_price = NULL, executor_rejected = false, executor_rejection_reason = NULL,
+      sales_won = NULL, sales_actual_unit_price = NULL, sales_lost_reason = NULL, updated_at = now()
   FROM upd
   WHERE ex.quotation_code = upd.quotation_code
   RETURNING 1 AS n

@@ -66,14 +66,17 @@ DRAFT
        [EXECUTOR Complete]
        ├─ ≥ 1 SKU có đơn giá → APPROVED
        └─ Mọi SKU bị từ chối → REJECTED
+  → Task SALES_CLOSING (Sales Owner, IN_PROGRESS; SLA 24 giờ khi APPROVED, 2 giờ khi REJECTED)
+       [Sales Owner chốt kết quả — QUO-13]
+       └─ CLOSED (trạng thái kết thúc)
 (Từ 2026-12-08 không còn ACCOUNTING_REVIEW và DIRECTOR_REVIEW; báo giá đang ở DIRECTOR_REVIEW được đưa về EXECUTOR_CONSOLIDATION (migration 055). Xem spec-deltas/2026-12-08-executor-consolidation.md và spec-deltas/2026-12-08-remove-director-accounting.md.)
-3.1 Sau khi APPROVED
+3.1 Sales chốt kết quả (từ 2026-12-08, spec-deltas/2026-12-08-sales-closing.md)
 APPROVED + NOT_UPDATED
-  ├─ Sales cập nhật → SENT_TO_CUSTOMER
-  │                    ├─ → WON
-  │                    └─ → LOST
-  ├─ Sales cập nhật trực tiếp → WON
-  └─ Sales cập nhật trực tiếp → LOST
+  └─ Sales Owner đánh dấu từng SKU won (giá bán thực tế > 0) / lost (lý do), Submit
+       → CLOSED + WON (≥ 1 SKU won) hoặc CLOSED + LOST (mọi SKU lost)
+REJECTED + NOT_UPDATED
+  └─ Sales Owner bấm «Kết thúc báo giá» → CLOSED + NOT_UPDATED
+Không còn SENT_TO_CUSTOMER và không còn cập nhật outcome riêng. Admin vẫn hủy được báo giá chưa kết thúc.
 3.2 Re-submit
 REJECTED hoặc LOST
   → Sales khởi tạo re-submit
@@ -105,13 +108,18 @@ Complete → APPROVED (≥ 1 SKU có đơn giá) hoặc REJECTED (mọi SKU bị
 APPROVED
 Đã phê duyệt
 EXECUTOR Hoàn thành, ≥ 1 SKU có đơn giá.
-Sales Owner: outcome
-Workflow nội bộ kết thúc.
+Sales Owner: chốt kết quả (task SALES_CLOSING)
+CLOSED khi Sales chốt kết quả.
 REJECTED
 Đã từ chối
 EXECUTOR Hoàn thành, mọi SKU bị từ chối.
 Sales Owner: khởi tạo re-submit
-Cycle kết thúc; có thể re-submit.
+Cycle kết thúc; có thể re-submit. Task SALES_CLOSING 2 giờ: Sales Owner xem và bấm «Kết thúc báo giá» → CLOSED.
+CLOSED
+Đã kết thúc
+Sales Owner chốt kết quả (QUO-13) khi APPROVED hoặc REJECTED.
+Không
+Trạng thái kết thúc. Outcome WON / LOST (từ APPROVED) hoặc NOT_UPDATED (từ REJECTED).
 CANCELLED
 Đã hủy
 Admin hủy từ mọi trạng thái khác cancelled.

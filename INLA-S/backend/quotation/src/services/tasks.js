@@ -2,7 +2,7 @@ const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { WORKFLOW_BY_TASK_COMPLETE, taskTypesForStatus } = require("./workflow");
-const { computeSlaAlertState, slaHoursForTask } = require("./sla");
+const { computeSlaAlertState, slaHoursForTask, salesClosingHours } = require("./sla");
 const { buildQuotationDetail } = require("./aggregate");
 const { fetchQuotationRow } = require("./access");
 const { fetchExecutorLinesForQuotation, evaluateExecutorComplete } = require("./lineItemExecutor");
@@ -63,7 +63,13 @@ function captureCycleRndAttachments(txn, code, cycleId, username) {
   );
 }
 
+/** QUO-13: task Sales chốt kết quả chỉ đóng qua `POST /quotations/{code}/close`. */
+function salesClosingViaClose() {
+  return fail(409, "CONFLICT", "Use POST /quotations/{code}/close to close the quotation.");
+}
+
 async function startTask(event, row, taskType) {
+  if (taskType === "sales_closing") return salesClosingViaClose();
   const stageErr = assertTaskStage(row.workflow_status, taskType);
   if (stageErr) return stageErr;
   const task = await loadTask(row.current_cycle_id, taskType);
@@ -134,7 +140,7 @@ async function validateComplete(row, taskType) {
 }
 
 /** Created `in_progress` on entry (task and SLA start together), like the shared QA + R&D task (`054`). */
-const IN_PROGRESS_ON_ENTRY = new Set(["executor_consolidation"]);
+const IN_PROGRESS_ON_ENTRY = new Set(["executor_consolidation", "sales_closing"]);
 
 /** Task row for the stage that `moved` just entered; the SLA clock starts on entry. */
 function nextTaskCte(taskType, cycleParam, hoursParam) {
@@ -153,6 +159,7 @@ function nextTaskCte(taskType, cycleParam, hoursParam) {
 }
 
 async function completeTask(event, row, taskType) {
+  if (taskType === "sales_closing") return salesClosingViaClose();
   const stageErr = assertTaskStage(row.workflow_status, taskType);
   if (stageErr) return stageErr;
   const task = await loadTask(row.current_cycle_id, taskType);
@@ -215,8 +222,9 @@ async function completeTask(event, row, taskType) {
         )
       );
     } else if (taskType === "executor_consolidation") {
-      // QUO-08 (`054`): EXECUTOR Hoàn thành kết thúc chu kỳ. ≥ 1 SKU có giá → approved (outcome not_updated);
-      // mọi SKU bị từ chối → rejected. Không còn bước Giám đốc (`055`).
+      // QUO-08 (`054`): EXECUTOR Hoàn thành kết thúc bước tổng hợp. ≥ 1 SKU có giá → approved (outcome not_updated);
+      // mọi SKU bị từ chối → rejected. Không còn bước Giám đốc (`055`). Báo giá về Sales chủ: task `sales_closing`
+      // in_progress, SLA approved 24 giờ / rejected 2 giờ (QUO-13, `058`).
       const { outcome, firstRejectionReason } = validation.executor;
       stmts.push(
         txn.query(
@@ -228,7 +236,8 @@ async function completeTask(event, row, taskType) {
              WHERE q.quotation_code = $1
                AND q.workflow_status = 'executor_consolidation'::workflow_status_enum
              RETURNING q.quotation_code AS quotation_code
-           )
+           ),
+           ${nextTaskCte("sales_closing", 4, 8)}
            INSERT INTO quotation_workflow_events (
              quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
            )
@@ -243,6 +252,7 @@ async function completeTask(event, row, taskType) {
             outcome === "approved" ? "approve" : "reject",
             role,
             firstRejectionReason,
+            salesClosingHours(outcome),
           ]
         )
       );

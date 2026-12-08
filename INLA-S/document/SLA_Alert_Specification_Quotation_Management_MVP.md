@@ -60,6 +60,11 @@ EXECUTOR_CONSOLIDATION
 2 giờ
 2 giờ
 EXECUTOR
+Sales chốt kết quả (QUO-13)
+SALES_CLOSING
+24 giờ nếu APPROVED, 2 giờ nếu REJECTED
+24 giờ nếu APPROVED, 2 giờ nếu REJECTED
+Sales Owner
 
 ID
 Quy tắc/Yêu cầu
@@ -99,7 +104,10 @@ Sales Submit thành công và task được tạo (IN_PROGRESS).
 R&D bấm Hoàn thành.
 EXECUTOR_CONSOLIDATION
 R&D hoàn thành task chung QA_RND_REVIEW; task tổng hợp được tạo (IN_PROGRESS).
-EXECUTOR bấm Hoàn thành (kết thúc chu kỳ ở APPROVED / REJECTED).
+EXECUTOR bấm Hoàn thành (APPROVED / REJECTED).
+SALES_CLOSING
+EXECUTOR Hoàn thành; task tạo IN_PROGRESS cho Sales Owner (spec-deltas/2026-12-08-sales-closing.md).
+Sales Owner Submit kết quả (APPROVED) hoặc «Kết thúc báo giá» (REJECTED) → CLOSED.
 
 ID
 Quy tắc/Yêu cầu

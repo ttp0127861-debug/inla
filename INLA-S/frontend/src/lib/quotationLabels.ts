@@ -10,6 +10,7 @@ export function workflowStatusLabel(status: WorkflowStatus): string {
     executor_consolidation: "Tổng hợp báo giá",
     approved: "Đã phê duyệt",
     rejected: "Từ chối phê duyệt",
+    closed: "Đã kết thúc",
   };
   return map[status] ?? status;
 }
@@ -18,13 +19,13 @@ export function workflowStatusTone(status: WorkflowStatus): BadgeTone {
   if (status === "draft") return "draft";
   if (status === "cancelled" || status === "rejected") return "danger";
   if (status === "approved") return "ok";
+  if (status === "closed") return "neutral";
   return "info";
 }
 
 export function businessOutcomeLabel(outcome: BusinessOutcome): string {
   const map: Record<BusinessOutcome, string> = {
     not_updated: "Chưa có kết quả",
-    sent_to_customer: "Đã gửi KH",
     won: "Thành công (Won)",
     lost: "Thất bại (Lost)",
   };
@@ -34,7 +35,6 @@ export function businessOutcomeLabel(outcome: BusinessOutcome): string {
 export function businessOutcomeTone(outcome: BusinessOutcome): BadgeTone {
   if (outcome === "won") return "ok";
   if (outcome === "lost") return "danger";
-  if (outcome === "sent_to_customer") return "info";
   return "neutral";
 }
 
@@ -75,6 +75,7 @@ export function workflowStatusVariantClass(status: WorkflowStatus): string {
   if (status === "draft") return "bg-[#f3f4f6] text-[#4b5563]";
   if (status === "cancelled" || status === "rejected") return "bg-[#fef2f2] text-[#b91c1c]";
   if (status === "approved") return "bg-[#ecfdf5] text-[#047857]";
+  if (status === "closed") return "bg-[#f3f4f6] text-[#374151]";
   return "bg-[#eff6ff] text-[var(--color-action-primary)]";
 }
 
@@ -82,6 +83,7 @@ export function taskTypeLabel(taskType: TaskType): string {
   const map: Record<TaskType, string> = {
     qa_rnd_review: "QA / R&D đánh giá",
     executor_consolidation: "Tổng hợp báo giá",
+    sales_closing: "Chốt kết quả",
   };
   return map[taskType] ?? taskType;
 }

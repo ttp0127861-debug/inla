@@ -5,10 +5,11 @@ const WORKFLOW_STATUSES = [
   "executor_consolidation",
   "approved",
   "rejected",
+  "closed",
 ];
-const BUSINESS_OUTCOMES = ["not_updated", "sent_to_customer", "won", "lost"];
+const BUSINESS_OUTCOMES = ["not_updated", "won", "lost"];
 const CYCLE_TYPES = ["new", "re_submit"];
-const TASK_TYPES = ["qa_rnd_review", "executor_consolidation"];
+const TASK_TYPES = ["qa_rnd_review", "executor_consolidation", "sales_closing"];
 const ATTACHMENT_SECTIONS = [
   "sales",
   "qa",
@@ -402,12 +403,6 @@ function parseClone(body) {
   return { copyAttachmentIds };
 }
 
-function parseBusinessOutcome(body) {
-  const businessOutcome = cleanEnum(body.businessOutcome, BUSINESS_OUTCOMES);
-  if (!businessOutcome) throw invalid("businessOutcome");
-  return { businessOutcome };
-}
-
 function parseAttachmentUploadFields(body) {
   const fileName = cleanText(body.fileName, 255);
   const mimeType = cleanText(body.mimeType, 100);
@@ -475,7 +470,6 @@ module.exports = {
   parseTaskTypeParam,
   parseResubmitSubmit,
   parseClone,
-  parseBusinessOutcome,
   parseAttachmentUploadFields,
   parseConfirmAttachment,
   parseQaPayload,

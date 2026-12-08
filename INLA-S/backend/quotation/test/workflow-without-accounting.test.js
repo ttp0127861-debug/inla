@@ -77,14 +77,14 @@ function moveStatement() {
 
 test("accounting / director are not tasks; no generic next stage after consolidation (055)", () => {
   assert.deepEqual(WORKFLOW_BY_TASK_COMPLETE, {});
-  assert.deepEqual(TASK_TYPES, ["qa_rnd_review", "executor_consolidation"]);
+  assert.deepEqual(TASK_TYPES, ["qa_rnd_review", "executor_consolidation", "sales_closing"]);
   for (const removed of ["accounting_review", "director_review"]) {
     assert.deepEqual(taskTypesForStatus(removed), []);
     assert.throws(() => parseTaskTypeParam(removed));
   }
 });
 
-test("executor Hoàn thành: ≥ 1 SKU có giá → approved, outcome not_updated, không tạo task director", async () => {
+test("executor Hoàn thành: ≥ 1 SKU có giá → approved, outcome not_updated, mở task sales_closing 24 giờ (không director)", async () => {
   resetExecutor([
     execLine(1, { unit_price: "1200.00" }),
     execLine(2, { executor_rejected: true, executor_rejection_reason: "Không làm được" }),
@@ -92,7 +92,10 @@ test("executor Hoàn thành: ≥ 1 SKU có giá → approved, outcome not_update
   const res = await completeExecutor();
   assert.equal(res.statusCode, undefined);
   const move = moveStatement();
-  assert.doesNotMatch(move.sql, /INSERT INTO quotation_tasks/);
+  assert.match(move.sql, /INSERT INTO quotation_tasks/);
+  assert.match(move.sql, /'sales_closing'::task_type_enum, 'in_progress'::task_status_enum/);
+  assert.doesNotMatch(move.sql, /director_review/);
+  assert.equal(move.params[7], 24);
   assert.match(move.sql, /business_outcome = CASE WHEN \$3::text = 'approved' THEN 'not_updated'/);
   assert.equal(move.params[2], "approved");
   assert.equal(move.params[4], "approve");
@@ -112,6 +115,7 @@ test("executor Hoàn thành: mọi SKU bị từ chối → rejected, ghi chú =
   assert.equal(move.params[2], "rejected");
   assert.equal(move.params[4], "reject");
   assert.equal(move.params[6], "Giá giấy tăng");
+  assert.equal(move.params[7], 2, "SLA Sales chốt báo giá rejected 2 giờ");
 });
 
 test("executor Hoàn thành kiểm chặt: thiếu giá, giá ≤ 0, từ chối thiếu lý do, từ chối còn giá, VAT ngoài 0–100", async () => {
@@ -155,7 +159,7 @@ test("executor Hoàn thành không kiểm file và không đọc giá trị cu�
 test("R&D hoàn thành mở task executor ở in_progress, SLA và giờ bắt đầu cùng lúc vào bước", async () => {
   const src = require("node:fs").readFileSync(require.resolve("../src/services/tasks"), "utf8");
   assert.match(src, /nextTaskCte\("executor_consolidation", 3, 5\)/);
-  assert.match(src, /IN_PROGRESS_ON_ENTRY = new Set\(\["executor_consolidation"\]\)/);
+  assert.match(src, /IN_PROGRESS_ON_ENTRY = new Set\(\["executor_consolidation", "sales_closing"\]\)/);
 });
 
 test("phần chung EXECUTOR: VAT, điều khoản, điều kiện giao, ghi chú; không còn giá trị cuối", () => {

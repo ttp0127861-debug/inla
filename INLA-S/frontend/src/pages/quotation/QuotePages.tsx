@@ -259,6 +259,7 @@ export function QuoteListPage() {
                 "executor_consolidation",
                 "approved",
                 "rejected",
+                "closed",
                 "cancelled",
               ] as WorkflowStatus[]
             ).map((value) => (
@@ -273,7 +274,7 @@ export function QuoteListPage() {
             onChange={(e) => setDraft((d) => ({ ...d, businessOutcome: e.target.value }))}
           >
             <option value="">Kết quả</option>
-            {(["not_updated", "sent_to_customer", "won", "lost"] as BusinessOutcome[]).map((value) => (
+            {(["not_updated", "won", "lost"] as BusinessOutcome[]).map((value) => (
               <option key={value} value={value}>
                 {businessOutcomeLabel(value)}
               </option>
@@ -2132,7 +2133,8 @@ function QuoteConsolidationPageBody() {
   const headerDirty = executorHeaderSignature(header) !== savedHeaderSig;
   const dirty = dirtyLines.length > 0 || headerDirty;
   const completeErrors = executorCompleteErrors(header, lines);
-  const canComplete = Boolean(canEdit && task?.taskStatus === "in_progress");
+  // Landing (`GET /quotations/{code}`) không trả `tasks`: không có task trong detail thì quyền sửa đã đủ (backend kiểm task mở).
+  const canComplete = Boolean(canEdit && (!task || task.taskStatus === "in_progress"));
 
   /** Lưu thay đổi (nếu có). Trả `true` khi đã lưu hoặc không có gì để lưu. */
   const persist = async (): Promise<boolean> => {

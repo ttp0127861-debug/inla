@@ -217,6 +217,7 @@ const WORKFLOW_STATUS_ORDER: WorkflowStatus[] = [
   "executor_consolidation",
   "approved",
   "rejected",
+  "closed",
   "cancelled",
 ];
 

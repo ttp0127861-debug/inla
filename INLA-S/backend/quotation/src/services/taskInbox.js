@@ -9,18 +9,22 @@ const { QUOTATION_HEADER_JOINS } = require("./headerSnapshots");
 const ACTIVE_WORKFLOW = [
   "qa_rnd_review",
   "executor_consolidation",
+  "approved",
+  "rejected",
 ];
 
 /** Mirrors `frontend/src/lib/taskInbox.ts` TASKS_BY_ROLE (+ ADMIN all types) */
 const TASKS_BY_ROLE = {
   EXECUTOR: ["executor_consolidation"],
+  /** QUO-13: Sales owner closes approved / rejected quotations (own quotations only, see scope below). */
+  SALES: ["sales_closing"],
   /** QA and R&D both see the shared task; only R&D completes it. */
   QA: ["qa_rnd_review"],
   "R&D": ["qa_rnd_review"],
   /** Read-only roles on quotations: no workflow task. */
   ACCOUNTING: [],
   DIRECTOR: [],
-  ADMIN: ["qa_rnd_review", "executor_consolidation"],
+  ADMIN: ["qa_rnd_review", "executor_consolidation", "sales_closing"],
 };
 
 const SLA_STATE_SQL = `
@@ -45,9 +49,12 @@ function inboxTaskTypes(event) {
 
 /** Task type must match quotation workflow stage (same as completeTask guard). */
 const STAGE_MATCH_SQL = `
-  q.workflow_status = CASE t.task_type
-    WHEN 'qa_rnd_review'::task_type_enum THEN 'qa_rnd_review'::workflow_status_enum
-    WHEN 'executor_consolidation'::task_type_enum THEN 'executor_consolidation'::workflow_status_enum
+  CASE t.task_type
+    WHEN 'qa_rnd_review'::task_type_enum THEN q.workflow_status = 'qa_rnd_review'::workflow_status_enum
+    WHEN 'executor_consolidation'::task_type_enum THEN q.workflow_status = 'executor_consolidation'::workflow_status_enum
+    WHEN 'sales_closing'::task_type_enum
+      THEN q.workflow_status IN ('approved'::workflow_status_enum, 'rejected'::workflow_status_enum)
+    ELSE false
   END
 `;
 

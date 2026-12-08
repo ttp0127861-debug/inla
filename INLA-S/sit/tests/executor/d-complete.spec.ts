@@ -66,7 +66,7 @@ test.describe("EXEC-D. Hoàn thành", () => {
     expect((await eventsOf(page, code)).filter((e) => e.actionType === "approve" || e.actionType === "reject")).toEqual([]);
   });
 
-  test("EXEC-D2 1 SKU có giá + 2 SKU từ chối, VAT biên 0 → approved, not_updated, sự kiện approve; không còn task mở", async ({ browser }) => {
+  test("EXEC-D2 1 SKU có giá + 2 SKU từ chối, VAT biên 0 → approved, not_updated, sự kiện approve; mở task Sales chốt kết quả 24h", async ({ browser }) => {
     const code = data().d2;
     const page = await rolePage(browser, "executor");
     await saveExecutorOk(page, code, executorBody(3, [priced(1, 4800), rejectLine(2, "D2 lý do 2"), rejectLine(3, "D2 lý do 3")], { vatRate: 0 }));
@@ -81,7 +81,10 @@ test.describe("EXEC-D. Hoàn thành", () => {
     expect.soft(approve[0]?.actionNote ?? null).toBeNull();
     expect.soft(events.some((e) => e.actionType === "task_complete"), "có task_complete").toBe(true);
     expect.soft(events.filter((e) => e.actionType === "reject"), "không có reject").toEqual([]);
-    expect.soft(await openTasksOf(await rolePage(browser, "admin"), code), "không còn task mở (không có bước Giám đốc)").toEqual([]);
+    const openD2 = await openTasksOf(await rolePage(browser, "admin"), code);
+    expect.soft(openD2.map((t) => [t.taskType, t.taskStatus, t.slaDurationHours]), "chỉ còn task Sales chốt kết quả (QUO-13)").toEqual([
+      ["sales_closing", "in_progress", 24],
+    ]);
     const saved = await readAllExecutor(page, code, 3);
     expect.soft(saved.map((l) => [l.unitPrice ?? null, l.rejected])).toEqual([
       [4800, false],
@@ -105,7 +108,10 @@ test.describe("EXEC-D. Hoàn thành", () => {
       actionNote: "D3 lý do đầu\ndòng hai",
     });
     expect.soft(events.filter((e) => e.actionType === "approve"), "không có approve").toEqual([]);
-    expect.soft(await openTasksOf(await rolePage(browser, "admin"), code), "không còn task mở").toEqual([]);
+    const openD3 = await openTasksOf(await rolePage(browser, "admin"), code);
+    expect.soft(openD3.map((t) => [t.taskType, t.taskStatus, t.slaDurationHours]), "chỉ còn task Sales chốt kết quả 2h (QUO-13)").toEqual([
+      ["sales_closing", "in_progress", 2],
+    ]);
   });
 
   test("EXEC-D4 sau Hoàn thành: Hoàn thành lần 2 → 409, Lưu → 409, dữ liệu giữ nguyên", async ({ browser }) => {

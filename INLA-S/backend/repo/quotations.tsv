@@ -8,9 +8,9 @@ Q06	Intersnack	PHƯƠNG	qa_rnd_review	-	new	Thùng nắp đối khẩu	410	305	2
 Q07	TÂN Á ĐẠI THÀNH	TỒN	executor_consolidation	-	new	Thùng nắp đối khẩu	415	308	275	5800	-	Multi-line — tổng hợp báo giá
 Q08	NAM HOA	PHƯƠNG	executor_consolidation	-	new	Thùng nắp đối khẩu	395	295	255	5500	-	Multi-line — Executor tổng hợp
 Q09	HEINEKEN	TỒN	executor_consolidation	-	new	Thùng nắp đối khẩu	405	300	260	6200	-	Multi-line (KH thứ 2) — chờ Executor
-Q10	KHÔI NGUYÊN	PHƯƠNG	approved	not_updated	new	Thùng nắp đối khẩu	415	308	275	5800	-	Multi-line — đã duyệt, outcome chưa cập nhật
-Q11	VIGLACERA	TỒN	approved	lost	new	Thùng nắp đối khẩu	400	300	250	4000	-	Multi-line — đã duyệt — thua thầu
-Q12	Intersnack	PHƯƠNG	rejected	-	new	Thùng nắp đối khẩu	390	292	248	5200	-	Multi-line — giám đốc từ chối
+Q10	KHÔI NGUYÊN	PHƯƠNG	approved	not_updated	new	Thùng nắp đối khẩu	415	308	275	5800	-	Multi-line — đã duyệt, chờ Sales chốt kết quả (24h)
+Q11	VIGLACERA	TỒN	closed	lost	new	Thùng nắp đối khẩu	400	300	250	4000	-	Multi-line — đã duyệt, Sales chốt — thua thầu
+Q12	Intersnack	PHƯƠNG	rejected	-	new	Thùng nắp đối khẩu	390	292	248	5200	-	Multi-line — Executor từ chối, chờ Sales kết thúc (2h)
 R01	HEINEKEN	TỒN	draft	-	re_submit	Thùng nắp đối khẩu	418	308	278	5100	-	Cycle 2 re_submit — nháp mở lại
 R02	ANH KHOA	PHƯƠNG	cancelled	-	re_submit	Thùng nắp cài	362	282	242	2550	-	Cycle 2 re_submit — hủy nháp
 R03	VIGLACERA	TỒN	qa_rnd_review	-	re_submit	Thùng nắp cài	452	322	302	8100	-	Cycle 2 — vừa submit lại
@@ -19,6 +19,6 @@ R05	Intersnack	PHƯƠNG	qa_rnd_review	-	re_submit	Thùng nắp đối khẩu	412
 R06	TÂN Á ĐẠI THÀNH	TỒN	executor_consolidation	-	re_submit	Thùng nắp đối khẩu	417	310	277	5900	-	Cycle 2 — tổng hợp
 R07	NAM HOA	PHƯƠNG	executor_consolidation	-	re_submit	Thùng nắp đối khẩu	397	297	257	5600	-	Cycle 2 — Executor tổng hợp
 R08	KHÔI NGUYÊN	PHƯƠNG	executor_consolidation	-	re_submit	Thùng nắp đối khẩu	417	310	277	5900	-	Cycle 2 — chờ Executor
-R09	HEINEKEN	TỒN	approved	not_updated	re_submit	Thùng nắp đối khẩu	408	302	262	6300	-	Cycle 2 — duyệt, outcome chưa cập nhật
-R10	VIGLACERA	TỒN	approved	won	re_submit	Thùng nắp đối khẩu	402	302	252	4100	-	Cycle 2 — duyệt, thắng thầu
-R11	Intersnack	PHƯƠNG	rejected	-	re_submit	Thùng nắp đối khẩu	392	294	250	5300	-	Cycle 2 — từ chối
+R09	HEINEKEN	TỒN	approved	not_updated	re_submit	Thùng nắp đối khẩu	408	302	262	6300	-	Cycle 2 — duyệt, chờ Sales chốt kết quả (24h)
+R10	VIGLACERA	TỒN	closed	won	re_submit	Thùng nắp đối khẩu	402	302	252	4100	-	Cycle 2 — duyệt, Sales chốt — thắng thầu (SKU 1)
+R11	Intersnack	PHƯƠNG	rejected	-	re_submit	Thùng nắp đối khẩu	392	294	250	5300	-	Cycle 2 — Executor từ chối, chờ Sales kết thúc (2h)

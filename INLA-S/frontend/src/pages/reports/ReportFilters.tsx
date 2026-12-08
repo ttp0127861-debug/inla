@@ -138,7 +138,6 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
                 { value: "all", label: "Tất cả kết quả" },
                 { value: "won", label: "Thành công" },
                 { value: "lost", label: "Thất bại" },
-                { value: "sent", label: "Đã gửi" },
               ]}
             />
             {showSalesStaff ? (

@@ -18,13 +18,15 @@ export type WorkflowStatus =
   | "qa_rnd_review"
   | "executor_consolidation"
   | "approved"
-  | "rejected";
+  | "rejected"
+  | "closed";
 
-export type BusinessOutcome = "not_updated" | "sent_to_customer" | "won" | "lost";
+/** QUO-13 (`058`): `won` / `lost` khi Sales chốt báo giá approved; không còn `sent_to_customer`. */
+export type BusinessOutcome = "not_updated" | "won" | "lost";
 export type CycleType = "new" | "re_submit";
 export type DimensionType = "inner" | "outer";
 
-export type TaskType = "qa_rnd_review" | "executor_consolidation";
+export type TaskType = "qa_rnd_review" | "executor_consolidation" | "sales_closing";
 
 export type TaskStatus = "pending" | "in_progress" | "completed" | "skipped";
 
@@ -328,6 +330,8 @@ export type QuotationLineItem = {
  */
 export type LineItemFlatView = {
   id?: string;
+  /** Có khi dòng đến từ landing (`QuotationLineItemSummary`). */
+  closingData?: LineClosingData | null;
   lineNumber: number;
   itemCode?: string | null;
   fgCode?: string | null;
@@ -437,6 +441,18 @@ export type QuotationLineItemSummary = {
   outerWidthMm?: number | null;
   outerHeightMm?: number | null;
   layerCount?: number | null;
+  /** QUO-13: giá EXECUTOR / từ chối và kết quả Sales chốt của SKU (`LineClosingData`). */
+  closingData?: LineClosingData | null;
+};
+
+/** `QuotationLineItemSummary.closingData` (`058`). `won` null = Sales chưa chốt hoặc SKU bị EXECUTOR từ chối. */
+export type LineClosingData = {
+  unitPrice: number | null;
+  executorRejected: boolean;
+  executorRejectionReason: string | null;
+  won: boolean | null;
+  actualUnitPrice: number | null;
+  lostReason: string | null;
 };
 
 /** GET `/quotations/{code}` wire envelope. Mapped to `QuotationDetailResponse` in the client. */
@@ -724,10 +740,6 @@ export type ResubmitSubmitBody = {
   resubmitReason: string;
 };
 
-export type PatchBusinessOutcomeBody = {
-  businessOutcome: BusinessOutcome;
-};
-
 export class QuotationsApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -875,8 +887,22 @@ export function cloneQuotation(
   return request(`${quotationPath(code)}/clone`, { method: "POST", body: JSON.stringify(body ?? {}) });
 }
 
-export function patchBusinessOutcome(code: string, body: PatchBusinessOutcomeBody): Promise<QuotationDetailResponse> {
-  return request(`${quotationPath(code)}/business-outcome`, { method: "PATCH", body: JSON.stringify(body) });
+/** Một SKU khi Sales chốt báo giá approved (QUO-13): won kèm giá bán thực tế > 0, hoặc lost kèm lý do. */
+export type CloseLineItemInput = {
+  lineNumber: number;
+  won: boolean;
+  actualUnitPrice?: number | null;
+  lostReason?: string | null;
+};
+
+/**
+ * `POST /quotations/{code}/close` (SALES chủ): approved → `lineItems` gồm đúng các SKU EXECUTOR đã báo giá;
+ * rejected → không gửi `lineItems`. Báo giá sang `closed`; response là landing (`GET /quotations/{code}`).
+ */
+export function closeQuotation(code: string, body: { lineItems?: CloseLineItemInput[] } = {}): Promise<QuotationDetailResponse> {
+  return request<unknown>(`${quotationPath(code)}/close`, { method: "POST", body: JSON.stringify(body) }).then(
+    mapQuotationDetailResponse,
+  );
 }
 
 export function startTask(code: string, taskType: TaskType): Promise<QuotationDetailResponse> {

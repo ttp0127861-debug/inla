@@ -7,6 +7,7 @@ describe("quoteTabs", () => {
       "Yêu cầu Sales",
       "Kỹ thuật (QA - R&D)",
       "Tổng hợp",
+      "Kết quả",
       "Lịch sử",
     ]);
   });

@@ -47,4 +47,4 @@ Không còn «Giá trị báo giá cuối»: báo giá chỉ có đơn giá theo
 - Nút Hoàn thành hiện khi task `in_progress`, chỉ bật khi form hợp lệ; dưới form liệt kê lỗi còn lại («Dòng n — …»).
 - Bấm: lưu thay đổi (nếu có), rồi `POST …/tasks/executor_consolidation/complete`. Backend kiểm lại cùng luật (400, nhiều lỗi xuống dòng).
 - Không yêu cầu tệp đính kèm.
-- Kết quả: ≥ 1 SKU có đơn giá → `approved` (Sales cập nhật kết quả); mọi SKU bị từ chối → `rejected`. Không qua bước Giám đốc.
+- Kết quả: ≥ 1 SKU có đơn giá → `approved`; mọi SKU bị từ chối → `rejected`. Không qua bước Giám đốc. Cùng lúc tạo task `sales_closing` `in_progress` cho Sales chủ (24 giờ / 2 giờ), xem [QUO-13](../13/README.md).
