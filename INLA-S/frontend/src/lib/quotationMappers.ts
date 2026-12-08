@@ -290,6 +290,8 @@ export function mapLineItemSummaryFromApi(raw: unknown): QuotationLineItemSummar
     boxCategory: pickNullableString(r, "boxCategory", "box_category"),
     boxStyle: pickNullableString(r, "boxStyle", "box_style"),
     closingData: mapLineClosingDataFromApi(r.closingData ?? r.closing_data),
+    printingPlateCost: pickNullableNumber(r, "printingPlateCost", "printing_plate_cost"),
+    dieCost: pickNullableNumber(r, "dieCost", "die_cost"),
   };
 }
 

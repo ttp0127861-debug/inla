@@ -44,3 +44,24 @@ describe("mapQuotationDetailResponse: nháp để trống SL", () => {
     expect(lineItemsFromDetail(mapQuotationDetailResponse(landing(12)))[0]!.quantity).toBe("12");
   });
 });
+
+describe("mapQuotationDetailResponse: chi phí R&D trên dòng tóm tắt (QUO-08)", () => {
+  const landing = (extra: Record<string, unknown>) => ({
+    quotation: { code: "QUO-261204-123-01", workflowStatus: "executor_consolidation" },
+    lineItems: [{ lineNumber: 1, itemName: "A", fluteType: "B", quantity: 10, ...extra }],
+  });
+
+  it("giữ printingPlateCost / dieCost từ API", () => {
+    expect(mapQuotationDetailResponse(landing({ printingPlateCost: 1500001, dieCost: 250001 })).lineItems?.[0]).toMatchObject({
+      printingPlateCost: 1500001,
+      dieCost: 250001,
+    });
+  });
+
+  it("R&D chưa nhập → null", () => {
+    expect(mapQuotationDetailResponse(landing({ printingPlateCost: null, dieCost: null })).lineItems?.[0]).toMatchObject({
+      printingPlateCost: null,
+      dieCost: null,
+    });
+  });
+});

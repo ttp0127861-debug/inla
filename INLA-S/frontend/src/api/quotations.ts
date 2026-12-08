@@ -446,6 +446,9 @@ export type QuotationLineItemSummary = {
   boxStyle?: string | null;
   /** QUO-13: giá EXECUTOR / từ chối và kết quả Sales chốt của SKU (`LineClosingData`). */
   closingData?: LineClosingData | null;
+  /** QUO-08: chi phí R&D (readOnly) cho hàng SKU tab Tổng hợp; null khi R&D chưa nhập. */
+  printingPlateCost?: number | null;
+  dieCost?: number | null;
 };
 
 /** `QuotationLineItemSummary.closingData` (`059`). `won` null = Sales chưa chốt hoặc SKU bị EXECUTOR từ chối. */
