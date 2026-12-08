@@ -66,11 +66,11 @@ const PLAN: Record<Exclude<Role, "sales2">, Screen[]> = {
     { screen: "customers", path: "/customers", source: SOURCES.customers },
     { screen: "customer", path: (s) => (s.customer ? `/customers/${encodeURIComponent(s.customer)}` : null), source: SOURCES.customers },
     { screen: "customer-new", path: "/customers/new", source: SOURCES.customerNew, note: "form mở, không gửi" },
+    TASKS,
     FORBIDDEN("/admin"),
   ],
   admin: [
     ...COMMON("/dashboard/admin"),
-    TASKS,
     REPORTS,
     { screen: "customers", path: "/customers", source: SOURCES.customers },
     { screen: "admin-users", path: "/admin", source: SOURCES.admin },
@@ -82,7 +82,7 @@ const PLAN: Record<Exclude<Role, "sales2">, Screen[]> = {
   executor: [...COMMON("/dashboard/executor"), { screen: "quotation-consolidation", path: quotationTab("/consolidation"), source: SOURCES.quotation }, TASKS, REPORTS, FORBIDDEN("/customers")],
   qa: [...COMMON("/dashboard/qa"), { screen: "quotation-qa", path: quotationTab("/qa"), source: SOURCES.quotation }, TASKS, FORBIDDEN("/customers")],
   rnd: [...COMMON("/dashboard/rnd"), { screen: "quotation-qa", path: quotationTab("/qa"), source: SOURCES.quotation }, TASKS, FORBIDDEN("/customers")],
-  accounting: [...COMMON("/dashboard/accounting"), TASKS, REPORTS, FORBIDDEN("/customers")],
+  accounting: [...COMMON("/dashboard/accounting"), REPORTS, FORBIDDEN("/customers")],
 };
 
 test.describe.configure({ mode: "serial" });

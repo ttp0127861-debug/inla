@@ -201,7 +201,7 @@ describe("route access by group", () => {
     [["SALES"], "/customers", true],
     [["SALES"], "/customers/new", true],
     [["SALES"], "/customers/KH01/contacts/9/edit", true],
-    [["SALES"], "/tasks", false],
+    [["SALES"], "/tasks", true],
     [["SALES"], "/reports", false],
     [["SALES"], "/reports/departments", false],
     [["SALES"], "/admin", false],
@@ -268,7 +268,7 @@ describe("route access by group", () => {
     [["ADMIN"], "/admin/sla/history", true],
     [["ADMIN"], "/customers/KH01", true],
     [["ADMIN"], "/reports/departments", true],
-    [["ADMIN"], "/tasks", true],
+    [["ADMIN"], "/tasks", false],
 
     [["DIRECTOR"], "/dashboard/director", true],
     [["DIRECTOR"], "/quotations/new", false],
@@ -316,7 +316,7 @@ describe("route access by group", () => {
     [["ACCOUNTING"], "/quotations/QUO-261201-963-01/rnd", true],
     [["ACCOUNTING"], "/quotations/new", false],
     [["ACCOUNTING"], "/reports/resubmit", true],
-    [["ACCOUNTING"], "/tasks", true],
+    [["ACCOUNTING"], "/tasks", false],
     [["ACCOUNTING"], "/customers", false],
 
     [["SALES", "ADMIN"], "/quotations/new", true],

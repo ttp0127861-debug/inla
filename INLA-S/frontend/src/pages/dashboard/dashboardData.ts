@@ -28,17 +28,19 @@ export type WorkListPages = InfinitePages<TaskInboxRow> & {
 
 /**
  * Danh sách công việc phân trang (Tổng quan và màn Công việc), giữ nguyên thứ tự API trả về.
- * - SALES: GET `/tasks` (lọc SLA nếu có).
- * - Role khác: GET `/quotations` (backend đã bỏ nháp); 403 ở trang 1 → chuyển hẳn sang `/tasks`.
+ * - `source: "tasks"` (màn Công việc) hoặc SALES: GET `/tasks` (lọc SLA nếu có).
+ * - Còn lại (Tổng quan role khác Sales): GET `/quotations` (backend đã bỏ nháp); 403 ở trang 1 → chuyển hẳn sang `/tasks`.
  * - Mở màn chỉ gọi trang 1 (`pageSize=20`); cuộn tới đáy mới gọi trang kế.
  */
 export function useWorkListPages({
   slaFilter = "all",
   resetOnReload = false,
-}: { slaFilter?: SlaFilter; resetOnReload?: boolean } = {}): WorkListPages {
+  source = "auto",
+}: { slaFilter?: SlaFilter; resetOnReload?: boolean; source?: "auto" | "tasks" } = {}): WorkListPages {
   const { user } = useAuth();
   const salesOnly = viewerIsSales(user);
-  const sourceRef = useRef<WorkListSource>(salesOnly ? "tasks" : "quotations");
+  const tasksOnly = salesOnly || source === "tasks";
+  const sourceRef = useRef<WorkListSource>(tasksOnly ? "tasks" : "quotations");
   const [forbidden, setForbidden] = useState(false);
   const slaAlertState = slaFilter === "all" ? undefined : slaFilter;
 
@@ -51,7 +53,7 @@ export function useWorkListPages({
     }));
 
   const fetchPage = async (page: number, pageSize: number): Promise<FetchedPage<TaskInboxRow>> => {
-    if (page === 1) sourceRef.current = salesOnly ? "tasks" : "quotations";
+    if (page === 1) sourceRef.current = tasksOnly ? "tasks" : "quotations";
     if (sourceRef.current === "tasks") return fetchTasks(page, pageSize);
     try {
       const listed = await listQuotations({ page, pageSize }, { redirectOnForbidden: false });
@@ -74,7 +76,7 @@ export function useWorkListPages({
     fetchPage,
     getKey: taskRowKey,
     toErrorMessage: quotationsErrorMessage,
-    reloadKey: `${salesOnly}|${slaAlertState ?? "all"}`,
+    reloadKey: `${tasksOnly}|${slaAlertState ?? "all"}`,
     resetOnReload,
   });
 

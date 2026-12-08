@@ -17,6 +17,28 @@ describe("sectionsFor quotations menu", () => {
   });
 });
 
+describe("sectionsFor «Công việc» menu", () => {
+  it.each(["SALES", "QA", "R&D", "EXECUTOR"])("shows «Công việc» for %s", (role) => {
+    expect(sectionsFor(role)).toContain("tasks");
+  });
+
+  it.each(["ADMIN", "ACCOUNTING", "DIRECTOR"])("hides «Công việc» for %s", (role) => {
+    expect(sectionsFor(role)).not.toContain("tasks");
+  });
+
+  it("locks the full menu of every role", () => {
+    expect(Object.fromEntries(knownRoles.map((role) => [role, sectionsFor(role)]))).toEqual({
+      ADMIN: ["overview", "quotations", "customers", "reports", "admin"],
+      DIRECTOR: ["overview", "reports"],
+      EXECUTOR: ["overview", "tasks", "reports"],
+      SALES: ["overview", "tasks", "customers"],
+      QA: ["overview", "tasks"],
+      "R&D": ["overview", "tasks"],
+      ACCOUNTING: ["overview", "reports"],
+    });
+  });
+});
+
 describe("destinationFor after login", () => {
   it("sends ADMIN home instead of resuming an error page", () => {
     expect(destinationFor(["ADMIN"], "/shared/not-found")).toBe("/dashboard/admin");

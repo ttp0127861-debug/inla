@@ -57,15 +57,19 @@ Amplify.configure({
   },
 });
 
+/**
+ * Menu «Công việc» (`tasks`, GET `/tasks`) chỉ cho role có task workflow: SALES, QA, R&D, EXECUTOR.
+ * ADMIN, ACCOUNTING, DIRECTOR không có menu này (user 2026-12-08). Menu «Báo giá» chỉ ADMIN.
+ */
 const sectionsByRole: Record<string, string[]> = {
-  ADMIN: ["overview", "quotations", "tasks", "customers", "reports", "admin"],
+  ADMIN: ["overview", "quotations", "customers", "reports", "admin"],
   DIRECTOR: ["overview", "reports"],
   EXECUTOR: ["overview", "tasks", "reports"],
-  SALES: ["overview", "customers"],
+  SALES: ["overview", "tasks", "customers"],
   QA: ["overview", "tasks"],
   "R&D": ["overview", "tasks"],
-  /** Mirror EXECUTOR — Trưởng phòng Kế hoạch. Menu «Báo giá» chỉ ADMIN. */
-  ACCOUNTING: ["overview", "tasks", "reports"],
+  /** Trưởng phòng Kế hoạch: như EXECUTOR nhưng không có task workflow nên không có «Công việc». */
+  ACCOUNTING: ["overview", "reports"],
 };
 
 export function sectionsFor(role: string): string[] {

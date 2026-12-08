@@ -49,7 +49,7 @@ function userWithRole(role: string): AuthUser {
   };
 }
 
-function quotation(n: number, createdAt = "2026-12-01T00:00:00.000Z"): QuotationTableRow {
+function quotation(n: number): QuotationTableRow {
   return {
     code: `QUO-261201-${String(n).padStart(3, "0")}-01`,
     salesOwnerUsername: "sales@example.com",
@@ -61,20 +61,11 @@ function quotation(n: number, createdAt = "2026-12-01T00:00:00.000Z"): Quotation
     workflowStatus: "qa_rnd_review",
     businessOutcome: "not_updated",
     currentCycleId: null,
-    createdAt,
+    createdAt: "2026-12-01T00:00:00.000Z",
     createdBy: null,
     cancelledAt: null,
     cancelledBy: null,
     customerName: "Khách",
-  };
-}
-
-function quotationPage(pageNumber: number, count: number, total: number) {
-  return {
-    quotations: Array.from({ length: count }, (_, i) => quotation((pageNumber - 1) * 20 + i + 1)),
-    page: pageNumber,
-    pageSize: 20,
-    total,
   };
 }
 
@@ -137,83 +128,81 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Công việc — role không phải Sales (GET /quotations)", () => {
-  it.each(["EXECUTOR", "QA", "R&D", "DIRECTOR", "ACCOUNTING", "ADMIN"])(
-    "%s: opens with one request for page 1 of 20 and never walks every page",
+describe("Công việc — QA, R&D, EXECUTOR (GET /tasks)", () => {
+  it.each(["QA", "R&D", "EXECUTOR"])(
+    "%s: opens with one GET /tasks for page 1 of 20 and never calls GET /quotations",
     async (role) => {
-      listQuotations.mockResolvedValue(quotationPage(1, 20, 644));
+      listTaskInbox.mockResolvedValue(taskPage(range(1, 20), 1, 644));
 
       renderPage(role);
       await waitFor(() => expect(tableCodes()).toHaveLength(20));
 
       expect(screen.getByRole("heading", { name: "Công việc" })).toBeInTheDocument();
-      expect(listQuotations).toHaveBeenCalledTimes(1);
-      expect(listQuotations).toHaveBeenCalledWith({ page: 1, pageSize: 20 }, { redirectOnForbidden: false });
-      expect(listTaskInbox).not.toHaveBeenCalled();
+      expect(listTaskInbox).toHaveBeenCalledTimes(1);
+      expect(listTaskInbox).toHaveBeenCalledWith({ page: 1, pageSize: 20, slaAlertState: undefined });
+      expect(listQuotations).not.toHaveBeenCalled();
     },
   );
 
-  it("keeps API order exactly, without re-sorting by createdAt", async () => {
-    listQuotations.mockResolvedValue({
-      quotations: [
-        quotation(1, "2020-01-01T00:00:00.000Z"),
-        quotation(2, "2026-06-01T00:00:00.000Z"),
-        quotation(3, "2023-03-01T00:00:00.000Z"),
-      ],
-      page: 1,
-      pageSize: 20,
-      total: 3,
-    });
+  it("keeps API order exactly (no SLA or createdAt re-sort)", async () => {
+    listTaskInbox.mockResolvedValue(
+      taskPage(
+        [
+          { n: 1, sla: "normal", deadline: "2026-12-20T00:00:00.000Z" },
+          { n: 2, sla: "overdue", deadline: "2026-12-01T00:00:00.000Z" },
+          { n: 3, sla: "warning", deadline: "2026-12-09T00:00:00.000Z" },
+        ],
+        1,
+        3,
+      ),
+    );
 
     renderPage("QA");
     await waitFor(() => expect(tableCodes()).toEqual([code(1), code(2), code(3)]));
   });
 
   it("loads page 2 only after scrolling to the bottom, appends it in API order, then stops", async () => {
-    listQuotations.mockImplementation((params: { page: number }) =>
-      Promise.resolve(quotationPage(params.page, params.page === 1 ? 20 : 3, 23)),
+    listTaskInbox.mockImplementation((params: { page: number }) =>
+      Promise.resolve(params.page === 1 ? taskPage(range(1, 20), 1, 23) : taskPage(range(21, 3), 2, 23)),
     );
 
     renderPage("EXECUTOR");
     await waitFor(() => expect(tableCodes()).toHaveLength(20));
-    expect(listQuotations).toHaveBeenCalledTimes(1);
+    expect(listTaskInbox).toHaveBeenCalledTimes(1);
 
     await scrollToBottom();
     await waitFor(() => expect(tableCodes()).toHaveLength(23));
     expect(tableCodes()).toEqual(Array.from({ length: 23 }, (_, i) => code(i + 1)));
-    expect(listQuotations).toHaveBeenLastCalledWith({ page: 2, pageSize: 20 }, { redirectOnForbidden: false });
+    expect(listTaskInbox).toHaveBeenLastCalledWith({ page: 2, pageSize: 20, slaAlertState: undefined });
     await waitFor(() => expect(screen.queryByTestId("task-list-more")).not.toBeInTheDocument());
-    expect(listQuotations).toHaveBeenCalledTimes(2);
+    expect(listTaskInbox).toHaveBeenCalledTimes(2);
+    expect(listQuotations).not.toHaveBeenCalled();
   });
 
-  it("on 403 shows the Vietnamese hint and pages /tasks instead, 20 at a time", async () => {
-    listQuotations.mockRejectedValue(new QuotationsApiError(403, "FORBIDDEN", "Forbidden"));
-    listTaskInbox.mockImplementation((params: { page: number }) =>
-      Promise.resolve(params.page === 1 ? taskPage(range(1, 20), 1, 22) : taskPage(range(21, 2), 2, 22)),
-    );
+  it("does not show the SLA filter buttons (Sales only)", async () => {
+    listTaskInbox.mockResolvedValue(taskPage(range(1, 1), 1, 1));
+
+    renderPage("R&D");
+    await waitFor(() => expect(tableCodes()).toHaveLength(1));
+    expect(screen.queryByRole("button", { name: "Quá hạn" })).not.toBeInTheDocument();
+  });
+
+  it("shows the empty hint when there is no open task", async () => {
+    listTaskInbox.mockResolvedValue(taskPage([], 1, 0));
 
     renderPage("QA");
-    expect(screen.getByRole("heading", { name: "Công việc" })).toBeInTheDocument();
-    expect(await screen.findByText(/Bạn chưa có quyền xem toàn bộ báo giá/)).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/task inbox/i);
-    await waitFor(() => expect(tableCodes()).toHaveLength(20));
-
-    await scrollToBottom();
-    await waitFor(() => expect(tableCodes()).toHaveLength(22));
-    expect(listQuotations).toHaveBeenCalledTimes(1);
-    expect(listTaskInbox.mock.calls.map(([p]) => p)).toEqual([
-      { page: 1, pageSize: 20, slaAlertState: undefined },
-      { page: 2, pageSize: 20, slaAlertState: undefined },
-    ]);
+    expect(await screen.findByText("Không có công việc đang mở phù hợp vai trò của bạn.")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-list-more")).not.toBeInTheDocument();
   });
 
   it("shows the API error in the table when page 1 fails", async () => {
-    listQuotations.mockRejectedValue(new QuotationsApiError(500, "INTERNAL", "Không tải được danh sách."));
+    listTaskInbox.mockRejectedValue(new QuotationsApiError(500, "INTERNAL", "Không tải được danh sách."));
 
-    renderPage("DIRECTOR");
+    renderPage("EXECUTOR");
     expect(await screen.findByText("Không tải được danh sách.")).toBeInTheDocument();
     expect(screen.queryByTestId("task-list-more")).not.toBeInTheDocument();
-    expect(listQuotations).toHaveBeenCalledTimes(1);
+    expect(listTaskInbox).toHaveBeenCalledTimes(1);
+    expect(listQuotations).not.toHaveBeenCalled();
   });
 });
 

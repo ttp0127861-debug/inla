@@ -81,7 +81,7 @@ File: `frontend/src/styles/tokens.css`.
 |------------|----------|-------|---------|
 | `overview` | Tổng quan | `homeFor(groups)` — dashboard theo role | `NavLink` `end: true` |
 | `quotations` | Báo giá | `/quotations` | prefix match (`end: false`) |
-| `tasks` | Công việc | `/tasks` | |
+| `tasks` | Công việc | `/tasks` | SALES, QA, R&D, EXECUTOR |
 | `customers` | Khách hàng | `/customers` | |
 | `reports` | Báo cáo | `/reports` | |
 | `admin` | Quản trị (nhóm) | — | Accordion + 2 con |
@@ -97,12 +97,14 @@ Lọc: `sectionsFor(role)` trong `auth/cognito.ts` — chỉ giữ item có `id`
 
 | Role (primary) | Sections hiện trên sidebar |
 |----------------|----------------------------|
-| ADMIN | overview, quotations, tasks, customers, reports, admin |
-| DIRECTOR | overview, quotations, reports |
-| EXECUTOR | overview, quotations, tasks, reports |
-| SALES | overview, customers |
+| ADMIN | overview, quotations, customers, reports, admin |
+| DIRECTOR | overview, reports |
+| EXECUTOR | overview, tasks, reports |
+| SALES | overview, tasks, customers |
 | QA, R&D | overview, tasks |
-| ACCOUNTING | overview, quotations, tasks, reports |
+| ACCOUNTING | overview, reports |
+
+«Công việc» (`tasks`, route `/tasks`) chỉ có ở SALES, QA, R&D, EXECUTOR; ADMIN, ACCOUNTING, DIRECTOR không có menu và không mở được route (`routeAccess.ts`). Màn này đọc `GET /tasks` (task inbox của role), mỗi lần một trang 20 dòng, giữ nguyên thứ tự API trả về; cuộn tới đáy danh sách mới gọi trang kế. SALES có thêm bộ lọc SLA (Tất cả / Quá hạn / Gần đến hạn / Trong hạn), đổi bộ lọc thì tải lại từ trang 1.
 
 Role lấy từ `user.role` (đã resolve từ Cognito groups).
 

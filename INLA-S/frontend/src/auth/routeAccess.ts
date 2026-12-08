@@ -54,6 +54,7 @@ const reportPatterns = [
   "/reports/resubmit",
 ] as const;
 
+/** Màn «Công việc»: chỉ SALES, QA, R&D, EXECUTOR (cùng `sectionsFor`). */
 const taskPatterns = ["/tasks"] as const;
 
 const adminPatterns = [
@@ -114,7 +115,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     quotationListPattern,
     "/quotations/clone",
     quotationViewPattern,
-    ...taskPatterns,
     ...customerPatterns,
     ...reportPatterns,
     ...adminPatterns,
@@ -143,6 +143,7 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/quotations/similar-product",
     "/quotations/similar-customer",
     "/quotations/:code/edit",
+    ...taskPatterns,
     ...customerPatterns,
     ...profileAndSharedPatterns,
   ],
@@ -164,7 +165,6 @@ const permittedByGroup: Record<string, readonly string[]> = {
     "/dashboard/accounting",
     quotationListPattern,
     quotationViewPattern,
-    ...taskPatterns,
     ...reportPatterns,
     ...profileAndSharedPatterns,
   ],

@@ -3,7 +3,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { DataTable, PageTitle } from "../../components/ui/DataTable";
 import { TaskPriorityTable } from "../dashboard/dashboardShared";
 import { viewerIsSales } from "../../lib/quotationAccess";
-import { QUOTATION_LIST_FORBIDDEN_HINT, type SlaFilter } from "../../lib/taskInbox";
+import { type SlaFilter } from "../../lib/taskInbox";
 import { useWorkListPages } from "../dashboard/dashboardData";
 import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
 import { QuoteChrome } from "../quotation/QuotePages";
@@ -19,9 +19,9 @@ export function TaskListPage() {
   const { user } = useAuth();
   const salesOnly = viewerIsSales(user);
   const [filter, setFilter] = useState<SlaFilter>("all");
-  // Mỗi lần chỉ một trang 20 dòng, thứ tự giữ nguyên như API trả về; cuộn tới đáy mới gọi trang kế.
-  const list = useWorkListPages({ slaFilter: salesOnly ? filter : "all", resetOnReload: true });
-  const notice = list.quotationListForbidden ? QUOTATION_LIST_FORBIDDEN_HINT : null;
+  // SALES, QA, R&D, EXECUTOR: GET `/tasks`, mỗi lần một trang 20 dòng, giữ nguyên thứ tự API; cuộn tới đáy mới gọi trang kế.
+  // ADMIN, ACCOUNTING, DIRECTOR không có menu/route này (`sectionsFor`, `routeAccess`).
+  const list = useWorkListPages({ slaFilter: salesOnly ? filter : "all", resetOnReload: true, source: "tasks" });
 
   return (
     <>
@@ -49,13 +49,12 @@ export function TaskListPage() {
           ) : undefined
         }
       />
-      {notice ? <p className="mb-4 rounded-[var(--radius-sm)] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{notice}</p> : null}
       <TaskPriorityTable
         rows={list.rows}
         loading={list.initialLoading}
         errorMessage={list.error}
         salesTaskSteps={salesOnly}
-        emptyHint={salesOnly ? "Không có công việc đang mở phù hợp vai trò của bạn." : "Không có báo giá (trừ nháp)."}
+        emptyHint="Không có công việc đang mở phù hợp vai trò của bạn."
       />
       <InfiniteListFooter
         sentinelRef={list.sentinelRef}

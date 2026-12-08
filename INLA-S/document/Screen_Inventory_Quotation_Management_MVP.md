@@ -721,7 +721,7 @@ Báo giá
 Theo scope; create/resubmit Sales
 Công việc
 /tasks hoặc widget/list từ dashboard
-EXECUTOR, QA, R&D
+SALES, EXECUTOR, QA, R&D
 Khách hàng
 /customers; /customers/new; /customers/{id}; /customers/{id}/edit
 Theo Customer scope
