@@ -338,9 +338,14 @@ export function LineTrendChart({ points }: { points: ResubmitTrendPoint[] }) {
   const bottom = 34;
   const plotH = height - top - bottom;
   const scale = percentScaleMax(points.map((point) => point.rate));
-  const gridSteps = [0, 0.25, 0.5, 0.75, 1].map((f) => f * scale);
+  /** 5 khoảng đều: trần 10/20/25/50/100% cho mốc 2/4/5/10/20% — luôn tròn. */
+  const gridSteps = [0, 1, 2, 3, 4, 5].map((step) => (step / 5) * scale);
+  /** Lùi điểm đầu / cuối vào trong để nhãn % không đè nhãn trục. */
+  const inset = 28;
   const xOf = (index: number) =>
-    points.length === 1 ? (left + width - right) / 2 : left + (index / (points.length - 1)) * (width - left - right);
+    points.length === 1
+      ? (left + width - right) / 2
+      : left + inset + (index / (points.length - 1)) * (width - left - right - 2 * inset);
   const yOf = (rate: number) => top + plotH - (rate / scale) * plotH;
   const segments: { x: number; y: number }[][] = [];
   points.forEach((point, index) => {

@@ -140,7 +140,7 @@ describe("LineTrendChart (RPT-04)", () => {
     expect(screen.getAllByTestId("resubmit-trend-point")).toHaveLength(4);
     expect(screen.getAllByTestId("resubmit-trend-line")).toHaveLength(2);
     const svg = screen.getByTestId("resubmit-trend");
-    expect(svg).toHaveTextContent("50%");
+    expect(svg).toHaveTextContent("0%10%20%30%40%50%");
     expect(svg.getAttribute("aria-label")).toContain("T10: không có báo giá gửi");
   });
 

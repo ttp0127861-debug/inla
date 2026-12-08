@@ -25,7 +25,7 @@ API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `Resubmit
 - Khối «Tỷ lệ báo giá phải gửi lại theo tháng», phụ đề «% báo giá được gửi trong tháng có vòng Re-submit; «—» = tháng không có báo giá nào được gửi».
 - Mỗi tháng trong kỳ một mốc (`monthsInRange`, tối đa 36), kể cả tháng API không trả. Nhãn «T11»; kỳ qua nhiều năm thì «T11/2026».
 - Tháng không có báo giá gửi: không vẽ điểm, ghi «—», đường bị ngắt (không vẽ thành 0%).
-- Trục %: trần là mốc tròn nhỏ nhất (10, 20, 25, 50, 100%) ≥ tỷ lệ lớn nhất + 10% (`percentScaleMax`); 5 đường lưới.
+- Trục %: trần là mốc tròn nhỏ nhất (10, 20, 25, 50, 100%) ≥ tỷ lệ lớn nhất + 10% (`percentScaleMax`); 6 đường lưới chia 5 khoảng đều nên mốc luôn tròn (2/4/5/10/20%). Điểm đầu và cuối lùi vào 28px để nhãn % không đè nhãn trục.
 - Màu hành động (`--color-action-primary`), đường dày 3px có bóng mềm, vùng dưới đường tô nhạt dần; điểm tròn rỗng; số % trên mỗi điểm.
 - Một tháng duy nhất: điểm ở giữa, không có đường.
 - `aria-label` đọc từng tháng: «T10: không có báo giá gửi», «T11: 30,0%».
