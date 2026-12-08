@@ -6,6 +6,7 @@
 #   .\scripts\migrate-and-seed.ps1 -Refresh
 #
 # DATABASE_URL comes from the shell, else backend/db/.env, else backend/.env.
+# The quotation seed also writes attachment objects to the dev S3 bucket: AWS_PROFILE defaults to inla-admin.
 
 param(
   [switch]$Refresh
@@ -42,6 +43,8 @@ if (-not $env:DATABASE_URL -or -not $env:DATABASE_URL.Trim()) {
   Write-Error "DATABASE_URL is not set. Set it in the shell, backend/db/.env, or backend/.env."
   exit 1
 }
+
+if (-not $env:AWS_PROFILE) { $env:AWS_PROFILE = "inla-admin" }
 
 Set-Location $dbRoot
 

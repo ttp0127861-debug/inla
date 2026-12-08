@@ -74,7 +74,7 @@ Create Postgres enums in migration `007_quotation_enums.sql` (names fixed until 
 | `dimension_type_enum` | `inner`, `outer` | SAL-14 (Lọt lòng / Phủ bì) |
 | `sla_alert_state_enum` | `normal`, `warning`, `overdue` | SYS-12, SLA doc |
 | `director_decision_enum` | `approved`, `rejected` | DIR-01 |
-| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation`, `accounting` | ATT-08/09 |
+| `attachment_section_enum` | `sales`, `qa`, `rnd`, `executor_intake`, `executor_consolidation` (`accounting` dropped in `055`); app uses only `sales`, `rnd` | ATT-08/09 |
 | `workflow_action_type_enum` | `submit`, `cancel`, `task_start`, `task_complete`, `approve`, `reject`, `outcome_update`, `resubmit_open`, `clone` | HIS-06 |
 
 Use `snake_case` enum labels in Postgres; map to camelCase in API.
@@ -364,7 +364,7 @@ See **`quotation-audit-checklist.md`**. Summary:
 |-----|--------|
 | QUO-016–022 | Draft, submit validation, cancel |
 | QUO-004–005 | Sales scope vs global roles |
-| ATT-001–015 | Limits, min attachments QA/RND/EXECUTOR consolidation |
+| ATT-001–015 | Limits; only `sales` (SALES) and `rnd` (R&D) files; no minimum file count at consolidation |
 | CLN-001–011 | Clone |
 | RES-001–016 | Re-submit |
 | QUO-046+ | Business outcome transitions after approved |

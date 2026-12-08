@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { query, runWithRequestContext } = require("../../src/index.js");
 const { resolveDevSalesUserId } = require("./generateQuoRef.js");
+const { checkSeedBucket, putSeedObjects, deleteSeedObjects } = require("./seedAttachmentObjects.js");
 // Luật QA dùng chung với Lambda quotation (file thuần, không DB): mỗi dòng QA seed phải hợp lệ trước khi ghi.
 const { qaLineRuleError } = require("../../../quotation/src/services/qaLineRules.js");
 
@@ -1461,6 +1462,8 @@ async function seedAll(rows) {
   if (Number(existing.rows[0].n) > 0) {
     throw new Error("Quotation dev seed already exists. Run npm run seed:quotations:dev:down first.");
   }
+  // Tệp seed phải tải về được (presign GET → S3 GET 200): kiểm quyền bucket trước khi ghi DB.
+  await checkSeedBucket();
 
   for (let scenarioOrdinal = 0; scenarioOrdinal < rows.length; scenarioOrdinal += 1) {
     const row = rows[scenarioOrdinal];
@@ -1682,6 +1685,17 @@ async function seedAll(rows) {
     );
   }
 
+  // Mỗi dòng tệp còn sống một object PDF đúng key, MIME, dung lượng trong DB (gồm tệp sales của báo giá nháp).
+  const files = await query(
+    `SELECT a.object_key, a.mime_type, a.file_size_bytes
+     FROM quotation_attachments a
+     INNER JOIN quotations q ON q.quotation_code = a.quotation_code
+     WHERE q.created_by = $1 AND a.deleted_at IS NULL`,
+    [CREATED_BY]
+  );
+  const uploaded = await putSeedObjects(files.rows);
+  console.log(`Uploaded ${uploaded} seed attachment object(s) to S3.`);
+
   console.log(`Seeded ${rows.length} dev quotations (${CREATED_BY}).`);
 }
 
@@ -1693,6 +1707,11 @@ async function removeSeed() {
   }
 
   const codeSubquery = `SELECT quotation_code FROM quotations WHERE created_by = $1`;
+  const objectKeys = (
+    await query(`SELECT DISTINCT object_key FROM quotation_attachments WHERE quotation_code IN (${codeSubquery})`, [
+      CREATED_BY,
+    ])
+  ).rows.map((r) => r.object_key);
 
   await runWithRequestContext(ACTOR, (txn) => [
     txn.query(
@@ -1766,6 +1785,9 @@ async function removeSeed() {
     ),
     txn.query(SYNC_QUOTATION_CODE_DAILY),
   ]);
+  // Xóa object sau khi DB đã gỡ xong (DB lỗi thì object còn, khớp với dòng tệp còn lại).
+  const removed = await deleteSeedObjects(objectKeys);
+  console.log(`Removed ${removed} seed attachment object(s) from S3.`);
   console.log(`Removed quotation dev seed (${CREATED_BY}).`);
 }
 
