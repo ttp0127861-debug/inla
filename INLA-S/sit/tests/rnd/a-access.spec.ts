@@ -232,7 +232,7 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     }
   });
 
-  test("RND-A16 @role báo giá đã gửi: section executor_* get → 404, put / delete / confirm / xóa → 403 mọi role; put / delete section sales → 404", async ({ browser }) => {
+  test("RND-A16 @role báo giá đã gửi: section executor_intake get → 404, put / delete / confirm / xóa → 403 mọi role; executor_consolidation chỉ EXECUTOR ghi (EXEC-F); put / delete section sales → 404", async ({ browser }) => {
     const code = at("executor_consolidation");
     const roles: Role[] = [...ALL_ROLES, ...(hasAccount("sales2") ? (["sales2"] as Role[]) : [])];
     const pdf = { contentType: "application/pdf", contentLength: 100 };
@@ -242,7 +242,7 @@ test.describe("RND-A. Quyền và trạng thái", () => {
       const api = role === "sales2" ? 404 : 403;
       const salesKey = storageKey(code, 1, "sales", "a16.pdf");
       return [
-        ...["executor_intake", "executor_consolidation"].flatMap((section): [string, Promise<{ status: number }>, number][] => {
+        ...(["executor_intake"] as const).flatMap((section): [string, Promise<{ status: number }>, number][] => {
           const key = storageKey(code, 1, section, "a16.pdf");
           // Chỉ xin URL, không gọi URL nhận được.
           return [
@@ -253,6 +253,25 @@ test.describe("RND-A. Quyền và trạng thái", () => {
             [`xóa ${section}`, deleteFile(page, code, attachmentId(1, "a16.pdf", section)), api],
           ];
         }),
+        // Section executor_consolidation (QUO-08, 2026-12-08): có tệp, chỉ EXECUTOR ghi khi executor_consolidation.
+        // Tệp a16.pdf không có → presign get 404 mọi role. Không confirm bằng EXECUTOR để không tạo tệp trên báo giá dùng chung.
+        ...((): [string, Promise<{ status: number }>, number][] => {
+          const section = "executor_consolidation";
+          const key = storageKey(code, 1, section, "a16.pdf");
+          // sales2 không đọc được báo giá → 404; EXECUTOR được ký URL; role khác đọc được nhưng không được ghi → 403.
+          const write = role === "sales2" ? 404 : role === "executor" ? 200 : 403;
+          return [
+            [`presign get ${section}`, presign(page, "get", key), 404],
+            [`presign put ${section}`, presign(page, "put", key, pdf), write],
+            [`presign delete ${section}`, presign(page, "delete", key), write],
+            ...(role === "executor"
+              ? ([[`xóa ${section} (không có tệp)`, deleteFile(page, code, attachmentId(1, "a16.pdf", section)), 404]] as [string, Promise<{ status: number }>, number][])
+              : ([
+                  [`confirm ${section}`, confirmOnly(page, code, 1, "a16.pdf", { section }), api],
+                  [`xóa ${section}`, deleteFile(page, code, attachmentId(1, "a16.pdf", section)), api],
+                ] as [string, Promise<{ status: number }>, number][])),
+          ];
+        })(),
         // Section sales: chỉ SALES chủ khi còn nháp; báo giá đã gửi → 404 với mọi role, kể cả SALES chủ.
         ["presign put sales", presign(page, "put", salesKey, pdf), 404],
         ["presign delete sales", presign(page, "delete", salesKey), 404],
