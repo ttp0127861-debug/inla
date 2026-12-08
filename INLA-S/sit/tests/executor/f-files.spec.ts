@@ -91,21 +91,21 @@ test.describe("EXEC-F. Tệp EXECUTOR theo SKU", () => {
     });
   });
 
-  test("EXEC-F4 UI: dòng SKU mở có khung «Tệp đính kèm EXECUTOR (n/3)»; EXECUTOR tải lên qua UI; role khác chỉ xem, không có nút Xóa", async ({ browser }) => {
+  test("EXEC-F4 UI: dòng SKU mở có khung tệp EXECUTOR (không còn tiêu đề «Tệp đính kèm EXECUTOR (n/3)»); EXECUTOR tải lên qua UI; role khác chỉ xem, không có nút Xóa", async ({ browser }) => {
     const code = q("f4");
     const exec = await pageAs(browser, "executor");
     try {
       await exec.page.goto(`/quotations/${code}/consolidation`);
       await exec.page.getByTestId("executor-line-1").getByRole("button", { name: "Mở rộng dòng 1" }).click();
       const block = exec.page.getByTestId("executor-attachments-1");
-      await expect(block).toContainText("Tệp đính kèm EXECUTOR (0/3)", { timeout: 15_000 });
+      await expect(block).toContainText("Tối đa 3 files", { timeout: 15_000 });
+      await expect.soft(block, "không còn tiêu đề tệp EXECUTOR").not.toContainText("Tệp đính kèm EXECUTOR");
       await block.locator('input[type="file"]').setInputFiles({
         name: "f4-ui.pdf",
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
       });
-      await expect(block).toContainText("Tệp đính kèm EXECUTOR (1/3)", { timeout: 15_000 });
-      await expect(exec.page.getByTestId("executor-file-1")).toContainText("f4-ui.pdf");
+      await expect(exec.page.getByTestId("executor-file-1")).toContainText("f4-ui.pdf", { timeout: 15_000 });
       await expect(exec.page.getByTestId("executor-file-delete-1")).toBeVisible();
     } finally {
       await exec.close();

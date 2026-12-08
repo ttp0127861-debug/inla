@@ -163,7 +163,9 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     renderPage();
     await openLine(2);
     const block = await screen.findByTestId("executor-attachments-2");
-    expect(block).toHaveTextContent("Tệp đính kèm EXECUTOR (1/3)");
+    // Không còn dòng tiêu đề «Tệp đính kèm EXECUTOR (n/3)».
+    expect(block).not.toHaveTextContent("Tệp đính kèm EXECUTOR");
+    expect(block).not.toHaveTextContent("(1/3)");
     expect(block).toHaveTextContent("bao-gia.pdf");
     expect(block).toHaveTextContent("Tối đa 3 files");
 
@@ -175,7 +177,6 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     fireEvent.change(block.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [picked] } });
     await waitFor(() => expect(state.upload).toHaveBeenCalledWith("QUO-261201-963-001", picked, "executor_consolidation", 2));
     await waitFor(() => expect(screen.getAllByTestId("executor-file-2")).toHaveLength(2));
-    expect(screen.getByTestId("executor-attachments-2")).toHaveTextContent("(2/3)");
 
     state.remove.mockResolvedValue({ ok: true });
     state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, { attachments: [file("ban-ve.pdf")] }));
@@ -495,6 +496,23 @@ describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
     expect(screen.getByTestId("executor-rejected-badge-2")).toHaveTextContent("Đã từ chối");
     expect(screen.getByTestId("executor-rejection-reason-2").tagName).toBe("SPAN");
     expect(screen.getByTestId("executor-rejection-reason-2")).toHaveTextContent("Hết khuôn");
+  });
+
+  it("bấm «−» / «+» không mở / thu gọn phần mở rộng (dòng đang đóng vẫn đóng, đang mở vẫn mở), không GET", async () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId("executor-reject-1"));
+    fireEvent.click(screen.getByTestId("executor-unreject-1"));
+    expect(screen.queryByTestId("executor-line-form-1")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mở rộng dòng 1" })).toHaveAttribute("aria-expanded", "false");
+    expect(state.getLine).not.toHaveBeenCalled();
+
+    await openLine(1);
+    fireEvent.click(screen.getByTestId("executor-reject-1"));
+    expect(screen.getByTestId("executor-line-form-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("executor-unreject-1"));
+    expect(screen.getByTestId("executor-line-form-1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thu gọn dòng 1" })).toHaveAttribute("aria-expanded", "true");
+    expect(state.getLine).toHaveBeenCalledTimes(1);
   });
 
   it("SKU đã từ chối: icon «+» Bỏ từ chối trên hàng đưa SKU về ô nhập giá", () => {

@@ -1166,7 +1166,8 @@ function LineAttachmentsBlock({
 }: {
   lineNumber: number;
   section: "rnd" | "executor_consolidation";
-  label: string;
+  /** Bỏ trống → không hiện dòng tiêu đề «nhãn (n/max)» (QUO-08). */
+  label?: string;
   testIdPrefix: string;
   initialFiles: QuotationAttachment[] | undefined;
   canUpload: boolean;
@@ -1220,9 +1221,11 @@ function LineAttachmentsBlock({
 
   return (
     <div data-testid={`${testIdPrefix}-attachments-${lineNumber}`}>
-      <p className={`mb-2 ${qaRndFakeLinkLabelClass}`}>
-        {label} ({files.length}/{maxFiles})
-      </p>
+      {label ? (
+        <p className={`mb-2 ${qaRndFakeLinkLabelClass}`}>
+          {label} ({files.length}/{maxFiles})
+        </p>
+      ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="print-hide">
         <AttachmentUploadWizard
@@ -2412,7 +2415,6 @@ function QuoteConsolidationPageBody() {
                   <LineAttachmentsBlock
                     lineNumber={n}
                     section="executor_consolidation"
-                    label="Tệp đính kèm EXECUTOR"
                     testIdPrefix="executor"
                     initialFiles={load.attachments}
                     // Chỉ EXECUTOR khi `executor_consolidation` và task mở (backend trả 403 / 409 ngoài phạm vi này).
