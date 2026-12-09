@@ -149,46 +149,37 @@
         0,
         0
       ],
+      "columnGap": 10,
       "columns": [
         {
-          "width": 220,
+          "width": "*",
           "stack": [
             {
-              "text": "NGƯỜI BÀN GIAO",
+              "text": "SẢN XUẤT",
               "bold": true,
-              "alignment": "left",
+              "alignment": "center",
               "margin": [
                 0,
                 0,
                 0,
-                4
+                0
               ]
-            },
-            {
-              "text": "Ngày ……… tháng ……… năm ………",
-              "alignment": "left"
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
-              "italics": true,
-              "fontSize": 9,
-              "alignment": "left"
             },
             {
               "canvas": [
                 {
                   "type": "line",
                   "x1": 0,
-                  "y1": 60,
-                  "x2": 200,
-                  "y2": 60,
+                  "y1": 75,
+                  "x2": 118,
+                  "y2": 75,
                   "lineWidth": 0.7
                 }
               ]
             },
             {
-              "text": "Họ tên: ……………………………",
-              "alignment": "left",
+              "text": "Họ tên: ………………",
+              "alignment": "center",
               "margin": [
                 0,
                 4,
@@ -200,47 +191,109 @@
         },
         {
           "width": "*",
-          "text": ""
-        },
-        {
-          "width": 220,
           "stack": [
             {
-              "text": "NGƯỜI TIẾP NHẬN",
+              "text": "PHÒNG R&D",
               "bold": true,
-              "alignment": "right",
+              "alignment": "center",
               "margin": [
                 0,
                 0,
                 0,
-                4
+                0
               ]
-            },
-            {
-              "text": "Ngày ……… tháng ……… năm ………",
-              "alignment": "right"
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
-              "italics": true,
-              "fontSize": 9,
-              "alignment": "right"
             },
             {
               "canvas": [
                 {
                   "type": "line",
                   "x1": 0,
-                  "y1": 60,
-                  "x2": 200,
-                  "y2": 60,
+                  "y1": 75,
+                  "x2": 118,
+                  "y2": 75,
                   "lineWidth": 0.7
                 }
               ]
             },
             {
-              "text": "Họ tên: ……………………………",
-              "alignment": "right",
+              "text": "Họ tên: ………………",
+              "alignment": "center",
+              "margin": [
+                0,
+                4,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "width": "*",
+          "stack": [
+            {
+              "text": "PHÒNG QA",
+              "bold": true,
+              "alignment": "center",
+              "margin": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 75,
+                  "x2": 118,
+                  "y2": 75,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
+              "text": "Họ tên: ………………",
+              "alignment": "center",
+              "margin": [
+                0,
+                4,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "width": "*",
+          "stack": [
+            {
+              "text": "BGĐ",
+              "bold": true,
+              "alignment": "center",
+              "margin": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 75,
+                  "x2": 118,
+                  "y2": 75,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
+              "text": "Họ tên: ………………",
+              "alignment": "center",
               "margin": [
                 0,
                 4,
