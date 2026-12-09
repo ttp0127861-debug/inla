@@ -235,7 +235,7 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     const roles: Role[] = [...ALL_ROLES, ...(hasAccount("sales2") ? (["sales2"] as Role[]) : [])];
     const pdf = { contentType: "application/pdf", contentLength: 100 };
     // Mọi role và mọi lệnh chạy song song (chỉ đọc / bị chặn, không phụ thuộc nhau) để case nằm trong 20 giây.
-    const checks = (api: Session, role: Role): [string, Promise<{ status: number }>, number][] => {
+    const checks = (api: Session, role: Role): [string, Promise<{ status: number; json?: unknown }>, number][] => {
       // sales2 không đọc được báo giá của sales: API quotation trả 404 trước khi xét section.
       const denied = role === "sales2" ? 404 : 403;
       const salesKey = storageKey(code, 1, "sales", "a16.pdf");
@@ -246,7 +246,7 @@ test.describe("RND-A. Quyền và trạng thái", () => {
         ["confirm executor_intake", confirmOnly(api, code, 1, "a16.pdf", { section: "executor_intake" }), role === "sales2" ? 404 : role === "admin" ? 403 : 400],
         // Section executor_consolidation (QUO-08, 2026-12-08): có tệp, chỉ EXECUTOR ghi khi executor_consolidation.
         // Tệp a16.pdf không có → presign get 404 mọi role. Không confirm bằng EXECUTOR để không tạo tệp trên báo giá dùng chung.
-        ...((): [string, Promise<{ status: number }>, number][] => {
+        ...((): [string, Promise<{ status: number; json?: unknown }>, number][] => {
           const section = "executor_consolidation";
           const key = storageKey(code, 1, section, "a16.pdf");
           // sales2 không đọc được báo giá → 404; EXECUTOR được ký URL; role khác đọc được nhưng không được ghi → 403.
@@ -256,11 +256,11 @@ test.describe("RND-A. Quyền và trạng thái", () => {
             [`presign put ${section}`, presign(api, "put", key, pdf), write],
             [`presign delete ${section}`, presign(api, "delete", key), write],
             ...(role === "executor"
-              ? ([[`xóa ${section} (không có tệp)`, deleteFile(api, code, attachmentId(1, "a16.pdf", section)), 404]] as [string, Promise<{ status: number }>, number][])
+              ? ([[`xóa ${section} (không có tệp)`, deleteFile(api, code, attachmentId(1, "a16.pdf", section)), 404]] as [string, Promise<{ status: number; json?: unknown }>, number][])
               : ([
                   [`confirm ${section}`, confirmOnly(api, code, 1, "a16.pdf", { section }), denied],
                   [`xóa ${section}`, deleteFile(api, code, attachmentId(1, "a16.pdf", section)), denied],
-                ] as [string, Promise<{ status: number }>, number][])),
+                ] as [string, Promise<{ status: number; json?: unknown }>, number][])),
           ];
         })(),
         // Section sales: chỉ SALES chủ khi còn nháp; báo giá đã gửi → 404 với mọi role, kể cả SALES chủ.
@@ -272,8 +272,9 @@ test.describe("RND-A. Quyền và trạng thái", () => {
       roles.map(async (role) => {
         const api = session(role);
         const list = checks(api, role);
-        const statuses = await Promise.all(list.map(([, res]) => res.then((r) => r.status)));
-        list.forEach(([name, , expected], i) => expect.soft(statuses[i], `${role} ${name}`).toBe(expected));
+        const results = await Promise.all(list.map(([, res]) => res));
+        const statuses = results.map((r) => r.status);
+        list.forEach(([name, , expected], i) => expect.soft(statuses[i], `${role} ${name} ${JSON.stringify(results[i]?.json ?? null).slice(0, 300)}`).toBe(expected));
       }),
     );
     const files = await asRole("rnd", async (api) => (await readRnd(api, code, 1)).attachments.map((f) => f.fileName));
