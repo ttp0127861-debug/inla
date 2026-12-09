@@ -29,7 +29,7 @@ API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `Resubmit
 - Một báo giá gửi ở nhiều tháng được đếm ở mỗi tháng, nên tổng các cột có thể lớn hơn thẻ «Báo giá đã gửi».
 - Tháng không có báo giá gửi: không có cột, ghi «—» (không vẽ thành 0%).
 - Trục số báo giá bắt đầu từ 0, bước tròn (1, 2, 5, 10, 20, 25, 50…), tối đa 5 khoảng, trần ≥ giá trị lớn nhất + 15% để chừa chỗ cho nhãn (`countAxis` ở `chartScale.ts`).
-- Màu: tông cam phẳng theo token `--color-chart-*`, không gradient, không bóng; không mã hex.
+- Màu: tông cam theo token `--color-chart-*`, bóng kiểu glossy (`chartGloss.ts`: gradient cùng tông sáng → màu gốc → đậm, vệt sáng mép, bóng đổ nhẹ cùng màu; mọi màu từ token, không mã hex).
 - Mỗi cột rộng tối đa 72px; mỗi tháng tối thiểu 88px, nhiều tháng thì khung cuộn ngang.
 - `aria-label` đọc từng tháng: «T10: không có báo giá gửi», «T11: 7/28 báo giá phải gửi lại (25,0%)».
 

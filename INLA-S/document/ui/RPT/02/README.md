@@ -45,8 +45,8 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 
 ## Donut tỷ lệ SKU (`DonutChart`, phương án A user chọn 2026-12-08)
 
-- Vòng 232px, khúc dày 30px, đầu phẳng, khe trắng mảnh 3px giữa các khúc; khúc «Thành công» bắt đầu ở đỉnh, chạy theo chiều kim đồng hồ, rồi đến «Thất bại». Chỉ một khúc có giá trị → vòng kín, không khe. Khúc 0 không vẽ.
-- Màu theo mẫu khách gửi 2026-12-09 (biểu đồ tông cam đơn sắc, phẳng, không gradient, không bóng): thành công cam đậm `--color-chart-1`, thất bại cam nhạt `--color-chart-4`, nền nhãn `--color-chart-5`; `OUTCOME_COLORS` trong `reportMappers.ts`, token ở `tokens.css`. Nhãn và số ở chú giải mang nghĩa, không chỉ màu.
+- Vòng 232px, khúc dày 30px, đầu vuông, khe trắng mảnh 3px giữa các khúc; khúc «Thành công» bắt đầu ở đỉnh, chạy theo chiều kim đồng hồ, rồi đến «Thất bại». Chỉ một khúc có giá trị → vòng kín, không khe. Khúc 0 không vẽ.
+- Màu theo mẫu khách gửi 2026-12-09 (biểu đồ tông cam đơn sắc, bóng kiểu glossy (`chartGloss.ts`: gradient cùng tông sáng → màu gốc → đậm, vệt sáng mép, bóng đổ nhẹ cùng màu; mọi màu từ token, không mã hex); donut thêm vệt sáng trên nửa ngoài của vòng): thành công cam đậm `--color-chart-1`, thất bại cam nhạt `--color-chart-4`, nền nhãn `--color-chart-5`; `OUTCOME_COLORS` trong `reportMappers.ts`, token ở `tokens.css`. Nhãn và số ở chú giải mang nghĩa, không chỉ màu.
 - Giữa vòng: tỷ lệ thắng theo SKU (chữ cam đậm, «—» khi chưa có SKU), «Tỷ lệ thắng», «{skuSent} SKU đã chốt».
 - Chú giải bên phải (xuống dưới khi hẹp): nhãn kiểu badge, «{n} SKU · {%}», thanh tiến độ cùng màu trên nền badge.
 - `aria-label` của SVG đọc đủ: tỷ lệ thắng, từng khúc (số SKU, %), tổng SKU.

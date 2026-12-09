@@ -20,7 +20,7 @@ API: `GET /reports/operations` (`backend/quotation/openapi.yaml`, schema `Operat
 
 - Mỗi trạng thái có ít nhất 1 báo giá là một cột, theo thứ tự API: Bản nháp → QA / R&D đánh giá → Tổng hợp báo giá → Đã phê duyệt → Từ chối phê duyệt → Đã kết thúc → Đã hủy. Trạng thái có 0 báo giá không hiện cột.
 - Số lượng ghi trên đỉnh cột; chiều cao cột tỷ lệ với số lượng (cột cao nhất 192px, tối thiểu 8px).
-- **Màu cột:** một màu cam cho cả chuỗi (`--color-chart-3`), phẳng, theo mẫu khách gửi 2026-12-09 (tông cam gần màu chủ đạo công ty). Ý nghĩa trạng thái nằm ở nhãn badge dưới cột, không ở màu cột.
+- **Màu cột:** một màu cam cho cả chuỗi (`--color-chart-3`), bóng kiểu glossy (`chartGloss.ts`: gradient cùng tông sáng → màu gốc → đậm, vệt sáng mép, bóng đổ nhẹ cùng màu; mọi màu từ token, không mã hex), theo mẫu khách gửi 2026-12-09 (tông cam gần màu chủ đạo công ty). Ý nghĩa trạng thái nằm ở nhãn badge dưới cột, không ở màu cột.
 
 - **Nhãn dưới cột là badge trạng thái** (`WorkflowStatusBadge`), giống badge trong bảng chi tiết và danh sách báo giá.
 

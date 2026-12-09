@@ -14,7 +14,7 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
 
   const statuses: WorkflowStatus[] = ["draft", "qa_rnd_review", "executor_consolidation", "approved", "rejected", "closed", "cancelled"];
 
-  it("mọi cột cùng một màu cam biểu đồ; nhãn dưới cột là badge của trạng thái", () => {
+  it("mọi cột cùng một màu cam biểu đồ có bóng (gradient); nhãn dưới cột là badge của trạng thái", () => {
     render(
       <WorkflowStatusBarChart bars={statuses.map((status, i) => ({ status, label: workflowStatusLabel(status), value: i + 1 }))} />,
     );
@@ -23,7 +23,8 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
     statuses.forEach((status, i) => {
       const bar = bars[i]!;
       const column = bar.children[1] as HTMLElement;
-      expect(column).toHaveClass("bg-[var(--color-chart-3)]");
+      expect(column.style.backgroundImage).toContain("var(--color-chart-3)");
+      expect(column.style.boxShadow).not.toBe("");
       const badge = bar.children[2] as HTMLElement;
       expect(badge).toHaveTextContent(workflowStatusLabel(status));
       for (const cls of workflowStatusVariantClass(status).split(" ")) expect(badge).toHaveClass(cls);
@@ -31,26 +32,28 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
     });
   });
 
-  it("VerticalBarChart không truyền màu → màu cam biểu đồ và nhãn chữ", () => {
+  it("VerticalBarChart không truyền màu → màu cam biểu đồ có bóng và nhãn chữ", () => {
     render(<VerticalBarChart bars={[{ label: "Tháng 1", value: 3 }]} />);
     const bar = screen.getByTestId("report-bar");
-    expect(bar.children[1]).toHaveClass("bg-[var(--color-chart-3)]");
+    expect((bar.children[1] as HTMLElement).style.backgroundImage).toContain("var(--color-chart-3)");
     expect(bar.children[2]).toHaveTextContent("Tháng 1");
   });
 });
 
-describe("DonutChart (RPT-02, tông cam phẳng)", () => {
+describe("DonutChart (RPT-02, tông cam glossy)", () => {
   afterEach(cleanup);
 
-  it("vẽ mỗi khúc phẳng, có khe trắng mảnh; số ở giữa và chú giải đọc được bằng chữ", () => {
+  it("vẽ mỗi khúc gradient cùng tông kèm vệt sáng, có khe trắng mảnh; số ở giữa và chú giải đọc được bằng chữ", () => {
     render(<DonutChart segments={[won, lost]} centerValue="62,5%" centerLabel="Tỷ lệ thắng" centerHint="48 SKU đã chốt" unit="SKU" />);
     const svg = screen.getByTestId("donut-chart");
     expect(svg).toHaveAttribute("aria-label", "Tỷ lệ thắng 62,5%. Thành công: 30 SKU (62,5%). Thất bại: 18 SKU (37,5%). 48 SKU đã chốt");
     const arcs = screen.getAllByTestId("donut-segment");
     expect(arcs).toHaveLength(2);
-    expect(arcs[0]!.style.stroke).toBe("var(--color-chart-1)");
-    expect(arcs[1]!.style.stroke).toBe("var(--color-chart-4)");
-    expect(svg.querySelector("linearGradient, filter")).toBeNull();
+    expect(arcs[0]!.getAttribute("stroke")).toMatch(/^url\(#.+-seg-0\)$/);
+    expect(arcs[1]!.getAttribute("stroke")).toMatch(/^url\(#.+-seg-1\)$/);
+    expect(svg.innerHTML).toContain("var(--color-chart-1)");
+    expect(svg.innerHTML).toContain("var(--color-chart-4)");
+    expect(screen.getAllByTestId("donut-shine")).toHaveLength(2);
     const items = screen.getAllByTestId("donut-legend-item");
     expect(items[0]).toHaveTextContent("Thành công30 SKU · 62,5%");
     expect(items[1]).toHaveTextContent("Thất bại18 SKU · 37,5%");
@@ -106,10 +109,10 @@ describe("SlaDepartmentBars (RPT-03, phương án A)", () => {
     const bars = screen.getAllByTestId("sla-dept-bar");
     expect(rows[0]).toHaveTextContent("Trong định mức");
     expect(rows[0]).toHaveTextContent("SLA 24,0 giờ · 8 task hoàn thành · 1 task trễ hạn (12,5%)");
-    expect(bars[0]!.style.backgroundColor).toBe("var(--color-chart-3)");
+    expect(bars[0]!.style.backgroundImage).toContain("var(--color-chart-3)");
     expect(bars[0]).toHaveTextContent("12,0 giờ");
     expect(rows[1]).toHaveTextContent("Vượt định mức");
-    expect(bars[1]!.style.backgroundColor).toBe("var(--color-chart-1)");
+    expect(bars[1]!.style.backgroundImage).toContain("var(--color-chart-1)");
     expect(screen.getByTestId("sla-legend")).toHaveTextContent("Định mức SLA trung bình");
   });
 
