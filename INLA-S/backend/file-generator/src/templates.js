@@ -53,8 +53,13 @@ async function objectExists(client, bucket, key) {
   }
 }
 
+/** Tag used by the S3 lifecycle rule (terraform/api/quotation_attachments.tf) to expire print files. */
+const PRINT_TAG = 'kind=print';
+
 async function putPdf(client, bucket, key, body) {
-  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'application/pdf' }));
+  await client.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'application/pdf', Tagging: PRINT_TAG }),
+  );
 }
 
 function assertAssetPath(p) {

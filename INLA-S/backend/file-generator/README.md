@@ -69,7 +69,7 @@ Noto Sans (SIL OFL), bản TTF hinted tĩnh tải từ `github.com/notofonts/not
 
 ## IAM
 
-Role Lambda cần: `s3:GetObject` trên `<bucket>/templates/*`; `s3:GetObject` (cho HeadObject) và `s3:PutObject` trên `<bucket>/quotations/*/print/*`; `s3:ListBucket` trên bucket (không có thì key không tồn tại trả 403 thay vì 404); cùng log CloudWatch. Role Lambda `quotation` cần `lambda:InvokeFunction` trên Lambda này (xem `terraform/api/file_generator.tf`).
+Role Lambda cần: `s3:GetObject` trên `<bucket>/templates/*`; `s3:GetObject` (cho HeadObject) và `s3:PutObject` và `s3:PutObjectTagging` trên `<bucket>/quotations/*/print/*` (file ghi kèm tag `kind=print`, luật lifecycle của bucket xóa file có tag này sau 7 ngày); `s3:ListBucket` trên bucket (không có thì key không tồn tại trả 403 thay vì 404); cùng log CloudWatch. Role Lambda `quotation` cần `lambda:InvokeFunction` trên Lambda này (xem `terraform/api/file_generator.tf`).
 
 ## Cấu hình
 

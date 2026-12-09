@@ -28,6 +28,28 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "quotation_attachm
   }
 }
 
+# File in PDF (quotations/{code}/print/{hash}.pdf) là bản dẫn xuất, sinh lại được. Lifecycle prefix không hỗ trợ
+# ký tự * ở giữa nên lọc theo tag kind=print (file-generator gắn khi ghi). Xóa sau 7 ngày.
+resource "aws_s3_bucket_lifecycle_configuration" "quotation_attachments" {
+  bucket = aws_s3_bucket.quotation_attachments.id
+
+  rule {
+    id     = "expire-print-files"
+    status = "Enabled"
+
+    filter {
+      tag {
+        key   = "kind"
+        value = "print"
+      }
+    }
+
+    expiration {
+      days = 7
+    }
+  }
+}
+
 resource "aws_s3_bucket_cors_configuration" "quotation_attachments" {
   bucket = aws_s3_bucket.quotation_attachments.id
 

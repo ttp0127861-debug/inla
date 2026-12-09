@@ -16,10 +16,11 @@ data "aws_iam_policy_document" "file_generator_templates" {
   }
 
   # Kiểm tra tồn tại (HeadObject cần s3:GetObject) và ghi file in. Chỉ thư mục print/ của từng báo giá.
+  # PutObjectTagging: PutObject kèm tag kind=print (luật lifecycle xóa sau 7 ngày lọc theo tag này).
   statement {
     sid       = "ReadWritePrintFiles"
     effect    = "Allow"
-    actions   = ["s3:GetObject", "s3:PutObject"]
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:PutObjectTagging"]
     resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*/print/*"]
   }
 

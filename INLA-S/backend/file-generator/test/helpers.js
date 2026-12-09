@@ -32,7 +32,7 @@ function fakeS3(objects) {
       const key = cmd.input.Key;
       requested.push(key);
       if (name === 'PutObjectCommand') {
-        puts.push({ key, body: cmd.input.Body, contentType: cmd.input.ContentType });
+        puts.push({ key, body: cmd.input.Body, contentType: cmd.input.ContentType, tagging: cmd.input.Tagging });
         objects[key] = cmd.input.Body;
         return {};
       }

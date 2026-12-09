@@ -34,6 +34,7 @@ test('lần đầu: sinh PDF, ghi lên key theo hash, trả objectKey và existe
   assert.equal(s3.puts.length, 1);
   assert.equal(s3.puts[0].key, result.objectKey);
   assert.equal(s3.puts[0].contentType, 'application/pdf');
+  assert.equal(s3.puts[0].tagging, 'kind=print', 'tag để lifecycle S3 tự xóa sau 7 ngày');
   assert.equal(s3.puts[0].body.subarray(0, 5).toString(), '%PDF-');
   assert.ok(s3.requested.includes('templates/BM02-QT01-BH.json'));
   assert.ok(s3.requested.includes('templates/assets/logo-laprint.png'), 'asset logo nạp từ S3');
