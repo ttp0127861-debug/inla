@@ -24,7 +24,7 @@ Mô tả khung UI bọc hầu hết màn sau đăng nhập. **Ground truth:** `f
 │              │  └─────────────────────────────────────────────┘ │
 │              │  ┌─────────────────────────────────────────────┐ │
 │              │  │ MAIN (flex-1, overflow-y auto)               │ │
-│              │  │ px-6 py-8 pb-6 md:px-8                       │ │
+│              │  │ px-4 py-6 md:px-8 md:py-8                    │ │
 │              │  │ <Outlet /> = nội dung từng màn               │ │
 │              │  └─────────────────────────────────────────────┘ │
 └──────────────┴──────────────────────────────────────────────────┘
@@ -44,6 +44,15 @@ flowchart LR
   S --- H
   H --- M
 ```
+
+## Mobile (< `md`, 768px)
+
+- Sidebar tĩnh ẩn (`hidden md:block`). Header có nút hamburger `☰` (`md:hidden`, `aria-label="Mở menu"`, `aria-expanded`, `aria-controls="app-nav-drawer"`, vùng bấm 40px).
+- Bấm nút → drawer `fixed inset-0 z-[1200]` (`role="dialog"`, `aria-modal`) chứa `Sidebar`, nền mờ `--color-scrim-drawer`. Phủ lên header. Focus vào drawer khi mở, trả về nút menu khi đóng.
+- Đóng: Esc, bấm nền, bấm một mục menu (`onNavigate`), hoặc đổi `pathname`.
+- Header `px-4` (từ `md` `px-6`); breadcrumb `truncate`; badge vai trò và tên người dùng ẩn dưới `sm`, tên `max-w-40 truncate`.
+- Main `px-4 py-6` (từ `md` `px-8 py-8`). Mục con Quản trị `min-h-10` (từ `md` `min-h-9`).
+- Tự động: `AppShell.test.tsx`. Kiểm tay 390×844 / 1440×900 (jsdom không có breakpoint CSS).
 
 ## Design tokens liên quan
 
@@ -151,7 +160,7 @@ Không có breadcrumb đa cấp / link từng segment — chỉ **một nhãn** 
 ## Main (`AppShell` — vùng nội dung)
 
 - `<main>`: `flex-1`, `min-h-0`, `min-w-0`, `overflow-x-clip`, `overflow-y-auto` — **scroll dọc ở đây**, không scroll cả window.
-- Padding nội dung màn: **`px-6 py-8 pb-6`**, từ `md:` **`px-8`**.
+- Padding nội dung màn: **`px-4 py-6 pb-6`**, từ `md:` **`px-8 py-8`**.
 - Tab báo giá (`sticky -top-8`) kéo lên đúng bằng `py-8` để khi cuộn không còn khe giữa header và tab — form SKU không lọt vào dải đó.
 - BM02 sticky `top` (thead, summary, thanh cuộn ngang) tính trong scrollport của `main`: chiều cao tab cộng `top` của tab. Không dùng tọa độ viewport (`main.top + chiều cao tab`) làm `top` — dòng summary đang mở sẽ freeze thấp hơn tab đúng bằng chiều cao header.
 - Render `<Outlet />` — mỗi page (QUO-01, CUS-01, dashboard, …) chỉ định nghĩa phần **bên trong** `main`.
@@ -164,6 +173,7 @@ Không có breadcrumb đa cấp / link từng segment — chỉ **một nhãn** 
 
 | Vùng | z-index | Ghi chú |
 |------|---------|---------|
+| Drawer mobile | `z-[1200]` | Chỉ dưới `md`, phủ cả header |
 | Sidebar wrapper | `z-20` | Nổi trên cột nội dung `z-0` |
 | Cột nội dung | `z-0` | Bọc header + `main` |
 | Header | `z-[220]` | Nền trắng. Nổi trên sticky trong `main` (BM02 ≤ 90, tab quote 200) để form SKU không đè header khi cuộn |
