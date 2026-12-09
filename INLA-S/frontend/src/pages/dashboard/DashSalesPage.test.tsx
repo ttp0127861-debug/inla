@@ -11,6 +11,7 @@ const observers = vi.hoisted(() => [] as MockObserver[]);
 const fetchOperationsReport = vi.hoisted(() => vi.fn());
 const fetchBusinessReport = vi.hoisted(() => vi.fn());
 const listTaskInbox = vi.hoisted(() => vi.fn());
+const operationsTotal = vi.hoisted(() => ({ value: 0 }));
 
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({ user: auth.user }),
@@ -19,7 +20,7 @@ vi.mock("../../auth/AuthContext", () => ({
 vi.mock("../../api/reports", () => ({
   fetchOperationsReport: (params: unknown) => {
     fetchOperationsReport(params);
-    return Promise.resolve({ total: 0, byWorkflowStatus: [] });
+    return Promise.resolve({ total: operationsTotal.value, byWorkflowStatus: [] });
   },
   fetchBusinessReport: (params: unknown) => {
     fetchBusinessReport(params);
@@ -114,6 +115,7 @@ afterEach(() => {
   fetchBusinessReport.mockReset();
   listTaskInbox.mockReset();
   observers.length = 0;
+  operationsTotal.value = 0;
   vi.unstubAllGlobals();
 });
 
@@ -133,6 +135,18 @@ describe("DashSalesPage quotation list", () => {
     expect(fetchBusinessReport).toHaveBeenCalledTimes(1);
     expect(listTaskInbox).not.toHaveBeenCalled();
     expect(screen.getByTestId("sales-quote-list-more")).toBeInTheDocument();
+  });
+
+  it("phụ đề tổng quan nói rõ là số của riêng Sales, gồm nháp, không ghi «toàn bộ công ty»", async () => {
+    vi.stubGlobal("IntersectionObserver", MockObserver);
+    operationsTotal.value = 5;
+    listQuotations.mockResolvedValue(page([row("QUO-261201-963-01")], 1, 1));
+
+    renderSales();
+    await screen.findByRole("link", { name: "QUO-261201-963-01" });
+
+    expect(screen.getByText("Báo giá của bạn trong 30 ngày qua (gồm nháp)")).toBeInTheDocument();
+    expect(screen.queryByText(/toàn bộ công ty/i)).not.toBeInTheDocument();
   });
 
   it("does not ask for page 2 when the sentinel reports it is not visible", async () => {

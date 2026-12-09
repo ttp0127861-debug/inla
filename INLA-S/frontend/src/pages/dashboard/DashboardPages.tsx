@@ -116,8 +116,8 @@ export function DashSalesPage() {
       }
     >
       <section className="mb-10">
-        <h2 className="mb-1 text-base font-semibold text-[var(--color-text-strong)]">Tổng quan báo giá</h2>
-        <p className="mb-3 text-sm text-[var(--color-text-muted)]">Thống kê toàn bộ công ty (báo cáo 30 ngày)</p>
+        <h2 className="mb-1 text-base font-semibold text-[var(--color-text-strong)]">Báo giá theo trạng thái</h2>
+        <p className="mb-3 text-sm text-[var(--color-text-muted)]">Báo giá của bạn trong 30 ngày qua (gồm nháp)</p>
         <OperationsWorkflowKpiRow
           loading={operationsLoading}
           error={operationsError}
