@@ -178,11 +178,17 @@
               ]
             },
             {
+              "text": "(Ký, ghi rõ họ tên)",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "center"
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                4,
+                2,
                 0,
                 0
               ]
@@ -216,11 +222,17 @@
               ]
             },
             {
+              "text": "(Ký, ghi rõ họ tên)",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "center"
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                4,
+                2,
                 0,
                 0
               ]
@@ -254,11 +266,17 @@
               ]
             },
             {
+              "text": "(Ký, ghi rõ họ tên)",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "center"
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                4,
+                2,
                 0,
                 0
               ]
@@ -292,11 +310,17 @@
               ]
             },
             {
+              "text": "(Ký, ghi rõ họ tên)",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "center"
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                4,
+                2,
                 0,
                 0
               ]
