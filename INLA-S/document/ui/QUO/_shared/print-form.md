@@ -29,7 +29,7 @@ Nút **ẩn hẳn** khi không đủ điều kiện (không tắt mờ). Fronten
 
 Tên file lấy từ `fileName` backend trả về.
 
-Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu trang mới). Mỗi trang có header (logo, tên công ty, «Mã tài liệu: BM03-QT02-LTM»), tiêu đề, «Mã báo giá», «Khách hàng», rồi khối thông tin kỹ thuật của SKU theo mẫu BM03; bảng STT / Số SKU / Tên sản phẩm cũ đã bỏ. 4 cột chữ ký (SẢN XUẤT, PHÒNG R&D, PHÒNG QA, BGĐ; mỗi cột: tên, «(Ký, ghi rõ họ tên)», khoảng trống ký, đường kẻ, «Họ tên: …») in một lần sau SKU cuối. Dữ liệu ghép ở `printForm.js` (`buildRndLine`):
+Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu trang mới). Mỗi trang có header (logo, tên công ty, «Mã tài liệu: BM03-QT02-LTM»), tiêu đề, «Mã báo giá», «Khách hàng», rồi khối thông tin kỹ thuật của SKU theo mẫu BM03; bảng STT / Số SKU / Tên sản phẩm cũ đã bỏ. 4 cột chữ ký (SẢN XUẤT, PHÒNG R&D, PHÒNG QA, BGĐ; mỗi cột: tên, «(Ký, ghi rõ họ tên)», khoảng trống ký, đường kẻ, «Họ tên: …») in **ở cuối mỗi trang SKU**. Dữ liệu ghép ở `printForm.js` (`buildRndLine`):
 
 | Mục trên form | Nguồn |
 |---|---|

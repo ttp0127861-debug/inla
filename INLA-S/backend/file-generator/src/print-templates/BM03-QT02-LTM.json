@@ -369,198 +369,198 @@
             },
             "layout": "noBorders",
             "fontSize": 9
+          },
+          {
+            "unbreakable": true,
+            "margin": [
+              0,
+              30,
+              0,
+              0
+            ],
+            "columnGap": 10,
+            "columns": [
+              {
+                "width": "*",
+                "stack": [
+                  {
+                    "text": "SẢN XUẤT",
+                    "bold": true,
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  },
+                  {
+                    "text": "(Ký, ghi rõ họ tên)",
+                    "italics": true,
+                    "fontSize": 9,
+                    "alignment": "center"
+                  },
+                  {
+                    "canvas": [
+                      {
+                        "type": "line",
+                        "x1": 0,
+                        "y1": 60,
+                        "x2": 118,
+                        "y2": 60,
+                        "lineWidth": 0.7
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Họ tên: ………………",
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      4,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "width": "*",
+                "stack": [
+                  {
+                    "text": "PHÒNG R&D",
+                    "bold": true,
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  },
+                  {
+                    "text": "(Ký, ghi rõ họ tên)",
+                    "italics": true,
+                    "fontSize": 9,
+                    "alignment": "center"
+                  },
+                  {
+                    "canvas": [
+                      {
+                        "type": "line",
+                        "x1": 0,
+                        "y1": 60,
+                        "x2": 118,
+                        "y2": 60,
+                        "lineWidth": 0.7
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Họ tên: ………………",
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      4,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "width": "*",
+                "stack": [
+                  {
+                    "text": "PHÒNG QA",
+                    "bold": true,
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  },
+                  {
+                    "text": "(Ký, ghi rõ họ tên)",
+                    "italics": true,
+                    "fontSize": 9,
+                    "alignment": "center"
+                  },
+                  {
+                    "canvas": [
+                      {
+                        "type": "line",
+                        "x1": 0,
+                        "y1": 60,
+                        "x2": 118,
+                        "y2": 60,
+                        "lineWidth": 0.7
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Họ tên: ………………",
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      4,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              },
+              {
+                "width": "*",
+                "stack": [
+                  {
+                    "text": "BGĐ",
+                    "bold": true,
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ]
+                  },
+                  {
+                    "text": "(Ký, ghi rõ họ tên)",
+                    "italics": true,
+                    "fontSize": 9,
+                    "alignment": "center"
+                  },
+                  {
+                    "canvas": [
+                      {
+                        "type": "line",
+                        "x1": 0,
+                        "y1": 60,
+                        "x2": 118,
+                        "y2": 60,
+                        "lineWidth": 0.7
+                      }
+                    ]
+                  },
+                  {
+                    "text": "Họ tên: ………………",
+                    "alignment": "center",
+                    "margin": [
+                      0,
+                      4,
+                      0,
+                      0
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         ],
         "pageBreak": "{{line.pageBreak}}"
       }
-    },
-    {
-      "unbreakable": true,
-      "margin": [
-        0,
-        30,
-        0,
-        0
-      ],
-      "columnGap": 10,
-      "columns": [
-        {
-          "width": "*",
-          "stack": [
-            {
-              "text": "SẢN XUẤT",
-              "bold": true,
-              "alignment": "center",
-              "margin": [
-                0,
-                0,
-                0,
-                0
-              ]
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
-              "italics": true,
-              "fontSize": 9,
-              "alignment": "center"
-            },
-            {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 60,
-                  "x2": 118,
-                  "y2": 60,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
-              "text": "Họ tên: ………………",
-              "alignment": "center",
-              "margin": [
-                0,
-                4,
-                0,
-                0
-              ]
-            }
-          ]
-        },
-        {
-          "width": "*",
-          "stack": [
-            {
-              "text": "PHÒNG R&D",
-              "bold": true,
-              "alignment": "center",
-              "margin": [
-                0,
-                0,
-                0,
-                0
-              ]
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
-              "italics": true,
-              "fontSize": 9,
-              "alignment": "center"
-            },
-            {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 60,
-                  "x2": 118,
-                  "y2": 60,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
-              "text": "Họ tên: ………………",
-              "alignment": "center",
-              "margin": [
-                0,
-                4,
-                0,
-                0
-              ]
-            }
-          ]
-        },
-        {
-          "width": "*",
-          "stack": [
-            {
-              "text": "PHÒNG QA",
-              "bold": true,
-              "alignment": "center",
-              "margin": [
-                0,
-                0,
-                0,
-                0
-              ]
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
-              "italics": true,
-              "fontSize": 9,
-              "alignment": "center"
-            },
-            {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 60,
-                  "x2": 118,
-                  "y2": 60,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
-              "text": "Họ tên: ………………",
-              "alignment": "center",
-              "margin": [
-                0,
-                4,
-                0,
-                0
-              ]
-            }
-          ]
-        },
-        {
-          "width": "*",
-          "stack": [
-            {
-              "text": "BGĐ",
-              "bold": true,
-              "alignment": "center",
-              "margin": [
-                0,
-                0,
-                0,
-                0
-              ]
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
-              "italics": true,
-              "fontSize": 9,
-              "alignment": "center"
-            },
-            {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 60,
-                  "x2": 118,
-                  "y2": 60,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
-              "text": "Họ tên: ………………",
-              "alignment": "center",
-              "margin": [
-                0,
-                4,
-                0,
-                0
-              ]
-            }
-          ]
-        }
-      ]
     }
   ],
   "footer": {

@@ -66,7 +66,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', lines: [line(1), line(2)] });
   const json = JSON.stringify(def);
   assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
-  assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, chữ ký nằm trang cuối');
+  assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, mỗi trang có chữ ký');
 });
 
 test('ký hiệu ≥ ≤ dùng font NotoSansMath (Noto Sans không có glyph), chữ thường giữ nguyên', async () => {
