@@ -13,7 +13,7 @@
     "templateName": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{1,100}$",
-      "description": "Template file name without extension, e.g. BM02-QT01-BH. Read from s3://TEMPLATES_BUCKET/TEMPLATES_PREFIX{templateName}.json."
+      "description": "Template file name without extension, e.g. BM02-QT01-BH. Read (via the s3 Lambda) from templates/{templateName}.json in the attachments bucket."
     },
     "quotationCode": {
       "type": "string",

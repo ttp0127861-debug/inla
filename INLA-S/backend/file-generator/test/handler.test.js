@@ -3,16 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHandler } = require('../src/index');
-const { fakeS3, repoTemplates, goodEvent, captureConsole } = require('./helpers');
-
-process.env.TEMPLATES_BUCKET = 'tpl-bucket';
-delete process.env.TEMPLATES_PREFIX;
+const { fakeStorage, repoTemplates, goodEvent, captureConsole } = require('./helpers');
 
 const KEY_RE = /^quotations\/QUO-261209-247-032\/print\/[0-9a-f]{64}\.pdf$/;
 
 function makeHandler(over = {}) {
-  const s3 = fakeS3(over.objects || repoTemplates());
-  const handler = createHandler({ getS3Client: () => s3, ...(over.deps || {}) });
+  const s3 = fakeStorage(over.objects || repoTemplates());
+  const handler = createHandler({ getStorage: () => s3, ...(over.deps || {}) });
   return { handler, s3 };
 }
 
@@ -33,8 +30,6 @@ test('lần đầu: sinh PDF, ghi lên key theo hash, trả objectKey và existe
   assert.match(result.objectKey, KEY_RE);
   assert.equal(s3.puts.length, 1);
   assert.equal(s3.puts[0].key, result.objectKey);
-  assert.equal(s3.puts[0].contentType, 'application/pdf');
-  assert.equal(s3.puts[0].tagging, 'kind=print', 'tag để lifecycle S3 tự xóa sau 7 ngày');
   assert.equal(s3.puts[0].body.subarray(0, 5).toString(), '%PDF-');
   assert.ok(s3.requested.includes('templates/BM02-QT01-BH.json'));
   assert.ok(s3.requested.includes('templates/assets/logo-laprint.png'), 'asset logo nạp từ S3');
@@ -121,19 +116,6 @@ test('khác báo giá hoặc khác template thì key khác', async () => {
   assert.notEqual(otherTemplate.result.objectKey, base.result.objectKey);
 });
 
-test('TEMPLATES_PREFIX tuỳ chỉnh', async () => {
-  process.env.TEMPLATES_PREFIX = 'custom/tpl';
-  try {
-    const objs = {};
-    for (const [k, v] of Object.entries(repoTemplates())) objs[k.replace('templates/', 'custom/tpl/')] = v;
-    const { handler } = makeHandler({ objects: objs });
-    const { result } = await run(handler, goodEvent());
-    assert.equal(result.ok, true);
-  } finally {
-    delete process.env.TEMPLATES_PREFIX;
-  }
-});
-
 test('payload sai -> INVALID_PAYLOAD, không đọc S3, không ghi', async () => {
   const bad = [
     goodEvent({ templateName: '../etc' }),
@@ -205,32 +187,30 @@ test('render lỗi -> RENDER_FAILED, không ghi', async () => {
   assert.equal(s3.puts.length, 0);
 });
 
-test('kiểm tra tồn tại hoặc ghi lỗi (vd 403) -> STORAGE_FAILED, không coi là "chưa có"', async () => {
-  const objects = repoTemplates();
-  const s3 = fakeS3(objects);
-  const realSend = s3.send.bind(s3);
-  s3.send = async (cmd) => {
-    if (cmd.constructor.name === 'HeadObjectCommand') {
-      const e = new Error('Forbidden');
-      e.name = 'Forbidden';
-      e.$metadata = { httpStatusCode: 403 };
-      throw e;
-    }
-    return realSend(cmd);
+test('kiểm tra tồn tại hoặc ghi lỗi (vd s3 từ chối) -> STORAGE_FAILED, không coi là "chưa có"', async () => {
+  const s3 = fakeStorage(repoTemplates());
+  s3.exists = async () => {
+    throw new Error('s3 lambda rejected generatedObjectExists');
   };
-  const forbidden = createHandler({ getS3Client: () => s3 });
-  const first = await run(forbidden, goodEvent());
+  const first = await run(createHandler({ getStorage: () => s3 }), goodEvent());
   assert.deepEqual(first.result, { ok: false, error: 'STORAGE_FAILED' });
-  assert.equal(s3.puts.length, 0, '403 khi kiểm tra không được dẫn tới ghi');
+  assert.equal(s3.puts.length, 0, 'lỗi khi kiểm tra không được dẫn tới ghi');
 
-  const s3b = fakeS3(repoTemplates());
-  const send2 = s3b.send.bind(s3b);
-  s3b.send = async (cmd) => {
-    if (cmd.constructor.name === 'PutObjectCommand') throw new Error('put down');
-    return send2(cmd);
+  const s3b = fakeStorage(repoTemplates());
+  s3b.putPdf = async () => {
+    throw new Error('put down');
   };
-  const second = await run(createHandler({ getS3Client: () => s3b }), goodEvent());
+  const second = await run(createHandler({ getStorage: () => s3b }), goodEvent());
   assert.deepEqual(second.result, { ok: false, error: 'STORAGE_FAILED' });
+});
+
+test('đọc template lỗi hạ tầng (không phải "không có") -> STORAGE_FAILED', async () => {
+  const s3 = fakeStorage(repoTemplates());
+  s3.getObject = async () => {
+    throw new Error('s3 lambda failed for readTemplateObject');
+  };
+  const { result } = await run(createHandler({ getStorage: () => s3 }), goodEvent());
+  assert.deepEqual(result, { ok: false, error: 'STORAGE_FAILED' });
 });
 
 test('không log data', async () => {
@@ -246,8 +226,16 @@ test('không bao giờ throw khi mọi phụ thuộc ném lỗi', async () => {
     throw new Error('boom');
   };
   const cases = [
-    { deps: { getS3Client: boom } },
-    { deps: { getS3Client: () => ({ send: async () => { throw new Error('s3 down'); } }) } },
+    { deps: { getStorage: boom } },
+    {
+      deps: {
+        getStorage: () => ({
+          getObject: async () => { throw new Error('s3 down'); },
+          exists: async () => { throw new Error('s3 down'); },
+          putPdf: async () => { throw new Error('s3 down'); },
+        }),
+      },
+    },
     { deps: { render: async () => { throw new Error('render'); } } },
     { deps: { render: boom } },
   ];
@@ -260,16 +248,14 @@ test('không bao giờ throw khi mọi phụ thuộc ném lỗi', async () => {
   }
 });
 
-test('thiếu TEMPLATES_BUCKET -> lỗi có mã, không throw', async () => {
-  const saved = process.env.TEMPLATES_BUCKET;
-  delete process.env.TEMPLATES_BUCKET;
+test('thiếu S3_LAMBDA_NAME -> INTERNAL có mã, không throw, không gọi S3', async () => {
+  const saved = process.env.S3_LAMBDA_NAME;
+  delete process.env.S3_LAMBDA_NAME;
   try {
-    const { handler, s3 } = makeHandler();
-    const { result, errors } = await run(handler, goodEvent());
-    assert.equal(result.ok, false);
+    const { result, errors } = await run(createHandler(), goodEvent());
+    assert.deepEqual(result, { ok: false, error: 'INTERNAL' });
     assert.equal(errors.length, 1);
-    assert.equal(s3.puts.length, 0);
   } finally {
-    process.env.TEMPLATES_BUCKET = saved;
+    if (saved !== undefined) process.env.S3_LAMBDA_NAME = saved;
   }
 });

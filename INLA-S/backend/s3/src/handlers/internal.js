@@ -1,40 +1,46 @@
 const { deleteQuotationObjects } = require("../services/quotationCleanup");
-const { presignGeneratedDownload } = require("../services/generatedObject");
+const {
+  presignGeneratedDownload,
+  readTemplateObject,
+  generatedObjectExists,
+  putGeneratedObject,
+} = require("../services/generatedObject");
 
-/** Nguồn của event nội bộ do Lambda quotation gọi qua Lambda Invoke (không qua API Gateway). */
-const INTERNAL_SOURCE = "inla.quotation";
+/**
+ * Event nội bộ do Lambda khác gọi qua Lambda Invoke (không qua API Gateway). Mỗi nguồn chỉ được gọi các action của mình.
+ * `source` chỉ là nhãn; người gọi thật được giới hạn bởi quyền `lambda:InvokeFunction` trong IAM (terraform).
+ */
+const SOURCE_QUOTATION = "inla.quotation";
+const SOURCE_FILE_GENERATOR = "inla.file-generator";
+const ACTIONS_BY_SOURCE = {
+  [SOURCE_QUOTATION]: new Set(["deleteQuotationObjects", "presignGeneratedDownload"]),
+  [SOURCE_FILE_GENERATOR]: new Set(["readTemplateObject", "generatedObjectExists", "putGeneratedObject"]),
+};
+/** Giữ tên cũ cho nơi đang import. */
+const INTERNAL_SOURCE = SOURCE_QUOTATION;
 
 /** Event nội bộ không có `routeKey`; event từ API Gateway luôn có, nên trình duyệt không gửi tới được nhánh này. */
 function isInternalEvent(event) {
-  return Boolean(event) && !event.routeKey && event.source === INTERNAL_SOURCE;
+  return Boolean(event) && !event.routeKey && Object.hasOwn(ACTIONS_BY_SOURCE, event.source);
 }
 
 /**
- * `presignGeneratedDownload` (gọi ĐỒNG BỘ): quotation xin URL tải về (GET) cho PDF in form; trả `{ ok, getUrl, expiresInSeconds }`.
- * Lỗi dữ liệu → `{ ok: false, error: "VALIDATION_ERROR" }`; lỗi S3/cấu hình ném ra để quotation nhận FunctionError (500).
+ * Chạy một action đồng bộ. Lỗi dữ liệu → `{ ok: false, error: "VALIDATION_ERROR" }`; lỗi S3/cấu hình ném ra để
+ * người gọi nhận FunctionError. `run` trả object kết quả (gộp vào `{ ok: true, ... }`).
  */
-async function presignGenerated(event) {
+async function runSync(event, run) {
   try {
-    const result = await presignGeneratedDownload({
-      objectKey: event.objectKey,
-      downloadFileName: event.downloadFileName,
-    });
-    return { ok: true, ...result };
+    return { ok: true, ...(await run()) };
   } catch (error) {
     if (error.name === "ValidationError") {
-      console.error(JSON.stringify({ msg: "invalid presignGeneratedDownload request", reason: error.message }));
+      console.error(JSON.stringify({ msg: "invalid internal request", action: event.action, reason: error.message }));
       return { ok: false, error: "VALIDATION_ERROR" };
     }
     throw error;
   }
 }
 
-async function handle(event) {
-  if (event.action === "presignGeneratedDownload") return presignGenerated(event);
-  if (event.action !== "deleteQuotationObjects") {
-    console.error(JSON.stringify({ msg: "unknown internal action", action: event.action }));
-    return { ok: false, error: "UNKNOWN_ACTION" };
-  }
+async function deleteObjects(event) {
   try {
     const result = await deleteQuotationObjects(event.quotationCode);
     console.log(JSON.stringify({ msg: "quotation objects deleted", quotationCode: event.quotationCode, ...result }));
@@ -49,4 +55,26 @@ async function handle(event) {
   }
 }
 
-module.exports = { handle, isInternalEvent, INTERNAL_SOURCE };
+async function handle(event) {
+  const allowed = ACTIONS_BY_SOURCE[event.source];
+  if (!allowed || !allowed.has(event.action)) {
+    console.error(JSON.stringify({ msg: "unknown internal action", source: event.source, action: event.action }));
+    return { ok: false, error: "UNKNOWN_ACTION" };
+  }
+  switch (event.action) {
+    case "presignGeneratedDownload":
+      return runSync(event, () =>
+        presignGeneratedDownload({ objectKey: event.objectKey, downloadFileName: event.downloadFileName })
+      );
+    case "readTemplateObject":
+      return runSync(event, () => readTemplateObject({ objectKey: event.objectKey }));
+    case "generatedObjectExists":
+      return runSync(event, () => generatedObjectExists({ objectKey: event.objectKey }));
+    case "putGeneratedObject":
+      return runSync(event, () => putGeneratedObject({ objectKey: event.objectKey, bodyBase64: event.bodyBase64 }));
+    default:
+      return deleteObjects(event);
+  }
+}
+
+module.exports = { handle, isInternalEvent, INTERNAL_SOURCE, SOURCE_QUOTATION, SOURCE_FILE_GENERATOR };

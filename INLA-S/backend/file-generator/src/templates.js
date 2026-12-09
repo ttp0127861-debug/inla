@@ -1,65 +1,21 @@
 'use strict';
 
-const { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const { TemplateError } = require('./engine');
 
 const ASSET_NAME_RE = /^[A-Za-z0-9_-]{1,50}$/;
 const ASSET_PATH_RE = /^[A-Za-z0-9_./-]{1,200}$/;
 const MAX_ASSETS = 20;
 const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+/** Template và asset nằm dưới prefix này trong bucket; Lambda s3 chỉ đọc dưới `templates/`. */
+const TEMPLATES_PREFIX = 'templates/';
 
 class TemplateNotFoundError extends Error {}
 
-let defaultClient;
-function defaultGetS3Client() {
-  if (!defaultClient) defaultClient = new S3Client({});
-  return defaultClient;
-}
-
-function getConfig(env = process.env) {
-  const bucket = env.TEMPLATES_BUCKET;
-  if (!bucket) throw new Error('TEMPLATES_BUCKET is not set');
-  let prefix = env.TEMPLATES_PREFIX === undefined || env.TEMPLATES_PREFIX === '' ? 'templates/' : env.TEMPLATES_PREFIX;
-  if (!prefix.endsWith('/')) prefix += '/';
-  return { bucket, prefix };
-}
-
-function isNotFound(e) {
-  return Boolean(
-    e && (e.name === 'NoSuchKey' || e.name === 'NotFound' || e.Code === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404)
-  );
-}
-
-/** Bytes and ETag of an object. */
-async function getObject(client, bucket, key) {
-  let res;
-  try {
-    res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-  } catch (e) {
-    if (isNotFound(e)) throw new TemplateNotFoundError(`object not found: ${key}`);
-    throw e;
-  }
-  return { bytes: Buffer.from(await res.Body.transformToByteArray()), etag: String(res.ETag || '') };
-}
-
-/** True when the object exists; false only on 404 (the role has s3:ListBucket, so a missing key is 404, not 403). */
-async function objectExists(client, bucket, key) {
-  try {
-    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-    return true;
-  } catch (e) {
-    if (isNotFound(e)) return false;
-    throw e;
-  }
-}
-
-/** Tag used by the S3 lifecycle rule (terraform/api/quotation_attachments.tf) to expire print files. */
-const PRINT_TAG = 'kind=print';
-
-async function putPdf(client, bucket, key, body) {
-  await client.send(
-    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'application/pdf', Tagging: PRINT_TAG }),
-  );
+/** Bytes và ETag của object; thiếu thì ném TemplateNotFoundError. `storage` xem storage.js. */
+async function getObject(storage, key) {
+  const obj = await storage.getObject(key);
+  if (!obj) throw new TemplateNotFoundError(`object not found: ${key}`);
+  return obj;
 }
 
 function assertAssetPath(p) {
@@ -73,8 +29,9 @@ function assertAssetPath(p) {
  * Returns { template, etags }: the docDefinition template (without $assets, with `images` set) and the S3 ETags of
  * the template file and of every asset (they decide the printed file together with the data).
  */
-async function loadTemplateWithEtags({ client, bucket, prefix, templateName }) {
-  const main = await getObject(client, bucket, `${prefix}${templateName}.json`);
+async function loadTemplateWithEtags({ storage, templateName }) {
+  const prefix = TEMPLATES_PREFIX;
+  const main = await getObject(storage, `${prefix}${templateName}.json`);
   const bytes = main.bytes;
   const etags = { template: main.etag, assets: {} };
   let template;
@@ -102,7 +59,7 @@ async function loadTemplateWithEtags({ client, bucket, prefix, templateName }) {
       const ext = assets[name].split('.').pop().toLowerCase();
       const mime = MIME_BY_EXT[ext];
       if (!mime) throw new TemplateError('unsupported asset type (png/jpg only)');
-      const asset = await getObject(client, bucket, `${prefix}${assets[name]}`);
+      const asset = await getObject(storage, `${prefix}${assets[name]}`);
       etags.assets[name] = asset.etag;
       images[name] = `data:${mime};base64,${asset.bytes.toString('base64')}`;
     }
@@ -118,10 +75,7 @@ async function loadTemplate(args) {
 module.exports = {
   loadTemplate,
   loadTemplateWithEtags,
-  objectExists,
-  putPdf,
-  getConfig,
-  defaultGetS3Client,
   TemplateNotFoundError,
+  TEMPLATES_PREFIX,
   MAX_ASSETS,
 };

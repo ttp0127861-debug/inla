@@ -1,7 +1,7 @@
 {
   "name": "inla-s-file-generator",
   "private": true,
-  "description": "INLA-S file generator Lambda (PDF from S3 templates, async invoke, no API Gateway, no DB).",
+  "description": "INLA-S file generator Lambda (PDF from S3 templates read via the s3 Lambda, sync invoke, no API Gateway, no DB, no S3 permissions).",
   "main": "src/index.js",
   "engines": {
     "node": ">=20"
@@ -11,7 +11,7 @@
     "package": "deploy-file-generator.bat package"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.750.0",
-    "pdfmake": "^0.2.20"
+    "pdfmake": "^0.2.20",
+    "@aws-sdk/client-lambda": "^3.1185.0"
   }
 }

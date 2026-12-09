@@ -10,17 +10,30 @@ data "aws_iam_policy_document" "s3_storage" {
     resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*"]
   }
 
-  # Xóa nháp: liệt kê object dưới quotations/{code}/ để xóa hàng loạt (event nội bộ từ Lambda quotation).
+  # Đọc template và logo in form (templates/*) cho Lambda file-generator (event nội bộ); chỉ đọc.
   statement {
-    sid       = "ListQuotationAttachmentPrefixes"
+    sid       = "ReadPrintTemplates"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.quotation_attachments.arn}/templates/*"]
+  }
+
+  # File in do hệ thống sinh được ghi kèm tag kind=app-generated (lifecycle xóa sau 7 ngày): cần PutObjectTagging.
+  statement {
+    sid       = "TagGeneratedObjects"
+    effect    = "Allow"
+    actions   = ["s3:PutObjectTagging"]
+    resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*"]
+  }
+
+  # Xóa nháp: liệt kê object dưới quotations/{code}/ để xóa hàng loạt (event nội bộ từ Lambda quotation).
+  # Không đặt điều kiện s3:prefix: HeadObject/GetObject key không tồn tại cần s3:ListBucket (không điều kiện) mới trả 404
+  # thay vì 403, nên không phân biệt được "chưa có file". Phạm vi key do code Lambda s3 khóa (ALLOWED_KEY_PREFIXES).
+  statement {
+    sid       = "ListBucket"
     effect    = "Allow"
     actions   = ["s3:ListBucket"]
     resources = [aws_s3_bucket.quotation_attachments.arn]
-    condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["quotations/*"]
-    }
   }
 }
 

@@ -1,15 +1,9 @@
 'use strict';
 
 const { validatePayload } = require('./validate');
-const { expandTemplate } = require('./engine');
-const {
-  loadTemplateWithEtags,
-  objectExists,
-  putPdf,
-  getConfig,
-  defaultGetS3Client,
-  TemplateNotFoundError,
-} = require('./templates');
+const { loadTemplateWithEtags, TemplateNotFoundError } = require('./templates');
+const { expandTemplate, TemplateError } = require('./engine');
+const { createStorage, defaultGetLambdaClient, getConfig } = require('./storage');
 const { renderPdf } = require('./render');
 const { printHash, printObjectKey } = require('./hash');
 
@@ -40,13 +34,15 @@ function failure(ctx, error, msg, reason) {
 }
 
 /**
- * Handler factory (deps injectable for tests): { getS3Client, render }.
+ * Handler factory (deps injectable for tests): { getStorage, render }.
  * Invoked synchronously by quotation. The key is `quotations/{code}/print/{hash}.pdf`, where the hash covers the
  * template name, the template ETags and the data (not `printedAt`). If that key already exists the file is not
- * generated again. Never throws: returns `{ ok: true, objectKey, existed }` or `{ ok: false, error }`.
+ * generated again. All S3 access goes through the s3 Lambda (this Lambda has no S3 permissions).
+ * Never throws: returns `{ ok: true, objectKey, existed }` or `{ ok: false, error }`.
  */
 function createHandler(deps = {}) {
-  const getS3Client = deps.getS3Client || defaultGetS3Client;
+  const getStorage =
+    deps.getStorage || (() => createStorage({ client: defaultGetLambdaClient(), functionName: getConfig().functionName }));
   const render = deps.render || renderPdf;
 
   return async function handler(event) {
@@ -60,23 +56,26 @@ function createHandler(deps = {}) {
       if (!v.ok) return failure(ctx, 'INVALID_PAYLOAD', 'invalid payload', v.reason);
       const { templateName, quotationCode, data } = v.value;
 
-      let client;
-      let bucket;
+      let storage;
+      try {
+        storage = getStorage();
+      } catch (e) {
+        return failure(ctx, 'INTERNAL', 'storage not configured', reasonOf(e));
+      }
+
       let loaded;
       try {
-        const config = getConfig();
-        bucket = config.bucket;
-        client = getS3Client();
-        loaded = await loadTemplateWithEtags({ client, bucket, prefix: config.prefix, templateName });
+        loaded = await loadTemplateWithEtags({ storage, templateName });
       } catch (e) {
         if (e instanceof TemplateNotFoundError) return failure(ctx, 'TEMPLATE_NOT_FOUND', 'template not found', reasonOf(e));
-        return failure(ctx, 'TEMPLATE_INVALID', 'template load failed', reasonOf(e));
+        if (e instanceof TemplateError) return failure(ctx, 'TEMPLATE_INVALID', 'template load failed', reasonOf(e));
+        return failure(ctx, 'STORAGE_FAILED', 'template read failed', reasonOf(e));
       }
 
       const objectKey = printObjectKey(quotationCode, printHash({ templateName, etags: loaded.etags, data }));
 
       try {
-        if (await objectExists(client, bucket, objectKey)) {
+        if (await storage.exists(objectKey)) {
           logInfo('file already exists, not generated again', ctx, { objectKey, ms: Date.now() - started });
           return { ok: true, objectKey, existed: true };
         }
@@ -99,7 +98,7 @@ function createHandler(deps = {}) {
       }
 
       try {
-        await putPdf(client, bucket, objectKey, pdf);
+        await storage.putPdf(objectKey, pdf);
       } catch (e) {
         return failure(ctx, 'STORAGE_FAILED', 'put failed', reasonOf(e));
       }

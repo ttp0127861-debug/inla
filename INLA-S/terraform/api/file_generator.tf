@@ -1,5 +1,5 @@
-# Lambda file-generator: dựng file in (PDF) từ template JSON trong bucket attachments, prefix templates/, rồi tự ghi
-# `quotations/{code}/print/{hash}.pdf` vào cùng bucket (chỉ sinh khi key chưa có).
+# Lambda file-generator: dựng file in (PDF) từ template JSON, rồi ghi `quotations/{code}/print/{hash}.pdf` (chỉ sinh khi key chưa có).
+# KHÔNG có quyền S3: mọi thao tác S3 (đọc template, kiểm tra file, ghi PDF) đi qua Lambda s3 bằng Lambda Invoke.
 # Không có route API Gateway; chỉ Lambda quotation gọi bằng Lambda Invoke ĐỒNG BỘ. Không có DB.
 # Code: backend/file-generator (zip do deploy-file-generator.bat build ra dist/file-generator.zip).
 
@@ -7,29 +7,13 @@ locals {
   file_generator_lambda_zip = abspath("${path.module}/../../backend/file-generator/dist/file-generator.zip")
 }
 
-data "aws_iam_policy_document" "file_generator_templates" {
+data "aws_iam_policy_document" "file_generator_invoke_s3" {
   statement {
-    sid       = "ReadPrintTemplates"
-    effect    = "Allow"
-    actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.quotation_attachments.arn}/templates/*"]
-  }
-
-  # Kiểm tra tồn tại (HeadObject cần s3:GetObject) và ghi file in. Chỉ thư mục print/ của từng báo giá.
-  # PutObjectTagging: PutObject kèm tag kind=print (luật lifecycle xóa sau 7 ngày lọc theo tag này).
-  statement {
-    sid       = "ReadWritePrintFiles"
-    effect    = "Allow"
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:PutObjectTagging"]
-    resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*/print/*"]
-  }
-
-  # Không có s3:ListBucket thì key không tồn tại trả 403 thay vì 404, nên không phân biệt được "chưa có file".
-  statement {
-    sid       = "ListBucketForNotFound"
-    effect    = "Allow"
-    actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.quotation_attachments.arn]
+    sid     = "InvokeS3LambdaForStorage"
+    effect  = "Allow"
+    actions = ["lambda:InvokeFunction"]
+    # ARN ghép từ tên (không tham chiếu aws_lambda_function.s3) để deploy file-generator không kéo theo Lambda s3.
+    resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${local.name_prefix}-s3"]
   }
 }
 
@@ -38,10 +22,10 @@ resource "aws_iam_role" "file_generator" {
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }
 
-resource "aws_iam_role_policy" "file_generator_templates" {
-  name   = "${local.name_prefix}-file-generator-templates"
+resource "aws_iam_role_policy" "file_generator_invoke_s3" {
+  name   = "${local.name_prefix}-file-generator-invoke-s3"
   role   = aws_iam_role.file_generator.id
-  policy = data.aws_iam_policy_document.file_generator_templates.json
+  policy = data.aws_iam_policy_document.file_generator_invoke_s3.json
 }
 
 resource "aws_iam_role_policy_attachment" "file_generator_logs" {
@@ -67,13 +51,13 @@ resource "aws_lambda_function" "file_generator" {
 
   environment {
     variables = {
-      TEMPLATES_BUCKET = aws_s3_bucket.quotation_attachments.id
-      TEMPLATES_PREFIX = "templates/"
+      # Ghép tên, khớp function_name trong s3.tf (không tham chiếu aws_lambda_function.s3).
+      S3_LAMBDA_NAME = "${local.name_prefix}-s3"
     }
   }
 
   depends_on = [
-    aws_iam_role_policy.file_generator_templates,
+    aws_iam_role_policy.file_generator_invoke_s3,
     aws_iam_role_policy_attachment.file_generator_logs,
     aws_cloudwatch_log_group.file_generator,
   ]

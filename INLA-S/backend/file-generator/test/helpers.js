@@ -7,18 +7,11 @@ const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
 
 const crypto = require('node:crypto');
 
-function s3Error(name, status) {
-  const e = new Error(name);
-  e.name = name;
-  e.$metadata = { httpStatusCode: status };
-  return e;
-}
-
 /**
- * Fake S3 client over a map key -> Buffer|string. Supports GetObject (with ETag), HeadObject and PutObject.
- * Records requested keys (`requested`, every command) and stored objects (`puts`).
+ * Fake storage (the contract of src/storage.js) over a map key -> Buffer|string. getObject returns null when missing.
+ * Records requested template keys (`requested`, every getObject/exists) and stored PDFs (`puts`).
  */
-function fakeS3(objects) {
+function fakeStorage(objects) {
   const requested = [];
   const puts = [];
   const etagOf = (buf) => `"${crypto.createHash('md5').update(buf).digest('hex')}"`;
@@ -27,19 +20,19 @@ function fakeS3(objects) {
     requested,
     puts,
     objects,
-    async send(cmd) {
-      const name = cmd.constructor.name;
-      const key = cmd.input.Key;
+    async getObject(key) {
       requested.push(key);
-      if (name === 'PutObjectCommand') {
-        puts.push({ key, body: cmd.input.Body, contentType: cmd.input.ContentType, tagging: cmd.input.Tagging });
-        objects[key] = cmd.input.Body;
-        return {};
-      }
-      if (!(key in objects)) throw s3Error(name === 'HeadObjectCommand' ? 'NotFound' : 'NoSuchKey', 404);
-      const buf = toBuf(objects[key]);
-      if (name === 'HeadObjectCommand') return { ETag: etagOf(buf) };
-      return { ETag: etagOf(buf), Body: { transformToByteArray: async () => new Uint8Array(buf) } };
+      if (!(key in objects)) return null;
+      const bytes = toBuf(objects[key]);
+      return { bytes, etag: etagOf(bytes) };
+    },
+    async exists(key) {
+      requested.push(key);
+      return key in objects;
+    },
+    async putPdf(key, body) {
+      puts.push({ key, body });
+      objects[key] = body;
     },
   };
 }
@@ -90,4 +83,4 @@ async function captureConsole(fn) {
   return { errors, logs };
 }
 
-module.exports = { fakeS3, repoTemplates, goodEvent, captureConsole, SAMPLE_DATA, TEMPLATES_DIR };
+module.exports = { fakeStorage, repoTemplates, goodEvent, captureConsole, SAMPLE_DATA, TEMPLATES_DIR };

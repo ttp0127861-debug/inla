@@ -2,7 +2,7 @@
 
 Lambda Node >= 20 (CommonJS) sinh file dùng chung, lần đầu dùng để in form báo giá ra PDF. Không API Gateway, không DB.
 
-Luồng: Lambda `quotation` invoke **đồng bộ** module này kèm `templateName` + `quotationCode` + `data`. Module đọc template JSON (và logo) từ S3, tính hash, kiểm tra `quotations/{quotationCode}/print/{hash}.pdf`. Nếu key **đã có** thì ghi log "file already exists" và không làm gì; nếu **chưa có** thì đổ dữ liệu, render PDF (pdfmake, font Noto Sans) và `PutObject` lên đúng key đó. Kết quả trả về cho quotation, quotation mới xin URL tải về (qua Lambda s3), nên khi người dùng nhận URL thì file đã có trên S3.
+Luồng: Lambda `quotation` invoke **đồng bộ** module này kèm `templateName` + `quotationCode` + `data`. Module **không chạm S3**: mọi thao tác S3 đi qua Lambda `s3` (Lambda Invoke đồng bộ, xem mục "Lưu trữ"). Module đọc template JSON (và logo), tính hash, kiểm tra `quotations/{quotationCode}/print/{hash}.pdf`. Nếu key **đã có** thì ghi log "file already exists" và không làm gì; nếu **chưa có** thì đổ dữ liệu, render PDF (pdfmake, font Noto Sans) và nhờ Lambda `s3` ghi lên đúng key đó. Kết quả trả về cho quotation, quotation mới xin URL tải về (qua Lambda s3), nên khi người dùng nhận URL thì file đã có trên S3.
 
 Entry: `src/index.js` (`index.handler`).
 
@@ -29,14 +29,14 @@ Xem `payload.schema.json`. Tóm tắt:
 
 ## Kết quả trả về
 
-Không bao giờ ném lỗi. Trả `{ "ok": true, "objectKey": "quotations/{code}/print/{hash}.pdf", "existed": true|false }` hoặc `{ "ok": false, "error": "<mã>" }` với mã: `INVALID_PAYLOAD`, `TEMPLATE_NOT_FOUND` (template hoặc logo thiếu), `TEMPLATE_INVALID`, `RENDER_FAILED`, `STORAGE_FAILED` (kiểm tra tồn tại hoặc ghi S3 lỗi), `INTERNAL`.
+Không bao giờ ném lỗi. Trả `{ "ok": true, "objectKey": "quotations/{code}/print/{hash}.pdf", "existed": true|false }` hoặc `{ "ok": false, "error": "<mã>" }` với mã: `INVALID_PAYLOAD`, `TEMPLATE_NOT_FOUND` (template hoặc logo thiếu), `TEMPLATE_INVALID`, `RENDER_FAILED`, `STORAGE_FAILED` (đọc template, kiểm tra tồn tại hoặc ghi file qua Lambda `s3` lỗi), `INTERNAL`.
 
 ## Key và hash
 
 `<hash>` = SHA-256 (hex) của JSON chuẩn hóa (khóa sắp xếp) gồm: `templateName`, ETag của template, ETag của từng asset (logo), và `data` **bỏ `printedAt`**.
 
 - Bấm in lại cùng nội dung → cùng key → file có sẵn, không sinh lại. Giờ in trong file là giờ của lần sinh đầu.
-- Sửa dữ liệu (tên sản phẩm, thêm dòng SKU) hoặc upload lại template/logo (ETag đổi) → key mới → sinh file mới. File cũ vẫn nằm trong `print/` cho tới khi xóa nháp (cleanup của s3) hoặc có lifecycle S3.
+- Sửa dữ liệu (tên sản phẩm, thêm dòng SKU) hoặc upload lại template/logo (ETag đổi) → key mới → sinh file mới. File cũ vẫn nằm trong `print/` cho tới khi hết 7 ngày (lifecycle S3 xóa file có tag `kind=app-generated`, do Lambda `s3` gắn khi ghi) hoặc xóa nháp (cleanup của s3).
 - Hai yêu cầu cùng lúc khi file chưa có: cả hai cùng sinh cùng nội dung và ghi đè lẫn nhau, vô hại.
 
 Mọi lỗi được ghi bằng `console.error(JSON.stringify({ msg, requestId, templateName, reason }))`; không log `data`. Thành công: `{ msg: "file generated", requestId, templateName, objectKey, bytes, ms }`; file có sẵn: `{ msg: "file already exists, not generated again", ..., objectKey, ms }`.
@@ -45,10 +45,21 @@ Mọi lỗi được ghi bằng `console.error(JSON.stringify({ msg, requestId, 
 
 | Biến | Ý nghĩa |
 |---|---|
-| `TEMPLATES_BUCKET` | Bucket chứa template và cũng là nơi ghi file in (bắt buộc; bucket attachments) |
-| `TEMPLATES_PREFIX` | Prefix template, mặc định `templates/` |
+| `S3_LAMBDA_NAME` | Tên Lambda `s3` nhận các event lưu trữ (bắt buộc; terraform đặt `${name_prefix}-s3`) |
 
-Template đọc từ `${TEMPLATES_PREFIX}${templateName}.json`.
+Template đọc từ `templates/${templateName}.json` (prefix cố định, do Lambda `s3` khóa). Bucket do Lambda `s3` cấu hình, module này không biết tên bucket.
+
+## Lưu trữ (qua Lambda s3)
+
+`src/storage.js` gửi event `{ "source": "inla.file-generator", "action": ... }` (Lambda Invoke `RequestResponse`) tới Lambda `s3`; mọi lỗi (`FunctionError`, `ok:false`, payload hỏng) thành `STORAGE_FAILED`, không bao giờ bị coi là "chưa có file":
+
+| Action | Việc |
+|---|---|
+| `readTemplateObject` | Đọc template hoặc logo dưới `templates/`; trả `bodyBase64` và ETag, hoặc `found:false` |
+| `generatedObjectExists` | File in `quotations/{code}/print/{hash}.pdf` đã có chưa |
+| `putGeneratedObject` | Ghi PDF (base64, tối đa 4 MB, phải bắt đầu `%PDF-`) kèm tag `kind=app-generated` |
+
+Chi tiết và giới hạn: `backend/s3/README.md`. Payload Lambda Invoke tối đa 6 MB, nên PDF vượt khoảng 4 MB sẽ bị Lambda `s3` từ chối.
 
 ## Cú pháp template
 
@@ -61,7 +72,7 @@ Template là pdfmake JSON docDefinition (dữ liệu thuần, không eval).
 - Font: `defaultStyle.font` mặc định `NotoSans` (Regular, Bold, Italic, BoldItalic, trong `fonts/`).
 - Giới hạn: tối đa 20000 node sau khi trải, độ sâu 50.
 
-Template mẫu: `templates/BM02-QT01-BH.json` (Sales, A4 ngang), `templates/FORM-QA.json` (A4 ngang), `templates/BM03-QT02-LTM.json` (A4 đứng), logo `templates/assets/logo-laprint.png`. Mỗi file độc lập. Thư mục `templates/` **không** vào zip Lambda: user tự upload lên `s3://<TEMPLATES_BUCKET>/templates/` (kèm `templates/assets/`).
+Template mẫu: `templates/BM02-QT01-BH.json` (Sales, A4 ngang), `templates/FORM-QA.json` (A4 ngang), `templates/BM03-QT02-LTM.json` (A4 đứng), logo `templates/assets/logo-laprint.png`. Mỗi file độc lập. Thư mục `templates/` **không** vào zip Lambda: user tự upload lên `s3://<bucket attachments>/templates/` (kèm `templates/assets/`).
 
 ## Font
 
@@ -69,7 +80,7 @@ Noto Sans (SIL OFL), bản TTF hinted tĩnh tải từ `github.com/notofonts/not
 
 ## IAM
 
-Role Lambda cần: `s3:GetObject` trên `<bucket>/templates/*`; `s3:GetObject` (cho HeadObject) và `s3:PutObject` và `s3:PutObjectTagging` trên `<bucket>/quotations/*/print/*` (file ghi kèm tag `kind=print`, luật lifecycle của bucket xóa file có tag này sau 7 ngày); `s3:ListBucket` trên bucket (không có thì key không tồn tại trả 403 thay vì 404); cùng log CloudWatch. Role Lambda `quotation` cần `lambda:InvokeFunction` trên Lambda này (xem `terraform/api/file_generator.tf`).
+Role Lambda **không có quyền S3** (quy tắc: chỉ Lambda `s3` được chạm S3). Role chỉ có: log CloudWatch và `lambda:InvokeFunction` trên Lambda `s3`. Role Lambda `quotation` cần `lambda:InvokeFunction` trên Lambda này. Quyền S3 (đọc `templates/*`, ghi và gắn tag `quotations/*`, `ListBucket`) nằm ở role của Lambda `s3` (xem `terraform/api/file_generator.tf`, `terraform/api/s3.tf`).
 
 ## Cấu hình
 
@@ -84,4 +95,4 @@ npm test
 deploy-file-generator.bat package   # tạo dist\file-generator.zip (src, node_modules production, fonts, package.json)
 ```
 
-Test dùng S3 client giả (GetObject có ETag, HeadObject, PutObject; tiêm qua `createHandler`), render PDF thật với 3 template mẫu.
+Test dùng storage giả (`getObject` có ETag, `exists`, `putPdf`; tiêm qua `createHandler({ getStorage })`) và `LambdaClient` giả cho `src/storage.js`, render PDF thật với 3 template mẫu.

@@ -7,11 +7,11 @@ const path = require('node:path');
 const { loadTemplate } = require('../src/templates');
 const { expandTemplate } = require('../src/engine');
 const { renderPdf, FONTS } = require('../src/render');
-const { fakeS3, repoTemplates, SAMPLE_DATA, TEMPLATES_DIR } = require('./helpers');
+const { fakeStorage, repoTemplates, SAMPLE_DATA, TEMPLATES_DIR } = require('./helpers');
 
 async function build(name, data = SAMPLE_DATA) {
-  const client = fakeS3(repoTemplates());
-  const tpl = await loadTemplate({ client, bucket: 'b', prefix: 'templates/', templateName: name });
+  const storage = fakeStorage(repoTemplates());
+  const tpl = await loadTemplate({ storage, templateName: name });
   const def = expandTemplate(tpl, data);
   return { tpl, def, pdf: await renderPdf(def) };
 }
