@@ -69,10 +69,21 @@ export function PrintFormButton({ code, form }: { code: string; form: QuotationP
 }
 
 /** Hàng tiêu đề của một form: tiêu đề bên trái, nút in (nếu có) canh phải ngang hàng. */
-export function FormHeaderRow({ title, titleTestId, children }: { title: string; titleTestId?: string; children?: ReactNode }) {
+export function FormHeaderRow({
+  title,
+  titleTestId,
+  hideTitle,
+  children,
+}: {
+  title: string;
+  titleTestId?: string;
+  /** Ẩn tiêu đề khỏi giao diện (vẫn giữ cho trình đọc màn hình), nút in vẫn canh phải. */
+  hideTitle?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <h2 className="text-base font-semibold text-[var(--color-text-strong)]" data-testid={titleTestId}>
+    <div className={`flex items-center gap-3 ${hideTitle ? "justify-end" : "justify-between"}`}>
+      <h2 className={`text-base font-semibold text-[var(--color-text-strong)]${hideTitle ? " sr-only" : ""}`} data-testid={titleTestId}>
         {title}
       </h2>
       {children}

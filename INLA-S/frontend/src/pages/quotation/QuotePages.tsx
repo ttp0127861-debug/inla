@@ -2001,7 +2001,7 @@ function QuoteQaPageBody() {
 
       <div className="form-stack">
         <section className="form-stack" data-testid="qa-form-block">
-          <FormHeaderRow title="Form QA" titleTestId="qa-form-title">
+          <FormHeaderRow title="Form QA" titleTestId="qa-form-title" hideTitle>
             {canPrintForm("qa", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="qa" /> : null}
           </FormHeaderRow>
           {lines.length === 0 ? (
@@ -2027,7 +2027,7 @@ function QuoteQaPageBody() {
           )}
         </section>
         <section className="form-stack" data-testid="rnd-form-block">
-          <FormHeaderRow title="Form R&D" titleTestId="rnd-form-title">
+          <FormHeaderRow title="Form R&D" titleTestId="rnd-form-title" hideTitle>
             {canPrintForm("rnd", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="rnd" /> : null}
           </FormHeaderRow>
           {lines.length === 0 ? (
