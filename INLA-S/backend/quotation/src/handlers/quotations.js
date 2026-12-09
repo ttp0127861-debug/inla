@@ -1,6 +1,6 @@
-const { json, noContent } = require("../lib/http");
+const { json, noContent, fail } = require("../lib/http");
 const { readBody, pathParam, parsePagination } = require("../lib/request");
-const { requireSales, requireAdmin } = require("../middleware/auth");
+const { requireSales, requireAdmin, getPrincipal } = require("../middleware/auth");
 const { hardDeleteDraftQuotation } = require("../services/deleteDraft");
 const {
   loadQuotationForRead,
@@ -16,6 +16,7 @@ const {
   parseListFilters,
   parseQuotationCodeParam,
   parseResubmitSubmit,
+  parseResubmitPrepare,
   parseClone,
 } = require("../services/validation");
 
@@ -47,10 +48,12 @@ async function removeDraft(event) {
 async function create(event) {
   const denied = requireSales(event);
   if (denied) return denied;
-  const result = await quotationService.createDraftQuotation(
-    event,
-    parseDraftSave(readBody(event))
-  );
+  const data = parseDraftSave(readBody(event));
+  // Nháp mới luôn là chu kỳ `new`: lý do gửi lại chỉ có ở PUT nháp gửi lại.
+  if (data.resubmitReason !== undefined) {
+    return fail(400, "VALIDATION_ERROR", "resubmitReason is only accepted on a re-submit draft.");
+  }
+  const result = await quotationService.createDraftQuotation(event, data);
   if (result.statusCode) return result;
   return json(201, result);
 }
@@ -70,10 +73,23 @@ async function updateDraft(event) {
   return json(200, updated);
 }
 
+/**
+ * `POST …/cancel`: SALES chủ hủy nháp gửi lại (2026-12-09); ADMIN hủy báo giá không phải nháp (như cũ).
+ * Role khác → 403.
+ */
 async function cancelDraft(event) {
+  const code = parseQuotationCodeParam(pathParam(event, "code"));
+  if (getPrincipal(event).role === "SALES") {
+    const denied = requireSales(event);
+    if (denied) return denied;
+    const owned = await loadQuotationForSalesOwner(event, code);
+    if (owned.response) return owned.response;
+    const result = await quotationService.cancelResubmitDraft(event, owned.row);
+    if (result.statusCode) return result;
+    return json(200, result);
+  }
   const denied = requireAdmin(event);
   if (denied) return denied;
-  const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
   const cancelled = await quotationService.cancelQuotation(event, loaded.row);
@@ -101,7 +117,7 @@ async function resubmitPrepare(event) {
   const code = parseQuotationCodeParam(pathParam(event, "code"));
   const loaded = await loadQuotationForSalesOwner(event, code);
   if (loaded.response) return loaded.response;
-  const result = await quotationService.prepareResubmit(event, loaded.row);
+  const result = await quotationService.prepareResubmit(event, loaded.row, parseResubmitPrepare(readBody(event)));
   if (result.statusCode) return result;
   return json(200, result);
 }

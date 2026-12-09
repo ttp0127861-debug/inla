@@ -48,7 +48,9 @@ export async function cleanupTracked(codes: string[]): Promise<void> {
       if (got.status === 404) return;
       const status = (got.json as { quotation?: { workflowStatus?: string } })?.quotation?.workflowStatus;
       if (status === "draft") {
-        await apiCall(sales, "DELETE", `/quotations/${code}`);
+        const del = await apiCall(sales, "DELETE", `/quotations/${code}`);
+        // Nháp gửi lại (re_submit) không xóa cứng được (409): Sales chủ Hủy.
+        if (del.status === 409) await apiCall(sales, "POST", `/quotations/${code}/cancel`, {});
       } else if (status !== "cancelled") {
         const res = await apiCall(admin, "POST", `/quotations/${code}/cancel`, {});
         if (res.status !== 200 && res.status !== 409) throw new Error(`cancel trả ${res.status}`);

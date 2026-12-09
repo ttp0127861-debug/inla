@@ -30,5 +30,7 @@ export default defineConfig({
     { name: "executor", testDir: "tests/executor" },
     // Cấu hình SLA của Admin (ADM-06..08): đổi cấu hình dùng chung của dev rồi khôi phục trong cùng case và afterAll.
     { name: "sla", testDir: "tests/sla" },
+    // Gửi lại báo giá (re-submit, 2026-12-09): prepare, kết quả vòng trước, Hủy nháp gửi lại.
+    { name: "resubmit", testDir: "tests/resubmit" },
   ],
 });

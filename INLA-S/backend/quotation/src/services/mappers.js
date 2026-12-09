@@ -34,6 +34,8 @@ function mapQuotationTableRow(row) {
     createdBy: row.created_by ?? null,
     cancelledAt: row.cancelled_at ?? null,
     cancelledBy: row.cancelled_by ?? null,
+    // Loại chu kỳ hiện tại (list join `workflow_cycles`): nháp gửi lại → badge «GỬI LẠI», nút Hủy.
+    currentCycleType: row.current_cycle_type ?? null,
   };
   return mapped;
 }

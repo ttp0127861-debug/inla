@@ -36,7 +36,9 @@ function captureUsername(username) {
  * hoặc khác draft + id NULL + snapshot có. Đổi trạng thái ở câu riêng sẽ để dòng ở trạng thái lai
  * (draft + snapshot) giữa hai câu → lỗi 23514. Trả 0 dòng khi báo giá không còn là nháp.
  */
-function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capturedBy, toStatus) {
+function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capturedBy, toStatus, cancelledBy = null) {
+  // `toStatus = 'cancelled'` (Sales hủy nháp gửi lại): CHECK của `cancelled` đòi `cancelled_at` + `cancelled_by`
+  // ngay trong câu UPDATE này.
   return txn.query(
     `WITH cust_snap AS (
        INSERT INTO quotation_customer_snapshot (
@@ -64,13 +66,15 @@ function captureHeaderSnapshotsTxn(txn, quotationId, customerId, contactId, capt
          customer_snapshot_id = cust_snap.id,
          contact_snapshot_id = cont_snap.id,
          customer_id = NULL,
-         contact_id = NULL
+         contact_id = NULL,
+         cancelled_at = CASE WHEN $5::workflow_status_enum = 'cancelled'::workflow_status_enum THEN now() ELSE q.cancelled_at END,
+         cancelled_by = CASE WHEN $5::workflow_status_enum = 'cancelled'::workflow_status_enum THEN $6::text ELSE q.cancelled_by END
        FROM cust_snap, cont_snap
        WHERE q.quotation_code = $1 AND q.workflow_status = 'draft'::workflow_status_enum
        RETURNING q.quotation_code
      )
      SELECT quotation_code FROM snap`,
-    [quotationId, customerId, contactId, capturedBy, toStatus]
+    [quotationId, customerId, contactId, capturedBy, toStatus, cancelledBy]
   );
 }
 

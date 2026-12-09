@@ -116,6 +116,8 @@ export interface paths {
          * @description Hard-deletes a quotation in `draft` only. Returns **204** with no body.
          *     **SALES** owner only (`lower(salesOwnerUsername)`); non-owner → **404**. Other roles (including ADMIN) → **403**.
          *     Non-draft → **409** (use `POST …/cancel` for ADMIN cancel).
+         *     Re-submit draft (current cycle `re_submit`, user decision 2026-12-09) → **409**: a draft that was submitted before keeps
+         *     its history; the SALES owner cancels it with `POST …/cancel` instead.
          *     Removes dependent rows (lines, cycle payloads, tasks, attachments, history) in one transaction;
          *     does not delete shared `quotation_source_snapshot` / `quotation_customer_snapshot` / `quotation_contact_snapshot` rows referenced elsewhere.
          *     `quotations_snapshot` rows cascade with the quotation.
@@ -240,9 +242,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel quotation (ADMIN only)
-         * @description Sets `workflow_status = cancelled`, `cancelledAt`, `cancelledBy`. Any status except already `cancelled` → **409** if cancelled.
-         *     Does not delete the row. SALES cannot cancel (use hard delete for own drafts only).
+         * Cancel quotation (ADMIN, or SALES owner for a re-submit draft)
+         * @description Sets `workflow_status = cancelled`, `cancelledAt`, `cancelledBy`. Does not delete the row. No body.
+         *     - **ADMIN**: any non-draft status; already `cancelled` → **409**. A draft is **404** for ADMIN (not readable).
+         *     - **SALES owner** (user decision 2026-12-09): only a re-submit draft (`draft` + current cycle `re_submit`), which can no
+         *       longer be hard deleted. Captures the customer / contact snapshot in the same UPDATE (draft → non-draft), completes the
+         *       `sales_draft` task, sets the cycle's `endedAt` and writes a `cancel` event. A never-submitted (`new`) draft or a
+         *       non-draft → **409** (delete the draft instead). Non-owner → **404**.
+         *     - Other roles → **403**.
          */
         post: operations["cancelQuotation"];
         delete?: never;
@@ -281,6 +288,9 @@ export interface paths {
          *
          *     Quan hệ Sales chủ – khách của nháp không còn active (ADMIN gỡ sau khi lưu nháp) → 400 `CUSTOMER_NOT_ASSIGNED`,
          *     kiểm trước các rule trên; không mở transaction, nháp giữ nguyên.
+         *
+         *     Nháp gửi lại (chu kỳ `re_submit`): dùng lý do đã lưu lúc `resubmit/prepare` (hoặc «Sửa lý do» qua PUT nháp);
+         *     `resubmitReason` trong body (tùy chọn) ghi đè. Không còn lý do nào → 400.
          */
         post: operations["submitQuotation"];
         delete?: never;
@@ -300,7 +310,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open re-submit draft cycle (SALES owner) */
+        /**
+         * Open re-submit draft cycle (SALES owner)
+         * @description User decision 2026-12-09. Only from `rejected` (other statuses → **409**). `resubmitReason` is required (≤ 2000) and is
+         *     stored on the new `re_submit` cycle at once. In one statement: guards on status + current cycle (a second call → **409**),
+         *     copies each SKU's EXECUTOR result into `quotation_cycle_line_results` (read back as `previousCycleResult`), clears the
+         *     execution values, sets `endedAt` on the cycle that ended, completes its `sales_closing` task (event `task_complete`),
+         *     moves to `draft` with the living customer / contact, opens a `sales_draft` task and writes `resubmit_open` (note = reason).
+         *     Sales data and QA / R&D data per SKU are kept.
+         */
         post: operations["prepareResubmit"];
         delete?: never;
         options?: never;
@@ -322,6 +340,8 @@ export interface paths {
         /**
          * Submit re-submit cycle (SALES owner)
          * @description Only valid when the current cycle is a re-submit cycle; a never-submitted (NEW) draft returns 400 (use POST /quotations/{code}/submit).
+         *     Same checks as `POST …/submit`. `resubmitReason` is optional since 2026-12-09 (stored at `resubmit/prepare`); when sent it
+         *     must be non-blank and replaces the stored reason.
          */
         post: operations["submitResubmit"];
         delete?: never;
@@ -1121,6 +1141,12 @@ export interface components {
             qaData?: components["schemas"]["QaLineItemData"] | null;
             rndData?: components["schemas"]["RndLineItemData"] | null;
             executionData?: components["schemas"]["LineItemExecutionData"] | null;
+            /**
+             * @description Gửi lại (2026-12-09): `true` khi chu kỳ hiện tại là `re_submit` và SKU được tạo trước chu kỳ đó (mang từ vòng trước:
+             *     dữ liệu QA / R&D là của vòng trước). SKU thêm trong nháp gửi lại (kể cả xóa rồi thêm lại trùng số) → `false`.
+             *     Chu kỳ `new` → luôn `false`.
+             */
+            carriedFromPreviousCycle?: boolean;
         };
         /**
          * @deprecated
@@ -1359,6 +1385,11 @@ export interface components {
              * @description Chỉ `POST /quotations`: khóa chống tạo trùng (xem mô tả POST). PUT bỏ qua field này.
              */
             clientRequestId?: string;
+            /**
+             * @description Chỉ PUT nháp gửi lại (chu kỳ `re_submit`, «Sửa lý do», 2026-12-09); nháp `new` hoặc `POST /quotations` gửi field này → 400.
+             *     Không gửi → giữ lý do đang lưu. Rỗng / `null` → NULL (submit sẽ báo thiếu lý do). Chỉ kiểm kiểu và độ dài.
+             */
+            resubmitReason?: string | null;
             lineItems: components["schemas"]["DraftLineItemInput"][];
         };
         /**
@@ -1408,6 +1439,29 @@ export interface components {
             quotation: components["schemas"]["Quotation"];
             lineItems: components["schemas"]["QuotationLineItemSummary"][];
             executorConsolidation?: components["schemas"]["ExecutorConsolidationData"] | null;
+            /** @description Kết quả vòng trước khi chu kỳ hiện tại là `re_submit`; `null` khi không phải. */
+            previousCycleResult?: components["schemas"]["PreviousCycleResult"] | null;
+        };
+        /**
+         * @description Gửi lại (user decision 2026-12-09): kết quả EXECUTOR của chu kỳ vừa kết thúc trước chu kỳ `re_submit` hiện tại, đọc từ
+         *     `quotation_cycle_line_results` (chụp lúc `resubmit/prepare`). Chỉ để xem: form nháp gửi lại và tab «Kết quả».
+         *     `lines` rỗng khi chu kỳ trước kết thúc trước migration `063` (không có bản chụp).
+         */
+        PreviousCycleResult: {
+            cycleNumber: number;
+            /** @enum {string} */
+            cycleType: "new" | "re_submit";
+            /** @description Trạng thái khi mở gửi lại (`from_status` của event `resubmit_open`), hiện chỉ `rejected`. */
+            workflowStatus?: components["schemas"]["WorkflowStatus"] | null;
+            /** Format: date-time */
+            endedAt?: string | null;
+            lines: {
+                lineNumber: number;
+                itemName?: string | null;
+                unitPrice?: number | null;
+                executorRejected: boolean;
+                executorRejectionReason?: string | null;
+            }[];
         };
         /**
          * @description Flat summary from denormalized `quotation_line_items` (migrations 033/034/036).
@@ -1438,6 +1492,12 @@ export interface components {
             /** @description R&D die cost, VNĐ (`quotation_line_items_rnd.die_cost`); null until R&D enters it. Shown on the consolidation SKU row. */
             readonly dieCost?: number | null;
             closingData?: components["schemas"]["LineClosingData"];
+            /**
+             * @description Gửi lại (2026-12-09): `true` khi chu kỳ hiện tại là `re_submit` và SKU được tạo trước chu kỳ đó (mang từ vòng trước:
+             *     dữ liệu QA / R&D là của vòng trước). SKU thêm trong nháp gửi lại (kể cả xóa rồi thêm lại trùng số) → `false`.
+             *     Chu kỳ `new` → luôn `false`.
+             */
+            carriedFromPreviousCycle?: boolean;
         };
         /**
          * @description QUO-13 — EXECUTOR result and SALES closing result of one SKU (`quotation_line_execution`, `054` / `059`).
@@ -1593,6 +1653,8 @@ export interface components {
             } | null;
             /** @description Mọi task của chu kỳ hiện tại (mọi trạng thái). */
             tasks?: components["schemas"]["QuotationTask"][];
+            /** @description Kết quả vòng trước khi chu kỳ hiện tại là `re_submit`; `null` khi không phải. */
+            previousCycleResult?: components["schemas"]["PreviousCycleResult"] | null;
         };
         /** @description `quotations` columns (PK `quotation_code`) plus display `customerName` from joined customer master or header snapshot. */
         QuotationTableRow: {
@@ -1624,6 +1686,12 @@ export interface components {
             /** Format: date-time */
             cancelledAt?: string | null;
             cancelledBy?: string | null;
+            /**
+             * @description Loại chu kỳ hiện tại (2026-12-09). Nháp `re_submit` (đã từng gửi) không xóa cứng được: danh sách hiện badge «GỬI LẠI»
+             *     và nút Hủy (`POST …/cancel`) thay icon Xóa nháp.
+             * @enum {string|null}
+             */
+            currentCycleType?: "new" | "re_submit" | null;
         };
         QuotationTableListResponse: {
             quotations: components["schemas"]["QuotationTableRow"][];
@@ -2505,7 +2573,10 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /** @description Chỉ chu kỳ re_submit; tùy chọn (đã lưu lúc prepare). */
+                    resubmitReason?: string;
+                };
             };
         };
         responses: {
@@ -2534,7 +2605,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Non-blank after trim. */
+                    resubmitReason: string;
+                };
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -2544,6 +2622,7 @@ export interface operations {
                     "application/json": components["schemas"]["QuotationDetailResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -2560,10 +2639,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
-                    resubmitReason: string;
+                    resubmitReason?: string;
                 };
             };
         };

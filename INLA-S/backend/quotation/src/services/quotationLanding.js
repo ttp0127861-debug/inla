@@ -1,6 +1,7 @@
 const { query } = require("inla-s-db");
 const { mapQuotation, mapLineItemSummaryRow, mapExecutorConsolidation } = require("./mappers");
 const { quotationCode } = require("../lib/quotationKey");
+const { isCarriedFromPreviousCycle, loadCycleRow, loadPreviousCycleResult } = require("./previousCycle");
 
 const LINE_ITEMS_SUMMARY_SQL = `
   SELECT
@@ -28,7 +29,8 @@ const LINE_ITEMS_SUMMARY_SQL = `
     ex.sales_actual_unit_price,
     ex.sales_lost_reason,
     r.printing_plate_cost,
-    r.die_cost
+    r.die_cost,
+    li.created_at
   FROM quotation_line_items li
   LEFT JOIN quotation_line_items_sales s
     ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
@@ -39,19 +41,30 @@ const LINE_ITEMS_SUMMARY_SQL = `
   WHERE li.quotation_code = $1
   ORDER BY li.line_number`;
 
-/** GET `/quotations/{code}` landing — line-items summary plus the consolidation header (price, VAT, terms). */
+/**
+ * GET `/quotations/{code}` landing — line-items summary plus the consolidation header (price, VAT, terms).
+ * Gửi lại (2026-12-09): `quotation.currentCycleType`, cờ `carriedFromPreviousCycle` từng SKU và
+ * `previousCycleResult` (kết quả vòng trước, null khi chu kỳ hiện tại không phải `re_submit`).
+ */
 async function loadQuotationLanding(quotationRow) {
   const qc = quotationCode(quotationRow);
-  const [lines, consolidation] = await Promise.all([
+  const [lines, consolidation, cycle] = await Promise.all([
     query(LINE_ITEMS_SUMMARY_SQL, [qc]),
     query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [
       quotationRow.current_cycle_id,
     ]),
+    loadCycleRow(quotationRow.current_cycle_id),
   ]);
+  const quotation = mapQuotation(quotationRow);
+  if (cycle) quotation.currentCycleType = cycle.cycle_type;
   return {
-    quotation: mapQuotation(quotationRow),
-    lineItems: lines.rows.map(mapLineItemSummaryRow),
+    quotation,
+    lineItems: lines.rows.map((row) => ({
+      ...mapLineItemSummaryRow(row),
+      carriedFromPreviousCycle: isCarriedFromPreviousCycle(row.created_at, cycle),
+    })),
     executorConsolidation: mapExecutorConsolidation(consolidation.rows[0]),
+    previousCycleResult: await loadPreviousCycleResult(qc, cycle),
   };
 }
 

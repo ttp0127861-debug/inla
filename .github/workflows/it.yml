@@ -33,6 +33,10 @@ on:
         description: 'Bộ cấu hình SLA của Admin (project sla, ADM-06..08, phần API; đổi rồi khôi phục cấu hình SLA của dev)'
         type: boolean
         default: false
+      suite_resubmit:
+        description: 'Bộ gửi lại báo giá: prepare, kết quả vòng trước, Hủy nháp gửi lại (project resubmit, phần API)'
+        type: boolean
+        default: false
       grep:
         description: 'Chỉ chạy test có tên khớp regex (vd. "A2|F1", "@role"); để trống = chạy tất cả'
         required: false
@@ -84,6 +88,7 @@ jobs:
           SUITE_RND: ${{ github.event_name == 'schedule' || inputs.suite_rnd }}
           SUITE_EXECUTOR: ${{ github.event_name == 'schedule' || inputs.suite_executor }}
           SUITE_SLA: ${{ github.event_name == 'schedule' || inputs.suite_sla }}
+          SUITE_RESUBMIT: ${{ github.event_name == 'schedule' || inputs.suite_resubmit }}
           IT_GREP: ${{ inputs.grep }}
           IT_GREP_INVERT: ${{ inputs.grep_invert }}
           IT_API_URL: ${{ vars.SIT_API_URL }}
@@ -98,6 +103,7 @@ jobs:
           if [ "$SUITE_RND" = true ]; then args+=(--project rnd); fi
           if [ "$SUITE_EXECUTOR" = true ]; then args+=(--project executor); fi
           if [ "$SUITE_SLA" = true ]; then args+=(--project sla); fi
+          if [ "$SUITE_RESUBMIT" = true ]; then args+=(--project resubmit); fi
           if [ "${#args[@]}" -eq 0 ]; then echo "::error::Chưa chọn bộ test nào (tick ít nhất một ô suite_*)"; exit 1; fi
           if [ -n "$IT_GREP" ]; then args+=(--grep "$IT_GREP"); fi
           if [ -n "$IT_GREP_INVERT" ]; then args+=(--grep-invert "$IT_GREP_INVERT"); fi

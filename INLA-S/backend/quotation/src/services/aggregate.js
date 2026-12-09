@@ -6,9 +6,11 @@ const {
   mapExecutorConsolidation,
   mapTask,
   mapCustomerSnapshot,
+  mapLineItem,
 } = require("./mappers");
 const { computeSlaAlertState } = require("./sla");
-const { loadLineItems } = require("./lineItems");
+const { fetchLineItemRows } = require("./lineItems");
+const { isCarriedFromPreviousCycle, loadPreviousCycleResult } = require("./previousCycle");
 const { quotationCode } = require("../lib/quotationKey");
 
 async function loadCyclePayloads(cycleId) {
@@ -75,15 +77,22 @@ async function buildQuotationDetail(row) {
   let payloads = {};
   let tasks = [];
   let lineItems = [];
+  let previousCycleResult = null;
   const customerSnapshot = await loadCustomerSnapshot(row);
   if (row.current_cycle_id) {
     const cycleResult = await query(`SELECT * FROM workflow_cycles WHERE id = $1`, [row.current_cycle_id]);
-    currentCycle = mapCycle(cycleResult.rows[0]);
+    const cycleRow = cycleResult.rows[0];
+    currentCycle = mapCycle(cycleRow);
     payloads = await loadCyclePayloads(row.current_cycle_id);
     tasks = await loadTasks(row.current_cycle_id);
-    lineItems = await loadLineItems(qc);
+    // Gửi lại (2026-12-09): SKU tạo trước chu kỳ `re_submit` = mang từ vòng trước.
+    lineItems = (await fetchLineItemRows(qc)).map((lineRow) => ({
+      ...mapLineItem(lineRow),
+      carriedFromPreviousCycle: isCarriedFromPreviousCycle(lineRow.created_at, cycleRow),
+    }));
+    previousCycleResult = await loadPreviousCycleResult(qc, cycleRow);
   }
-  return { quotation, currentCycle, ...payloads, customerSnapshot, lineItems, tasks };
+  return { quotation, currentCycle, ...payloads, customerSnapshot, lineItems, tasks, previousCycleResult };
 }
 
 module.exports = { buildQuotationDetail, loadCyclePayloads, loadCustomerSnapshot, loadTasks };

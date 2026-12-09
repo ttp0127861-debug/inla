@@ -231,7 +231,7 @@ test.describe("SLA. Cấu hình SLA (ADM-06..08)", () => {
       // EXECUTOR từ chối mọi SKU → rejected → Sales mở Re-submit và gửi lại → task QA / R&D của chu kỳ re_submit.
       await completeAsExecutor(code, 1, "rejected");
       expect(await workflowStatusOf(admin, code)).toBe("rejected");
-      const opened = await apiCall(sales, "POST", `/quotations/${code}/resubmit/prepare`, {});
+      const opened = await apiCall(sales, "POST", `/quotations/${code}/resubmit/prepare`, { resubmitReason: `${RUN_TAG} SLA-A7` });
       expect(opened.status, `resubmit/prepare ${JSON.stringify(opened.json)}`).toBe(200);
       const resubmitted = await apiCall(sales, "POST", `/quotations/${code}/resubmit/submit`, { resubmitReason: `${RUN_TAG} SLA-A7` });
       expect(resubmitted.status, `resubmit/submit ${JSON.stringify(resubmitted.json)}`).toBe(200);

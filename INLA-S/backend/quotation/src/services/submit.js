@@ -30,7 +30,9 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
   if (requireResubmit && cycleRow.cycle_type !== "re_submit") {
     return fail(400, "VALIDATION_ERROR", "Quotation is not in a re-submit cycle; use POST /quotations/{code}/submit.");
   }
-  if (cycleRow.cycle_type === "re_submit" && !resubmitReason) {
+  // Lý do gửi lại nhập lúc mở chu kỳ (`resubmit/prepare`, 2026-12-09); body chỉ cần khi muốn ghi đè.
+  const reason = resubmitReason || cycleRow.resubmit_reason || null;
+  if (cycleRow.cycle_type === "re_submit" && !reason) {
     return fail(400, "VALIDATION_ERROR", "resubmitReason is required for re-submit.");
   }
   if (!row.customer_id || !row.contact_id) {
@@ -69,7 +71,7 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
       txn.query(
         `UPDATE workflow_cycles SET resubmit_reason = COALESCE($1, resubmit_reason),
          submitted_at = now(), submitted_by = $2 WHERE id = $3`,
-        [resubmitReason || null, username, row.current_cycle_id]
+        [reason, username, row.current_cycle_id]
       ),
       // Gộp chụp snapshot khách/liên hệ + đổi trạng thái draft → qa_rnd_review (xem headerSnapshots.js).
       captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, capturedBy, "qa_rnd_review"),
@@ -108,7 +110,7 @@ async function submitQuotation(event, row, { resubmitReason }, { requireResubmit
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
          ) VALUES ($1, $2, $3::workflow_status_enum, 'qa_rnd_review'::workflow_status_enum,
            'submit'::workflow_action_type_enum, $4, $5, $6)`,
-        [qc, row.current_cycle_id, fromStatus, username, role, resubmitReason || null]
+        [qc, row.current_cycle_id, fromStatus, username, role, reason]
       )
     );
     return stmts;

@@ -149,3 +149,11 @@ test("xóa nháp: mọi bảng có FK tới quotation_line_items bị xóa trư�
     assert.ok(order.indexOf(t) < header, `${t} phải xóa trước quotation_line_items`);
   }
 });
+
+test("nháp gửi lại (re_submit) → 409, không chạm DB, không dọn file (chỉ Hủy)", async () => {
+  const result = await hardDeleteDraftQuotation({}, { quotation_code: CODE, workflow_status: "draft", cycle_type: "re_submit" });
+  assert.equal(result.statusCode, 409);
+  assert.match(JSON.parse(result.body).error.message, /cancel/);
+  assert.equal(txTexts, null);
+  assert.deepEqual(cleanupCalls, []);
+});

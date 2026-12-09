@@ -412,6 +412,8 @@ Append-only versions per quotation. **No** audit. PK `(quotation_code, version)`
 
 First submit creates cycle type `new`. Re-submit creates new cycle type `re_submit` in `draft` until submit.
 
+Re-submit (user decision 2026-12-09, only from `rejected`): `POST …/resubmit/prepare` inserts the `re_submit` cycle with `resubmit_reason` already set, sets `ended_at` on the cycle that ended, completes its `sales_closing` task, and copies the SKU results into `quotation_cycle_line_results` (§4.18). A `re_submit` draft cannot be hard deleted (the app answers 409); the Sales owner cancels it instead (`cancelled`).
+
 ---
 
 ### 4.7 (removed) `quotation_customer_snapshots`
@@ -725,6 +727,28 @@ Block UPDATE/DELETE in DB (trigger `RAISE` recommended).
 
 ---
 
+### 4.18 `quotation_cycle_line_results` (INSERT-only, `063`)
+
+EXECUTOR result of each SKU for a cycle that has ended. `quotation_line_execution` holds one row per SKU (not per cycle) and re-submit clears it, so the app copies it here first, in the same transaction as `POST /quotations/{code}/resubmit/prepare`. The draft re-submit form and the «Kết quả» tab read it as «Kết quả vòng trước».
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `cycle_id` | `uuid` | PK part; FK → `workflow_cycles(id)` ON DELETE RESTRICT — the cycle that ended |
+| `quotation_code` | `text` | NOT NULL; FK → `quotations(quotation_code)` ON DELETE RESTRICT |
+| `line_number` | `int` | PK part; CHECK ≥ 1 |
+| `item_name` | `text` | NULL — copied from `quotation_line_items` |
+| `unit_price` | `numeric(18,2)` | NULL — copied from `quotation_line_execution` |
+| `executor_rejected` | `boolean` | NOT NULL, default `false` |
+| `executor_rejection_reason` | `text` | NULL |
+| `captured_at` | `timestamptz` | NOT NULL, default `now()` |
+| `captured_by` | `text` | NULL — Sales username |
+
+Index `(quotation_code, cycle_id)`. Trigger `quotation_cycle_line_results_reject_mutation` blocks UPDATE / DELETE. Not audited (insert-only copy).
+
+**SKU carried from the previous cycle:** `quotation_line_items.created_at` < `workflow_cycles.created_at` of the current `re_submit` cycle (no extra column). A SKU added, or deleted and added again, during the re-submit draft is newer than the cycle. Quotations re-submitted before `063` have no rows here (the old values were already cleared).
+
+---
+
 ## 5. Audit platform (DB triggers + session context)
 
 ### 5.1 Session variables (set by DB client)
@@ -934,8 +958,9 @@ Applied from `backend/db` with `DATABASE_URL=... npm run migrate`. No `001_enabl
 | 60 | `060_drop_executor_intake.sql` | Executor intake removed from the product (user decision 2026-12-08): drop table `quotation_executor_intake`; delete `executor_intake` attachments (rows, snapshots, cycle captures; objects stay in the bucket); recreate `attachment_section_enum` without `executor_intake` (snapshot FKs and functions recreated as in `055`); `audit.capture_row_change()` without the table; delete its audit rows. Forward-only. |
 | 61 | `061_sales_draft_task_type.sql` | Add enum value `sales_draft` (`task_type_enum`) for the Sales draft task (no SLA, user decision 2026-12-08). Enum only: no backfill of existing drafts. Forward-only. |
 | 62 | `062_drop_quotation_line_items_code.sql` | Drop `quotation_line_items.code` (FGCODE, «mã thùng»; `033`/`034`): removed from UI, API and DB (user decision 2026-12-08). Data is dropped. Forward-only. |
+| 63 | `063_cycle_line_results.sql` | Re-submit (user decision 2026-12-09): INSERT-only `quotation_cycle_line_results` — EXECUTOR result per SKU of the cycle that ended, copied at `resubmit/prepare` before the execution values are cleared. No backfill. Forward-only. |
 
-Next migration: `060` (when needed).
+Next migration: `064` (when needed).
 
 **Dev seed discipline:** rows inserted by `npm run seed:quotations:dev` must pass **`validateSalesLineRow`** (`backend/quotation/src/services/lineItems.js`); `assertBm02LineSeed` in `seeds/dev/seed-quotations-dev.js` enforces this before INSERT (flattened from nested BM02 builder). Sales fields are inserted on `quotation_line_items_sales`. Run `seed:quotations:dev:down` then `seed:quotations:dev` after `045`. Each seeded quotation inserts one living sales attachment on line 1; the deferred trigger writes snapshot version 1. The earliest seeded quotation then changes `file_size_bytes`, which writes version 2.
 

@@ -50,6 +50,10 @@ async function hardDeleteDraftQuotation(event, row) {
   if (row.workflow_status !== "draft") {
     return fail(409, "CONFLICT", "Only draft quotations can be deleted.");
   }
+  // Nháp gửi lại (đã từng gửi): giữ lịch sử, chỉ Hủy (`POST …/cancel`). Bảng append-only cũng chặn DELETE.
+  if (row.cycle_type === "re_submit") {
+    return fail(409, "CONFLICT", "A re-submit draft cannot be deleted; cancel it instead.");
+  }
 
   const code = quotationCode(row);
   const results = await runWithRequestContext(event, (txn) => deleteDraftQuotationTxStmts(txn, code));

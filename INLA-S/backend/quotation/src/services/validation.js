@@ -303,7 +303,17 @@ function parseDraftSave(body) {
   // Chỉ POST dùng: gửi lại cùng UUID → trả nháp đã tạo (chống trùng khi client mất phản hồi).
   const clientRequestId = cleanUuid(body.clientRequestId);
   if (clientRequestId === null) throw invalid("clientRequestId");
-  return { customerId, contactId, lineItems, clientRequestId };
+  // Chỉ PUT nháp gửi lại dùng («Sửa lý do»). Rỗng / null → NULL; chỉ kiểm kiểu và độ dài (luật nháp: không chặn giá trị).
+  let resubmitReason;
+  if (body.resubmitReason === null || body.resubmitReason === "") {
+    resubmitReason = null;
+  } else if (body.resubmitReason !== undefined) {
+    if (typeof body.resubmitReason !== "string") throw invalid("resubmitReason");
+    const trimmed = body.resubmitReason.trim();
+    if (trimmed.length > RESUBMIT_REASON_MAX) throw invalid("resubmitReason");
+    resubmitReason = trimmed || null;
+  }
+  return { customerId, contactId, lineItems, clientRequestId, ...(resubmitReason !== undefined ? { resubmitReason } : {}) };
 }
 
 function parseTaskInboxFilters(query) {
@@ -384,8 +394,19 @@ function parseTaskTypeParam(taskType) {
   return t;
 }
 
+const RESUBMIT_REASON_MAX = 2000;
+
+/** `POST …/resubmit/prepare` (2026-12-09): lý do gửi lại bắt buộc, lưu ngay vào chu kỳ mới. */
+function parseResubmitPrepare(body) {
+  const resubmitReason = cleanText(body?.resubmitReason, RESUBMIT_REASON_MAX);
+  if (!resubmitReason) throw invalid("resubmitReason");
+  return { resubmitReason };
+}
+
+/** `POST …/resubmit/submit`: lý do tùy chọn (đã lưu lúc prepare); gửi thì phải hợp lệ và ghi đè. */
 function parseResubmitSubmit(body) {
-  const resubmitReason = cleanText(body.resubmitReason, 2000);
+  if (body?.resubmitReason === undefined || body?.resubmitReason === null) return { resubmitReason: undefined };
+  const resubmitReason = cleanText(body.resubmitReason, RESUBMIT_REASON_MAX);
   if (!resubmitReason) throw invalid("resubmitReason");
   return { resubmitReason };
 }
@@ -470,6 +491,7 @@ module.exports = {
   parseCustomerCodeParam,
   parseTaskTypeParam,
   parseResubmitSubmit,
+  parseResubmitPrepare,
   parseClone,
   parseAttachmentUploadFields,
   parseConfirmAttachment,

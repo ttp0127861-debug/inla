@@ -292,7 +292,7 @@ test("gửi lại mở task sales_draft cho vòng mới, không SLA", async () =
     current_cycle_id: "c1",
     customer_id: "c1",
     contact_id: "k1",
-  });
+  }, { resubmitReason: "Khách đổi giấy" });
   assert.deepEqual(res, { ok: true, code: "QUO-261208-963-01" });
   const sql = state.txn[0][0].text;
   assert.match(sql, /ins_draft_task AS \(/);

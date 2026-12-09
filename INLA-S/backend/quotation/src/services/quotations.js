@@ -9,8 +9,10 @@ const {
   SALES_DATA_COPY_COLUMN_LIST,
   salesDataCopySelectList,
 } = require("./sqlHelpers");
+const { computeSlaAlertState } = require("./sla");
 const {
   captureUsername,
+  captureHeaderSnapshotsTxn,
   resolveLivingIdsForResubmit,
   resolveLivingIdsForClone,
   QUOTATION_HEADER_JOINS,
@@ -67,9 +69,11 @@ function buildListQuotationsQuery(event, filters, pagination) {
   const limitIdx = listParams.length;
   listParams.push(pagination.offset);
   const offsetIdx = listParams.length;
-  const listSql = `SELECT q.*, ${QUOTATION_LIST_CUSTOMER_NAME_SQL}
+  // `current_cycle_type`: dòng nháp gửi lại (re_submit) hiện badge «GỬI LẠI» và nút Hủy thay vì Xóa nháp.
+  const listSql = `SELECT q.*, ${QUOTATION_LIST_CUSTOMER_NAME_SQL}, wc.cycle_type AS current_cycle_type
      FROM quotations q
      ${listJoins}
+     LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
      WHERE ${whereSql}
      ORDER BY ${listOrderBySql(getPrincipal(event).role)}
      LIMIT $${limitIdx} OFFSET $${offsetIdx}`;
@@ -125,9 +129,13 @@ async function listQuotationsForCustomer(event, customerCode, pagination) {
 }
 
 async function updateDraftQuotation(event, row, data) {
-  const cycle = await query(`SELECT submitted_at FROM workflow_cycles WHERE id = $1`, [row.current_cycle_id]);
+  const cycle = await query(`SELECT submitted_at, cycle_type FROM workflow_cycles WHERE id = $1`, [row.current_cycle_id]);
   const lock = assertDraftQuotationEditable(row.workflow_status, cycle.rows[0]?.submitted_at);
   if (lock) return lock;
+  // «Sửa lý do» trong form nháp gửi lại: chỉ chu kỳ re_submit có lý do. Rỗng → NULL (submit sẽ đòi lại lý do).
+  if (data.resubmitReason !== undefined && cycle.rows[0]?.cycle_type !== "re_submit") {
+    return fail(400, "VALIDATION_ERROR", "resubmitReason is only accepted on a re-submit draft.");
+  }
 
   const check = await assertCustomerAndContactForSales(event, data.customerId, data.contactId);
   if (check.response) return check.response;
@@ -162,6 +170,15 @@ async function updateDraftQuotation(event, row, data) {
         [data.customerId, data.contactId, code]
       ),
     ];
+    if (data.resubmitReason !== undefined) {
+      stmts.push(
+        txn.query(
+          `UPDATE workflow_cycles SET resubmit_reason = $1
+           WHERE id = $2 AND submitted_at IS NULL AND cycle_type = 're_submit'::cycle_type_enum`,
+          [data.resubmitReason, row.current_cycle_id]
+        )
+      );
+    }
 
     for (const n of toDelete) {
       stmts.push(
@@ -330,32 +347,97 @@ async function cancelQuotation(event, row) {
   return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
 }
 
-async function prepareResubmit(event, row) {
-  const allowed =
-    row.workflow_status === "rejected" ||
-    (row.workflow_status === "approved" && row.business_outcome === "lost");
-  if (!allowed) {
-    return fail(409, "CONFLICT", "Re-submit is only allowed from rejected or lost outcome.");
+/**
+ * Sales chủ hủy nháp gửi lại (user decision 2026-12-09): nháp đã từng gửi không xóa cứng được, chỉ Hủy → `cancelled`.
+ * Rời `draft` phải chụp snapshot khách / liên hệ trong cùng câu UPDATE (CHECK `quotations_draft_live_pair_chk`),
+ * kèm `cancelled_at` / `cancelled_by` (CHECK của `cancelled`). Đóng task «Soạn nháp», kết thúc chu kỳ.
+ */
+async function cancelResubmitDraft(event, row) {
+  if (row.workflow_status !== "draft" || row.cycle_type !== "re_submit") {
+    return fail(409, "CONFLICT", "Sales can only cancel a re-submit draft; delete a new draft instead.");
+  }
+  const qc = quotationCode(row);
+  const { username, role } = getPrincipal(event);
+  const cancelledBy = captureUsername(username);
+  const cycleId = row.current_cycle_id;
+  // Các câu sau chỉ chạy khi câu đầu đã chuyển báo giá sang `cancelled` (cùng transaction).
+  const cancelledNow = `EXISTS (
+    SELECT 1 FROM quotations WHERE quotation_code = $2 AND workflow_status = 'cancelled'::workflow_status_enum
+  )`;
+
+  const results = await runWithRequestContext(event, (txn) => [
+    captureHeaderSnapshotsTxn(txn, qc, row.customer_id, row.contact_id, cancelledBy, "cancelled", cancelledBy),
+    txn.query(
+      `UPDATE quotation_tasks SET task_status = 'completed'::task_status_enum, completed_at = now()
+       WHERE cycle_id = $1 AND task_type = 'sales_draft'::task_type_enum
+         AND task_status <> 'completed'::task_status_enum AND ${cancelledNow}`,
+      [cycleId, qc]
+    ),
+    txn.query(
+      `UPDATE workflow_cycles SET ended_at = now() WHERE id = $1 AND ended_at IS NULL AND ${cancelledNow}`,
+      [cycleId, qc]
+    ),
+    txn.query(
+      `INSERT INTO quotation_workflow_events (
+         quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
+       )
+       SELECT $2, $1, 'draft'::workflow_status_enum, 'cancelled'::workflow_status_enum,
+         'cancel'::workflow_action_type_enum, $3, $4
+       WHERE ${cancelledNow}`,
+      [cycleId, qc, cancelledBy, role]
+    ),
+  ]);
+  if (results[0]?.rows?.[0]?.quotation_code !== qc) {
+    return fail(409, "CONFLICT", "Quotation is no longer a draft.");
+  }
+  return buildQuotationDetail(await fetchQuotationRow(qc));
+}
+
+/**
+ * Mở chu kỳ gửi lại (user decision 2026-12-09): chỉ từ `rejected`, lý do bắt buộc và lưu ngay vào chu kỳ mới.
+ * Một câu SQL: chặn khi báo giá đã đổi trạng thái / chu kỳ (bấm hai lần → 409); chụp kết quả EXECUTOR từng SKU
+ * vào `quotation_cycle_line_results` (`063`) trước khi `resubmitCopyLineItemsSql` xóa (các CTE cùng đọc dữ liệu
+ * trước câu lệnh); kết thúc chu kỳ cũ (`ended_at`) và hoàn thành task `sales_closing` của nó.
+ */
+async function prepareResubmit(event, row, { resubmitReason }) {
+  if (row.workflow_status !== "rejected") {
+    return fail(409, "CONFLICT", "Re-submit is only allowed from a rejected quotation.");
   }
 
   const living = await resolveLivingIdsForResubmit(row);
   if (living.statusCode) return living;
   const { customerId, contactId } = living;
 
-  const cycleNumber = await query(
-    `SELECT COALESCE(max(cycle_number), 0) + 1 AS n FROM workflow_cycles WHERE quotation_code = $1`,
-    [quotationCode(row)]
-  );
+  const prevCycleId = row.current_cycle_id;
+  const [cycleNumber, closingTask] = await Promise.all([
+    query(
+      `SELECT COALESCE(max(cycle_number), 0) + 1 AS n FROM workflow_cycles WHERE quotation_code = $1`,
+      [quotationCode(row)]
+    ),
+    query(
+      `SELECT sla_started_at, sla_deadline_at FROM quotation_tasks
+       WHERE cycle_id = $1 AND task_type = 'sales_closing'::task_type_enum`,
+      [prevCycleId]
+    ),
+  ]);
+  const task = closingTask.rows[0];
+  const closingAlert = task
+    ? computeSlaAlertState(task.sla_started_at, task.sla_deadline_at, null, new Date())
+    : "normal";
 
   const { username, role } = getPrincipal(event);
-  const prevCycleId = row.current_cycle_id;
   const fromStatus = row.workflow_status;
 
-  await runWithRequestContext(event, (txn) => [
+  const results = await runWithRequestContext(event, (txn) => [
     txn.query(
       `WITH new_cyc AS (
-         INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type)
-         VALUES ($1, $2, 're_submit') RETURNING id
+         INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type, resubmit_reason)
+         SELECT q.quotation_code, $2::int, 're_submit'::cycle_type_enum, $9::text
+         FROM quotations q
+         WHERE q.quotation_code = $1
+           AND q.workflow_status = 'rejected'::workflow_status_enum
+           AND q.current_cycle_id = $4
+         RETURNING id
        ),
        upd AS (
          UPDATE quotations q SET workflow_status = 'draft'::workflow_status_enum,
@@ -366,6 +448,41 @@ async function prepareResubmit(event, row) {
            contact_snapshot_id = NULL
          FROM new_cyc WHERE q.quotation_code = $1
          RETURNING new_cyc.id AS cycle_id, q.quotation_code
+       ),
+       snap_results AS (
+         INSERT INTO quotation_cycle_line_results (
+           cycle_id, quotation_code, line_number, item_name, unit_price,
+           executor_rejected, executor_rejection_reason, captured_by
+         )
+         SELECT $4::uuid, li.quotation_code, li.line_number, li.item_name, ex.unit_price,
+           COALESCE(ex.executor_rejected, false), ex.executor_rejection_reason, $10::text
+         FROM upd
+         JOIN quotation_line_items li ON li.quotation_code = upd.quotation_code
+         LEFT JOIN quotation_line_execution ex
+           ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number
+       ),
+       end_prev AS (
+         UPDATE workflow_cycles wc SET ended_at = now()
+         FROM upd WHERE wc.id = $4 AND wc.ended_at IS NULL
+       ),
+       close_task AS (
+         UPDATE quotation_tasks t SET
+           task_status = 'completed'::task_status_enum,
+           completed_at = now(),
+           sla_completed_at = now(),
+           sla_alert_state = $11::sla_alert_state_enum
+         FROM upd
+         WHERE t.cycle_id = $4 AND t.task_type = 'sales_closing'::task_type_enum
+           AND t.task_status <> 'completed'::task_status_enum
+         RETURNING t.quotation_code
+       ),
+       close_task_event AS (
+         INSERT INTO quotation_workflow_events (
+           quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
+         )
+         SELECT quotation_code, $4, $5::workflow_status_enum, $5::workflow_status_enum,
+           'task_complete'::workflow_action_type_enum, $3, $6
+         FROM close_task
        ),
        ins_sales AS (
          INSERT INTO quotation_sales_data (
@@ -389,10 +506,10 @@ async function prepareResubmit(event, row) {
        ),
        evt AS (
          INSERT INTO quotation_workflow_events (
-           quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
+           quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role, action_note
          )
          SELECT upd.quotation_code, upd.cycle_id, $5::workflow_status_enum, 'draft'::workflow_status_enum,
-           'resubmit_open'::workflow_action_type_enum, $3, $6
+           'resubmit_open'::workflow_action_type_enum, $3, $6, $9::text
          FROM upd
        )
        SELECT cycle_id FROM upd`,
@@ -405,9 +522,15 @@ async function prepareResubmit(event, row) {
         role,
         customerId,
         contactId,
+        resubmitReason,
+        captureUsername(username),
+        closingAlert,
       ]
     ),
   ]);
+  if (!results?.[0]?.rows?.[0]?.cycle_id) {
+    return fail(409, "CONFLICT", "Quotation is no longer rejected.");
+  }
 
   return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
 }
@@ -523,6 +646,7 @@ module.exports = {
   updateDraftQuotation,
   createDraftQuotation,
   cancelQuotation,
+  cancelResubmitDraft,
   prepareResubmit,
   cloneQuotation,
   buildQuotationDetail,

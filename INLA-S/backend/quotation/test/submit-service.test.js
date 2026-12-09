@@ -155,7 +155,7 @@ test("đổi trạng thái nằm cùng câu UPDATE chụp snapshot (không vi ph
   assert.match(snap.text, /UPDATE quotations q SET\s+workflow_status = \$5::workflow_status_enum/);
   assert.match(snap.text, /customer_id = NULL/);
   assert.match(snap.text, /q\.workflow_status = 'draft'::workflow_status_enum/);
-  assert.deepEqual(snap.params, [CODE, C, K, "sales.user@example.com", "qa_rnd_review"]);
+  assert.deepEqual(snap.params, [CODE, C, K, "sales.user@example.com", "qa_rnd_review", null]);
   assert.equal(
     calls.filter((c) => /UPDATE quotations SET workflow_status/.test(c.text)).length,
     0,
@@ -213,6 +213,18 @@ test("re_submit có resubmitReason → ghi lý do vào cycle và event", async (
   assert.equal(res.statusCode, undefined);
   const cyc = txnCalls[0].find((c) => /UPDATE workflow_cycles/.test(c.text));
   assert.equal(cyc.params[0], "Khách đổi số lượng");
+});
+
+test("re_submit không gửi lý do nhưng đã lưu lúc prepare → dùng lý do đã lưu (cycle + event)", async () => {
+  setup();
+  cycleRow.cycle_type = "re_submit";
+  cycleRow.resubmit_reason = "Lý do lúc mở nháp";
+  const res = await submitQuotation(event, draftRow(), {});
+  assert.equal(res.statusCode, undefined);
+  const cyc = txnCalls[0].find((c) => /UPDATE workflow_cycles/.test(c.text));
+  assert.equal(cyc.params[0], "Lý do lúc mở nháp");
+  const evt = txnCalls[0].find((c) => /INSERT INTO quotation_workflow_events/.test(c.text));
+  assert.equal(evt.params[5], "Lý do lúc mở nháp");
 });
 
 for (const missing of ["customer_id", "contact_id"]) {
