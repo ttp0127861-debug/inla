@@ -5,21 +5,41 @@ const path = require('node:path');
 
 const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
 
-/** Fake S3 client serving objects from a map key -> Buffer|string; records requested keys. */
+const crypto = require('node:crypto');
+
+function s3Error(name, status) {
+  const e = new Error(name);
+  e.name = name;
+  e.$metadata = { httpStatusCode: status };
+  return e;
+}
+
+/**
+ * Fake S3 client over a map key -> Buffer|string. Supports GetObject (with ETag), HeadObject and PutObject.
+ * Records requested keys (`requested`, every command) and stored objects (`puts`).
+ */
 function fakeS3(objects) {
   const requested = [];
+  const puts = [];
+  const etagOf = (buf) => `"${crypto.createHash('md5').update(buf).digest('hex')}"`;
+  const toBuf = (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v, 'utf8'));
   return {
     requested,
+    puts,
+    objects,
     async send(cmd) {
+      const name = cmd.constructor.name;
       const key = cmd.input.Key;
       requested.push(key);
-      if (!(key in objects)) {
-        const e = new Error('The specified key does not exist.');
-        e.name = 'NoSuchKey';
-        throw e;
+      if (name === 'PutObjectCommand') {
+        puts.push({ key, body: cmd.input.Body, contentType: cmd.input.ContentType });
+        objects[key] = cmd.input.Body;
+        return {};
       }
-      const buf = Buffer.isBuffer(objects[key]) ? objects[key] : Buffer.from(objects[key], 'utf8');
-      return { Body: { transformToByteArray: async () => new Uint8Array(buf) } };
+      if (!(key in objects)) throw s3Error(name === 'HeadObjectCommand' ? 'NotFound' : 'NoSuchKey', 404);
+      const buf = toBuf(objects[key]);
+      if (name === 'HeadObjectCommand') return { ETag: etagOf(buf) };
+      return { ETag: etagOf(buf), Body: { transformToByteArray: async () => new Uint8Array(buf) } };
     },
   };
 }
@@ -32,14 +52,6 @@ function repoTemplates() {
   }
   objects['templates/assets/logo-laprint.png'] = fs.readFileSync(path.join(TEMPLATES_DIR, 'assets', 'logo-laprint.png'));
   return objects;
-}
-
-function amzDate(d) {
-  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-}
-
-function presignedUrl({ signedAt = new Date(), expires = 300, base = 'https://bucket.s3.amazonaws.com/out/x.pdf' } = {}) {
-  return `${base}?X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=${expires}&X-Amz-Signature=SECRETSIG`;
 }
 
 const SAMPLE_DATA = {
@@ -55,9 +67,8 @@ function goodEvent(over = {}) {
   return {
     requestId: 'req-1',
     templateName: 'BM02-QT01-BH',
+    quotationCode: 'QUO-261209-247-032',
     data: SAMPLE_DATA,
-    putUrl: presignedUrl(),
-    contentType: 'application/pdf',
     ...over,
   };
 }
@@ -79,4 +90,4 @@ async function captureConsole(fn) {
   return { errors, logs };
 }
 
-module.exports = { fakeS3, repoTemplates, presignedUrl, goodEvent, captureConsole, SAMPLE_DATA, TEMPLATES_DIR };
+module.exports = { fakeS3, repoTemplates, goodEvent, captureConsole, SAMPLE_DATA, TEMPLATES_DIR };

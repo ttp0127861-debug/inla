@@ -1,10 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { presignGeneratedObject } = require("../src/services/generatedObject");
+const { presignGeneratedDownload } = require("../src/services/generatedObject");
 const internal = require("../src/handlers/internal");
 
 const CODE = "QUO-261204-123-01";
-const KEY = `quotations/${CODE}/print/sales-20261209-101500.pdf`;
+const HASH = "a".repeat(64);
+const KEY = `quotations/${CODE}/print/${HASH}.pdf`;
 const saved = { ...process.env };
 
 test.beforeEach(() => {
@@ -20,31 +21,27 @@ function fakeSign() {
   const calls = [];
   const sign = async (args) => {
     calls.push(args);
-    return { url: `https://s3/${args.action}`, expiresInSeconds: 900, method: args.action === "put" ? "PUT" : "GET" };
+    return { url: `https://s3/${args.action}`, expiresInSeconds: 900, method: "GET" };
   };
   return { calls, sign };
 }
 
-test("trả cặp PUT/GET; PUT ký contentType, GET ép tải về bằng Content-Disposition", async () => {
+test("chỉ ký GET; ép tải về bằng Content-Disposition và Content-Type PDF, không ký PUT", async () => {
   const { calls, sign } = fakeSign();
-  const out = await presignGeneratedObject(
-    { objectKey: KEY, contentType: "application/pdf", downloadFileName: "YCBG-QUO.pdf" },
-    sign,
-  );
-  assert.deepEqual(out, { putUrl: "https://s3/put", getUrl: "https://s3/get", expiresInSeconds: 900, contentType: "application/pdf" });
-  const [put, get] = calls;
-  assert.equal(put.action, "put");
-  assert.equal(put.contentType, "application/pdf");
-  assert.equal(put.bucket, "bkt");
-  assert.equal(put.objectKey, KEY);
-  assert.equal(get.action, "get");
-  assert.equal(get.responseContentDisposition, 'attachment; filename="YCBG-QUO.pdf"');
+  const out = await presignGeneratedDownload({ objectKey: KEY, downloadFileName: "YCBG-QUO.pdf" }, sign);
+  assert.deepEqual(out, { getUrl: "https://s3/get", expiresInSeconds: 900 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, "get");
+  assert.equal(calls[0].bucket, "bkt");
+  assert.equal(calls[0].objectKey, KEY);
+  assert.equal(calls[0].responseContentDisposition, 'attachment; filename="YCBG-QUO.pdf"');
+  assert.equal(calls[0].responseContentType, "application/pdf");
 });
 
 test("không có downloadFileName thì dùng tên cuối của key", async () => {
   const { calls, sign } = fakeSign();
-  await presignGeneratedObject({ objectKey: KEY, contentType: "application/pdf" }, sign);
-  assert.equal(calls[1].responseContentDisposition, 'attachment; filename="sales-20261209-101500.pdf"');
+  await presignGeneratedDownload({ objectKey: KEY }, sign);
+  assert.equal(calls[0].responseContentDisposition, `attachment; filename="${HASH}.pdf"`);
 });
 
 test("từ chối key ngoài prefix print/ hoặc sai mẫu", async () => {
@@ -59,32 +56,28 @@ test("từ chối key ngoài prefix print/ hoặc sai mẫu", async () => {
     null,
   ];
   for (const objectKey of bad) {
-    await assert.rejects(presignGeneratedObject({ objectKey, contentType: "application/pdf" }, fakeSign().sign), { name: "ValidationError" }, String(objectKey));
+    await assert.rejects(presignGeneratedDownload({ objectKey }, fakeSign().sign), { name: "ValidationError" }, String(objectKey));
   }
 });
 
-test("từ chối contentType ngoài danh sách, tên tải về xấu, prefix không được phép", async () => {
+test("từ chối tên tải về xấu và prefix không được phép", async () => {
   const { sign } = fakeSign();
-  await assert.rejects(presignGeneratedObject({ objectKey: KEY, contentType: "text/html" }, sign), { name: "ValidationError" });
-  await assert.rejects(
-    presignGeneratedObject({ objectKey: KEY, contentType: "application/pdf", downloadFileName: 'a"; x=' }, sign),
-    { name: "ValidationError" },
-  );
+  await assert.rejects(presignGeneratedDownload({ objectKey: KEY, downloadFileName: 'a"; x=' }, sign), { name: "ValidationError" });
   process.env.ALLOWED_KEY_PREFIXES = "uploads/";
-  await assert.rejects(presignGeneratedObject({ objectKey: KEY, contentType: "application/pdf" }, sign), { name: "ValidationError" });
+  await assert.rejects(presignGeneratedDownload({ objectKey: KEY }, sign), { name: "ValidationError" });
 });
 
 test("thiếu bucket → lỗi cấu hình (không phải ValidationError)", async () => {
   delete process.env.ATTACHMENTS_BUCKET;
-  await assert.rejects(presignGeneratedObject({ objectKey: KEY, contentType: "application/pdf" }, fakeSign().sign), (e) => e.name !== "ValidationError");
+  await assert.rejects(presignGeneratedDownload({ objectKey: KEY }, fakeSign().sign), (e) => e.name !== "ValidationError");
 });
 
 test("handler nội bộ: dữ liệu sai → ok:false, không ném", async () => {
-  const out = await internal.handle({ source: "inla.quotation", action: "presignGeneratedObject", objectKey: "x", contentType: "application/pdf" });
+  const out = await internal.handle({ source: "inla.quotation", action: "presignGeneratedDownload", objectKey: "x" });
   assert.deepEqual(out, { ok: false, error: "VALIDATION_ERROR" });
 });
 
-test("handler nội bộ nhận action presignGeneratedObject từ quotation, không từ HTTP", () => {
-  assert.equal(internal.isInternalEvent({ source: "inla.quotation", action: "presignGeneratedObject" }), true);
+test("handler nội bộ nhận action presignGeneratedDownload từ quotation, không từ HTTP", () => {
+  assert.equal(internal.isInternalEvent({ source: "inla.quotation", action: "presignGeneratedDownload" }), true);
   assert.equal(internal.isInternalEvent({ routeKey: "POST /storage/presign", source: "inla.quotation" }), false);
 });

@@ -1,5 +1,6 @@
-# Lambda file-generator: dựng file in (PDF) từ template JSON trong bucket attachments, prefix templates/.
-# Không có route API Gateway; chỉ Lambda quotation gọi bằng Lambda Invoke bất đồng bộ. Không có DB, không quyền S3 khác.
+# Lambda file-generator: dựng file in (PDF) từ template JSON trong bucket attachments, prefix templates/, rồi tự ghi
+# `quotations/{code}/print/{hash}.pdf` vào cùng bucket (chỉ sinh khi key chưa có).
+# Không có route API Gateway; chỉ Lambda quotation gọi bằng Lambda Invoke ĐỒNG BỘ. Không có DB.
 # Code: backend/file-generator (zip do deploy-file-generator.bat build ra dist/file-generator.zip).
 
 locals {
@@ -12,6 +13,22 @@ data "aws_iam_policy_document" "file_generator_templates" {
     effect    = "Allow"
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.quotation_attachments.arn}/templates/*"]
+  }
+
+  # Kiểm tra tồn tại (HeadObject cần s3:GetObject) và ghi file in. Chỉ thư mục print/ của từng báo giá.
+  statement {
+    sid       = "ReadWritePrintFiles"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*/print/*"]
+  }
+
+  # Không có s3:ListBucket thì key không tồn tại trả 403 thay vì 404, nên không phân biệt được "chưa có file".
+  statement {
+    sid       = "ListBucketForNotFound"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.quotation_attachments.arn]
   }
 }
 
@@ -43,8 +60,9 @@ resource "aws_lambda_function" "file_generator" {
   handler          = "src/index.handler"
   filename         = local.file_generator_lambda_zip
   source_code_hash = filebase64sha256(local.file_generator_lambda_zip)
-  timeout          = 30
-  memory_size      = var.file_generator_memory_size
+  # Ngắn hơn timeout của Lambda quotation (30 giây) để quotation luôn nhận được kết quả hoặc lỗi từ file-generator.
+  timeout     = 20
+  memory_size = var.file_generator_memory_size
 
   environment {
     variables = {
@@ -58,11 +76,4 @@ resource "aws_lambda_function" "file_generator" {
     aws_iam_role_policy_attachment.file_generator_logs,
     aws_cloudwatch_log_group.file_generator,
   ]
-}
-
-# Gọi bất đồng bộ: không retry (tránh sinh file trùng), bỏ event cũ hơn 120 giây.
-resource "aws_lambda_function_event_invoke_config" "file_generator" {
-  function_name                = aws_lambda_function.file_generator.function_name
-  maximum_retry_attempts       = 0
-  maximum_event_age_in_seconds = 120
 }

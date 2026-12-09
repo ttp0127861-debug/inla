@@ -36,20 +36,23 @@ test.afterEach(() => {
 
 const NOW = new Date("2026-12-09T03:15:00Z");
 
-function fakeClient({ s3Answer, s3FunctionError, s3Throws, genThrows } = {}) {
+const KEY = (hash = "a".repeat(64)) => `quotations/${CODE}/print/${hash}.pdf`;
+
+/** Fake Lambda client: file-generator (gen-fn) và s3 (s3-fn) đều được gọi ĐỒNG BỘ. */
+function fakeClient({ genAnswer, genFunctionError, genThrows, s3Answer, s3FunctionError, s3Throws } = {}) {
   const calls = [];
+  const reply = (answer, functionError) => ({ FunctionError: functionError, Payload: Buffer.from(JSON.stringify(answer)) });
   return {
     calls,
     async send(command) {
       const input = command.input;
       calls.push(input);
-      if (input.FunctionName === "s3-fn") {
-        if (s3Throws) throw new Error("boom");
-        const answer = s3Answer ?? { ok: true, putUrl: "https://s3/put?sig", getUrl: "https://s3/get?sig" };
-        return { FunctionError: s3FunctionError, Payload: Buffer.from(JSON.stringify(answer)) };
+      if (input.FunctionName === "gen-fn") {
+        if (genThrows) throw new Error("gen down");
+        return reply(genAnswer ?? { ok: true, objectKey: KEY(), existed: false }, genFunctionError);
       }
-      if (genThrows) throw new Error("gen down");
-      return { StatusCode: 202 };
+      if (s3Throws) throw new Error("boom");
+      return reply(s3Answer ?? { ok: true, getUrl: "https://s3/get?sig", expiresInSeconds: 900 }, s3FunctionError);
     },
   };
 }
@@ -82,33 +85,40 @@ test("giờ in theo UTC+7, dd/MM/yyyy HH:mm", () => {
   assert.equal(printedAtText(NOW), "09/12/2026 10:15");
 });
 
-test("thành công: s3 đồng bộ trước, file-generator bất đồng bộ sau, trả URL GET", async () => {
+test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho đúng objectKey, trả URL", async () => {
   const client = fakeClient();
   const res = await requestPrintForm(quotationRow, "rnd", { client, now: NOW, requestId: "abcdef12-0000" });
   assert.equal(res.statusCode, 200);
   assert.deepEqual(JSON.parse(res.body), { url: "https://s3/get?sig", fileName: `PASX-${CODE}.pdf` });
 
-  const [s3Call, genCall] = client.calls;
-  assert.equal(s3Call.InvocationType, "RequestResponse");
-  const s3Payload = JSON.parse(s3Call.Payload.toString());
-  assert.equal(s3Payload.source, "inla.quotation");
-  assert.equal(s3Payload.action, "presignGeneratedObject");
-  assert.equal(s3Payload.objectKey, `quotations/${CODE}/print/rnd-20261209-031500-abcdef12.pdf`);
-  assert.equal(s3Payload.contentType, "application/pdf");
-
+  const [genCall, s3Call] = client.calls;
   assert.equal(genCall.FunctionName, "gen-fn");
-  assert.equal(genCall.InvocationType, "Event");
+  assert.equal(genCall.InvocationType, "RequestResponse");
   const gen = JSON.parse(genCall.Payload.toString());
   assert.equal(gen.templateName, "BM03-QT02-LTM");
-  assert.equal(gen.putUrl, "https://s3/put?sig");
-  assert.equal(gen.contentType, "application/pdf");
+  assert.equal(gen.quotationCode, CODE);
   assert.equal(gen.requestId, "abcdef12-0000");
   assert.deepEqual(gen.data, {
     quotationCode: CODE,
     printedAt: "09/12/2026 10:15",
     lines: [{ lineNumber: 1, productName: "Thùng A" }, { lineNumber: 2, productName: "" }],
   });
-  assert.equal("getUrl" in gen, false, "URL GET không đi vào file-generator");
+  assert.equal("putUrl" in gen, false, "không còn URL PUT: file-generator tự ghi S3");
+
+  assert.equal(s3Call.FunctionName, "s3-fn");
+  assert.equal(s3Call.InvocationType, "RequestResponse");
+  const s3Payload = JSON.parse(s3Call.Payload.toString());
+  assert.equal(s3Payload.source, "inla.quotation");
+  assert.equal(s3Payload.action, "presignGeneratedDownload");
+  assert.equal(s3Payload.objectKey, KEY(), "key do file-generator trả về (hash), không do quotation đặt");
+  assert.equal(s3Payload.downloadFileName, `PASX-${CODE}.pdf`);
+});
+
+test("file đã có (existed=true) vẫn trả URL như bình thường", async () => {
+  const client = fakeClient({ genAnswer: { ok: true, objectKey: KEY("b".repeat(64)), existed: true } });
+  const res = await requestPrintForm(quotationRow, "sales", { client, now: NOW });
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(client.calls[1].Payload.toString()).objectKey, KEY("b".repeat(64)));
 });
 
 test("sai trạng thái → 409, không gọi Lambda nào", async () => {
@@ -127,18 +137,29 @@ test("thiếu env tên Lambda → 500, không gọi Lambda nào", async () => {
   assert.equal(client.calls.length, 0);
 });
 
-test("s3 lỗi (FunctionError / ok:false / ném) → 500 và không gọi file-generator", async () => {
-  for (const opts of [{ s3FunctionError: "Unhandled" }, { s3Answer: { ok: false, error: "VALIDATION_ERROR" } }, { s3Throws: true }]) {
+test("file-generator lỗi (FunctionError / ok:false / ném / key lạ) → 500 và không xin URL tải về", async () => {
+  const cases = [
+    { genFunctionError: "Unhandled" },
+    { genAnswer: { ok: false, error: "TEMPLATE_NOT_FOUND" } },
+    { genAnswer: { ok: true } },
+    { genAnswer: { ok: true, objectKey: "quotations/QUO-261204-123-99/print/x.pdf" }, label: "key của báo giá khác" },
+    { genAnswer: { ok: true, objectKey: `quotations/${CODE}/1/sales/x.pdf` }, label: "key ngoài thư mục print" },
+    { genThrows: true },
+  ];
+  for (const opts of cases) {
     const client = fakeClient(opts);
     const res = await requestPrintForm(quotationRow, "sales", { client, now: NOW });
     assert.equal(res.statusCode, 500, JSON.stringify(opts));
-    assert.equal(client.calls.filter((c) => c.FunctionName === "gen-fn").length, 0);
+    assert.equal(client.calls.filter((c) => c.FunctionName === "s3-fn").length, 0, JSON.stringify(opts));
+    assert.doesNotMatch(res.body, /TEMPLATE_NOT_FOUND|gen down/, "không lộ chi tiết nội bộ");
   }
 });
 
-test("invoke file-generator lỗi → 500", async () => {
-  const res = await requestPrintForm(quotationRow, "sales", { client: fakeClient({ genThrows: true }), now: NOW });
-  assert.equal(res.statusCode, 500);
+test("s3 lỗi khi ký URL (FunctionError / ok:false / ném) → 500", async () => {
+  for (const opts of [{ s3FunctionError: "Unhandled" }, { s3Answer: { ok: false, error: "VALIDATION_ERROR" } }, { s3Throws: true }]) {
+    const res = await requestPrintForm(quotationRow, "sales", { client: fakeClient(opts), now: NOW });
+    assert.equal(res.statusCode, 500, JSON.stringify(opts));
+  }
 });
 
 test("route: body sai → 400; SALES không phải chủ → 404 (không lộ tồn tại)", async () => {

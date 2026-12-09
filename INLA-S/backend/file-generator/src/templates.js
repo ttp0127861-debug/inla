@@ -1,6 +1,6 @@
 'use strict';
 
-const { GetObjectCommand, S3Client } = require('@aws-sdk/client-s3');
+const { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const { TemplateError } = require('./engine');
 
 const ASSET_NAME_RE = /^[A-Za-z0-9_-]{1,50}$/;
@@ -24,17 +24,37 @@ function getConfig(env = process.env) {
   return { bucket, prefix };
 }
 
-async function getObjectBytes(client, bucket, key) {
+function isNotFound(e) {
+  return Boolean(
+    e && (e.name === 'NoSuchKey' || e.name === 'NotFound' || e.Code === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404)
+  );
+}
+
+/** Bytes and ETag of an object. */
+async function getObject(client, bucket, key) {
   let res;
   try {
     res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
   } catch (e) {
-    if (e && (e.name === 'NoSuchKey' || e.Code === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404)) {
-      throw new TemplateNotFoundError(`object not found: ${key}`);
-    }
+    if (isNotFound(e)) throw new TemplateNotFoundError(`object not found: ${key}`);
     throw e;
   }
-  return Buffer.from(await res.Body.transformToByteArray());
+  return { bytes: Buffer.from(await res.Body.transformToByteArray()), etag: String(res.ETag || '') };
+}
+
+/** True when the object exists; false only on 404 (the role has s3:ListBucket, so a missing key is 404, not 403). */
+async function objectExists(client, bucket, key) {
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
+  } catch (e) {
+    if (isNotFound(e)) return false;
+    throw e;
+  }
+}
+
+async function putPdf(client, bucket, key, body) {
+  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'application/pdf' }));
 }
 
 function assertAssetPath(p) {
@@ -45,10 +65,13 @@ function assertAssetPath(p) {
 
 /**
  * Load `${prefix}${templateName}.json` and its $assets (as data URLs).
- * Returns the docDefinition template (without $assets) with `images` set.
+ * Returns { template, etags }: the docDefinition template (without $assets, with `images` set) and the S3 ETags of
+ * the template file and of every asset (they decide the printed file together with the data).
  */
-async function loadTemplate({ client, bucket, prefix, templateName }) {
-  const bytes = await getObjectBytes(client, bucket, `${prefix}${templateName}.json`);
+async function loadTemplateWithEtags({ client, bucket, prefix, templateName }) {
+  const main = await getObject(client, bucket, `${prefix}${templateName}.json`);
+  const bytes = main.bytes;
+  const etags = { template: main.etag, assets: {} };
   let template;
   try {
     template = JSON.parse(bytes.toString('utf8'));
@@ -74,16 +97,24 @@ async function loadTemplate({ client, bucket, prefix, templateName }) {
       const ext = assets[name].split('.').pop().toLowerCase();
       const mime = MIME_BY_EXT[ext];
       if (!mime) throw new TemplateError('unsupported asset type (png/jpg only)');
-      const buf = await getObjectBytes(client, bucket, `${prefix}${assets[name]}`);
-      images[name] = `data:${mime};base64,${buf.toString('base64')}`;
+      const asset = await getObject(client, bucket, `${prefix}${assets[name]}`);
+      etags.assets[name] = asset.etag;
+      images[name] = `data:${mime};base64,${asset.bytes.toString('base64')}`;
     }
     template.images = images;
   }
-  return template;
+  return { template, etags };
+}
+
+async function loadTemplate(args) {
+  return (await loadTemplateWithEtags(args)).template;
 }
 
 module.exports = {
   loadTemplate,
+  loadTemplateWithEtags,
+  objectExists,
+  putPdf,
   getConfig,
   defaultGetS3Client,
   TemplateNotFoundError,

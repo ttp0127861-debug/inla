@@ -1,5 +1,5 @@
 const { deleteQuotationObjects } = require("../services/quotationCleanup");
-const { presignGeneratedObject } = require("../services/generatedObject");
+const { presignGeneratedDownload } = require("../services/generatedObject");
 
 /** Nguồn của event nội bộ do Lambda quotation gọi qua Lambda Invoke (không qua API Gateway). */
 const INTERNAL_SOURCE = "inla.quotation";
@@ -10,20 +10,19 @@ function isInternalEvent(event) {
 }
 
 /**
- * `presignGeneratedObject` (gọi ĐỒNG BỘ): quotation xin URL PUT + GET cho PDF in form; trả `{ ok, putUrl, getUrl, ... }`.
+ * `presignGeneratedDownload` (gọi ĐỒNG BỘ): quotation xin URL tải về (GET) cho PDF in form; trả `{ ok, getUrl, expiresInSeconds }`.
  * Lỗi dữ liệu → `{ ok: false, error: "VALIDATION_ERROR" }`; lỗi S3/cấu hình ném ra để quotation nhận FunctionError (500).
  */
 async function presignGenerated(event) {
   try {
-    const result = await presignGeneratedObject({
+    const result = await presignGeneratedDownload({
       objectKey: event.objectKey,
-      contentType: event.contentType,
       downloadFileName: event.downloadFileName,
     });
     return { ok: true, ...result };
   } catch (error) {
     if (error.name === "ValidationError") {
-      console.error(JSON.stringify({ msg: "invalid presignGeneratedObject request", reason: error.message }));
+      console.error(JSON.stringify({ msg: "invalid presignGeneratedDownload request", reason: error.message }));
       return { ok: false, error: "VALIDATION_ERROR" };
     }
     throw error;
@@ -31,7 +30,7 @@ async function presignGenerated(event) {
 }
 
 async function handle(event) {
-  if (event.action === "presignGeneratedObject") return presignGenerated(event);
+  if (event.action === "presignGeneratedDownload") return presignGenerated(event);
   if (event.action !== "deleteQuotationObjects") {
     console.error(JSON.stringify({ msg: "unknown internal action", action: event.action }));
     return { ok: false, error: "UNKNOWN_ACTION" };

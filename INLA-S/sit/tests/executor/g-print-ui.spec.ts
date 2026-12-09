@@ -6,7 +6,7 @@ import { RUN_TAG } from "../../lib/app.ts";
 import { createExecutorQuotation, prepared } from "../../lib/executor.ts";
 
 /**
- * PRINT-G. In form ra PDF trên UI (2026-12-09): bấm nút in ở đầu từng form → backend sinh PDF lên S3 (bất đồng bộ) →
+ * PRINT-G. In form ra PDF trên UI (2026-12-09): bấm nút in ở đầu từng form → backend sinh PDF lên S3 (file-generator chạy đồng bộ, URL chỉ trả khi file đã có) →
  * trình duyệt tải file về. Một báo giá `executor_consolidation` (3 form đều in được), một lần gửi cho cả ba form
  * (tiết kiệm quota mã). Quyền và ma trận trạng thái ở IT (`it/tests/print`) và UT, không lặp ở đây.
  */

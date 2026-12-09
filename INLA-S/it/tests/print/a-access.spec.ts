@@ -55,17 +55,16 @@ test.describe("PRINT-A. Quyền và trạng thái", () => {
     expect(res.status).toBe(404);
   });
 
-  test("PRINT-A3 happy path: url tải về đúng là PDF sau vài giây (file do file-generator ghi lên S3)", async () => {
-    const res = await asRole("sales", (api) => apiCall(api, "POST", printPath(at("approved")), { form: "sales" }));
+  test("PRINT-A3 happy path: url tải về đúng là PDF ngay (backend đợi file-generator xong); bấm lại cùng nội dung ra cùng file", async () => {
+    const print = () => asRole("sales", (api) => apiCall(api, "POST", printPath(at("approved")), { form: "sales" }));
+    const res = await print();
     expect(res.status).toBe(200);
     const url = (res.json as { url: string }).url;
-    let status = 0;
-    for (let i = 0; i < 10 && status !== 200; i++) {
-      status = await urlStatus(url);
-      if (status !== 200) await new Promise((r) => setTimeout(r, 1000));
-    }
-    expect(status, "file in được ghi lên S3 trong ~10 giây").toBe(200);
+    expect(await urlStatus(url), "file đã có trên S3 khi nhận url").toBe(200);
     const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
     expect(new TextDecoder().decode(bytes.slice(0, 5)), "đầu file PDF").toBe("%PDF-");
+    // Key theo hash nội dung: bấm lại không đổi dữ liệu thì cùng đường dẫn S3 (chỉ khác chữ ký và hạn của url).
+    const again = ((await print()).json as { url: string }).url;
+    expect(new URL(again).pathname, "cùng key").toBe(new URL(url).pathname);
   });
 });

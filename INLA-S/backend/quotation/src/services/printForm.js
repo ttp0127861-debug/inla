@@ -5,11 +5,11 @@ const { fail, json } = require("../lib/http");
 
 /**
  * In form báo giá ra PDF (Sales, QA, R&D). Quotation chỉ kiểm quyền, gom dữ liệu rồi:
- * 1) gọi ĐỒNG BỘ Lambda s3 xin URL PUT + GET cho object `quotations/{code}/print/*.pdf`;
- * 2) gọi BẤT ĐỒNG BỘ Lambda file-generator (template + dữ liệu + URL PUT);
- * 3) trả URL GET cho frontend và kết thúc. Quotation không có S3 client và không chờ file.
+ * 1) gọi ĐỒNG BỘ Lambda file-generator (template + dữ liệu). File-generator tự tính hash từ tên template, ETag của
+ *    template và dữ liệu, kiểm tra `quotations/{code}/print/{hash}.pdf` trên S3, chỉ sinh khi chưa có, rồi trả `objectKey`;
+ * 2) gọi ĐỒNG BỘ Lambda s3 xin URL tải về (GET) cho `objectKey` đó;
+ * 3) trả URL cho frontend. Khi URL được trả thì file đã có trên S3. Quotation không có S3 client.
  */
-const PDF = "application/pdf";
 
 /** Trạng thái cho in theo từng form (user chốt 2026-12-09). `draft` và `cancelled` không bao giờ in. */
 const AFTER_RND_SUBMIT = ["executor_consolidation", "approved", "rejected", "closed"];
@@ -45,13 +45,6 @@ function pad(n) {
   return String(n).padStart(2, "0");
 }
 
-function stamp(date) {
-  return (
-    `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
-    `-${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`
-  );
-}
-
 /** Ngày in theo giờ Việt Nam (UTC+7, không có giờ mùa hè): dd/MM/yyyy HH:mm. */
 function printedAtText(date) {
   const vn = new Date(date.getTime() + 7 * 3600 * 1000);
@@ -77,6 +70,18 @@ function parsePayload(output) {
   } catch {
     return null;
   }
+}
+
+/** Gọi Lambda đồng bộ, trả payload đã parse; FunctionError hoặc payload hỏng → null. */
+async function invokeSync(client, functionName, payload) {
+  const output = await client.send(
+    new InvokeCommand({
+      FunctionName: functionName,
+      InvocationType: "RequestResponse",
+      Payload: Buffer.from(JSON.stringify(payload)),
+    })
+  );
+  return output.FunctionError ? null : parsePayload(output);
 }
 
 function envName(name) {
@@ -108,54 +113,44 @@ async function requestPrintForm(row, form, deps = {}) {
 
   const lines = await loadLines(quotationCode);
   const fileName = `${config.filePrefix}-${quotationCode}.pdf`;
-  const objectKey = `quotations/${quotationCode}/print/${form}-${stamp(now)}-${requestId.slice(0, 8)}.pdf`;
 
-  let presigned;
+  let generated;
   try {
-    const output = await client.send(
-      new InvokeCommand({
-        FunctionName: s3Lambda,
-        InvocationType: "RequestResponse",
-        Payload: Buffer.from(
-          JSON.stringify({
-            source: "inla.quotation",
-            action: "presignGeneratedObject",
-            objectKey,
-            contentType: PDF,
-            downloadFileName: fileName,
-          })
-        ),
-      })
-    );
-    presigned = output.FunctionError ? null : parsePayload(output);
-  } catch (error) {
-    return infraFailure("s3 invoke failed", { requestId, quotationCode, error: error.message });
-  }
-  if (!presigned || presigned.ok !== true || !presigned.getUrl || !presigned.putUrl) {
-    return infraFailure("s3 presign refused", { requestId, quotationCode });
-  }
-
-  try {
-    await client.send(
-      new InvokeCommand({
-        FunctionName: generatorLambda,
-        InvocationType: "Event",
-        Payload: Buffer.from(
-          JSON.stringify({
-            requestId,
-            templateName: config.templateName,
-            data: buildPrintData(quotationCode, lines, now),
-            putUrl: presigned.putUrl,
-            contentType: PDF,
-          })
-        ),
-      })
-    );
+    generated = await invokeSync(client, generatorLambda, {
+      requestId,
+      templateName: config.templateName,
+      quotationCode,
+      data: buildPrintData(quotationCode, lines, now),
+    });
   } catch (error) {
     return infraFailure("file-generator invoke failed", { requestId, quotationCode, error: error.message });
   }
+  if (!generated || generated.ok !== true || typeof generated.objectKey !== "string") {
+    return infraFailure("file-generator failed", { requestId, quotationCode, error: generated?.error ?? "NO_RESPONSE" });
+  }
+  // Phòng thủ: key phải nằm đúng thư mục in của báo giá này (s3 cũng khóa lại một lần nữa).
+  if (!generated.objectKey.startsWith(`quotations/${quotationCode}/print/`)) {
+    return infraFailure("file-generator returned an unexpected key", { requestId, quotationCode });
+  }
 
-  console.log(JSON.stringify({ msg: "print form requested", requestId, quotationCode, form, objectKey }));
+  let presigned;
+  try {
+    presigned = await invokeSync(client, s3Lambda, {
+      source: "inla.quotation",
+      action: "presignGeneratedDownload",
+      objectKey: generated.objectKey,
+      downloadFileName: fileName,
+    });
+  } catch (error) {
+    return infraFailure("s3 invoke failed", { requestId, quotationCode, error: error.message });
+  }
+  if (!presigned || presigned.ok !== true || !presigned.getUrl) {
+    return infraFailure("s3 presign refused", { requestId, quotationCode });
+  }
+
+  console.log(
+    JSON.stringify({ msg: "print form ready", requestId, quotationCode, form, objectKey: generated.objectKey, existed: generated.existed === true })
+  );
   return json(200, { url: presigned.getUrl, fileName });
 }
 

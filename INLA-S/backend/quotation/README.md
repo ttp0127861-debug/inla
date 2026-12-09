@@ -8,7 +8,7 @@ Node.js ≥ 20 (CommonJS) Lambda for quotation MVP (workflow, tasks, role payloa
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres (same as `backend/db` migrations). |
 | `S3_LAMBDA_NAME` | No | Name of the `backend/s3` Lambda. Draft delete invokes it asynchronously to remove `quotations/{code}/` objects; unset = objects are left and a warning is logged. |
-| `FILE_GENERATOR_LAMBDA_NAME` | For `POST …/print` | Name of the `file-generator` Lambda. Print form invokes it asynchronously with template + data + presigned PUT. `POST …/print` also needs `S3_LAMBDA_NAME` (synchronous invoke); either missing → 500. |
+| `FILE_GENERATOR_LAMBDA_NAME` | For `POST …/print` | Name of the `file-generator` Lambda. Print form invokes it synchronously with template + quotation code + data; it writes `quotations/{code}/print/{hash}.pdf` itself and returns the key. `POST …/print` also needs `S3_LAMBDA_NAME` (synchronous invoke); either missing → 500. |
 
 S3 presigned upload URLs are issued by **`backend/s3`** (API Gateway). This Lambda only stores attachment metadata (`POST …/attachments/confirm`, list, soft-delete).
 
