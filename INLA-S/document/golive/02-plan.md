@@ -8,15 +8,20 @@
 
 Căn cứ: quyết định D-001..D-007 (`04-decision-log.md`).
 
-| # | Đầu mục | Nội dung chính | Chi tiết |
-|---|---|---|---|
-| 1 | Chuẩn bị code cho prod | Bỏ giá trị dev ghi cứng, cấu hình theo môi trường, tắt tài khoản thử, script deploy prod | `10-architecture-readiness.md` (A1–A5, A7) |
-| 2 | State terraform lên S3 | Bucket state có khóa, chuyển state dev | `10-architecture-readiness.md` (A6) |
-| 3 | Tên miền | Mua tên miền, gắn cho frontend và API | Bàn sau |
-| 4 | Dựng môi trường prod | IAM, Neon prod, migrate, infra, API, frontend | `40-cutover-runbook.md` |
-| 5 | Tài khoản và cấu hình ban đầu | ADMIN đầu tiên, tài khoản người dùng, cấu hình SLA | `40-cutover-runbook.md` |
-| 6 | Kiểm tra sau deploy | Smoke test, dọn dữ liệu thử | `40-cutover-runbook.md` |
-| 7 | Vận hành cơ bản | Sao lưu, cảnh báo, MFA ADMIN, log | `10-architecture-readiness.md` (B1–B5) |
-| 8 | Go-live | Ngày cắt, thông báo người dùng, hỗ trợ tuần đầu | Bàn sau |
+| # | Đầu mục | Nội dung chính | Công (ngày công) | Chi phí một lần (USD) | Chi phí hằng tháng (USD) | Chi tiết |
+|---|---|---|---|---|---|---|
+| 1 | Chuẩn bị code cho prod | Bỏ giá trị dev ghi cứng, cấu hình theo môi trường, tắt tài khoản thử, script deploy prod | 2–3 | 0 | 0 | `10-architecture-readiness.md` (A1–A5, A7) |
+| 2 | Chuyển state terraform lên S3 | Bucket state có khóa, chuyển state dev | 0,5–1 | 0 | < 1 | `10-architecture-readiness.md` (A6) |
+| 3 | Tên miền | Mua tên miền, gắn cho frontend và API | 0,5–1 | 10–50 / năm (tùy đuôi tên miền) | ~0,5 (Route 53 hosted zone) | Bàn sau |
+| 4 | Dựng môi trường prod | IAM, Neon prod, migrate, infra, API, frontend | 1 | 0 | 20–30 (Neon gói trả phí ~19+, AWS ở quy mô nhỏ vài USD) | `40-cutover-runbook.md` |
+| 5 | Tài khoản và cấu hình ban đầu | ADMIN đầu tiên, tài khoản người dùng, cấu hình SLA | 0,5 | 0 | 0 | `40-cutover-runbook.md` |
+| 6 | Kiểm tra sau deploy | Smoke test, dọn dữ liệu thử | 0,5 | 0 | 0 | `40-cutover-runbook.md` |
+| 7 | Vận hành cơ bản | Sao lưu, cảnh báo, MFA ADMIN, log | 1–2 | 0 | 1–5 (alarm, log, versioning S3) | `10-architecture-readiness.md` (B1–B5) |
+| 8 | Go-live | Ngày cắt, thông báo người dùng, hỗ trợ tuần đầu | Bàn sau | — | — | Bàn sau |
+| | **Tổng (mục 1–7)** | | **6–9** | **10–50 / năm** | **~25–40** | |
 
 Thứ tự: 1, 2, 3 làm song song → 4 → 5 → 6 → 8. Mục 7 làm trong khoảng 4–8.
+
+**Ghi chú về ước lượng:**
+- Công: ước lượng của Claude, giả định 1 người quen repo; chưa gồm thời gian chờ (mua tên miền, INLA gửi danh sách người dùng).
+- Chi phí: giá tham khảo theo hiểu biết của Claude, chưa tra bảng giá hiện hành; phải tra lại AWS và Neon trước khi chốt. AWS (Lambda, API Gateway, S3, CloudFront, Cognito) ở quy mô một công ty thường nằm trong mức miễn phí hoặc vài USD/tháng.
