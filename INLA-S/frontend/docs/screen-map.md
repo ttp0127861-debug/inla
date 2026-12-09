@@ -35,7 +35,7 @@ Cập nhật map **cùng lúc** khi thêm/đổi/xóa route hoặc page trong `s
 | HIS-02 — Danh sách revision | `/quotations/:code/revisions` | `QuotePages.tsx` → `QuoteRevisionsPage` | `Card`, `DataTable`, `ListEmptyState` | `src/api/quotations.ts` (`listRevisions`) |
 | QUO-17 — Quotation read-only snapshot | `/quotations/:code/revisions/:id` | `QuoteFlows.tsx` → `QuoteSnapshotPage` | `QuotationLayout`, `QuoteRequestPage` | `src/api/quotations.ts` |
 | QUO-17 — Quotation read-only snapshot | `/quotations/:code/snapshot` | `QuoteFlows.tsx` → `QuoteSnapshotPage` | *(cùng component như revisions/:id)* | `src/api/quotations.ts` |
-| HIS-04 — Lịch sử SLA theo task | `/quotations/:code/sla` | `src/pages/history/HistoryPages.tsx` → `SlaHistoryPage` | `QuoteChrome`, `DataTable` | `src/api/quotations.ts` *(tab mock — chưa API SLA riêng)* |
+| HIS-04 — Lịch sử SLA theo task | `/quotations/:code/sla` | `src/pages/history/HistoryPages.tsx` → `SlaHistoryPage` | `DataTable`, `SlaIndicatorBadge` | `src/pages/quotation/quotationContext.tsx` (`detail.tasks`) |
 | — — Redirect legacy R&D URL | `/quotations/:code/rnd` | `App.tsx` → `LegacyRndTabRedirect` | — | — |
 | TASK-07 — Danh sách công việc ưu tiên SLA | `/tasks` | `HistoryPages.tsx` → `TaskListPage` | `TaskPriorityTable`, `PageTitle` | `src/lib/taskInbox.ts`, `src/api/quotations.ts` |
 | CUS-01 — Danh sách khách hàng | `/customers` | `src/pages/customer/CustomerPages.tsx` → `CustomerListPage` | `DataTable`, `PageTitle`, `Modal` | `src/api/customers.ts`, `src/lib/useDistinctProvinces.ts` |
@@ -106,6 +106,6 @@ Toàn bộ ID trong bảng (trừ lượt nhắc AUTH-01 và “DASH-02 … DASH
 | Quản trị SLA | Sitemap gợi ý `/admin/sla-config` | App: `/admin/sla`, `/admin/sla/edit`, `/admin/sla/history` |
 | QA / R&D | QUO-06 và QUO-07 tab riêng | Một tab `/quotations/:code/qa`; URL `rnd` redirect |
 | Tổng quan báo giá | QUO-04 tab | Chỉ `QuotationLayout`, tab đầu là QUO-05 |
-| SLA báo giá | HIS-04 | Tab mock, chưa API riêng |
+| SLA báo giá | HIS-04 | Tab hiện `detail.tasks` (chưa có cột người xử lý) |
 | SHR-09 | “Xác nhận xóa dữ liệu” | `/shared/toasts` demo toast |
 | `/shared/cancel` | SHR-02 trong inventory | Index demo không gắn nhãn SHR-02 |
