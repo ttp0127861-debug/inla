@@ -253,7 +253,7 @@ INSERT INTO quotation_code_daily (biz_date, sales_username, last_seq)
 SELECT
   to_date(substring(quotation_code FROM 5 FOR 6), 'YYMMDD') AS biz_date,
   lower(btrim(sales_owner_username)) AS sales_username,
-  max((substring(quotation_code FROM 16 FOR 2))::integer) AS last_seq
+  max((substring(quotation_code FROM 16))::integer) AS last_seq
 FROM quotations
 WHERE quotation_code ~ '^QUO-[0-9]{6}-[0-9]{3}-[0-9]{2,3}$'
 GROUP BY 1, 2

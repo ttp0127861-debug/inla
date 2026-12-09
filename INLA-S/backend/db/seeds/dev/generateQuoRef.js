@@ -11,6 +11,8 @@ const DEV_SALES_USER_ID = {
   "sales.hiep@inla.vn": "100517",
   "sales.dai@inla.vn": "100901",
   "sales.lam@inla.vn": "100334",
+  // Tài khoản test của user (SIT/IT dùng chung); 123 = 3 chữ số cuối của sub Cognito, khớp mã báo giá app sinh.
+  "test.sales@inla.vn": "100123",
 };
 
 function resolveDevSalesUserId(salesUsername) {

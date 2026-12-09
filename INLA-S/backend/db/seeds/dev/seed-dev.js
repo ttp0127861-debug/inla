@@ -334,14 +334,27 @@ $$;
 `;
 }
 
-async function seed(rows) {
-  const taxIds = rows.map((row) => row.taxId);
+async function seed(allRows) {
+  // Chạy lại được: khách hàng seed đã có (khớp tax_id) giữ nguyên, chỉ chèn dòng mới thêm vào customers.tsv.
+  const taxIds = allRows.map((row) => row.taxId);
   const existing = await query(
-    "SELECT count(*)::int AS n FROM customers WHERE created_by = $1 OR tax_id = ANY($2::text[])",
+    "SELECT tax_id, created_by FROM customers WHERE created_by = $1 OR tax_id = ANY($2::text[])",
     ["seed:dev", taxIds]
   );
-  if (Number(existing.rows[0].n) > 0) {
-    throw new Error("Dev seed rows already exist. Run npm run seed:dev:down before seeding again.");
+  const known = new Set(taxIds);
+  const foreign = existing.rows.filter((row) => row.created_by !== "seed:dev");
+  if (foreign.length > 0) {
+    throw new Error(`Tax id already used by a non-seed customer: ${foreign.map((row) => row.tax_id).join(", ")}.`);
+  }
+  const stale = existing.rows.filter((row) => !known.has(row.tax_id));
+  if (stale.length > 0) {
+    throw new Error("Seed customers no longer match customers.tsv. Run npm run seed:dev:down before seeding again.");
+  }
+  const seeded = new Set(existing.rows.map((row) => row.tax_id));
+  const rows = allRows.filter((row) => !seeded.has(row.taxId));
+  if (rows.length === 0) {
+    console.log(`All ${allRows.length} dev customers already seeded.`);
+    return;
   }
 
   const customerParams = rows.flatMap((row) => [row.name, row.taxId, row.phone, row.email, row.addressLine, row.province]);
@@ -373,10 +386,10 @@ async function seed(rows) {
        WHERE customer.created_by = 'seed:dev'`,
       relationParams
     ),
-    txn.query(assertCounts(rows.length)),
+    txn.query(assertCounts(allRows.length)),
     txn.query(SYNC_CUSTOMER_CODE_SEQ),
   ]);
-  console.log(`Seeded ${rows.length} dev customers.`);
+  console.log(`Seeded ${rows.length} new dev customers (${allRows.length} total).`);
 }
 
 async function removeSeed() {
