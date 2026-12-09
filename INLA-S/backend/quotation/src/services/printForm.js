@@ -90,7 +90,13 @@ function productText(row) {
  */
 function buildRndLine(row, plates, index) {
   const layers = row.layer_count;
-  const proposals = Array.isArray(row.run_paper_structures) ? row.run_paper_structures : [];
+  const proposalList = Array.isArray(row.run_paper_structures) ? row.run_paper_structures : [];
+  // Mọi kết cấu giấy QA đề xuất (1–5, không giới hạn cứng), bỏ kết cấu rỗng, đánh số lại 1/ 2/ …, mỗi kết cấu một dòng.
+  const proposals = proposalList
+    .map((ps) => paperStructureText(ps?.paperTypes, ps?.basisWeights, layers))
+    .filter(Boolean)
+    .map((line, i) => `${i + 1}/ ${line}`)
+    .join("\n");
   const salesPaper = [1, 2, 3, 4, 5, 6, 7].slice(0, Number(layers) || 7).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean);
   const outerDims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
   const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
@@ -108,9 +114,7 @@ function buildRndLine(row, plates, index) {
     compression: text(row.run_compression_standard),
     weight: text(row.run_weight_limit_standard),
     kcg: salesPaper.join("-"),
-    proposal1: paperStructureText(proposals[0]?.paperTypes, proposals[0]?.basisWeights, layers),
-    proposal2: paperStructureText(proposals[1]?.paperTypes, proposals[1]?.basisWeights, layers),
-    proposal3: paperStructureText(proposals[2]?.paperTypes, proposals[2]?.basisWeights, layers),
+    proposals,
     dieCut: text(row.finish_die_cut),
     glue: text(row.finish_glue),
     staple: text(row.finish_staple),

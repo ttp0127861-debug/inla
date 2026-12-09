@@ -60,7 +60,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   const line = (n) => ({
     lineNumber: n, productName: `SKU ${n}`, pageBreak: n > 1 ? 'before' : '', productText: `SKU ${n} (510x420x285)`, spec: '510x420x285 mm',
     flute: 'BE', design: 'Thùng RSC', burst: '7', compression: '200', weight: '1032', kcg: 'KT150-3M125-KT150',
-    proposal1: '', proposal2: '', proposal3: '', dieCut: '', glue: 'X', staple: '', lamination: 'Không',
+    proposals: '1/ A\n2/ B\n3/ C\n4/ D\n5/ E', dieCut: '', glue: 'X', staple: '', lamination: 'Không',
     bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates,
   });
   const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', lines: [line(1), line(2)] });

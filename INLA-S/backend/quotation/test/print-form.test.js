@@ -14,7 +14,7 @@ Object.assign(db, {
     if (/FROM quotation_line_items li/.test(text)) {
       return {
         rows: [
-          { line_number: 1, item_name: "Thùng A", quantity: 1700, quantity_unit: "/đơn hàng", layer_count: 3, flute_type: "B", outer_length_mm: "510.00", outer_width_mm: "420.00", outer_height_mm: "285.00", box_category: "Thùng RSC", run_burst_standard: "7", run_compression_standard: "200", run_paper_structures: [{ paperTypes: ["KT", "3M", "KT"], basisWeights: ["150", "125", "150"] }], finish_glue: "X" },
+          { line_number: 1, item_name: "Thùng A", quantity: 1700, quantity_unit: "/đơn hàng", layer_count: 3, flute_type: "B", outer_length_mm: "510.00", outer_width_mm: "420.00", outer_height_mm: "285.00", box_category: "Thùng RSC", run_burst_standard: "7", run_compression_standard: "200", run_paper_structures: [{ paperTypes: ["KT", "3M", "KT"], basisWeights: ["150", "125", "150"] }, { paperTypes: [], basisWeights: [] }, { paperTypes: ["KB", "3M", "KB"], basisWeights: ["140", "115", "140"] }], finish_glue: "X" },
           { line_number: 2, item_name: null },
         ],
       };
@@ -121,7 +121,8 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
   assert.equal(l1.spec, "510x420x285 mm");
   assert.equal(l1.design, "Thùng RSC");
   assert.equal(l1.burst, "7");
-  assert.equal(l1.proposal1, "KT150-3M125-KT150");
+  assert.equal(l1.proposals, "1/ KT150-3M125-KT150\n2/ KB140-3M115-KB140", "chỉ kết cấu có dữ liệu, đánh số lại, không dòng trống");
+  assert.equal(l2.proposals, "");
   assert.equal(l1.glue, "X");
   assert.equal(l1.pageBreak, "");
   assert.equal(l2.pageBreak, "before", "mỗi SKU từ thứ hai bắt đầu trang mới");

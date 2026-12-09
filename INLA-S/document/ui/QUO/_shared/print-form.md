@@ -38,7 +38,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Số lớp/sóng | Loại sóng R&D, không có thì sóng Sales |
 | Thiết kế | Loại thùng Sales (`boxCategory`) |
 | Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |
-| KCG QA+SX ĐỀ XUẤT 1/2/3 | Kết cấu giấy QA 1..3 (loại giấy + định lượng mỗi lớp, nối «-») |
+| KCG QA+SX ĐỀ XUẤT | Mọi kết cấu giấy QA đề xuất (1–5): mỗi kết cấu một dòng «n/ …», đánh số lại từ 1, bỏ kết cấu rỗng, không giới hạn số dòng; loại giấy + định lượng mỗi lớp nối «-» |
 | In ấn P1–P7 | Hệ màu = Mã mực, Trame, Anilox (R&D) |
 | Loại thùng | Bế, Dán, Ghim (R&D) |
 | Tạo bóng (UV) | Cán màng (R&D) |

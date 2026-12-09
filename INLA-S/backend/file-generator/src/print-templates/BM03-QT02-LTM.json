@@ -233,7 +233,7 @@
                     "text": "KCG QA+SX ĐỀ XUẤT:"
                   },
                   {
-                    "text": "1/ {{line.proposal1}}\n2/ {{line.proposal2}}\n3/ {{line.proposal3}}"
+                    "text": "{{line.proposals}}"
                   }
                 ],
                 [
