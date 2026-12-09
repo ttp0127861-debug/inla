@@ -65,7 +65,6 @@ Role Lambda cần `s3:GetObject` trên `arn:aws:s3:::<TEMPLATES_BUCKET>/template
 
 - `MaximumRetryAttempts = 0` (không retry; presigned URL ngắn hạn).
 - `MaximumEventAgeInSeconds` 60 đến 120.
-- Reserved concurrency nhỏ (ví dụ 2 đến 5) để giới hạn chi phí và bộ nhớ.
 - Memory 512 đến 1024 MB, timeout 30 đến 60 giây.
 
 ## Phát triển

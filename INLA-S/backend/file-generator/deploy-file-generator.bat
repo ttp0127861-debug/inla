@@ -53,7 +53,7 @@ echo.
 echo ========================================
 echo Packaged: %FG_DIR%dist\file-generator.zip  ^(handler: src/index.handler^)
 echo Templates are NOT in the zip: upload templates\*.json and templates\assets\* to s3://TEMPLATES_BUCKET/templates/.
-echo Terraform for this Lambda is not wired yet: create/update the function from this zip.
+echo Next: terraform apply in INLA-S\terraform\api creates/updates the Lambda from this zip.
 echo ========================================
 call :maybe_pause
 exit /b 0

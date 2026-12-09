@@ -46,9 +46,6 @@ resource "aws_lambda_function" "file_generator" {
   timeout          = 30
   memory_size      = var.file_generator_memory_size
 
-  # null = không đặt giới hạn đồng thời riêng (dùng khi quota tài khoản không cho phép reserve).
-  reserved_concurrent_executions = var.file_generator_reserved_concurrency
-
   environment {
     variables = {
       TEMPLATES_BUCKET = aws_s3_bucket.quotation_attachments.id
