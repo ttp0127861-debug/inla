@@ -118,9 +118,38 @@
             ]
           },
           {
+            "canvas": [
+              {
+                "type": "line",
+                "x1": 142.4,
+                "y1": 0,
+                "x2": 380.6,
+                "y2": 0,
+                "lineWidth": 0.5,
+                "lineColor": "#000000"
+              }
+            ],
+            "margin": [
+              0,
+              2,
+              0,
+              0
+            ]
+          },
+          {
+            "text": "Thông tin sản phẩm",
+            "bold": true,
             "margin": [
               0,
               6,
+              0,
+              0
+            ]
+          },
+          {
+            "margin": [
+              0,
+              4,
               0,
               0
             ],
