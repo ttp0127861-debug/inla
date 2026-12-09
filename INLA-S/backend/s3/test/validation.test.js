@@ -132,3 +132,25 @@ test("ATTACHMENTS_BUCKET fallback when ALLOWED_BUCKETS unset", () => {
   });
   assert.equal(out.action, "delete");
 });
+// H8 (chuyển từ IT it/tests/draft/h-api-abnormal.spec.ts): presign sai → ValidationError (handler trả 400).
+test("H8 presign sai → ValidationError: action, bucket, key ngoài prefix, traversal, key bắt đầu /, key có \\, thiếu/sai contentLength/contentType", () => {
+  const key = "quotations/QUO-000101-000-01/1/sales/a.png";
+  const cases = [
+    ["action lạ", { action: "list", bucket: "bucket-a", objectKey: key }],
+    ["thiếu action", { bucket: "bucket-a", objectKey: key }],
+    ["bucket khác", { action: "get", bucket: "some-other-bucket", objectKey: key }],
+    ["key ngoài prefix", { action: "get", bucket: "bucket-a", objectKey: "customers/a.png" }],
+    ["key traversal", { action: "get", bucket: "bucket-a", objectKey: "quotations/../secret.txt" }],
+    ["key bắt đầu /", { action: "get", bucket: "bucket-a", objectKey: "/quotations/a.png" }],
+    ["key có \\", { action: "get", bucket: "bucket-a", objectKey: "quotations\\a.png" }],
+    ["put thiếu contentLength", { action: "put", bucket: "bucket-a", objectKey: key, contentType: "image/png" }],
+    ["put contentLength 0", { action: "put", bucket: "bucket-a", objectKey: key, contentType: "image/png", contentLength: 0 }],
+    ["put contentLength âm", { action: "put", bucket: "bucket-a", objectKey: key, contentType: "image/png", contentLength: -5 }],
+    ["put thiếu contentType", { action: "put", bucket: "bucket-a", objectKey: key, contentLength: 10 }],
+  ];
+  withPolicy(() => {
+    for (const [label, body] of cases) {
+      assert.throws(() => parsePresignRequest(body), (err) => err.name === "ValidationError", label);
+    }
+  });
+});

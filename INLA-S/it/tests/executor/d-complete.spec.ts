@@ -1,6 +1,6 @@
 import { test, expect, useSitCustomer, prepared } from "../../lib/test.ts";
 import { session } from "../../lib/client.ts";
-import { errorMessage, eventsOf, openTasksOf, readDetail, RUN_TAG, workflowStatusOf } from "../../lib/data.ts";
+import { eventsOf, openTasksOf, readDetail, RUN_TAG, workflowStatusOf } from "../../lib/data.ts";
 import {
   completeExecutor,
   completeExecutorOk,
@@ -14,55 +14,18 @@ import {
 } from "../../lib/executor.ts";
 
 /**
- * EXEC-D. Hoàn thành `executor_consolidation` (QUO-08): kiểm toàn bộ dữ liệu đã lưu (VAT 0–100; mỗi SKU có giá > 0
- * hoặc từ chối kèm lý do), lỗi → 400 liệt kê mọi lỗi, không đổi gì. Hợp lệ → kết thúc chu kỳ: ≥ 1 SKU có giá →
+ * EXEC-D. Hoàn thành `executor_consolidation` (QUO-08). Luật kiểm khi Hoàn thành (VAT 0–100; mỗi SKU có giá > 0 hoặc từ chối kèm lý do;
+ * 400 liệt kê mọi lỗi theo thứ tự) đã có unit test `workflow-without-accounting.test.js` («EXEC-D1 executor Hoàn thành kiểm chặt»). Hợp lệ → kết thúc chu kỳ: ≥ 1 SKU có giá →
  * `approved` (`businessOutcome = not_updated`, sự kiện `approve`); mọi SKU từ chối → `rejected` (sự kiện `reject`,
  * ghi chú = lý do SKU đầu). Không tạo task nào sau đó, không cần tệp.
  */
 const sit = useSitCustomer();
 const data = prepared(async (codes) => {
-  const [d1, d2, d3, d4] = await Promise.all(["D1", "D2", "D3", "D4"].map((k) => createExecutorQuotation(sit(), codes, `${RUN_TAG} EXEC-${k}`)));
-  return { d1, d2, d3, d4 };
+  const [d2, d3, d4] = await Promise.all(["D2", "D3", "D4"].map((k) => createExecutorQuotation(sit(), codes, `${RUN_TAG} EXEC-${k}`)));
+  return { d2, d3, d4 };
 });
-const lines = (json: unknown) => errorMessage(json).split("\n");
 
 test.describe("EXEC-D. Hoàn thành", () => {
-  test("EXEC-D1 dữ liệu sai luật → 400 liệt kê mọi lỗi theo thứ tự (VAT rồi từng dòng); trạng thái và task giữ nguyên", async () => {
-    const code = data().d1;
-    const api = await session("executor");
-
-    const fresh = await completeExecutor(api, code);
-    expect.soft(fresh.status, "chưa nhập gì").toBe(400);
-    expect.soft(lines(fresh.json)).toEqual(["Dòng 1 — Nhập đơn giá", "Dòng 2 — Nhập đơn giá", "Dòng 3 — Nhập đơn giá"]);
-
-    await saveExecutorOk(api, code, { vatRate: 500, lineItems: [priced(1, 0), rejectLine(2, null), priced(3, -1)] });
-    const first = await completeExecutor(api, code);
-    expect.soft(first.status).toBe(400);
-    expect.soft(lines(first.json)).toEqual([
-      "Thuế VAT phải từ 0 đến 100",
-      "Dòng 1 — Đơn giá phải lớn hơn 0",
-      "Dòng 2 — Nhập lý do từ chối",
-      "Dòng 3 — Đơn giá phải lớn hơn 0",
-    ]);
-
-    await saveExecutorOk(api, code, {
-      vatRate: -1,
-      lineItems: [rejectLine(1, "D1 lý do", { unitPrice: 100 }), priced(2, 100, { rejectionReason: "thừa" }), priced(3, 100)],
-    });
-    const second = await completeExecutor(api, code);
-    expect.soft(second.status).toBe(400);
-    expect.soft(lines(second.json)).toEqual([
-      "Thuế VAT phải từ 0 đến 100",
-      "Dòng 1 — SKU đã từ chối không được có đơn giá",
-      "Dòng 2 — SKU chưa từ chối không được có lý do từ chối",
-    ]);
-
-    expect(await workflowStatusOf(api, code)).toBe("executor_consolidation");
-    const task = (await openTasksOf(api, code)).find((t) => t.taskType === "executor_consolidation");
-    expect(task?.taskStatus, "task vẫn mở").toBe("in_progress");
-    expect((await eventsOf(api, code)).filter((e) => e.actionType === "approve" || e.actionType === "reject")).toEqual([]);
-  });
-
   test("EXEC-D2 1 SKU có giá + 2 SKU từ chối, VAT biên 0 → approved, not_updated, sự kiện approve; mở task Sales chốt kết quả 24h", async () => {
     const code = data().d2;
     const api = await session("executor");

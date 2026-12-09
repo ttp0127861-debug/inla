@@ -150,6 +150,62 @@ describe("Sửa cấu hình SLA (ADM-07)", () => {
   });
 });
 
+describe("SLA-A9 validation form Sửa: thông báo đúng ô, không gọi API", () => {
+  const labelOf = (testId: string) => screen.getByTestId(testId).closest("label") as HTMLElement;
+
+  it("SLA-A9 giờ sai (trống, 0, âm, chữ, 3 chữ số thập phân, > 8760) báo dưới đúng ô Mới, ô Re-submit không lỗi; ô Re-submit lỗi riêng", async () => {
+    fetchList.mockResolvedValue(LIST);
+    renderAt("/admin/sla/edit?taskType=qa_rnd_review");
+    const newHours = await screen.findByTestId("sla-new-hours");
+    const cases: [string, string][] = [
+      ["", SLA_MESSAGES.durationRequired],
+      ["0", SLA_MESSAGES.durationPositive],
+      ["-1", SLA_MESSAGES.durationPositive],
+      ["abc", SLA_MESSAGES.durationFormat],
+      ["1,234", SLA_MESSAGES.durationFormat],
+      ["8761", SLA_MESSAGES.durationMax],
+    ];
+    for (const [value, message] of cases) {
+      fireEvent.change(newHours, { target: { value } });
+      fireEvent.click(screen.getByTestId("sla-save"));
+      expect(await within(labelOf("sla-new-hours")).findByText(message), `Mới «${value}»`).toBeTruthy();
+      expect(within(labelOf("sla-resubmit-hours")).queryByText(message), `Re-submit không lỗi khi Mới «${value}»`).toBeNull();
+    }
+    fireEvent.change(newHours, { target: { value: "5" } });
+    fireEvent.change(screen.getByTestId("sla-resubmit-hours"), { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("sla-save"));
+    expect(await within(labelOf("sla-resubmit-hours")).findByText(SLA_MESSAGES.durationRequired)).toBeTruthy();
+    expect(within(labelOf("sla-new-hours")).queryByText(/Thời lượng SLA/)).toBeNull();
+    expect(createVersion).not.toHaveBeenCalled();
+  });
+
+  it("SLA-A9 hiệu lực trống / quá khứ / quá 1 năm báo dưới ô thời điểm, không gọi API; «,» thập phân gửi đúng số", async () => {
+    fetchList.mockResolvedValue(LIST);
+    createVersion.mockResolvedValue({ configuration: version(11, "qa_rnd_review", 5, 2, "2026-12-08T00:00:00.000Z") });
+    renderAt("/admin/sla/edit?taskType=qa_rnd_review");
+    await screen.findByTestId("sla-new-hours");
+    fireEvent.click(screen.getByLabelText("Từ thời điểm"));
+    const at = screen.getByTestId("sla-effective-at");
+    const cases: [string, string][] = [
+      ["", SLA_MESSAGES.effectiveRequired],
+      ["2020-01-01T08:00", SLA_MESSAGES.effectivePast],
+      ["2099-01-01T08:00", SLA_MESSAGES.effectiveTooFar],
+    ];
+    for (const [value, message] of cases) {
+      fireEvent.change(at, { target: { value } });
+      fireEvent.click(screen.getByTestId("sla-save"));
+      expect(await within(labelOf("sla-effective-at")).findByText(message), `Hiệu lực «${value}»`).toBeTruthy();
+    }
+    expect(createVersion).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Áp dụng ngay khi lưu"));
+    fireEvent.change(screen.getByTestId("sla-new-hours"), { target: { value: "5,0" } });
+    fireEvent.change(screen.getByTestId("sla-resubmit-hours"), { target: { value: "2,5" } });
+    fireEvent.click(screen.getByTestId("sla-save"));
+    await waitFor(() => expect(createVersion).toHaveBeenCalledTimes(1));
+    expect(createVersion).toHaveBeenCalledWith({ taskType: "qa_rnd_review", newHours: 5, resubmitHours: 2.5, effectiveFrom: null });
+  });
+});
+
 describe("Lịch sử cấu hình SLA (ADM-08)", () => {
   it("hiển thị trước / sau, người lưu, trạng thái", async () => {
     fetchList.mockResolvedValue(LIST);

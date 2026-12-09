@@ -1,20 +1,17 @@
 import { test, expect, useSitCustomer } from "../../lib/test.ts";
-import { session, urlStatus, type Session } from "../../lib/client.ts";
+import { session, urlStatus } from "../../lib/client.ts";
 import { eventsOf, openTasksOf, RUN_TAG } from "../../lib/data.ts";
-import { MB } from "../../lib/files.ts";
-import { bodyFor as qaBodyFor, fullQa, putQa, saveQaOk } from "../../lib/qa.ts";
+import { bodyFor as qaBodyFor, fullQa, putQa } from "../../lib/qa.ts";
 import {
   asRole,
   attachmentId,
   completeRnd,
-  confirmAttachment,
   confirmOnly,
   createRndQuotation,
   deleteFile,
   errorMessage,
   fullRnd,
   listFiles,
-  minimalRnd,
   OTHER_MAX_FILES,
   prepared,
   presign,
@@ -32,37 +29,31 @@ import {
 /**
  * RND-D. Tệp R&D (section `rnd`, tối đa 10 mỗi SKU) và Hoàn thành task chung `qa_rnd_review` (QUO-07):
  * backend kiểm theo thứ tự QA mọi dòng → R&D mọi dòng → mỗi SKU ≥ 1 tệp R&D đang sống, rồi chuyển
- * `executor_consolidation`. Danh sách tệp đọc từ `attachments` của `GET …/line-items/{n}/rnd` (như Sales).
+ * `executor_consolidation`. Luật loại tệp/dung lượng/dòng/storageKey (D4), message thiếu tệp (D7), thứ tự kiểm QA → R&D → tệp (D12),
+ * QA sai (D10) và R&D thiếu dữ liệu (D11) đã chuyển sang unit test (`backend/quotation/test`: attachment-confirm, qa-rnd-shared-task,
+ * rnd-complete-validation). Danh sách tệp đọc từ `attachments` của `GET …/line-items/{n}/rnd` (như Sales).
  */
 const sit = useSitCustomer();
 const L = 7;
 
 /**
- * Dựng một lần, song song: `files` 7 dòng (mỗi case tệp dùng dòng riêng: D1 dòng 1–2, D2 dòng 3–4, D4 dòng 5–6, D5 dòng 7),
+ * Dựng một lần, song song: `files` 7 dòng (mỗi case tệp dùng dòng riêng: D1 dòng 1–2, D2 dòng 3–4, D5 dòng 7),
  * một nháp cho D3, và mỗi case Hoàn thành một báo giá đã có sẵn điều kiện tiền đề (QA, R&D, tệp) của case đó.
  */
 const data = prepared(async (codes) => {
   const rnd = session("rnd");
   const make = (name: string, layers: number[], qa = true) => createRndQuotation(sit(), codes, `${RUN_TAG} ${name}`, layers, { qa });
-  const [files, draft, d6, d7, d8, d9, d10, d11, d12] = await Promise.all([
+  const [files, draft, d6, d8, d9] = await Promise.all([
     make("RND-D tệp", Array(L).fill(3), false),
     quotationAt(sit(), codes, `${RUN_TAG} RND-D3`, "draft"),
     make("RND-D6", [3, 5]),
-    make("RND-D7", [3, 5]),
     make("RND-D8", [3, 5, 7]),
     make("RND-D9", [3]),
-    make("RND-D10", [3, 5], false),
-    make("RND-D11", [3, 5]),
-    make("RND-D12", [3], false),
   ]);
   await Promise.all([
     (async () => {
       await saveRndOk(rnd, d6, rndBody(2, [fullRnd(1), fullRnd(2)]));
       await uploadOnePerLine(rnd, d6, 2);
-    })(),
-    (async () => {
-      await saveRndOk(rnd, d7, rndBody(2, [fullRnd(1), fullRnd(2)]));
-      await uploadRndOk(rnd, d7, 1, "d7.pdf");
     })(),
     (async () => {
       await saveRndOk(rnd, d8, rndBody(3, [fullRnd(1), fullRnd(2), fullRnd(3)]));
@@ -73,17 +64,8 @@ const data = prepared(async (codes) => {
       await saveRndOk(rnd, d9, rndBody(1, [fullRnd(1)]));
       await uploadRndOk(rnd, d9, 1, "d9.pdf");
     })(),
-    (async () => {
-      await saveQaOk(session("qa"), d10, qaBodyFor(2, [fullQa(1, 3)]));
-      await saveRndOk(rnd, d10, rndBody(2, [fullRnd(1), fullRnd(2)]));
-      await uploadOnePerLine(rnd, d10, 2);
-    })(),
-    (async () => {
-      await saveRndOk(rnd, d11, rndBody(2, [fullRnd(1)]));
-      await uploadOnePerLine(rnd, d11, 2);
-    })(),
   ]);
-  return { files, draft, d6, d7, d8, d9, d10, d11, d12 };
+  return { files, draft, d6, d8, d9 };
 });
 const MISSING_FILE = (n: number) => `Dòng ${n} — Cần ít nhất 1 tệp đính kèm R&D`;
 
@@ -128,20 +110,6 @@ test.describe("RND-D. Tệp R&D", () => {
     });
   });
 
-  test("RND-D4 luật loại tệp và dung lượng cho section rnd → 400", async () => {
-    const code = data().files;
-    await asRole("rnd", async (api) => {
-      expect.soft((await confirmOnly(api, code, 5, "d4.exe", { mimeType: "application/x-msdownload" })).status, ".exe").toBe(400);
-      expect.soft((await confirmOnly(api, code, 5, "d4.pdf", { mimeType: "image/png" })).status, "MIME lệch đuôi").toBe(400);
-      expect.soft((await confirmOnly(api, code, 5, "d4-big.pdf", { size: 50 * MB + 1 })).status, "> 50 MB").toBe(400);
-      expect.soft((await confirmOnly(api, code, 5, "d4-max.pdf", { size: 50 * MB })).status, "đúng 50 MB").toBe(201);
-      expect.soft((await confirmOnly(api, code, 99, "d4.pdf")).status, "dòng không có").toBe(400);
-      const wrongKey = await apiConfirmWithKey(api, code, storageKey(code, 6, "rnd", "d4.pdf"));
-      expect.soft(wrongKey, "storageKey lệch dòng").toBe(400);
-      expect((await listFiles(api, code, 5)).map((f) => f.fileName)).toEqual(["d4-max.pdf"]);
-    });
-  });
-
   test("RND-D5 xóa tệp → biến khỏi danh sách; tải lại cùng tên → sống lại; xóa tệp không có → 404", async () => {
     const code = data().files;
     await asRole("rnd", async (api) => {
@@ -183,16 +151,7 @@ test.describe("RND-D. Hoàn thành task chung", () => {
     expect(exec.map((t) => [t.taskType, t.taskStatus]), "task Executor xuất hiện").toEqual([["executor_consolidation", "in_progress"]]);
   });
 
-  test("RND-D7 một SKU thiếu tệp → 400 «Dòng n — Cần ít nhất 1 tệp…», trạng thái giữ nguyên", async () => {
-    const code = data().d7;
-    await asRole("rnd", async (api) => {
-      const res = await completeRnd(api, code);
-      expect(res.status).toBe(400);
-      expect(errorMessage(res.json)).toBe(MISSING_FILE(2));
-      expect(await workflowStatusOf(api, code)).toBe("qa_rnd_review");
-    });
-  });
-
+  // Ngoại lệ validation cần DB thật: «tệp SKU 1 không tính cho SKU khác» là câu SQL NOT EXISTS theo dòng; message gộp đã có unit test (RND-D7/D8).
   test("RND-D8 nhiều SKU thiếu tệp → message gộp đủ các dòng; tệp SKU 1 không tính cho SKU khác", async () => {
     const code = data().d8;
     await asRole("rnd", async (api) => {
@@ -202,6 +161,7 @@ test.describe("RND-D. Hoàn thành task chung", () => {
     });
   });
 
+  // Ngoại lệ validation cần DB thật: tệp đã xóa mềm (deleted_at) không được tính, câu SQL đếm tệp sống.
   test("RND-D9 tệp đã xóa không được tính", async () => {
     const code = data().d9;
     await asRole("rnd", async (api) => {
@@ -211,50 +171,4 @@ test.describe("RND-D. Hoàn thành task chung", () => {
       expect(errorMessage(res.json)).toBe(MISSING_FILE(1));
     });
   });
-
-  test("RND-D10 QA chưa hợp lệ ở một dòng → 400, trạng thái giữ nguyên", async () => {
-    const code = data().d10;
-    await asRole("rnd", async (api) => {
-      const res = await completeRnd(api, code);
-      expect(res.status, JSON.stringify(res.json)).toBe(400);
-      expect(errorMessage(res.json)).not.toContain("R&D");
-      expect(await workflowStatusOf(api, code)).toBe("qa_rnd_review");
-    });
-  });
-
-  test("RND-D11 R&D thiếu dữ liệu một dòng → 400 «Dòng n — …»", async () => {
-    const code = data().d11;
-    await asRole("rnd", async (api) => {
-      const res = await completeRnd(api, code);
-      expect(res.status).toBe(400);
-      expect(errorMessage(res.json)).toMatch(/^Dòng 2 — /);
-      expect(await workflowStatusOf(api, code)).toBe("qa_rnd_review");
-    });
-  });
-
-  test("RND-D12 thứ tự kiểm: QA sai + R&D sai + thiếu tệp → lỗi QA; QA đúng → lỗi R&D; R&D đúng → lỗi tệp", async () => {
-    const code = data().d12;
-    await asRole("rnd", async (api) => {
-      const first = await completeRnd(api, code);
-      expect(first.status).toBe(400);
-      expect(errorMessage(first.json), "kiểm QA trước").not.toMatch(/R&D/);
-    });
-    await asRole("qa", (api) => saveQaOk(api, code, qaBodyFor(1, [fullQa(1, 3)])));
-    await asRole("rnd", async (api) => {
-      const second = await completeRnd(api, code);
-      expect(second.status).toBe(400);
-      expect(errorMessage(second.json), "rồi R&D").toMatch(/^Dòng 1 — (Chưa có dữ liệu R&D|Nhập |Chọn )/);
-      await saveRndOk(api, code, rndBody(1, [minimalRnd(1)]));
-      const third = await completeRnd(api, code);
-      expect(errorMessage(third.json), "rồi tệp").toBe(MISSING_FILE(1));
-      await uploadRndOk(api, code, 1, "d12.pdf");
-      expect((await completeRnd(api, code)).status, "đủ cả ba → 200").toBe(200);
-    });
-  });
 });
-
-/** Confirm với `storageKey` tùy ý (kiểm backend so khớp key với dòng / section / tên). */
-async function apiConfirmWithKey(api: Session, code: string, key: string): Promise<number> {
-  const res = await confirmAttachment(api, code, { lineNumber: 5, fileName: "d4.pdf", mimeType: "application/pdf", section: "rnd", size: 100, storageKey: key });
-  return res.status;
-}

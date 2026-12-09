@@ -118,7 +118,7 @@ test("executor Hoàn thành: mọi SKU bị từ chối → rejected, ghi chú =
   assert.equal(move.params[7], 2, "SLA Sales chốt báo giá rejected 2 giờ");
 });
 
-test("executor Hoàn thành kiểm chặt: thiếu giá, giá ≤ 0, từ chối thiếu lý do, từ chối còn giá, VAT ngoài 0–100", async () => {
+test("EXEC-D1 executor Hoàn thành kiểm chặt: thiếu giá, giá ≤ 0, từ chối thiếu lý do, từ chối còn giá, VAT ngoài 0–100", async () => {
   resetExecutor(
     [
       execLine(1),

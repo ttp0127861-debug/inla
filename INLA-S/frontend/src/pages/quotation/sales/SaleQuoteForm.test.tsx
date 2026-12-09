@@ -696,5 +696,35 @@ describe("SaleQuoteForm", () => {
       expect(enqueueDraftSave.mock.calls[0]![0]).toMatchObject({ mode: "edit", code: "QUO-261201-963-01", uploads: [], deletes: [] });
       expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
     });
+
+    it("I9 sửa nháp: bấm Lưu nháp 2 lần liền (trước khi rời trang): chỉ enqueue 1 job edit", async () => {
+      getQuotation.mockResolvedValue({
+        quotation: {
+          workflowStatus: "draft",
+          customerId: "c1",
+          contactId: "p1",
+          customerCode: "",
+          clonedFromSnapshotId: null,
+          currentCycleId: "cy",
+          salesOwnerUsername: "sales.user@x.vn",
+        },
+        salesData: {},
+        lineItems: [],
+      });
+      render(
+        <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01/edit"]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByTestId("line-items-editor");
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      await waitFor(() => expect(draftButton()).toBeEnabled());
+      fireEvent.click(draftButton());
+      fireEvent.click(draftButton());
+      expect(enqueueDraftSave).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
   });
 });

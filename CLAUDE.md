@@ -48,6 +48,22 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 | terraform | `terraform fmt -check`, `terraform validate` |
 | `.github/` (workflow, script) | `node --test ".github/scripts/*.test.mjs"` ở gốc repo; `actionlint` cho file trong `.github/workflows/` |
 
+## Chiến lược test (unit test, IT, SIT)
+
+Ba tầng, phạm vi tăng dần: **SIT > IT > UT**. Mỗi hành vi kiểm ở **đúng một tầng thấp nhất kiểm được nó**; tầng cao hơn không lặp lại.
+
+| Tầng | Vị trí | Kiểm gì |
+|---|---|---|
+| UT | `INLA-S/frontend` (vitest), `INLA-S/backend/<module>/test` (node:test) | **Validation** (rule giá trị, bắt buộc, độ dài, cặp cờ, khóa nút theo dữ liệu, xử lý lỗi của UI, idempotency phía client). Nhiều case, mock phụ thuộc ngoài |
+| IT | `INLA-S/it` (gọi API dev, không trình duyệt) | **Bảo mật: role, quyền, phạm vi dữ liệu, token** (role × endpoint × trạng thái) kiểm trực tiếp trên API; hợp đồng và dữ liệu sau thao tác qua nhiều bước |
+| SIT | `INLA-S/sit` (Playwright, UI thật trên dev) | UI/UX mà UT không kiểm được (điều hướng thật, upload S3, layout, phiên) và **happy case / main flow của mọi chức năng** (danh sách ở `INLA-S/sit/MAIN-FLOWS.md`) |
+
+- **Validation không làm ở IT hay SIT.** Case validation đang nằm ở IT/SIT thì chuyển thành UT: viết UT trước, chạy pass, rồi mới xóa case IT/SIT tương ứng.
+- **Ngoại lệ validation cần DB thật** (trigger, ràng buộc unique/check, race): giữ ở IT; IT không làm được thì SIT. Ghi lý do ngắn trong test hoặc README của bộ đó.
+- **Role/quyền không làm ở SIT** (route guard UI đã có UT): kiểm ở IT bằng API; SIT chỉ giữ tối đa một case nối dây thật nếu UT không phủ được.
+- **Mọi chức năng** có ít nhất một happy case hoặc main flow ở SIT. Thêm chức năng mới thì cập nhật `MAIN-FLOWS.md`.
+- Thêm hoặc đổi test: xác định tầng theo bảng trên trước, không thêm vào SIT chỉ vì «tiện». Case tạo dữ liệu thật ở SIT tốn quota mã báo giá, nên gộp nhiều kiểm tra vào một lần gửi khi được.
+
 ## Review PR
 
 Review một PR hoặc diff thì dùng 3 skill trong `.claude/skills/`: `inla-code-review` (đúng sai, nghiệp vụ, test), `inla-security-review` (quyền, dữ liệu, SQL) và `inla-cross-module-consistency` (frontend ↔ `openapi.yaml` ↔ handler ↔ `SCHEMA.md` ↔ terraform ↔ đặc tả). Workflow `claude-review.yml` dùng đúng 3 skill này.

@@ -388,3 +388,70 @@ test("client cũ gửi field đã xóa → bỏ qua, không ghi field đó", asy
   assert.equal(updates()[0].params.length, 2 + QA_LINE_COLUMN_MAP.length);
   assert.ok(!QA_LINE_COLUMN_MAP.some(([k]) => ["qualityAssessmentResult", "kcgQaSxProposal1", "burstStandard"].includes(k)));
 });
+
+// QA-C (chuyển từ IT it/tests/qa/c-validation.spec.ts): mọi body sai → 400 VALIDATION_ERROR, không ghi gì.
+// Giữ nguyên thứ tự và nhãn QA-C1…C31 của IT. Báo giá giả lập: dòng 1 = 3 lớp, dòng 2 = 7 lớp.
+{
+  const fullQa = (n, layers, extra = {}) => {
+    const set = {
+      paperTypes: Array.from({ length: 7 }, (_, i) => (i < layers ? `K${i + 1}` : "")),
+      basisWeights: Array.from({ length: 7 }, (_, i) => (i < layers ? "150" : "")),
+    };
+    return { ...validLine(n), runPaperStructures: [set], ...extra };
+  };
+  const L1 = 3;
+  const L2 = 7;
+  const keepQa = skip;
+  const line1 = (patch) => ({ lineItems: [{ ...fullQa(1, L1), ...patch }, keepQa(2)] });
+  const line2 = (patch) => ({ lineItems: [keepQa(1), { ...fullQa(2, L2), ...patch }] });
+  const set3 = { paperTypes: ["A1", "A2", "A3"], basisWeights: ["150", "115", "135"] };
+  const pad = (values, length = 7) => [...values, ...Array(length - values.length).fill("")];
+  const six = Array.from({ length: 6 }, (_, i) => ({ paperTypes: ["K", "M", "K"], basisWeights: [String(i + 1), "2", "3"] }));
+
+  const QA_C = [
+    ["thiếu Bục", line1({ runBurstStandard: undefined })],
+    ["Bục toàn khoảng trắng", line1({ runBurstStandard: "   " })],
+    ["thiếu Nén", line1({ runCompressionStandard: null })],
+    ["Nén toàn khoảng trắng", line1({ runCompressionStandard: " \t " })],
+    ["thiếu Chống thấm", line1({ runMoistureResistance: null })],
+    ["Chống thấm ngoài 4 giá trị", line1({ runMoistureResistance: "Chống thấm 3 mặt" })],
+    ["có chống thấm, thiếu TC", line1({ runMoistureResistanceTc: null })],
+    ["TC không phải số", line1({ runMoistureResistanceTc: "abc" })],
+    ["TC = 0", line1({ runMoistureResistanceTc: 0 })],
+    ["TC âm", line1({ runMoistureResistanceTc: -5 })],
+    ["Không chống thấm kèm TC khác null", line1({ runMoistureResistance: "Không chống thấm", runMoistureResistanceTc: 10 })],
+    ["thiếu kết cấu giấy", line1({ runPaperStructures: undefined })],
+    ["kết cấu giấy null", line1({ runPaperStructures: null })],
+    ["kết cấu giấy rỗng []", line1({ runPaperStructures: [] })],
+    ["6 kết cấu giấy", line1({ runPaperStructures: six })],
+    ["dòng 7 lớp chỉ nhập 6 lớp", line2({ runPaperStructures: [{ paperTypes: pad(["A1", "A2", "A3", "A4", "A5", "A6"]), basisWeights: pad(["1", "2", "3", "4", "5", "6"]) }] })],
+    ["dòng 3 lớp có lớp 4", line1({ runPaperStructures: [{ paperTypes: [...set3.paperTypes, "X4"], basisWeights: [...set3.basisWeights, "140"] }] })],
+    ["loại giấy có, thiếu định lượng", line1({ runPaperStructures: [{ paperTypes: set3.paperTypes, basisWeights: ["150", "", "135"] }] })],
+    ["định lượng có, thiếu loại giấy", line1({ runPaperStructures: [{ paperTypes: ["K", " ", "K"], basisWeights: set3.basisWeights }] })],
+    ["bộ 2 thiếu một lớp", line1({ runPaperStructures: [set3, { paperTypes: ["K", "M"], basisWeights: ["150", "115"] }] })],
+    ["bộ giấy quá 7 ô", line1({ runPaperStructures: [{ paperTypes: pad(set3.paperTypes, 8), basisWeights: pad(set3.basisWeights, 8) }] })],
+    ["thiếu dòng 2", { lineItems: [fullQa(1, L1)] }],
+    ["thừa dòng không tồn tại (99)", { lineItems: [fullQa(1, L1), keepQa(2), keepQa(99)] }],
+    ["trùng lineNumber", { lineItems: [fullQa(1, L1), keepQa(1), keepQa(2)] }],
+    ['lineNumber là chuỗi "1"', { lineItems: [{ ...fullQa(1, L1), lineNumber: "1" }, keepQa(2)] }],
+    ["lineNumber = 0", { lineItems: [keepQa(0), keepQa(1), keepQa(2)] }],
+    ["lineNumber không nguyên (1.5)", { lineItems: [{ ...keepQa(1), lineNumber: 1.5 }, keepQa(2)] }],
+    ["thiếu lineItems", {}],
+    ["lineItems không phải mảng", { lineItems: { lineNumber: 1 } }],
+    ["includesQaDetail không phải boolean", { lineItems: [{ ...fullQa(1, L1), includesQaDetail: "yes" }, keepQa(2)] }],
+    ["atomic: dòng 1 hợp lệ, dòng 2 sai → không ghi dòng nào", { lineItems: [fullQa(1, L1), { ...fullQa(2, L2), runBurstStandard: "" }] }],
+  ];
+
+  QA_C.forEach(([label, body], i) => {
+    test(`QA-C${i + 1} ${label} → 400 VALIDATION_ERROR, không ghi`, async () => {
+      layerCounts = new Map([
+        [1, L1],
+        [2, L2],
+      ]);
+      const res = await handler({ ...eventFor("QA", body), routeKey: "PUT /quotations/{code}/qa" });
+      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(JSON.parse(res.body).error.code, "VALIDATION_ERROR");
+      assert.equal(txns.length, 0);
+    });
+  });
+}

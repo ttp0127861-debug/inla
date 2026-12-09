@@ -179,3 +179,60 @@ test("isValidStorageFileName", () => {
   assert.equal(isValidStorageFileName("noext"), false);
   assert.equal(isValidStorageFileName("a".repeat(116) + ".png"), true);
 });
+
+// H3 (chuyển từ IT it/tests/draft/h-api-abnormal.spec.ts): body Lưu nháp sai → parseDraftSave ném ValidationError
+// (handler trả 400 VALIDATION_ERROR trước khi chạm DB, nên không tạo nháp).
+{
+  const att = (fileName, mimeType, size) => ({ fileName, mimeType, size });
+  const MB = 1024 * 1024;
+  const withAtt = (attachments) => line({ attachments });
+  const H3 = [
+    ["body là mảng", []],
+    ["body chuỗi", "x"],
+    ["thiếu customerId", { ...base(), customerId: undefined }],
+    ["customerId không phải uuid", { ...base(), customerId: "abc" }],
+    ["thiếu contactId", { ...base(), contactId: undefined }],
+    ["contactId không phải uuid", { ...base(), contactId: "123" }],
+    ["thiếu lineItems", { ...base(), lineItems: undefined }],
+    ["lineItems không phải mảng", { ...base(), lineItems: {} }],
+    ["quá 200 dòng", base(Array.from({ length: 201 }, (_, i) => ({ lineNumber: i + 1 })))],
+    ["dòng không phải object", base(["x"])],
+    ["lineNumber = 0", base([{ lineNumber: 0 }])],
+    ["lineNumber âm", base([{ lineNumber: -1 }])],
+    ["lineNumber chữ", base([{ lineNumber: "abc" }])],
+    ["lineNumber trùng", base([{ lineNumber: 1 }, { lineNumber: 1 }])],
+    ["includesSalesDetail không phải boolean", line({ includesSalesDetail: "yes" })],
+    ["attachments không phải mảng", withAtt({})],
+    ["6 file một dòng", withAtt([1, 2, 3, 4, 5, 6].map((n) => att(`h${n}.png`, "image/png", 10)))],
+    ["trùng tên file", withAtt([att("a.png", "image/png", 10), att("a.png", "image/png", 10)])],
+    ["size = 0", withAtt([att("a.png", "image/png", 0)])],
+    ["size không nguyên", withAtt([att("a.png", "image/png", 1.5)])],
+    ["size 50 MB + 1 byte", withAtt([att("a.mp4", "video/mp4", 50 * MB + 1)])],
+    ["đuôi .gif", withAtt([att("a.gif", "image/gif", 10)])],
+    ["đuôi .exe", withAtt([att("a.exe", "application/octet-stream", 10)])],
+    ["đuôi và mime lệch (.png + pdf)", withAtt([att("a.png", "application/pdf", 10)])],
+    ["thiếu mimeType", withAtt([{ fileName: "a.png", size: 10 }])],
+    ["tên file có /", withAtt([att("x/a.png", "image/png", 10)])],
+    ["tên file có ..", withAtt([att("../a.png", "image/png", 10)])],
+    ["tên file rỗng", withAtt([att("", "image/png", 10)])],
+    ["tên file có dấu cách (chưa chuẩn hóa)", withAtt([att("a b.png", "image/png", 10)])],
+    ["tên file có --", withAtt([att("a--b.png", "image/png", 10)])],
+    ["tên file bắt đầu bằng .", withAtt([att(".png", "image/png", 10)])],
+    ["tên file dài hơn 120 ký tự", withAtt([att(`${"a".repeat(117)}.png`, "image/png", 10)])],
+  ];
+  H3.forEach(([label, body]) => {
+    test(`H3 ${label} → ValidationError (400, không tạo nháp)`, () => {
+      assert.throws(() => parseDraftSave(body), (e) => e.name === "ValidationError");
+    });
+  });
+}
+
+// H5 (chuyển từ IT): mã báo giá sai định dạng → 400 (handler dùng parseQuotationCodeParam cho GET/PUT/DELETE).
+test("H5 mã báo giá sai định dạng → ValidationError; mã đúng định dạng nhận", () => {
+  const { parseQuotationCodeParam } = require("../src/services/validation");
+  for (const code of ["abc", "QUO-1", "BG-2024-0001", "QUO-260101-001-1"]) {
+    assert.throws(() => parseQuotationCodeParam(code), (e) => e.name === "ValidationError", code);
+  }
+  assert.equal(parseQuotationCodeParam("QUO-260101-001-01"), "QUO-260101-001-01");
+  assert.equal(parseQuotationCodeParam("QUO-000101-000-99"), "QUO-000101-000-99");
+});

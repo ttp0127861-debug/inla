@@ -6,8 +6,8 @@ import { codesCleanedAfterAll, expect, test } from "../../lib/test.ts";
 
 /**
  * G. Ma trận quyền trên một nháp của Sales (phần API): mọi role khác (ADMIN, DIRECTOR, QA, R&D, ACCOUNTING, EXECUTOR)
- * không tạo, sửa, xóa, gửi, xem được nháp; nháp không bị đổi. Phần UI (màn tạo/sửa bị chặn, nháp không hiện) ở SIT
- * `sit/tests/g-roles.spec.ts`.
+ * không tạo, sửa, xóa, gửi, xem được nháp; nháp không bị đổi. Phần UI (màn tạo/sửa bị chặn, nút Xóa nháp ẩn) là unit test
+ * (`routeAccess.test.ts`, `quotationListUi.test.tsx`); SIT chỉ còn một role đại diện ở `sale-submit/g-roles.spec.ts`.
  *
  * Mã lỗi theo `backend/quotation`: hành động chỉ của SALES → 403 (`requireSales` chạy trước);
  * đọc nháp → 404 (nháp chỉ chủ thấy); ADMIN bị chặn mọi mutation workflow → 403.
@@ -68,6 +68,19 @@ test.describe("G. Quyền theo role trên nháp", () => {
       for (const [method, path, payload, expected] of checks) {
         const res = await apiCall(api, method, path, payload);
         expect.soft(res.status, `${role} ${method} ${path}`).toBe(expected);
+      }
+    }
+  });
+
+  // Thay phần «danh sách không có nháp» của SIT G-{role} UI: danh sách trả về cho role khác không chứa nháp của Sales.
+  test("G-list @role mọi role khác: GET /quotations?workflowStatus=draft → 200 hoặc 403, không chứa nháp của Sales", async () => {
+    test.setTimeout(60_000);
+    for (const role of NON_SALES_ROLES) {
+      const res = await apiCall(session(role), "GET", "/quotations?workflowStatus=draft&pageSize=100");
+      expect.soft([200, 403], `${role} GET /quotations?workflowStatus=draft`).toContain(res.status);
+      if (res.status === 200) {
+        const codes = ((res.json as { quotations?: { code: string }[] }).quotations ?? []).map((q) => q.code);
+        expect.soft(codes, `${role}: danh sách không có nháp ${code}`).not.toContain(code);
       }
     }
   });

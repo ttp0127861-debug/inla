@@ -115,6 +115,7 @@ function renderApp(initialPath: string) {
           }
         />
         <Route path="/shared/forbidden" element={<div>FORBIDDEN</div>} />
+        <Route path="/shared/not-found" element={<div>NOTFOUND</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -387,6 +388,125 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     expect(m.getQuotation).toHaveBeenCalledTimes(1);
     update.resolve({ quotation: { code: CODE } });
     await waitFor(() => expect(m.getQuotation).toHaveBeenCalledTimes(2));
+  });
+
+  it("A4 dòng không có file: 1 POST, không upload S3 nào", async () => {
+    await renderCreate();
+    await makeDirtyAndSave();
+    await waitFor(() => expect(m.createQuotation).toHaveBeenCalledTimes(1));
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    expect(m.putObjectToS3).not.toHaveBeenCalled();
+    expect(m.deleteObjectFromS3).not.toHaveBeenCalled();
+  });
+
+  it("A10 bỏ file đã chọn trước khi lưu rồi Hủy: không gọi API, không upload, rời form", async () => {
+    await renderCreate();
+    await expandLine(0);
+    await attach("a10.pdf");
+    const item = screen.getByText("a10.pdf").closest("li") as HTMLElement;
+    fireEvent.click(within(item).getByRole("button", { name: "Xóa" }));
+    expect(screen.queryByText("a10.pdf")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Hủy" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Thêm dòng SKU" })).not.toBeInTheDocument());
+    expect(m.createQuotation).not.toHaveBeenCalled();
+    expect(m.putObjectToS3).not.toHaveBeenCalled();
+  });
+
+  it("B5b chọn file trùng tên file đã lưu khi chưa xóa: hiện «Thay thế tệp đã lưu», ghi đè cùng key, không xóa S3", async () => {
+    m.getQuotationLineItemSales.mockResolvedValue({ lineNumber: 1, attachments: [savedFile(1, "a.pdf")] });
+    await renderEdit([1]);
+    await expandLine(0);
+    await screen.findByText("a.pdf");
+    await attach("a.pdf");
+    expect(screen.getByText("Thay thế tệp đã lưu")).toBeInTheDocument();
+    await clickSaveDraft();
+    await waitFor(() => expect(m.putObjectToS3).toHaveBeenCalledTimes(1));
+    expect(m.putObjectToS3.mock.calls[0]![0]).toBe(`quotations/${CODE}/1/sales/a.pdf`);
+    expect(m.deleteObjectFromS3).not.toHaveBeenCalled();
+  });
+
+  it("B9 còn job lưu đang chạy: đóng tab bị hỏi xác nhận (beforeunload); hết job thì không hỏi (B9b)", async () => {
+    const update = deferred();
+    m.updateQuotationDraft.mockReturnValue(update.promise);
+    await renderEdit([1]);
+    const idle = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(idle);
+    expect(idle.defaultPrevented, "B9b không có job: không hỏi").toBe(false);
+    await makeDirtyAndSave();
+    await waitFor(() => expect(m.updateQuotationDraft).toHaveBeenCalledTimes(1));
+    const busy = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(busy);
+    expect(busy.defaultPrevented, "B9 đang lưu: hỏi").toBe(true);
+    update.resolve({ quotation: { code: CODE } });
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    const done = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(done);
+    expect(done.defaultPrevented, "job xong: không hỏi").toBe(false);
+  });
+
+  it("C9 sửa nháp mất mạng: toast có «Thử lại» và «Mở nháp»; Thử lại thì PUT lại và lưu được", async () => {
+    m.updateQuotationDraft.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ quotation: { code: CODE } });
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    const retry = await screen.findByRole("button", { name: "Thử lại" });
+    expect(screen.getByRole("button", { name: "Mở nháp" })).toBeInTheDocument();
+    fireEvent.click(retry);
+    await waitFor(() => expect(m.updateQuotationDraft).toHaveBeenCalledTimes(2));
+    expect(await screen.findAllByText(`Đã lưu nháp ${CODE}.`)).not.toHaveLength(0);
+  });
+
+  it("C9b sửa nháp mất mạng: «Mở nháp» trên toast lỗi về form sửa của đúng nháp", async () => {
+    m.updateQuotationDraft.mockRejectedValue(new TypeError("Failed to fetch"));
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    await screen.findByRole("button", { name: "Thử lại" });
+    const getsBefore = m.getQuotation.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Mở nháp" }));
+    await waitFor(() => expect(m.getQuotation.mock.calls.length).toBeGreaterThan(getsBefore));
+    expect(m.getQuotation).toHaveBeenLastCalledWith(CODE);
+  });
+
+  it("I3 tạo mới lỗi server 500: toast «Thử lại» và không có «Mở nháp» (chưa có mã); Thử lại tạo đúng 1 nháp", async () => {
+    m.createQuotation.mockRejectedValueOnce(new Error("boom")).mockResolvedValue({ quotation: { code: CODE } });
+    await renderCreate();
+    await makeDirtyAndSave();
+    const retry = await screen.findByRole("button", { name: "Thử lại" });
+    expect(screen.queryByRole("button", { name: "Mở nháp" })).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    await waitFor(() => expect(m.createQuotation).toHaveBeenCalledTimes(2));
+    expect(await screen.findAllByText(`Đã lưu nháp ${CODE}.`)).not.toHaveLength(0);
+  });
+
+  it("I5 thay ảnh mà xóa object cũ lỗi: vẫn báo lưu thành công, không có «Thử lại»", async () => {
+    m.getQuotationLineItemSales.mockResolvedValue({ lineNumber: 1, attachments: [savedFile(1, "a.pdf")] });
+    m.deleteObjectFromS3.mockRejectedValue(new Error("presign delete 500"));
+    await renderEdit([1]);
+    await expandLine(0);
+    await screen.findByText("a.pdf");
+    await removeSavedFile("a.pdf");
+    await attach("b.pdf");
+    await clickSaveDraft();
+    expect(await screen.findAllByText(`Đã lưu nháp ${CODE}.`)).not.toHaveLength(0);
+    expect(m.deleteObjectFromS3).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+  });
+
+  it("I6 sửa nháp đã bị xóa ở nơi khác (PUT 404): toast lỗi, Thử lại vẫn 404, không tạo nháp thay thế", async () => {
+    m.updateQuotationDraft.mockRejectedValue(Object.assign(new Error("Không tìm thấy"), { status: 404, code: "NOT_FOUND" }));
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    const retry = await screen.findByRole("button", { name: "Thử lại" });
+    expect(screen.queryByText("NOTFOUND")).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    await waitFor(() => expect(m.updateQuotationDraft).toHaveBeenCalledTimes(2));
+    expect(m.createQuotation).not.toHaveBeenCalled();
+  });
+
+  it("I7 mở màn sửa với mã không tồn tại (GET 404): sang trang không tìm thấy, không có nút Lưu nháp", async () => {
+    m.getQuotation.mockRejectedValue(Object.assign(new Error("Không tìm thấy"), { status: 404, code: "NOT_FOUND" }));
+    renderApp(`/quotations/${CODE}/edit`);
+    expect(await screen.findByText("NOTFOUND")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lưu nháp" })).not.toBeInTheDocument();
   });
 
   it("14. có file chờ: Lưu & xử lý bị khóa kèm tooltip yêu cầu lưu nháp trước", async () => {

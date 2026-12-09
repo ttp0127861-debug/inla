@@ -1,36 +1,24 @@
 import { test, expect, readDraft, readLineSales } from "../lib/fixtures.ts";
-import {
-  RUN_TAG,
-  addLine,
-  attachToOpenLine,
-  expandLine,
-  fillLine,
-  openNewDraft,
-  saveDraftAndWait,
-  saveDraftButton,
-  submitButton,
-} from "../lib/app.ts";
+import { RUN_TAG, addLine, attachToOpenLine, expandLine, fillLine, openNewDraft, saveDraftButton } from "../lib/app.ts";
 import { makeFile } from "../lib/files.ts";
 import { s3Key } from "../lib/net.ts";
 
+/**
+ * A. Tạo nháp: main flow Lưu nháp trên UI thật (một lần tạo nháp, gộp mọi kiểm tra cần dữ liệu thật).
+ * Đã chuyển unit test (`SaleQuoteForm*.test.tsx`, `SalesImageUpload.test.tsx`, `draftSaveQueue.test.ts`):
+ * A1 chọn file không gọi API, A3 bấm 2 lần, A4 không file thì không presign, A5 chưa chọn khách, A8 giá trị sai rule vẫn lưu,
+ * A10 bỏ file đã chọn rồi Hủy.
+ */
 test.describe("A. Tạo nháp", () => {
-  test("A1 chọn file chỉ stage, không gửi request nào", async ({ page, net }) => {
-    await openNewDraft(page);
-    await expandLine(page, 0);
-    const mark = net.mark();
-    await attachToOpenLine(page, [makeFile("a1.png"), makeFile("a1.pdf")]);
-    await expect(page.getByText("a1.png").first()).toBeVisible();
-    await expect(page.getByText("a1.pdf").first()).toBeVisible();
-    await page.waitForTimeout(1500);
-    expect(net.since(mark), "chọn file không được gọi API/S3").toEqual([]);
-  });
-
-  test("A2 (T19 1–3, D) dòng 1 chỉ Tên SP + ảnh + PDF, dòng 2 trống: 1 POST, upload sau POST, về dashboard ngay, toast, dữ liệu đã lưu đúng", async ({ page, net, created }) => {
+  test("A2 (T19 1–3, D) dòng 1 chỉ Tên SP + 5 file (tên tiếng Việt có dấu cách), dòng 2 trống: 1 POST, 5 presign + 5 S3 PUT sau POST, về dashboard ngay, toast, dữ liệu đã lưu đúng", async ({ page, net, created }) => {
     await openNewDraft(page);
     await addLine(page);
     // Đính file trước khi điền form (T19 bước 1).
     await expandLine(page, 0);
-    await attachToOpenLine(page, [makeFile("a2.png"), makeFile("a2.pdf")]);
+    const names = ["Ảnh mẫu 01.png", "a2-2.png", "a2-3.pdf", "a2-4.png", "a2-5.pdf"];
+    await attachToOpenLine(page, names.map((n) => makeFile(n)));
+    // Tên được chuẩn hóa ngay khi chọn (C7).
+    await expect(page.getByText("Ảnh-mẫu-01.png").first()).toBeVisible();
     await fillLine(page, 0, { name: `${RUN_TAG} A2` });
 
     const mark = net.mark();
@@ -49,11 +37,12 @@ test.describe("A. Tạo nháp", () => {
 
     const presigns = net.presign("put", mark);
     const puts = net.s3("PUT", mark);
-    expect(presigns).toHaveLength(2);
+    expect(presigns).toHaveLength(5);
     expect(presigns.every((p) => p.seq > posts[0]!.endSeq!), "presign chỉ chạy sau khi POST trả về").toBe(true);
-    expect(puts).toHaveLength(2);
+    expect(puts).toHaveLength(5);
     expect(puts.every((p) => p.status === 200)).toBe(true);
-    expect(puts.map(s3Key).sort()).toEqual([`quotations/${code}/1/sales/a2.pdf`, `quotations/${code}/1/sales/a2.png`]);
+    const savedNames = ["Ảnh-mẫu-01.png", "a2-2.png", "a2-3.pdf", "a2-4.png", "a2-5.pdf"];
+    expect(puts.map(s3Key).sort()).toEqual(savedNames.map((n) => `quotations/${code}/1/sales/${n}`).sort());
 
     // Dashboard có mã mới mà không cần tải lại, đúng một dòng (không trùng).
     await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(1);
@@ -64,63 +53,9 @@ test.describe("A. Tạo nháp", () => {
     expect(detail.quotation.customerCode).toBeTruthy();
     expect(detail.quotation.customerName).toBeTruthy();
     expect(detail.quotation.contactFullName).toBeTruthy();
-    expect(await readLineSales(page, code, 1)).toEqual({ status: 200, files: ["a2.pdf", "a2.png"] });
+    const line1 = await readLineSales(page, code, 1);
+    expect(line1.status).toBe(200);
+    expect([...line1.files].sort()).toEqual([...savedNames].sort());
     expect(await readLineSales(page, code, 2)).toEqual({ status: 200, files: [] });
-  });
-
-  test("A3 bấm Lưu nháp 2 lần liền chỉ tạo 1 báo giá", async ({ page, net, created }) => {
-    await openNewDraft(page);
-    await fillLine(page, 0, { name: `${RUN_TAG} A3` });
-    const mark = net.mark();
-    await saveDraftButton(page).click({ clickCount: 2 });
-    await expect(page).toHaveURL(/\/dashboard/);
-    const ok = page.getByText(/Đã lưu nháp QUO-\d{6}-\d{3}-\d{2,3}\./).first();
-    await expect(ok).toBeVisible({ timeout: 30_000 });
-    const code = (await ok.textContent())!.match(/QUO-\d{6}-\d{3}-\d{2,3}/)![0];
-    created.push(code);
-    await page.waitForTimeout(3000);
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
-    await expect(page.getByRole("row").filter({ hasText: code })).toHaveCount(1);
-  });
-
-  test("A4 dòng không có file: 1 POST, không presign, không S3", async ({ page, net, created }) => {
-    await openNewDraft(page);
-    await fillLine(page, 0, { name: `${RUN_TAG} A4` });
-    const mark = net.mark();
-    created.push(await saveDraftAndWait(page));
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
-    expect(net.presign("put", mark)).toHaveLength(0);
-    expect(net.s3("PUT", mark)).toHaveLength(0);
-  });
-
-  test("A5 (T19 4) chưa chọn khách hàng: không có nút Lưu nháp / Lưu & xử lý", async ({ page }) => {
-    await page.goto("/quotations/new");
-    await expect(page.getByText("Chọn khách hàng để nhập yêu cầu báo giá.")).toBeVisible();
-    await expect(saveDraftButton(page)).toHaveCount(0);
-    await expect(submitButton(page)).toHaveCount(0);
-  });
-
-  test("A8 (T19 4) giá trị sai rule (SL = 0, Tên SP > 500 ký tự): nháp vẫn lưu, POST đi, giá trị được giữ nguyên", async ({ page, net, created }) => {
-    await openNewDraft(page);
-    const longName = "x".repeat(501);
-    await fillLine(page, 0, { name: longName, quantity: "0" });
-    const mark = net.mark();
-    created.push(await saveDraftAndWait(page));
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
-    const detail = await readDraft(page, created[created.length - 1]);
-    expect(detail.lineItems[0]).toMatchObject({ itemName: longName, quantity: 0 });
-  });
-
-  test("A10 bỏ file đã stage trước khi lưu: file biến mất, không request; Hủy thì rời form không lưu", async ({ page, net }) => {
-    await openNewDraft(page);
-    await expandLine(page, 0);
-    await attachToOpenLine(page, [makeFile("a10.png")]);
-    const mark = net.mark();
-    await page.getByRole("listitem").filter({ hasText: "a10.png" }).getByRole("button", { name: "Xóa" }).click();
-    await expect(page.getByText("a10.png")).toHaveCount(0);
-    await page.getByRole("link", { name: "Hủy", exact: true }).click();
-    await expect(page).not.toHaveURL(/\/quotations\/new/);
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(0);
-    expect(net.s3("PUT", mark)).toHaveLength(0);
   });
 });

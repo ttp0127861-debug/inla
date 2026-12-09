@@ -13,6 +13,8 @@ import { prepared, rolePage } from "../../lib/prepare.ts";
 /**
  * SS-D. Chuyển giao sau submit (chỉ đọc, đúng phạm vi đã chốt): các role khác thấy báo giá trên màn xem nhưng không sửa được.
  * Phần đọc qua API (SS-D1: GET, danh sách, hộp task, Sales khác không thấy) ở bộ IT. Case UI mở phiên riêng (45 giây).
+ * Đây là case nối dây thật DUY NHẤT về role ở UI của bộ draft/sale-submit (route guard + màn xem chỉ đọc với một role đại diện).
+ * SS-D3 (Sales chủ xem báo giá đã gửi) gộp vào SS-A8 (ở SS-A1); SS-G (accounting, sales2) bỏ: `routeAccess.test.ts`, `quotationAccess.test.ts` và IT.
  */
 const sit = useSitCustomer();
 let code = "";
@@ -41,17 +43,12 @@ test.describe("SS-D. Chuyển giao sang role khác", () => {
         await as.page.waitForLoadState("networkidle");
         await expect(submitButton(as.page).and(as.page.locator(":enabled"))).toHaveCount(0);
         await expect(saveDraftButton(as.page).and(as.page.locator(":enabled"))).toHaveCount(0);
+        await as.page.goto("/quotations/new");
+        await expect(as.page).toHaveURL(/\/shared\/forbidden/);
       } finally {
         await as.close();
       }
     });
   }
 
-  test("SS-D3 sales chủ (UI): xem được báo giá, mọi nút sửa bị khóa hoặc ẩn", async ({ page }) => {
-    test.setTimeout(45_000);
-    await page.goto(`/quotations/${code}`);
-    await expect(page.getByText(`${RUN_TAG} D`).first()).toBeVisible({ timeout: 30_000 });
-    await expect(submitButton(page).and(page.locator(":enabled"))).toHaveCount(0);
-    await expect(saveDraftButton(page).and(page.locator(":enabled"))).toHaveCount(0);
-  });
 });

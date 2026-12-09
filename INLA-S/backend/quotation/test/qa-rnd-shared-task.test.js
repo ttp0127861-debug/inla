@@ -156,3 +156,58 @@ test("missing QA data blocks completing the shared task", async () => {
   state.qaErr = null;
   assert.equal(res.statusCode, 400);
 });
+
+// RND-D12 (chuyển từ IT it/tests/rnd/d-files-complete.spec.ts): thứ tự kiểm khi Hoàn thành task chung:
+// QA mọi dòng → R&D mọi dòng → mỗi SKU ≥ 1 tệp R&D; lỗi ở bước trước chặn các bước sau.
+test("RND-D12 thứ tự kiểm: QA sai + R&D sai + thiếu tệp → lỗi QA; QA đúng → lỗi R&D; R&D đúng → lỗi tệp; đủ cả ba → hoàn thành", async () => {
+  state.taskStatus = "in_progress";
+  state.statements = [];
+  state.linesWithoutRnd = [1];
+  state.qaErr = { statusCode: 400, body: "qa" };
+  state.rndErr = { statusCode: 400, body: "rnd" };
+  try {
+    state.calls = [];
+    let res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(res.body, "qa", "kiểm QA trước");
+    assert.deepEqual(state.calls, ["qa"], "lỗi QA dừng, không kiểm R&D");
+
+    state.qaErr = null;
+    state.calls = [];
+    res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(res.body, "rnd", "rồi R&D");
+    assert.deepEqual(state.calls, ["qa", "rnd"]);
+
+    state.rndErr = null;
+    res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(res.statusCode, 400);
+    assert.equal(JSON.parse(res.body).error.message, "Dòng 1 — Cần ít nhất 1 tệp đính kèm R&D", "rồi tệp");
+    assert.deepEqual(state.statements, [], "không ghi gì");
+
+    state.linesWithoutRnd = [];
+    res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(res.quotation.workflowStatus, "executor_consolidation");
+  } finally {
+    state.qaErr = null;
+    state.rndErr = null;
+    state.linesWithoutRnd = [];
+  }
+});
+
+// RND-D7 / RND-D8 (chuyển từ IT): message thiếu tệp R&D đúng từng chữ; nhiều SKU thiếu → gộp, mỗi dòng một câu.
+test("RND-D7/D8 thiếu tệp R&D: một SKU → một câu; nhiều SKU → gộp theo dòng, đúng từng chữ", async () => {
+  state.taskStatus = "in_progress";
+  state.statements = [];
+  const missing = (n) => `Dòng ${n} — Cần ít nhất 1 tệp đính kèm R&D`;
+  try {
+    state.linesWithoutRnd = [2];
+    let res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(res.statusCode, 400);
+    assert.equal(JSON.parse(res.body).error.message, missing(2));
+    state.linesWithoutRnd = [2, 3];
+    res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(JSON.parse(res.body).error.message, [missing(2), missing(3)].join("\n"));
+    assert.deepEqual(state.statements, [], "không ghi gì, trạng thái giữ nguyên");
+  } finally {
+    state.linesWithoutRnd = [];
+  }
+});

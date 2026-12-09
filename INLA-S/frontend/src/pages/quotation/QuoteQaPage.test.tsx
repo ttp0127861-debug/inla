@@ -267,6 +267,20 @@ describe("form QA (QUO-06)", () => {
     expect(screen.queryByLabelText("Lớp sóng 4 — loại giấy")).toBeNull();
   });
 
+  it.each([2, 5, 7])("QA-D2 dòng %i lớp hiện đúng %i cột lớp giấy, không có cột thừa", async (layers) => {
+    state.detail = detail();
+    (state.detail as QuotationDetailResponse).lineItems[0] = { lineNumber: 1, itemName: "Thùng A", fluteType: "B", quantity: 100, layerCount: layers } as never;
+    await openLine();
+    expect(screen.getAllByLabelText(/Lớp sóng \d — loại giấy/)).toHaveLength(layers);
+    expect(screen.queryByLabelText(`Lớp sóng ${layers + 1} — loại giấy`)).toBeNull();
+  });
+
+  it("QA-D7 Chống thấm đúng 4 lựa chọn theo thứ tự", async () => {
+    await openLine();
+    const options = Array.from((screen.getByLabelText("Chống thấm") as HTMLSelectElement).options).map((o) => o.text);
+    expect(options).toEqual(["Không chống thấm", "Chống thấm mặt ngoài", "Chống thấm mặt trong", "Chống thấm 2 mặt"]);
+  });
+
   it("đủ 5 kết cấu → nút thêm bị tắt; kết cấu cuối không xóa được", async () => {
     state.qaRow = savedQa(5);
     await openLine();

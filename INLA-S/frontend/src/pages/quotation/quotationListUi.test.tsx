@@ -1,9 +1,15 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
 import type { WorkflowStatus } from "../../api/quotations";
-import { QuotationCloneCell, QuotationDraftDeleteCell } from "./quotationListUi";
+import { QuotationCloneCell, QuotationDeleteDraftDialog, QuotationDraftDeleteCell } from "./quotationListUi";
+
+const deleteQuotation = vi.hoisted(() => vi.fn());
+vi.mock("../../api/quotations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/quotations")>()),
+  deleteQuotation,
+}));
 
 const ownerEmail = "sales@example.com";
 
@@ -178,5 +184,31 @@ describe("list row clone and delete icons", () => {
       "/quotations/clone?source=QUO-261201-963-03",
     );
     expect(within(liveRow).queryByRole("button", { name: "Xóa nháp" })).not.toBeInTheDocument();
+  });
+});
+
+describe("xóa nháp: quyền theo role và hộp xác nhận", () => {
+  afterEach(() => {
+    cleanup();
+    deleteQuotation.mockReset();
+  });
+
+  it.each(["ADMIN", "DIRECTOR", "QA", "R&D", "ACCOUNTING", "EXECUTOR"])(
+    "F2/F3 %s: không có nút «Xóa nháp» trên nháp (chỉ Sales chủ xóa được)",
+    (group) => {
+      renderIcons("draft", [group]);
+      expect(deleteButton()).not.toBeInTheDocument();
+    },
+  );
+
+  it("F4 Hủy trong hộp xác nhận: không gọi DELETE, đóng hộp", () => {
+    const onClose = vi.fn();
+    const onDeleted = vi.fn();
+    render(<QuotationDeleteDraftDialog target={{ code: "QUO-260101-963-01" }} onClose={onClose} onDeleted={onDeleted} />);
+    expect(screen.getByRole("heading", { name: "Xác nhận xóa nháp" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(deleteQuotation).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 });

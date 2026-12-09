@@ -1,4 +1,4 @@
-import { test, expect, inPool, prepared, useSitCustomer } from "../../lib/test.ts";
+import { test, expect, prepared, useSitCustomer } from "../../lib/test.ts";
 import { apiCall, session } from "../../lib/client.ts";
 import {
   addTempContact,
@@ -8,7 +8,6 @@ import {
   ensureSitCustomer,
   expectStillDraft,
   expectSubmitted,
-  lineSalesOf,
   readDetail,
   RUN_TAG,
   setPrimaryContact,
@@ -20,167 +19,30 @@ import {
 import type { ContactListResponse } from "../../lib/api/index.ts";
 
 /**
- * SS-E. Validation backend khi submit (API). Mỗi case tạo một nháp thiếu/sai đúng một thứ, rồi POST /submit:
- * kỳ vọng 400 và báo giá vẫn là nháp (không task, revision, snapshot). Không submit được thì không tốn dữ liệu cần dọn ngoài nháp.
- *
- * Rule lưu nháp: không rule giá trị nào chặn lưu (ngoại lệ duy nhất: khách + liên hệ). Mọi case thiếu field hoặc sai
- * giá trị (khoảng, độ dài, cặp cờ, sóng–lớp, kết cấu giấy, không có dòng…) phải lưu nháp 201 rồi mới bị chặn ở submit.
- *
- * Nháp của mọi case tạo song song (tối đa 8 cùng lúc) một lần trong beforeAll, kèm status của lần lưu; mỗi case chỉ còn
- * kiểm status lưu, submit và kiểm nháp nguyên vẹn, qua phiên API dùng lại của Sales.
+ * SS-E. Validation khi submit. Luật theo giá trị dòng (thiếu field, khoảng, độ dài, cặp cờ, sóng–lớp, kết cấu giấy,
+ * không có dòng, nhiều lỗi cùng lúc) đã chuyển sang unit test `backend/quotation/test/ss-e-submit-validation.test.js`
+ * (giữ mã «SS-E <id>» trong tên test). File này chỉ giữ các case cần DB thật:
+ * - Ngoại lệ validation cần DB thật: trigger DB sóng–lớp phải ra 4xx chứ không 500 (SS-E flute-layer).
+ * - Ngoại lệ validation cần DB thật: khách/liên hệ phải còn hợp lệ lúc gửi (khóa, thuộc đúng khách, liên hệ chính,
+ *   chặn chuyển liên hệ đang được nháp dùng), đọc dữ liệu khách/liên hệ thật.
  */
 const sit = useSitCustomer();
 
-type Case = {
-  id: string;
-  why: string;
-  line: Record<string, unknown>;
-  extraLines?: Record<string, unknown>[];
-};
-
-const BLANK = null;
-const CASES: Case[] = [
-  { id: "itemName", why: "thiếu tên SP (LIN-02)", line: { itemName: BLANK } },
-  { id: "fluteType", why: "thiếu sóng (LIN-03)", line: { fluteType: BLANK } },
-  { id: "layerCount", why: "thiếu số lớp (LIN-10)", line: { layerCount: BLANK } },
-  { id: "flute-layer", why: "sóng BT không khớp 3 lớp (trigger DB, phải ra 4xx chứ không 500)", line: { layerCount: 3, fluteType: "BT" } },
-  { id: "quantity", why: "thiếu số lượng (LIN-08)", line: { quantity: BLANK } },
-  { id: "quantity-zero", why: "số lượng 0", line: { quantity: 0 } },
-  { id: "outer-none", why: "không có phủ bì (lọt lòng đủ bộ cũng không thay được, giống form)", line: { outerLengthMm: BLANK, outerWidthMm: BLANK, outerHeightMm: BLANK } },
-  { id: "outer-one", why: "phủ bì chỉ có 1 chiều", line: { outerWidthMm: BLANK, outerHeightMm: BLANK } },
-  { id: "volume", why: "thiếu sản lượng và đơn vị sản lượng", line: { productionVolume: BLANK, productionVolumeUnit: BLANK } },
-  { id: "volume-zero", why: "sản lượng 0", line: { productionVolume: 0 } },
-  { id: "unitsPerBundle", why: "thiếu số thùng/bó", line: { unitsPerBundle: BLANK } },
-  { id: "bundlesPerPallet", why: "chất pallet nhưng thiếu số bó/pallet", line: { palletStackStrapped: true, bundlesPerPallet: BLANK } },
-  { id: "outerCoatingSpec", why: "có lớp phủ ngoài nhưng thiếu TC lớp phủ ngoài", line: { outerCoatingSpec: BLANK } },
-  { id: "boxCategory", why: "thiếu loại thùng", line: { boxCategory: BLANK } },
-  { id: "boxStyle", why: "thiếu kiểu dáng thùng", line: { boxStyle: BLANK } },
-  { id: "paper", why: "thiếu kết cấu giấy lớp 2", line: { paperStructure2: BLANK } },
-  { id: "weight", why: "thiếu trọng lượng", line: { productWeightG: BLANK } },
-  { id: "weight-zero", why: "trọng lượng 0", line: { productWeightG: 0 } },
-  { id: "burst-blank", why: "thiếu độ bục", line: { burstWithDriverNote: BLANK } },
-  { id: "burst-text", why: "độ bục không phải số", line: { burstWithDriverNote: "abc" } },
-  { id: "compression-blank", why: "thiếu độ nén", line: { compressionStrengthNote: BLANK } },
-  { id: "compression-text", why: "độ nén không phải số", line: { compressionStrengthNote: "xyz" } },
-  { id: "colors-no-band", why: "có màu in nhưng thiếu band phủ mực", line: { printColorCount: 3, inkCoverageBand: BLANK } },
-  { id: "moisture-no-tc", why: "có chống thấm nhưng thiếu TC", line: { moistureResistance: "Chống thấm mặt ngoài", moistureResistanceTc: BLANK } },
-  { id: "lamination-no-spec", why: "có cán màng nhưng thiếu spec", line: { laminationKind: "Cán màng mặt ngoài", laminationSpec: BLANK } },
-  { id: "outerCoating", why: "thiếu lớp phủ ngoài", line: { outerCoating: BLANK } },
-  { id: "delivery", why: "thiếu địa điểm giao (LIN-14)", line: { deliveryLocation: BLANK } },
-  { id: "pallet-both", why: "chất pallet cột đai và không cột đai cùng true", line: { palletStackStrapped: true, palletStackUnstrapped: true } },
-  { id: "second-line", why: "dòng 2 thiếu tên SP (dòng 1 hợp lệ)", line: {}, extraLines: [submittableLine(2, "x", { itemName: BLANK })] },
-];
-
-const MULTI_NAME = `${RUN_TAG} E-multi ${"z".repeat(600)}`;
-/** Dòng của từng nháp dựng sẵn (khóa = id case). */
-const DRAFTS: Record<string, Record<string, unknown>[]> = {
-  ...Object.fromEntries(CASES.map((c) => [c.id, [submittableLine(1, `${RUN_TAG} E-${c.id}`, c.line), ...(c.extraLines ?? [])]])),
-  "zero-lines": [],
-  ok: [submittableLine(1, `${RUN_TAG} E-ok`)],
-  none: [submittableLine(1, `${RUN_TAG} E-none`, { moistureResistance: BLANK, moistureResistanceTc: BLANK, laminationKind: BLANK, laminationSpec: BLANK })],
-  band: [submittableLine(1, `${RUN_TAG} E-band`, { printColorCount: 0, inkCoverageBand: "le_30" })],
-  inner: [submittableLine(1, `${RUN_TAG} E-inner`, { innerHeightMm: BLANK })],
-  colors: [submittableLine(1, `${RUN_TAG} E-colors`, { printColorCount: 8 })],
-  multi: [
-    submittableLine(1, MULTI_NAME, {
-      quantity: 0,
-      printColorCount: 8,
-      palletStackStrapped: true,
-      palletStackUnstrapped: true,
-      outerWidthMm: BLANK,
-      outerHeightMm: BLANK,
-    }),
-  ],
-};
-
-type Saved = { status: number; json: unknown; code: string };
-const saved = prepared(async (codes) => {
-  const sales = session("sales");
-  const rows = await inPool(Object.entries(DRAFTS), 8, async ([key, lineItems]) => {
-    const res = await apiCall(sales, "POST", "/quotations", { customerId: sit().id, contactId: sit().primaryContactId, lineItems });
-    const code = (res.json as { quotation?: { code?: string } } | null)?.quotation?.code ?? "";
-    if (code) codes.push(code);
-    return [key, { ...res, code }] as const;
+// Ngoại lệ validation cần DB thật: trigger DB sóng–lớp (migration 043 + validator handler), kỳ vọng 400 chứ không 500.
+test.describe("SS-E. Sóng không khớp số lớp (trigger DB)", () => {
+  const draft = prepared(async (codes) => {
+    const code = await createDraftFor(session("sales"), sit(), [submittableLine(1, `${RUN_TAG} E-flute-layer`, { layerCount: 3, fluteType: "BT" })]);
+    codes.push(code);
+    return code;
   });
-  return Object.fromEntries(rows) as Record<string, Saved>;
-});
 
-/** Nháp dựng sẵn của case `key`: lưu phải 201. */
-function draftOf(key: string): string {
-  const s = saved()[key]!;
-  expect(s.status, `lưu nháp không kiểm nghiệp vụ: POST /quotations ${JSON.stringify(s.json)}`).toBe(201);
-  return s.code;
-}
-
-test.describe("SS-E. Validation backend khi submit", () => {
-  for (const c of CASES) {
-    test(`SS-E ${c.id}: ${c.why} → 400, nháp nguyên vẹn`, async () => {
-      const api = session("sales");
-      const code = draftOf(c.id);
-      const sub = await submitViaApi(api, code);
-      expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(400);
-      expect(JSON.stringify(sub.json)).toContain("VALIDATION_ERROR");
-      await expectStillDraft(api, code);
-    });
-  }
-
-  test("SS-E zero-lines: nháp không có dòng nào lưu được (201), submit → 400, nháp nguyên vẹn", async () => {
+  test("SS-E flute-layer: sóng BT không khớp 3 lớp → lưu nháp 201, submit 400 VALIDATION_ERROR (không 500), nháp nguyên vẹn", async () => {
     const api = session("sales");
-    const code = draftOf("zero-lines");
-    const sub = await submitViaApi(api, code);
-    expect(sub.status).toBe(400);
-    await expectStillDraft(api, code);
-  });
-
-  test("SS-E baseline: dòng hợp lệ (không thiếu gì) gửi được 200", async () => {
-    const sub = await submitViaApi(session("sales"), draftOf("ok"));
-    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
-  });
-
-  // Chống thấm / cán màng để trống nghĩa là «Không chống thấm» / «Không cán màng» (frontend hiển thị và gửi đúng nghĩa đó),
-  // nên không phải thiếu dữ liệu: submit phải nhận, không đòi TC/spec.
-  test("SS-E moisture-lamination-blank: chống thấm và cán màng để trống (= «Không») gửi được 200", async () => {
-    const sub = await submitViaApi(session("sales"), draftOf("none"));
-    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
-  });
-
-  // 0 màu in thì band phủ mực không có nghĩa: submit bỏ qua band, không chặn.
-  test("SS-E band-no-color: 0 màu in nhưng có band phủ mực → band bị bỏ qua, gửi được 200", async () => {
-    const sub = await submitViaApi(session("sales"), draftOf("band"));
-    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
-  });
-
-  // Lọt lòng không bắt buộc ở cả lưu nháp lẫn submit (QUO-02: «nhập ô nào cũng được, không đòi đủ cụm»; catalog submit
-  // không kiểm lọt lòng). Thiếu 1 chiều lọt lòng không được làm hỏng lưu nháp hay chặn gửi.
-  test("SS-E inner-partial: lọt lòng thiếu 1 chiều vẫn lưu nháp 201 và gửi được 200", async () => {
-    const sub = await submitViaApi(session("sales"), draftOf("inner"));
-    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(200);
-  });
-});
-
-/** Nháp không có rule giá trị nào chặn lưu (ngoại lệ: khách + liên hệ): sai giá trị vẫn lưu 201, submit mới 400. */
-test.describe("SS-E. Giá trị sai khi lưu nháp", () => {
-  test("SS-E colors-range: số màu 8 (ngoài 0–7) → lưu nháp 201, submit 400 nhắc printColorCount", async () => {
-    const api = session("sales");
-    const code = draftOf("colors");
+    const code = draft();
     const sub = await submitViaApi(api, code);
     expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(400);
-    expect(JSON.stringify(sub.json)).toMatch(/printColorCount/);
+    expect(JSON.stringify(sub.json)).toContain("VALIDATION_ERROR");
     await expectStillDraft(api, code);
-  });
-
-  test("SS-E multi-invalid: nháp sai nhiều rule cùng lúc (SL 0, 8 màu, tên 600 ký tự, pallet hai cờ, phủ bì 1 chiều) → 201, submit 400, nháp nguyên vẹn", async () => {
-    const api = session("sales");
-    const code = draftOf("multi");
-    // Tên + SL nằm ở dòng tóm tắt (landing); số màu + cờ pallet là field mở rộng, đọc ở …/line-items/1/sales.
-    const kept = { summary: { itemName: MULTI_NAME, quantity: 0 }, sales: { printColorCount: 8, palletStackStrapped: true, palletStackUnstrapped: true } };
-    expect((await readDetail(api, code)).lineItems[0]).toMatchObject(kept.summary);
-    expect(await lineSalesOf(api, code, 1)).toMatchObject(kept.sales);
-    const sub = await submitViaApi(api, code);
-    expect(sub.status, `submit ${JSON.stringify(sub.json)}`).toBe(400);
-    await expectStillDraft(api, code);
-    expect((await readDetail(api, code)).lineItems[0]).toMatchObject(kept.summary);
-    expect(await lineSalesOf(api, code, 1)).toMatchObject(kept.sales);
   });
 });
 

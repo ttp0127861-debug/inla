@@ -3,9 +3,11 @@
 > **Tách SIT / IT (2026-12-09):** từ ngày này SIT chỉ gồm case có thao tác giao diện: mở trang, bấm, điền form, đọc DOM, chặn request của app.
 > - Case chỉ gọi API đã chuyển sang [`../it`](../it/README.md) (workflow `it.yml`), giữ nguyên mã case.
 > - Các mục dưới đây vẫn liệt kê đủ case của từng bộ, kể cả case đã sang IT. Muốn biết case đang nằm bên nào thì tìm mã case trong `sit/tests` hoặc `it/tests`.
-> - Bộ draft: nhóm H (API bất thường) và G-api, G-own, G-s3, G-intact đã sang IT.
-> - Bộ qa, rnd, executor: gần hết phần API đã sang IT. Ở lại SIT có QA-D*, RND-E*, EXEC-E* và EXEC-F4.
-> - Bộ sla: chỉ SLA-A5 và SLA-A9 ở lại SIT.
+> - Bộ draft: nhóm H (API bất thường) và G-api, G-own, G-s3, G-intact, G-list đã sang IT.
+> - Bộ qa, rnd, executor: gần hết phần API đã sang IT. Ở lại SIT có QA-D3 và QA-D9 (chỉ role rnd), RND-E3, RND-E10, RND-E11 và EXEC-E3 (đã gộp EXEC-F4).
+> - Bộ sla: chỉ SLA-A5 ở lại SIT.
+>
+> **Tinh gọn theo chiến lược test (2026-12-09, `CLAUDE.md` mục «Chiến lược test»):** validation chỉ ở unit test; role/quyền ở IT; SIT chỉ giữ UI/UX mà unit test không kiểm được và main flow. Case UI đã chuyển unit test (`frontend/**/*.test.ts(x)`) hoặc xóa vì đã có tương đương; các mục dưới ghi rõ case nào ở đâu, mã case giữ trong tên unit test. Case role ở UI chỉ còn SS-D2 (EXECUTOR) và QA-D9 (rnd).
 
 Kiểm thử tích hợp hệ thống (SIT) cho hai tính năng: **Lưu nháp** (project `draft`, thư mục `tests/`) và **sale-submit** (project `sale-submit`, thư mục `tests/sale-submit/`, xem mục cuối). Test chạy trên môi trường **dev đã deploy**: CloudFront, API Gateway, Cognito, Neon và S3 thật. Package này tách riêng, không thuộc test của `frontend/`, và chỉ chạy tay.
 
@@ -18,7 +20,7 @@ Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Kh�
    - `sales` (`test.sales@inla.vn`) là chủ các nháp SIT tạo ra. Cần ít nhất một khách hàng đang hoạt động, có người liên hệ chính và quan hệ Sales với tài khoản này, **và** ít nhất một khách có từ 2 người liên hệ đang hoạt động (A6). Trên dev hiện có 2 khách đạt điều kiện này.
    - Các role còn lại kiểm không tạo, sửa, xóa, xem được nháp (nhóm F, G).
    - Chưa có Sales thứ hai nên **chưa kiểm được «Sales khác không thấy nháp» (404 theo chủ sở hữu)**. Tạo thêm `test.sales2@inla.vn` (nhóm SALES) nếu cần phủ case này.
-3. **Quota:** mỗi nháp tốn một số NNN trong giới hạn 999 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy đủ tạo khoảng 30 nháp. B9 và C3 tạo file 50 MB (B9 upload thật lên S3).
+3. **Quota:** mỗi nháp tốn một số NNN trong giới hạn 999 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy bộ draft tạo khoảng 3 nháp (A2, b-edit, F1).
 
 ## Chạy trên máy
 
@@ -78,57 +80,61 @@ Workflow **SIT** (`.github/workflows/sit.yml`) chạy theo lịch mỗi tuần (
 
 ## Danh sách case và đối chiếu T19 (#41)
 
-Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (nhóm F kiểm thao tác xóa trên UI); Lambda s3 dọn cả file của nháp. Mỗi case tối đa 1 phút, kể cả bước dọn.
+Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (F1 kiểm thao tác xóa trên UI); Lambda s3 dọn cả file của nháp. Mỗi case tối đa 1 phút, kể cả bước dọn.
 
-| T19 | Case |
-|---|---|
-| 1. Chọn file không gửi request | A1 |
-| 2. Lưu nháp: 1 POST 2 dòng, presign + S3 PUT sau POST, về dashboard ngay, toast, mã mới không cần F5 | A2 |
-| 3. Không trùng | A2, A3 (bấm 2 lần: 1 POST, 1 dòng trên dashboard) |
-| 4. Thiếu khách / liên hệ; giá trị sai rule vẫn lưu | A5, V1 bước A6 (thiếu liên hệ), V1 bước A7 (ô SL chỉ nhận số), A8 (SL 0, tên > 500 ký tự: vẫn lưu, giá trị được giữ) |
-| 5. Mở dòng: 1 GET sales, 0 GET attachments | B1 |
-| 6. Dòng không mở: `includesSalesDetail:false`, sales còn | B3 |
-| 7. Thay ảnh: PUT DB xong mới presign/upload và DELETE S3 (tuần tự), ảnh cũ xóa mềm; PUT lỗi thì không request S3 nào | B4 (giữ phản hồi PUT 2 giây để chứng minh không có request S3 bắt đầu trước), B4b (PUT 500) |
-| 8. Xóa rồi chọn lại cùng tên: không DELETE | B5, B5b |
-| 9. Xóa dòng đã mở + thêm dòng: lineNumber 4, line/attachment/object dòng 2 không còn | B6 |
-| 10. Xóa dòng chưa mở: line/attachment không còn, object còn (GAP) | B7 |
-| 11. «Đang lưu bản nháp…», sau đó form có dữ liệu mới | B8 |
-| 12. Đóng tab khi upload video 50 MB: hỏi rời trang | B9 (+ B9b: không job thì không hỏi) |
-| 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | V1 bước A9 (tạo), V2 bước B10 (sửa) |
-| 14. Tải file ở màn xem và màn sửa | C1 |
-| 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5 (tạo), C9 (sửa, Thử lại), C9b (sửa, «Mở nháp») |
-| 16. 403 không sang `/shared/forbidden` | C6 (xử lý UI, 403 giả lập) + C6b (403/404 thật từ API) |
-| D. Dữ liệu đã lưu | A2, B3, B4, B5, B6, B7, C7, C8 (qua API đọc) |
-| 17. Regression BM02 3 màn | E1 tạo, E2 sửa, E3 xem (điều hướng), E4 header dính + cuộn ngang, E5 file: xem có giờ, sửa không |
+**Chiến lược test (2026-12-09, theo `CLAUDE.md`):** validation chỉ ở unit test; role/quyền ở IT; SIT chỉ giữ UI/UX mà unit test không kiểm được và main flow. Bộ draft còn **4 file, 8 case** (A2; C1, B4, B6, E3, E4 trong b-edit; F1; I1; 3 nháp thật); bộ sale-submit còn 5 case (SS-A1, SS-A2, SS-B1, SS-B4, SS-D2). Mọi case khác đã chuyển unit test, IT hoặc xóa vì đã có tương đương; mã case giữ trong tên unit test để truy vết.
+
+| T19 | Case | Ở đâu |
+|---|---|---|
+| 1. Chọn file không gửi request | A1 | unit test `SalesImageUpload.test.tsx` («chọn file → onStage …, không gọi API») và `SaleQuoteForm.test.tsx` («chọn file ở màn tạo mới …») |
+| 2. Lưu nháp: 1 POST 2 dòng, presign + S3 PUT sau POST, về dashboard ngay, toast, mã mới không cần F5 | A2 | **SIT A2** (5 file, gộp C7); unit test `SaleQuoteForm.draftSave.integration.test.tsx` (1–3) |
+| 3. Không trùng | A2, A3 | SIT A2 (1 dòng trên dashboard); A3 → unit test `SaleQuoteForm.test.tsx` («bấm Lưu nháp 2 lần liền …»), I9 cho màn sửa |
+| 4. Thiếu khách / liên hệ; giá trị sai rule vẫn lưu | A5, A6, A7, A8 | unit test `SaleQuoteForm.test.tsx` (chưa chọn khách, thiếu liên hệ, «SL = 0 …»), `SaleQuoteForm.draftSave.integration.test.tsx` (10a, 10b), `SaleQuoteForm.validation.integration.test.tsx` (A7) |
+| 5. Mở dòng: 1 GET sales, 0 GET attachments | B1 | unit test `SaleQuoteForm.draftSave.integration.test.tsx` (8), `Bm02LineItemsEditor.test.tsx` |
+| 6. Dòng không mở: `includesSalesDetail:false`, sales còn | B3 | unit test `SaleQuoteForm.draftSave.integration.test.tsx` (7) |
+| 7. Thay ảnh: PUT DB xong mới presign/upload/DELETE S3, ảnh cũ xóa mềm; PUT lỗi thì không request S3 nào | B4, B4b | **SIT B4** (S3 và DB thật); B4b → unit test `draftSaveQueue.test.ts`, `SaleQuoteForm.draftSave.integration.test.tsx` (4, 5, 5b) |
+| 8. Xóa rồi chọn lại cùng tên: không DELETE | B5, B5b | unit test `quotationAttachmentUpload.test.ts` («xóa rồi chọn lại cùng tên …»), `SaleQuoteForm.draftSave.integration.test.tsx` («B5b …») |
+| 9. Xóa dòng đã mở + thêm dòng: lineNumber 4, line/attachment/object dòng 2 không còn | B6 | **SIT B6** (S3 và DB thật); unit test `SaleQuoteForm.draftSave.integration.test.tsx` (9) |
+| 10. Xóa dòng chưa mở: line/attachment không còn (object còn, GAP) | B7 | unit test `SaleQuoteForm.draftSave.integration.test.tsx` (7); kiểm «object S3 còn lại» bỏ (GAP đã chấp nhận, nháp bị xóa thì Lambda s3 dọn cả prefix) |
+| 11. «Đang lưu bản nháp…», sau đó form có dữ liệu mới | B8 | unit test `SaleQuoteForm.test.tsx`, `SaleQuoteForm.draftSave.integration.test.tsx` (13) |
+| 12. Đóng tab khi upload: hỏi rời trang | B9, B9b | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («B9 …», gồm B9b không job thì không hỏi) |
+| 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | A9, B10 | unit test `SaleQuoteForm.validation.integration.test.tsx` |
+| 14. Tải file ở màn xem và màn sửa | C1 | **SIT C1** (trong `b-edit.spec.ts`, presign get → S3 GET 200 thật) |
+| 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5, C9, C9b | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («C9 …», «C9b …»), `api/http.test.ts` (mất mạng) |
+| 16. 403 không sang `/shared/forbidden` | C6, C6b | unit test `SaleQuoteForm.draftSave.integration.test.tsx` (12); 403 thật: IT G-api |
+| D. Dữ liệu đã lưu | A2, B4, B6 | SIT (qua API đọc) |
+| 17. Regression BM02 3 màn | E1–E5 | **SIT E3** (màn xem: điều hướng không treo) và **E4** (header dính + cuộn ngang, layout thật) trong `b-edit.spec.ts`; E1, E2 (mở/thu dòng) → unit test `Bm02LineItemsEditor.test.tsx`; E5 (dung lượng, giờ tải lên) → `SalesImageUpload.test.tsx` |
 
 Ngoài T19:
 
-| Nhóm | Case |
-|---|---|
-| Lưu nháp | A4 không file: không presign · A10 bỏ file đã stage, Hủy không lưu · V2 bước B2 chưa đổi: khóa Lưu nháp |
-| File | V1 bước C2 file thứ 6 bị chặn, C3 50 MB nhận, 50 MB + 1 byte chặn, C4 `.gif` bị chặn · C7 đủ 5 file, tên tiếng Việt được chuẩn hóa trong key · C8 upload lỗi một phần: toast, Thử lại chỉ upload file lỗi |
-| Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn · F2 DIRECTOR/EXECUTOR/QA/R&D/ACCOUNTING: không thấy, DELETE 403 · F3 ADMIN: DELETE 403 · F4 Hủy hộp xác nhận |
+| Nhóm | Case | Ở đâu |
+|---|---|---|
+| Lưu nháp | A4 không file: không presign | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («A4 …») |
+| Lưu nháp | A10 bỏ file đã stage, Hủy không lưu | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («A10 …») |
+| Lưu nháp | B2 chưa đổi: khóa Lưu nháp | unit test `SaleQuoteForm.validation.integration.test.tsx` |
+| File | C2 tệp thứ 6, C3 50 MB / 50 MB + 1 byte, C4 `.gif` | unit test `quotationAttachmentUpload.test.ts`, `SalesImageUpload.test.tsx` |
+| File | C7 đủ 5 file, tên tiếng Việt chuẩn hóa trong key | **SIT A2** (5 file); `stageSalesAttachments` → `quotationAttachmentUpload.test.ts` |
+| File | C8 upload lỗi một phần, Thử lại chỉ upload file lỗi | unit test `draftSaveQueue.test.ts` («upload lỗi 1 file …») |
+| Xóa nháp | F1 chủ xóa: 204, mất khỏi dashboard, file S3 được dọn | **SIT F1** |
+| Xóa nháp | F2 DIRECTOR/EXECUTOR/QA/R&D/ACCOUNTING, F3 ADMIN: DELETE 403 | IT G-api; nút Xóa nháp ẩn → unit test `quotationListUi.test.tsx` |
+| Xóa nháp | F4 Hủy hộp xác nhận | unit test `quotationListUi.test.tsx` |
 
-### V. Validation UI form BM02 (`tests/v-form-validation-ui.spec.ts`, project `draft`)
+### V. Validation UI form BM02
 
-Mỗi form một test: mở form một lần, mỗi kiểm tra là một `test.step` (tên bước giữ mã case cũ) dùng `expect.soft`, xong bước thì đưa form về trạng thái hợp lệ. Không bước nào lưu hay gửi; case có gửi request thật vẫn ở nhóm A, B, C và bộ sale-submit. Một bước lỗi cứng thì các bước sau trong cùng test không chạy. Mỗi test tối đa 90 giây.
-
-| Test | Bước |
-|---|---|
-| V1 form tạo mới (khách SIT) | SS-A6 form trống khóa kèm tooltip; SS-A6 xóa từng trường bắt buộc thì khóa, điền lại thì mở; A7 Số lượng chỉ nhận số; SS-A6 phủ bì 1 chiều + SS-A3b2 chỉ lọt lòng thì khóa; SS-A3c Bó/pallet bắt buộc; C4 `.gif`; C2 tệp thứ 6; C3 50 MB; A9/SS-A6b tệp chờ khóa kèm tooltip «Lưu nháp trước…», Lưu nháp vẫn mở; không request nào; A6 thiếu liên hệ |
-| V2 form sửa nháp (nháp thiếu dữ liệu tạo qua API) | B2 chưa đổi khóa Lưu nháp; SS-B3 thiếu dữ liệu khóa kèm tooltip, điền đủ thì mở; B10 tệp chờ khóa kèm tooltip, bỏ tệp thì hết; không PUT |
+`tests/v-form-validation-ui.spec.ts` (V1, V2) đã xóa: validation là unit test `frontend/src/pages/quotation/sales/SaleQuoteForm.validation.integration.test.tsx` (form thật + editor thật, chỉ mock HTTP). Mã case giữ trong tên test: SS-A6 (form trống khóa kèm tooltip; xóa từng trường bắt buộc thì khóa; phủ bì 1 chiều), SS-A3b2 (chỉ lọt lòng), SS-A3c (Bó/pallet), A7 (Số lượng chỉ nhận số), A9/SS-A6b (tệp chờ), B2/SS-B3 (sửa nháp thiếu dữ liệu), SS-B5 (xóa tệp đã lưu), B10. Tệp (số lượng, dung lượng, định dạng) ở `quotationAttachmentUpload.test.ts` và `SalesImageUpload.test.tsx`; thiếu liên hệ ở `SaleQuoteForm.test.tsx`.
 
 ## Case bất thường
 
 ### G. Quyền theo role (`@role`), trên một nháp của Sales
 
-| Case | Role | Kỳ vọng |
-|---|---|---|
-| G-{role} UI | admin, director, executor, qa, rnd, accounting | `/quotations/new` và `/quotations/{code}/edit` → `/shared/forbidden`; danh sách không có nháp, không có nút Xóa nháp; màn xem báo không tìm thấy, không lộ tên SP/file |
-| G-api | cả 6, một test (`expect.soft` ghi role + request) | POST tạo, PUT, DELETE, submit, clone, resubmit/prepare → 403; GET nháp, GET sales dòng → 404; cancel: ADMIN 404, role khác 403; attachments confirm/delete: ADMIN 403, role khác 404 |
-| G-own | qa, rnd, director, executor | API nghiệp vụ của chính role (QA/R&D line, payload, task start, quyết định GĐ, tổng hợp của EXECUTOR) trên nháp → 4xx, không 5xx |
-| G-s3 | cả 6 | presign get/put/delete file của nháp → 404: Lambda s3 hỏi Lambda quotation quyền với báo giá cha (parent scope check). Test chỉ xin URL, không gọi URL |
-| G-intact | sales | Sau tất cả, nháp không đổi: tên SP, file, object S3 |
+Role và quyền không kiểm ở SIT. Từ 2026-12-09 `tests/g-roles.spec.ts` (G-{role} UI, 6 role) đã xóa:
+
+| Case cũ | Thay thế |
+|---|---|
+| G-{role} UI: `/quotations/new`, `/edit` → `/shared/forbidden` | unit test `auth/routeAccess.test.ts`; một role đại diện ở SIT SS-D2 (EXECUTOR) |
+| G-{role} UI: danh sách không có nháp, không có nút Xóa nháp | IT `it/tests/draft/g-roles.spec.ts` (G-list) và unit test `quotationListUi.test.tsx` (F2/F3) |
+| G-{role} UI: màn xem báo không tìm thấy, không lộ dữ liệu | IT G-api (GET nháp → 404); phần màn «không tìm thấy» là unit test I7 |
+| G-api, G-own, G-s3, G-intact | IT `it/tests/draft/g-roles.spec.ts` |
 
 ### H. API bất thường (Sales gọi thẳng API, bỏ qua UI)
 
@@ -146,18 +152,18 @@ Mỗi form một test: mở form một lần, mỗi kiểm tra là một `test.s
 
 ### I. UI bất thường (Sales)
 
-| Case | Nội dung |
-|---|---|
-| I1 | Chưa đăng nhập: màn tạo/sửa/dashboard → trang đăng nhập, không gọi API |
-| I2 | API 401 khi lưu → app đăng xuất về trang đăng nhập, không tạo nháp (dùng phiên đăng nhập riêng vì `signOut()` có thể thu hồi token) |
-| I3 | Server 500 khi tạo: toast «Thử lại», không «Mở nháp», không tạo nháp; Thử lại tạo đúng 1 nháp |
-| I4 | Presign 500 và S3 PUT 403 (URL hết hạn): nháp vẫn lưu, toast «2 tệp chưa tải lên», Thử lại upload đủ, không POST lại |
-| I5 | Thay ảnh mà xóa object cũ lỗi: vẫn báo thành công, ảnh cũ bị xóa mềm |
-| I6 | Sửa nháp đã bị xóa ở nơi khác: PUT 404, toast lỗi; Thử lại vẫn 404, không tạo nháp thay thế |
-| I7 | Màn sửa với mã không tồn tại → không tìm thấy |
-| I8 | Màn sửa của báo giá đã gửi → không Lưu nháp được (báo giá lấy như H5) |
-| I9 | Bấm đúp Lưu nháp ở màn sửa → 1 PUT |
-| I10 | POST đã lưu ở server nhưng mất phản hồi, bấm Thử lại → chỉ 1 nháp (T19 3). Thử lại gửi lại cùng `clientRequestId`, backend trả nháp đã tạo; test vẫn dọn mọi bản nếu sinh trùng |
+| Case | Nội dung | Ở đâu |
+|---|---|---|
+| I1 | Chưa đăng nhập: màn tạo/sửa/dashboard → trang đăng nhập, không gọi API | SIT `tests/i-ui-abnormal.spec.ts` (phiên thật, không tốn quota) |
+| I2 | API 401 khi lưu → app đăng xuất về trang đăng nhập | unit test `api/http.test.ts` |
+| I3 | Server 500 khi tạo: toast «Thử lại», không «Mở nháp»; Thử lại tạo đúng 1 nháp | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («I3 …») |
+| I4 | Presign 500 / S3 PUT 403: nháp vẫn lưu, toast nêu tệp chưa tải, Thử lại chỉ upload tệp lỗi | unit test `lib/draftSaveQueue.test.ts` («upload lỗi 1 file …») |
+| I5 | Thay ảnh mà xóa object cũ lỗi: vẫn báo thành công | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («I5 …») |
+| I6 | Sửa nháp đã bị xóa ở nơi khác: PUT 404, toast lỗi; Thử lại vẫn 404, không tạo nháp thay thế | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («I6 …») |
+| I7 | Màn sửa với mã không tồn tại → không tìm thấy | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («I7 …») |
+| I8 | Màn sửa của báo giá đã gửi → chuyển về màn xem | unit test `SaleQuoteForm.test.tsx` («edit mode redirects to view …») |
+| I9 | Bấm đúp Lưu nháp ở màn sửa → 1 job | unit test `SaleQuoteForm.test.tsx` («I9 …») |
+| I10 | POST đã lưu ở server nhưng mất phản hồi, Thử lại → chỉ 1 nháp (cùng `clientRequestId`) | unit test `lib/draftSaveQueue.test.ts` («create lỗi rồi Thử lại …»); phía backend ở IT |
 
 `@gap`: case kỳ vọng theo rule/đặc tả nhưng code hiện chưa đáp ứng. Chạy `--grep-invert @gap` để xem phần còn lại.
 
@@ -171,18 +177,18 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 - **Liên hệ của khách SIT:** liên hệ đã khóa không mở lại được (API không có activate), nên SS-E contact-inactive và no-primary khóa một **liên hệ tạm** «SIT tạm …» (tạo trong `beforeAll` hoặc trong case), không khóa hai liên hệ cố định. Mỗi lần chạy để lại 3 liên hệ tạm đã khóa (thêm 1 của SS-E contact-move-blocked).
 - **Khách SIT thứ hai** «SIT sale-submit khác» (MST `9999000002`, 1 liên hệ chính, không gán cho Sales): ADMIN tạo ở lần chạy đầu rồi dùng lại; chỉ để có liên hệ thuộc khách khác cho SS-E contact-*.
 - **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Banner lỗi của form là `quote-error` (role `alert`). Đổi tên trường ở frontend phải giữ id.
-- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi file (`afterAll`, song song) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
+- **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi file (`afterAll`, song song) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Phần UI còn lại ở SIT (SS-A1, SS-A2, SS-B1, SS-B4, SS-D2) chỉ để lại vài báo giá `cancelled`; phần lớn báo giá của bộ này nay do IT dựng.
 - **Thời gian:** nháp và báo giá dùng chung của mỗi file (B, C, D, E, G) dựng song song một lần trong `beforeAll` (timeout riêng); case gọi API qua phiên dùng lại theo role (`lib/prepare.ts`). Case API tối đa **20 giây**, case điền form qua UI tối đa **45 giây**.
 
 | Nhóm | Nội dung |
 |---|---|
-| SS-A | Tạo mới → «Lưu & xử lý» (validation UI của form gom ở V1, project draft): A1 1 dòng; A2 một lần gửi 3 dòng phủ tổ hợp 3/5/7 lớp, nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì và pallet; A4 liên hệ phụ; A8 sau khi gửi (F5, /edit, dashboard). A5 bấm đúp và A7 khách inline là unit test |
-| SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), file đã lưu, xóa file, thêm/xóa dòng |
+| SS-A | Tạo mới → «Lưu & xử lý», gộp để tiết kiệm quota: SS-A1 + SS-A8 (1 dòng qua UI: 1 POST tạo rồi 1 submit; sau khi gửi F5, /edit không sửa được, dashboard có dòng báo giá); SS-A2 + SS-A4 (3 dòng phủ tổ hợp 3/5/7 lớp, nhánh có điều kiện, chỉ 2 chiều phủ bì, pallet; chọn liên hệ phụ thì snapshot đúng người đó). Validation UI của form (nút khóa, tooltip, ô số, tệp chờ) là unit test `SaleQuoteForm.validation.integration.test.tsx`; A5 bấm đúp và A7 khách inline là unit test |
+| SS-B | Sửa nháp → «Lưu & xử lý», gộp để tiết kiệm quota: SS-B1 + SS-B2 + SS-B6 một lần gửi (nháp đủ dữ liệu: nút bật khi chưa sửa gì, không đòi dirty; sửa tên SP; xóa dòng 2 và thêm dòng mới; 1 PUT rồi 1 submit, số dòng 1 và 3, REV-01 khớp); SS-B4 + SS-B5 một lần gửi (nháp có 2 file, xóa một file thì khóa nút, Lưu nháp rồi mới gửi, file còn lại vẫn gắn và tải được). Khóa nút theo tệp chờ và tooltip (SS-B3, B10, xóa tệp đã lưu) là unit test `SaleQuoteForm.validation.integration.test.tsx` |
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 1 task chung `qa_rnd_review` SLA 5 giờ (in_progress), REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409, 200 dòng (mức tối đa) gửi qua API và REV-01 đủ 200 dòng |
-| SS-D | Chuyển giao: 7 role đọc được; QA, R&D cùng thấy task chung `qa_rnd_review` trong hộp việc; sales2 không thấy; UI chỉ đọc (D2 một role đại diện `executor`; từng role do `routeAccess.test.ts` và IT) |
+| SS-D | Chuyển giao: 7 role đọc được; QA, R&D cùng thấy task chung `qa_rnd_review` trong hộp việc; sales2 không thấy; UI chỉ đọc: D2 một role đại diện `executor` (cũng kiểm `/quotations/new` → `/shared/forbidden`), là case nối dây role duy nhất ở SIT; D3 (Sales chủ xem) gộp vào SS-A8; từng role do `routeAccess.test.ts` và IT |
 | SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu 8 và nháp sai nhiều rule cùng lúc vẫn lưu 201 (submit mới 400), khách/liên hệ bị khóa, liên hệ thuộc khách khác (tạo nháp 400, PUT 400, chuyển liên hệ đang được nháp dùng 409) |
 | SS-F | Quan hệ Sales–khách phải còn hiệu lực lúc tạo, lưu nháp và gửi: mất quan hệ → 400 `CUSTOMER_NOT_ASSIGNED`. Chỉ còn ở bộ IT; phần UI (F5, toast có tên khách) là unit test `SaleQuoteForm.test.tsx` |
-| SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI một role đại diện (`accounting`; từng role do `routeAccess.test.ts`) |
+| SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400 (bộ IT). Phần UI đã bỏ khỏi SIT: từng role do `routeAccess.test.ts`, `quotationAccess.test.ts`; một role đại diện ở SS-D2 (EXECUTOR) |
 | SS-H | Đã chuyển hết sang unit test (`SaleQuoteForm.test.tsx`: H1, H2, H3, H6, H7; `api/http.test.ts`: 401 đăng xuất, mất mạng). SIT không còn case H |
 | SS-I | Hai submit song song qua API (1 thành công, 1 conflict, đúng 1 task/1 revision) ở bộ IT; case hai tab (I2) là unit test |
 
@@ -198,14 +204,14 @@ QA lưu tiêu chuẩn kỹ thuật cho mọi dòng bằng một `PUT /quotations
 - Dùng khách SIT «SIT sale-submit» như bộ sale-submit (`useSitCustomer`).
 - **Dữ liệu:** mỗi case nhóm A, B, D có một báo giá đã gửi (`qa_rnd_review`) riêng, 1–4 dòng 2/3/5/7 lớp tùy case, nhưng mọi báo giá của một file được dựng song song một lần trong `beforeAll` (`createQaQuotations` + `prepared`), không trong case. QA-A4 tự tạo nháp. Nhóm C dùng chung một báo giá 2 dòng. Gọi API bằng phiên dùng lại theo role (`apiSession`), case UI mở page riêng. Cuối file ADMIN `cancel`: mỗi lần chạy để lại khoảng 30 báo giá `cancelled` trên dev và tốn chừng ấy mã trong quota 999.
 - **Chọn ô trên form QA:** theo `data-testid` do frontend gắn (`qa-…`), không theo nhãn. Trước khi gõ, test chờ dòng tải xong (`aria-busy` của thân dòng hết) và không có lỗi tải `qa-line-error-{n}`. Không chờ theo thời gian.
-- Mỗi case tối đa **20 giây** (phần dựng dữ liệu nằm trong `beforeAll`, timeout riêng). QA-D9 tách một case cho mỗi role.
+- Mỗi case tối đa **20 giây** (phần dựng dữ liệu nằm trong `beforeAll`, timeout riêng). Phần UI của bộ qa chỉ còn QA-D3 và QA-D9 (role rnd): `beforeAll` dựng 2 báo giá.
 
 | Nhóm | Nội dung |
 |---|---|
 | QA-A | Quyền: QA lưu `qa_rnd_review` → 200; role khác (kể cả ADMIN) → 403; không token → 401; nháp → 404; đã cancel → 409; presign section `qa` → 403 mọi role; QA start/complete task chung → 403 |
 | QA-B | Dữ liệu: lưu đủ field theo N lớp (2, 3, 5, 7), audit chỉ dòng đổi, ghi đè bộ giấy, 5 bộ đúng thứ tự, Không chống thấm → TC null, payload tối thiểu, field đã bỏ bị bỏ qua, `includesQaDetail` false/vắng, response = dữ liệu đã lưu |
 | QA-C | Một test, gửi song song: 31 body sai → 400 và không ghi (Bục, Nén, Chống thấm, TC, kết cấu giấy, số lớp, `lineNumber`, `lineItems`, `includesQaDetail`, atomic nhiều dòng) |
-| QA-D | Form QA trên UI: đúng field, N cột lớp giấy, prefill từ Sales, dirty và một PUT, lỗi trước khi lưu, giới hạn 5 bộ, Chống thấm, ⓘ Sales (QA sửa, R&D xem), role khác chỉ xem, dòng đang tải (giữ GET QA: shimmer, chưa có ô nhập, ⓘ chưa bấm được) |
+| QA-D | Form QA trên UI thật: QA-D3 (prefill từ Sales, một PUT, tải lại vẫn còn, API khớp) và QA-D9 chỉ role `rnd` (nối dây thật tab QA/R&D chỉ xem; 5 role còn lại là `routeAccess.test.ts` và «testid SIT ở chế độ %s»). Đã chuyển unit test `QuoteQaPage.test.tsx`: D1 (đủ field), D2 (N cột lớp giấy), D4 (dirty), D5 (lỗi trước khi lưu), D6 (giới hạn 5 bộ), D7 (Chống thấm 4 lựa chọn, Không chống thấm), D8 (ⓘ Sales), D10 (dòng đang tải) |
 
 Hiện không có case `@gap` nào trong bộ qa.
 
@@ -220,7 +226,7 @@ R&D lưu mọi dòng bằng một `PUT /quotations/{code}/rnd` (`RndSaveRequest`
   - RND-B: một báo giá 3 dòng dùng chung; mỗi case tự ghi rồi tự đọc lại.
   - RND-C: một báo giá 2 dòng đã lưu hợp lệ; mọi case bị chặn nên không đổi dữ liệu.
   - RND-D: một báo giá 7 dòng cho các case tệp (mỗi case dòng riêng), một nháp, và mỗi case Hoàn thành một báo giá có sẵn điều kiện tiền đề (QA, R&D, tệp).
-  - RND-E: mỗi case UI một báo giá riêng, dựng song song cùng lúc.
+  - RND-E: chỉ còn E3, E10, E11, mỗi case UI một báo giá riêng (3 báo giá), dựng song song cùng lúc.
 - Gọi API bằng phiên dùng lại theo role (`rolePage`/`asRole`/`eachRole`: mỗi role một context mở sẵn), không mở context cho từng lần gọi. Case UI vẫn mở page riêng.
 - Mỗi lần chạy để lại khoảng 32 báo giá (ADMIN cancel khi dọn) và tốn chừng ấy mã trong quota 999. Case fail làm worker khởi động lại nên `beforeAll` của file đó dựng lại dữ liệu.
 - Case đếm giới hạn tệp và luật loại / dung lượng chỉ gọi confirm (`confirmOnly`), không tải tệp thật; case luồng chính tải thật lên S3.
@@ -233,7 +239,7 @@ R&D lưu mọi dòng bằng một `PUT /quotations/{code}/rnd` (`RndSaveRequest`
 | RND-B | Dữ liệu: đủ field + 7 bảng in, audit chỉ dòng đổi và đúng người R&D, ghi đè toàn bộ, `includesRndDetail` false/vắng, response = dữ liệu đã lưu, chi phí 0 / thập phân / chuỗi số, nhiều SKU không lẫn, biên pallet / Trame / Anilox, chữ (khoảng trắng, tiếng Việt, xuống dòng, 5000 ký tự), bảng in thiếu / lộn thứ tự, 200 dòng (`@slow`), 400 không ghi gì |
 | RND-C | Một test (trừ RND-C-msg), gửi song song: khoảng 50 body sai → 400 và không ghi (chi phí, phương án SX, NUL, pallet, Anilox, Trame, bảng in, tập dòng, `includesRndDetail`, atomic), kèm message tiếng Việt theo dòng |
 | RND-D | Tệp: tải thật và tải về, tối đa 10 mỗi SKU (tệp 11 → 409, tính riêng từng SKU), phân vùng khác 5, loại / dung lượng tệp, xóa và tải lại cùng tên. Hoàn thành: đủ điều kiện → `executor_consolidation` + sự kiện + hộp việc + QA/R&D 409; thiếu tệp (gộp nhiều dòng), tệp đã xóa không tính, QA sai, R&D sai, thứ tự kiểm QA → R&D → tệp |
-| RND-E | Form R&D trên UI: đủ field theo SKU, dirty và một PUT, điền mới qua UI, lỗi trước khi lưu (kể cả dòng chưa mở) và Trame / Anilox gom một test (E4/E5), đang tải (shimmer, ⓘ tắt), lỗi tải + Thử lại, đóng/mở giữ chữ, ⓘ Loại sóng, ảnh pallet, tải / xóa tệp, toast quá 10 tệp (đã có 8, chọn 3), Hoàn thành trên UI (lưu trước rồi complete), role khác chỉ xem, In form R&D |
+| RND-E | Form R&D trên UI thật: chỉ còn E3 (điền mới qua UI → API khớp), E10 (tải lên và xóa tệp thật lên S3), E11 (Hoàn thành: thiếu tệp → banner lỗi; dirty → PUT rồi complete → về danh sách; mở lại chỉ xem). Đã chuyển unit test `QuoteRndPage.test.tsx`: E1 (đủ field), E2 (Lưu chỉ bật khi dirty), E4/E5 (luật Trame 50…100, Anilox chỉ số tối đa 4, phương án trống), E6 (đang tải), E7 (lỗi tải + Thử lại), E8 (đóng/mở giữ chữ), E9 (ⓘ Loại sóng, ảnh pallet), E10b (toast quá 10 tệp), E12 (role khác chỉ xem, 6 role → `routeAccess.test.ts` và «QA xem form R&D chỉ đọc»), E13 (In form R&D, `window.print`) |
 
 Ngoài bộ này: snapshot `quotation_cycle_attachments` (không có API đọc), tệp của chu kỳ trước khi gửi lại, chi phí R&D ở bảng giá Executor (làm trong SIT executor). Tab Files chưa kiểm vì backend chưa có `GET /quotations/{code}/attachments`.
 
@@ -241,8 +247,8 @@ Ngoài bộ này: snapshot `quotation_cycle_attachments` (không có API đọc)
 
 EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàng, ghi chú) và mọi SKU bằng một `PUT /quotations/{code}/executor/consolidation` (`ExecutorSaveRequest`, cờ `includesExecutorDetail`), đọc từng SKU qua `GET …/line-items/{n}/executor` (kèm chi phí bản in / khuôn của R&D, chỉ đọc), rồi Hoàn thành `POST …/tasks/executor_consolidation/complete`. Nhập giá = duyệt SKU; từ chối SKU cần lý do. Hoàn thành kết thúc chu kỳ: ≥ 1 SKU có giá → `approved`, mọi SKU từ chối → `rejected` (không qua Giám đốc). Kiểm qua API đọc, không truy vấn DB. Helper ở `lib/executor.ts`.
 
-- **Dữ liệu dựng một lần mỗi file** (`prepared`: `beforeAll`, song song): báo giá 3 SKU (UI: 2 SKU) đi luồng thật QA → R&D Hoàn thành (`createExecutorQuotation`), mỗi case một báo giá; EXEC-A dùng 6 báo giá 1 dòng, mỗi trạng thái một báo giá. Mỗi lần chạy để lại khoảng 20 báo giá trên dev; báo giá đã `approved` / `rejected` không cancel được nên giữ nguyên.
-- Mỗi case API tối đa **20 giây**; case UI (EXEC-E) 45 giây.
+- **Dữ liệu dựng một lần mỗi file** (`prepared`: `beforeAll`, song song): báo giá 3 SKU (UI: 2 SKU; SIT chỉ còn EXEC-E3, một báo giá) đi luồng thật QA → R&D Hoàn thành (`createExecutorQuotation`), mỗi case một báo giá; EXEC-A dùng 6 báo giá 1 dòng, mỗi trạng thái một báo giá. Mỗi lần chạy để lại khoảng 20 báo giá trên dev; báo giá đã `approved` / `rejected` không cancel được nên giữ nguyên.
+- Mỗi case API tối đa **20 giây**; case UI (EXEC-E3) 45 giây.
 
 | Nhóm | Nội dung |
 |---|---|
@@ -250,7 +256,7 @@ EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàn
 | EXEC-B | Dữ liệu: response chỉ dòng `true`, dòng `false` giữ nguyên, header ghi đè (thiếu field = xóa); `null` xóa, VAT null → 10, dòng vắng cờ = `true`; chi phí R&D đúng; lưu sau ghi đè lưu trước |
 | EXEC-C | Lưu: sai tập dòng / kiểu / độ dài → 400, không ghi gì; đúng biên 4000 / 500 ký tự lưu được; giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500 vẫn lưu được |
 | EXEC-D | Hoàn thành: sai luật → 400 liệt kê mọi lỗi, không đổi trạng thái; 1 giá + 2 từ chối → `approved` (`not_updated`, sự kiện `approve`, mở task `sales_closing` 24h); mọi SKU từ chối → `rejected` (ghi chú = lý do SKU đầu, task `sales_closing` 2h); Hoàn thành lần 2 / Lưu sau Hoàn thành → 409 |
-| EXEC-E | Form UI: mở dòng mới GET dòng đó, chi phí R&D hiển thị; Lưu chỉ bật khi dirty, giá 0 lưu được, một PUT (dòng sửa `true`, dòng khác `false`); Từ chối → Hoàn thành tắt + gợi ý, Bỏ từ chối, nhập lý do → Hoàn thành → `approved`; role khác chỉ đọc; báo cáo không còn «Tổng giá trị Won» |
+| EXEC-E | Form UI trên UI thật, một case EXEC-E3 (gộp EXEC-F4): nhập giá, Từ chối SKU (ô Price thành ô Lý do, Hoàn thành tắt), nhập lý do, Hoàn thành → `approved`, về danh sách, thêm bước tải tệp EXECUTOR thật lên S3. Đã chuyển unit test `QuoteConsolidationPage.test.tsx`: E1 (chi phí R&D trên hàng, GET dòng và tệp), E2 (Lưu chỉ bật khi dirty, giá 0, một PUT), E4 (role khác chỉ đọc, `it.each` 5 role) và phần role của F4. «Báo cáo không còn Tổng giá trị Won» (từ E4) không còn test nào giữ (chuỗi đã bỏ khỏi `frontend/src` và API) |
 
 ## sla: cấu hình SLA của Admin (ADM-06..08)
 
@@ -266,8 +272,8 @@ ADMIN xem, lưu và xem lịch sử cấu hình SLA qua `/sla-configurations` (`
 | SLA-A2 | ADMIN xem: đúng 2 công đoạn (`qa_rnd_review`, `executor_consolidation`), ngưỡng 50%, giờ > 0 |
 | SLA-A3 | Dữ liệu sai → 400 (công đoạn đã bỏ / trống, thiếu giờ, giờ 0 / âm / chuỗi / 3 chữ số thập phân / quá 8760, hiệu lực ở quá khứ / quá 1 năm / không có múi giờ); cấu hình không đổi |
 | SLA-A4 | Lưu giá trị mới hiệu lực ngay → báo giá gửi sau có task dùng giờ mới (deadline = bắt đầu + giờ); báo giá gửi trước giữ giờ cũ; lịch sử: phiên bản mới `active`, người lưu = ADMIN, giá trị trước = giá trị gốc; khôi phục |
-| SLA-A5 | UI: `/admin/sla` có 2 dòng (không còn công đoạn «Tiếp nhận»), Sửa điền sẵn giá trị, Lưu → `POST` 201 đúng body, về bảng; Lịch sử hiện người lưu và «Đang áp dụng» |
+| SLA-A5 | (SIT, main flow SLA trên UI thật) UI: `/admin/sla` có 2 dòng (không còn công đoạn «Tiếp nhận»), Sửa điền sẵn giá trị, Lưu → `POST` 201 đúng body, về bảng; Lịch sử hiện người lưu và «Đang áp dụng» |
 | SLA-A6 | Lên lịch sau 30 giây: phiên bản nằm ở `scheduled`, phiên bản đang dùng chưa đổi, lịch sử `state = scheduled` |
 | SLA-A7 | Đổi giờ cả 2 công đoạn: báo giá qua QA → R&D Hoàn thành có task `executor_consolidation` dùng giờ luồng Mới của «Tổng hợp báo giá»; EXECUTOR từ chối → Sales Re-submit → task `qa_rnd_review` của chu kỳ mới dùng giờ luồng Re-submit; khôi phục |
 | SLA-A8 | Lên lịch giá trị mới sau 15 giây → poll tới khi thành phiên bản đang dùng (hết ở `scheduled`, lịch sử `active`, giá trị trước = gốc); báo giá gửi sau dùng giá trị đó; khôi phục |
-| SLA-A9 | UI form Sửa: công đoạn không hợp lệ → «Không tìm thấy công đoạn cần sửa.»; giờ trống / 0 / âm / chữ / 3 chữ số thập phân / quá 8760 và hiệu lực trống / quá khứ / quá 1 năm → đúng thông báo dưới đúng ô, không gọi `POST`; nhập «,» thập phân → `POST` 201 đúng số |
+| SLA-A9 | Đã chuyển unit test `frontend/src/pages/admin/SlaConfigPage.test.tsx` («SLA-A9 …»): công đoạn không hợp lệ → «Không tìm thấy công đoạn cần sửa.»; giờ trống / 0 / âm / chữ / 3 chữ số thập phân / quá 8760 và hiệu lực trống / quá khứ / quá 1 năm → đúng thông báo dưới đúng ô, không gọi `POST`; nhập «,» thập phân → đúng số. SIT không còn A9 |

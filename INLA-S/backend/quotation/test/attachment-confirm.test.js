@@ -5,12 +5,13 @@ const db = require("inla-s-db");
 
 const calls = { count: null, upsert: null };
 let liveCount = 4;
+let lineExists = true;
 db.query = async (text, params) => {
   if (/count\(\*\)/.test(text)) {
     calls.count = { text, params };
     return { rows: [{ n: liveCount }] };
   }
-  return { rows: [{ 1: 1 }] };
+  return { rows: lineExists ? [{ 1: 1 }] : [] };
 };
 db.runWithRequestContext = async (_e, fn) => {
   const stmts = fn({ query: (text, params) => ({ text, params }) });
@@ -158,4 +159,38 @@ test("section executor_intake đã bỏ (060): confirm → 400 (validation), kh�
   const { parseConfirmAttachment } = require("../src/services/validation");
   assert.throws(() => parseConfirmAttachment({ ...body, section: "executor_intake", storageKey: "quotations/QUO-1/1/executor_intake/a.png" }));
   assert.equal(parseConfirmAttachment(exBody).section, "executor_consolidation");
+});
+
+// RND-D4 (chuyển từ IT it/tests/rnd/d-files-complete.spec.ts): luật loại tệp, dung lượng, dòng và storageKey cho section rnd → 400.
+test("RND-D4 luật loại tệp và dung lượng cho section rnd → 400 (.exe, MIME lệch đuôi, > 50 MB); đúng 50 MB nhận", () => {
+  const { parseConfirmAttachment } = require("../src/services/validation");
+  const MB = 1024 * 1024;
+  const rnd = (fileName, mimeType, size) => ({
+    ...rndBody,
+    fileName,
+    mimeType,
+    size,
+    storageKey: `quotations/QUO-1/1/rnd/${fileName}`,
+  });
+  assert.throws(() => parseConfirmAttachment(rnd("d4.exe", "application/x-msdownload", 100)), { name: "ValidationError" }, ".exe");
+  assert.throws(() => parseConfirmAttachment(rnd("d4.pdf", "image/png", 100)), { name: "ValidationError" }, "MIME lệch đuôi");
+  assert.throws(() => parseConfirmAttachment(rnd("d4-big.pdf", "application/pdf", 50 * MB + 1)), { name: "ValidationError" }, "> 50 MB");
+  assert.equal(parseConfirmAttachment(rnd("d4-max.pdf", "application/pdf", 50 * MB)).size, 50 * MB, "đúng 50 MB");
+});
+
+test("RND-D4 dòng không có trên báo giá → 400; storageKey lệch dòng → 400, không ghi", async () => {
+  liveCount = 0;
+  lineExists = false;
+  calls.upsert = null;
+  try {
+    const noLine = await confirmUpload(rndEvent("R&D"), rndRow("qa_rnd_review"), { ...rndBody, lineNumber: 99, storageKey: "quotations/QUO-1/99/rnd/a.png" });
+    assert.equal(noLine.statusCode, 400);
+    assert.match(noLine.body, /lineNumber is not on this quotation/);
+  } finally {
+    lineExists = true;
+  }
+  const wrongKey = await confirmUpload(rndEvent("R&D"), rndRow("qa_rnd_review"), { ...rndBody, storageKey: "quotations/QUO-1/6/rnd/a.png" });
+  assert.equal(wrongKey.statusCode, 400);
+  assert.match(wrongKey.body, /storageKey does not match/);
+  assert.equal(calls.upsert, null);
 });

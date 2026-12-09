@@ -5,6 +5,7 @@ import { QuotationsApiError, type QuotationDetailResponse, type RndLineDataRow, 
 import { clearQuotationLineQaCache } from "../../lib/quotationLineQaCache";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import { clearQuotationLineRndCache, peekQuotationLineRnd } from "../../lib/quotationLineRndCache";
+import { RND_TRAME_VALUES } from "../../lib/qaRndLineData";
 
 const CODE = "QUO-261207-002-01";
 
@@ -18,6 +19,8 @@ const state = vi.hoisted(() => ({
   getQuotation: vi.fn(),
   applyDetail: vi.fn(),
   listAttachments: vi.fn(async () => ({ attachments: [] })),
+  uploadFile: vi.fn(async () => undefined),
+  showToast: vi.fn(),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
@@ -26,10 +29,12 @@ vi.mock("../../api/quotations", async (original) => ({
   getQuotationLineItemRnd: state.getRnd,
   getQuotationLineItemSales: vi.fn(async (_code: string, n: number) => ({ lineNumber: n, attachments: [] })),
   listAttachments: state.listAttachments,
+  uploadAttachmentFile: state.uploadFile,
   saveQuotationRnd: state.saveRnd,
   completeQaRndTask: state.completeTask,
   getQuotation: state.getQuotation,
 }));
+vi.mock("../../components/ui/toast", () => ({ showToast: state.showToast }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({
     status: "authenticated",
@@ -120,6 +125,8 @@ describe("form R&D (QUO-06/07)", () => {
     state.getQuotation.mockReset();
     state.getQuotation.mockResolvedValue(detail());
     state.applyDetail.mockReset();
+    state.uploadFile.mockClear();
+    state.showToast.mockClear();
   });
 
   it("testid SIT: dòng, field theo SKU (gồm chi phí, pallet), bảng in, nút Lưu/Hoàn thành, tệp", async () => {
@@ -279,6 +286,78 @@ describe("form R&D (QUO-06/07)", () => {
     expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("đang gõ");
     expect(state.getRnd.mock.calls.length).toBe(gets);
     expect(screen.getByTestId("rnd-save")).toBeEnabled();
+  });
+
+  it("RND-E2 Lưu chỉ bật khi dirty: sửa → bật, sửa về giá trị cũ → tắt", async () => {
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    const save = screen.getByTestId("rnd-save");
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByTestId("rnd-field-rndNote-1"), { target: { value: "E2 ghi chú" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(screen.getByTestId("rnd-field-rndNote-1"), { target: { value: "" } });
+    expect(save).toBeDisabled();
+  });
+
+  it("RND-E4/E5 Trame chỉ 50…100 (bước 5); Anilox chỉ nhận số, tối đa 4; Phương án trống → lỗi, 0 PUT", async () => {
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.click(screen.getByTestId("rnd-plates-toggle-1"));
+    const trame = screen.getByTestId("rnd-plate-1-1-trame") as HTMLSelectElement;
+    expect(Array.from(trame.options).map((o) => o.text).filter((t) => t !== "—")).toEqual(RND_TRAME_VALUES);
+    expect(RND_TRAME_VALUES[0]).toBe("50");
+    expect(RND_TRAME_VALUES.at(-1)).toBe("100");
+    const anilox = screen.getByTestId("rnd-plate-1-2-anilox");
+    fireEvent.change(anilox, { target: { value: "12a3456" } });
+    expect(anilox).toHaveValue("1234");
+    fireEvent.change(screen.getByTestId("rnd-field-productionPlan-1"), { target: { value: "   " } });
+    fireEvent.click(screen.getByTestId("rnd-save"));
+    await waitFor(() => expect(screen.getByTestId("rnd-error-banner")).toHaveTextContent("Dòng 1 — Nhập Phương án sản xuất"));
+    expect(state.saveRnd).not.toHaveBeenCalled();
+  });
+
+  it("RND-E9 ⓘ Loại sóng hiện sóng của Sales; ảnh pallet đổi theo số thùng/lớp và số lớp", async () => {
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    fireEvent.click(screen.getByTestId("rnd-flute-toggle-1"));
+    expect(screen.getByTestId("rnd-field-fluteKind-1-info")).toHaveAttribute("aria-label", "Loại sóng - Yêu cầu từ khách: B");
+    const img = () => screen.getByRole("img", { name: "Sơ đồ xếp pallet" });
+    expect(img()).toHaveAttribute("src", expect.stringMatching(/pallet_12_thung_5_lop\.png$/));
+    fireEvent.change(screen.getByTestId("rnd-field-palletLayers-1"), { target: { value: "7" } });
+    expect(img()).toHaveAttribute("src", expect.stringMatching(/pallet_12_thung_7_lop\.png$/));
+    fireEvent.change(screen.getByTestId("rnd-field-palletCartonsPerLayer-1"), { target: { value: "16" } });
+    expect(img()).toHaveAttribute("src", expect.stringMatching(/pallet_16_thung_7_lop\.png$/));
+  });
+
+  it("RND-E10b đã có 8 tệp, chọn thêm 3 → toast giới hạn 10, chỉ tải 2 tệp", async () => {
+    const att = (i: number) => ({
+      id: `1:rnd:f${i}.pdf`, quotationId: CODE, cycleId: "c1", section: "rnd", fileName: `f${i}.pdf`, fileExtension: "pdf",
+      mimeType: "application/pdf", fileSizeBytes: 10, storageKey: `k/f${i}.pdf`, uploadedBy: "r@b.vn", uploadedByRole: "R&D", uploadedAt: "2026-12-01T00:00:00Z",
+    });
+    state.rndByLine = { 1: savedRnd(1, { attachments: Array.from({ length: 8 }, (_, i) => att(i + 1)) as never }) };
+    await openRnd();
+    await waitFor(() => expect(screen.getByTestId("rnd-attachments-1")).toHaveTextContent("(8/10)"));
+    const input = screen.getByTestId("rnd-attachments-1").querySelector("input[type=file]") as HTMLInputElement;
+    const files = [1, 2, 3].map((i) => new File(["x"], `new${i}.pdf`, { type: "application/pdf" }));
+    fireEvent.change(input, { target: { files } });
+    await waitFor(() => expect(state.uploadFile).toHaveBeenCalledTimes(2));
+    expect(state.showToast).toHaveBeenCalledWith("Chỉ được upload tối đa 10 files!", "error");
+  });
+
+  it("RND-E13 In form R&D: window.print được gọi khi body có data-print=rnd", async () => {
+    const printed: (string | undefined)[] = [];
+    const print = vi.spyOn(window, "print").mockImplementation(() => {
+      printed.push(document.body.dataset.print);
+    });
+    try {
+      await openRnd();
+      fireEvent.click(screen.getByRole("button", { name: "In" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "In form R&D" }));
+      await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+      expect(printed).toEqual(["rnd"]);
+    } finally {
+      print.mockRestore();
+    }
   });
 
   it("tệp R&D lấy từ attachments của GET …/line-items/{n}/rnd (như Sales), không gọi API danh sách riêng", async () => {

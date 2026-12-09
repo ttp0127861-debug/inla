@@ -358,3 +358,86 @@ test("GET …/line-items/{n}/rnd trả attachments: file rnd đang sống của 
     attachmentRows = [];
   }
 });
+
+// RND-C (chuyển từ IT it/tests/rnd/c-validation.spec.ts): mọi body sai → 400 VALIDATION_ERROR, không ghi gì.
+// Giữ nguyên thứ tự và nhãn RND-C1…C54 của IT; sau đó RND-C-msg (message tiếng Việt theo dòng).
+{
+  const fullRnd = (n, extra = {}) => validLine(n, extra);
+  const keepRnd = skip;
+  const line1 = (patch) => ({ lineItems: [{ ...fullRnd(1), ...patch }, keepRnd(2)] });
+  const plate = (patch) => line1({ printPlates: [{ plateNo: 1, colorSystem: "PMS 186C", trame: "60", anilox: "800", ...patch }] });
+
+  const RND_C = [
+    ["thiếu Chi phí bản in", line1({ printingPlateCost: undefined })],
+    ["Chi phí bản in null", line1({ printingPlateCost: null })],
+    ["Chi phí bản in chuỗi rỗng", line1({ printingPlateCost: "  " })],
+    ["Chi phí bản in âm", line1({ printingPlateCost: -1 })],
+    ["Chi phí bản in không phải số", line1({ printingPlateCost: "abc" })],
+    ["Chi phí bản in boolean", line1({ printingPlateCost: true })],
+    ["Chi phí bản in ≥ 1e16", line1({ printingPlateCost: 1e16 })],
+    ["thiếu Chi phí khuôn bế", line1({ dieCost: undefined })],
+    ["Chi phí khuôn bế âm", line1({ dieCost: -0.01 })],
+    ["Chi phí khuôn bế không phải số", line1({ dieCost: "1.000.000" })],
+    ["thiếu Phương án sản xuất", line1({ productionPlan: undefined })],
+    ["Phương án sản xuất toàn khoảng trắng", line1({ productionPlan: " \n\t " })],
+    ["Phương án sản xuất kiểu object", line1({ productionPlan: { a: 1 } })],
+    ["chữ chứa ký tự NUL", line1({ rndNote: "a\u0000b" })],
+    ["số thùng/lớp 9", line1({ palletCartonsPerLayer: 9 })],
+    ["số thùng/lớp 17", line1({ palletCartonsPerLayer: 17 })],
+    ["số thùng/lớp null", line1({ palletCartonsPerLayer: null })],
+    ["số thùng/lớp không nguyên (12.5)", line1({ palletCartonsPerLayer: 12.5 })],
+    ["số lớp 3", line1({ palletLayers: 3 })],
+    ["số lớp 8", line1({ palletLayers: 8 })],
+    ["số lớp null", line1({ palletLayers: null })],
+    ["vòng màng −1", line1({ palletWrapRounds: -1 })],
+    ["vòng màng 11", line1({ palletWrapRounds: 11 })],
+    ["vòng màng chữ", line1({ palletWrapRounds: "hai" })],
+    ["Anilox có chữ", plate({ anilox: "12a" })],
+    ["Anilox 5 chữ số", plate({ anilox: "12345" })],
+    ["Anilox số âm", plate({ anilox: "-1" })],
+    ["Trame 45", plate({ trame: "45" })],
+    ["Trame 52", plate({ trame: "52" })],
+    ["Trame 105", plate({ trame: "105" })],
+    ["hơn 7 bảng in", line1({ printPlates: [...Array.from({ length: 7 }, (_, i) => ({ plateNo: i + 1 })), { plateNo: 1 }] })],
+    ["plateNo 0", plate({ plateNo: 0 })],
+    ["plateNo 8", plate({ plateNo: 8 })],
+    ["plateNo chuỗi", plate({ plateNo: "1" })],
+    ["plateNo trùng", line1({ printPlates: [{ plateNo: 2 }, { plateNo: 2 }] })],
+    ["printPlates không phải mảng", line1({ printPlates: { plateNo: 1 } })],
+    ["bảng in kiểu chuỗi", line1({ printPlates: ["P1"] })],
+    ["thiếu dòng 2", { lineItems: [fullRnd(1)] }],
+    ["thừa dòng không tồn tại (99)", { lineItems: [fullRnd(1), keepRnd(2), keepRnd(99)] }],
+    ["trùng lineNumber", { lineItems: [fullRnd(1), keepRnd(1), keepRnd(2)] }],
+    ['lineNumber chuỗi "1"', { lineItems: [{ ...fullRnd(1), lineNumber: "1" }, keepRnd(2)] }],
+    ["lineNumber 0", { lineItems: [keepRnd(0), keepRnd(1), keepRnd(2)] }],
+    ["lineNumber không nguyên (1.5)", { lineItems: [{ ...keepRnd(1), lineNumber: 1.5 }, keepRnd(2)] }],
+    ["thiếu lineItems", {}],
+    ["lineItems không phải mảng", { lineItems: { lineNumber: 1 } }],
+    ["lineItems rỗng", { lineItems: [] }],
+    ["phần tử lineItems là null", { lineItems: [null, keepRnd(2)] }],
+    ["includesRndDetail không phải boolean", { lineItems: [{ ...fullRnd(1), includesRndDetail: "yes" }, keepRnd(2)] }],
+    ["atomic: dòng 1 hợp lệ, dòng 2 sai → không ghi dòng nào", { lineItems: [fullRnd(1), { ...fullRnd(2), productionPlan: "" }] }],
+  ];
+
+  RND_C.forEach(([label, body], i) => {
+    test(`RND-C${i + 1} ${label} → 400 VALIDATION_ERROR, không ghi`, async () => {
+      const res = await handler({ ...eventFor("R&D", body), routeKey: "PUT /quotations/{code}/rnd" });
+      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(JSON.parse(res.body).error.code, "VALIDATION_ERROR");
+      assert.equal(txns.length, 0);
+    });
+  });
+
+  test("RND-C-msg luật R&D trả message tiếng Việt theo dòng", async () => {
+    const msg = async (body) => JSON.parse((await putRnd(eventFor("R&D", body))).body).error.message;
+    assert.equal(await msg(line1({ printingPlateCost: null })), "Dòng 1 — Nhập Chi phí bản in (số ≥ 0)");
+    assert.equal(await msg(line1({ dieCost: null })), "Dòng 1 — Nhập Chi phí khuôn bế (số ≥ 0)");
+    assert.equal(await msg(line1({ productionPlan: "" })), "Dòng 1 — Nhập Phương án sản xuất");
+    assert.equal(await msg(line1({ palletCartonsPerLayer: 9 })), "Dòng 1 — Chọn số thùng/lớp pallet (10–16)");
+    assert.equal(await msg(line1({ palletLayers: 8 })), "Dòng 1 — Chọn số lớp pallet (4–7)");
+    assert.equal(await msg(line1({ palletWrapRounds: 11 })), "Dòng 1 — Số vòng màng phim không hợp lệ (0–10)");
+    assert.equal(await msg(plate({ anilox: "12a" })), "Dòng 1 — Bảng in P1: Anilox chỉ gồm chữ số, tối đa 4 ký tự");
+    assert.equal(await msg(plate({ trame: "45" })), "Dòng 1 — Bảng in P1: Trame phải là 50, 55, …, 100");
+    assert.equal(txns.length, 0);
+  });
+}

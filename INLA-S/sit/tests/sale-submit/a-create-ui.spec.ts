@@ -8,20 +8,21 @@ import {
   submitAndWait,
   expectSubmitted,
 } from "../../lib/sale-submit.ts";
-import { apiCall } from "../../lib/fixtures.ts";
 import { RUN_TAG, addLine, dashboardQuotationRow, saveDraftButton, submitButton } from "../../lib/app.ts";
 import { codesCleanedAfterAll } from "../../lib/prepare.ts";
 
 /**
  * A. Tạo mới rồi bấm «Lưu & xử lý», điền form BM02 hoàn toàn qua UI.
  * Mỗi case xong để lại một báo giá `qa_rnd_review`: ADMIN cancel một lần trong afterAll. Mỗi case tối đa 45 giây.
+ * Gộp để tiết kiệm quota mã báo giá: SS-A8 (sau khi gửi: F5, /edit, dashboard) gộp vào SS-A1; SS-A4 (liên hệ phụ) gộp vào SS-A2.
+ * Validation UI của form (nút khóa, tooltip, ô số, tệp chờ) là unit test `SaleQuoteForm.validation.integration.test.tsx`.
  */
 const sit = useSitCustomer();
 const tracked = codesCleanedAfterAll();
 
 test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
   test.describe.configure({ timeout: 45_000 });
-  test("SS-A1 điền đủ 1 dòng qua UI: 1 POST tạo rồi 1 POST submit, không PUT/presign, sang màn xem qa_rnd_review", async ({ page, net }) => {
+  test("SS-A1 điền đủ 1 dòng qua UI: 1 POST tạo rồi 1 POST submit, không PUT/presign, sang màn xem qa_rnd_review; SS-A8 sau khi gửi: F5 giữ trạng thái, /edit không sửa được, dashboard có dòng báo giá", async ({ page, net }) => {
     await openNewFormForSitCustomer(page);
     await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A1`));
     await expect(submitButton(page)).toBeEnabled();
@@ -43,10 +44,23 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     await expect(page.getByText(`${RUN_TAG} A1`).first()).toBeVisible();
     const detail = await expectSubmitted(page, code);
     expect(detail.lineItems).toHaveLength(1);
+
+    // SS-A8: sau khi gửi.
+    await page.reload();
+    await expect(page.getByText(`${RUN_TAG} A1`).first()).toBeVisible({ timeout: 30_000 });
+    await page.goto(`/quotations/${code}/edit`);
+    // Báo giá không còn là nháp: form sửa chuyển về màn xem.
+    await expect(page).toHaveURL(new RegExp(`/quotations/${code}$`), { timeout: 20_000 });
+    await expect(page.getByText(`${RUN_TAG} A1`).first()).toBeVisible({ timeout: 30_000 });
+    await expect(saveDraftButton(page).and(page.locator(":enabled"))).toHaveCount(0);
+    await expect(submitButton(page).and(page.locator(":enabled"))).toHaveCount(0);
+    await page.goto("/dashboard");
+    const row = await dashboardQuotationRow(page, code);
+    await expect(row.getByText("QA / R&D đánh giá"), "dòng mang trạng thái của báo giá vừa gửi").toBeVisible();
   });
 
-  test("SS-A2 ba dòng: tổ hợp lớp/sóng 3, 5, 7; nhánh có điều kiện; 2 chiều phủ bì; chất pallet", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
+  test("SS-A2 ba dòng: tổ hợp lớp/sóng 3, 5, 7; nhánh có điều kiện; 2 chiều phủ bì; chất pallet; SS-A4 chọn liên hệ phụ thì snapshot đúng người đó", async ({ page }) => {
+    await openNewFormForSitCustomer(page, "SIT Liên hệ phụ");
     await addLine(page);
     await addLine(page);
     const specs = [
@@ -84,35 +98,7 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     const detail = await expectSubmitted(page, code);
     expect(detail.lineItems.map((l) => l.layerCount)).toEqual([3, 5, 7]);
     expect(detail.lineItems.map((l) => l.fluteType)).toEqual(["B", "BC", "CBE"]);
-  });
-
-  test("SS-A4 khách có 2 liên hệ: chọn liên hệ phụ thì snapshot đúng người đó", async ({ page }) => {
-    await openNewFormForSitCustomer(page, "SIT Liên hệ phụ");
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A4`));
-    const code = await submitAndWait(page);
-    tracked.push(code);
-    const detail = await expectSubmitted(page, code);
-    // Liên hệ sống đã NULL sau submit: tên hiển thị lấy từ bản chụp liên hệ.
+    // SS-A4: liên hệ sống đã NULL sau submit: tên hiển thị lấy từ bản chụp liên hệ.
     expect(detail.quotation.contactFullName).toBe("SIT Liên hệ phụ");
-  });
-
-  test("SS-A8 sau khi gửi: F5 giữ trạng thái, mở /edit không sửa được, dashboard có dòng báo giá", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A8`));
-    const code = await submitAndWait(page);
-    tracked.push(code);
-    await page.reload();
-    await expect(page.getByText(`${RUN_TAG} A8`).first()).toBeVisible({ timeout: 30_000 });
-
-    await page.goto(`/quotations/${code}/edit`);
-    // Báo giá không còn là nháp: form sửa chuyển về màn xem.
-    await expect(page).toHaveURL(new RegExp(`/quotations/${code}$`), { timeout: 20_000 });
-    await expect(page.getByText(`${RUN_TAG} A8`).first()).toBeVisible({ timeout: 30_000 });
-    await expect(saveDraftButton(page).and(page.locator(":enabled"))).toHaveCount(0);
-    await expect(submitButton(page).and(page.locator(":enabled"))).toHaveCount(0);
-
-    await page.goto("/dashboard");
-    const row = await dashboardQuotationRow(page, code);
-    await expect(row.getByText("QA / R&D đánh giá"), "dòng mang trạng thái của báo giá vừa gửi").toBeVisible();
   });
 });

@@ -7,6 +7,30 @@ Bộ này tách từ SIT ngày 2026-12-09:
 - Case có thao tác giao diện (mở trang, bấm, điền form, đọc DOM, chặn request của app) ở lại [`../sit`](../sit/README.md).
 - Mã case giữ như khi còn ở SIT. Ví dụ RND-A16 vẫn là RND-A16, nên lịch sử và lệnh `--grep` không đổi.
 
+## Phạm vi: không làm validation ở IT
+
+IT kiểm bảo mật (role, quyền, phạm vi dữ liệu, token) và dữ liệu sau thao tác qua nhiều bước. Validation (giá trị, bắt buộc, độ dài, cặp cờ, tập dòng, loại tệp) là unit test ở `backend/<module>/test`. Mã case cũ nằm trong tên unit test:
+
+| Mã case cũ ở IT | Unit test thay thế |
+|---|---|
+| SS-E (30 case thiếu/sai giá trị dòng, zero-lines, second-line, multi-invalid, baseline, moisture-lamination-blank, band-no-color, inner-partial, colors-range, pallet-both) | `backend/quotation/test/ss-e-submit-validation.test.js` |
+| QA-C1…C31 | `backend/quotation/test/qa-save.test.js` («QA-C<n> …») |
+| RND-C1…C49, RND-C-msg | `backend/quotation/test/rnd-save.test.js` («RND-C<n> …») |
+| EXEC-C1, C1b, C2 | `backend/quotation/test/executor-save.test.js` («EXEC-C1 (n) …», «EXEC-C1b», «EXEC-C2») |
+| EXEC-D1 | `backend/quotation/test/workflow-without-accounting.test.js` |
+| RND-D4, RND-D7, RND-D10, RND-D11, RND-D12 | `attachment-confirm.test.js`, `qa-rnd-shared-task.test.js`, `rnd-complete-validation.test.js` (cùng thư mục) |
+| H3, H5 (mã báo giá sai định dạng) | `backend/quotation/test/draft-save-parse.test.js` |
+| H8 | `backend/s3/test/validation.test.js` |
+
+Ngoại lệ validation cần DB thật, giữ ở IT (có comment «Ngoại lệ validation cần DB thật» trong test):
+- SS-E flute-layer: trigger DB sóng–lớp phải ra 4xx chứ không 500.
+- SS-E customer-inactive, contact-inactive, contact-other-create / put / move-blocked, no-primary: kiểm khách/liên hệ còn hoạt động, thuộc đúng khách, liên hệ chính, chặn chuyển liên hệ đang được nháp dùng.
+- H3b: giá trị dài hơn rule (salesLineNote > 4000, itemName > 500) vẫn được DB lưu đủ.
+- H4: tham chiếu khách/liên hệ sai (khách không tồn tại, không thuộc Sales, liên hệ của khách khác).
+- RND-D8, RND-D9: câu SQL đếm tệp R&D sống theo từng dòng (tệp SKU này không tính cho SKU khác, tệp đã xóa không tính).
+
+Role và quyền kiểm ở IT (không làm ở SIT; guard UI đã có unit test `routeAccess.test.ts`, `quotationListUi.test.tsx`). Bộ draft `tests/draft/g-roles.spec.ts` gồm G-api, G-own, G-s3, G-intact và G-list (danh sách `GET /quotations?workflowStatus=draft` của role khác không chứa nháp của Sales; thay phần «danh sách không có nháp» của SIT G-{role} UI). F2/F3 (DELETE nháp của role khác, kể cả ADMIN → 403) là G-api; C6b (PUT của ADMIN, QA → 403) cũng là G-api. SIT còn đúng một case role ở UI: SS-D2 (EXECUTOR).
+
 Không truy vấn DB và không dùng credential AWS. Trạng thái đã lưu đọc qua API đọc. Object S3 kiểm bằng presign GET của app.
 
 ## Trước khi chạy

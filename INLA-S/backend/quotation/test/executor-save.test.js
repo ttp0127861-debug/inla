@@ -209,3 +209,87 @@ test("route GET …/line-items/{lineNumber}/executor có trong bảng route", ()
   const src = require("node:fs").readFileSync(require.resolve("../src/index.js"), "utf8");
   assert.match(src, /"GET \/quotations\/\{code\}\/line-items\/\{lineNumber\}\/executor"\) return lineItems\.getExecutor/);
 });
+
+// EXEC-C (chuyển từ IT it/tests/executor/c-validation.spec.ts): Lưu chỉ kiểm kiểu, độ dài và đúng tập dòng
+// (lỗi → 400, không ghi gì); luật nghiệp vụ (giá > 0, lý do khi từ chối, VAT 0–100) không chặn Lưu, chỉ chặn Hoàn thành.
+{
+  const keep3 = (n) => ({ lineNumber: n, includesExecutorDetail: false });
+  const long = (n) => "x".repeat(n);
+  const all = (extra, index = 0) => [1, 2, 3].map((n, i) => (i === index ? { lineNumber: n, ...extra } : keep3(n)));
+
+  const BAD = [
+    ["body là mảng", [], "Invalid body."],
+    ["lineItems không phải mảng", { lineItems: {} }, "lineItems must be an array."],
+    ["thiếu dòng 3", { lineItems: [keep3(1), keep3(2)] }, "lineItems is missing lineNumber 3."],
+    ["dòng 99 không có", { lineItems: [keep3(1), keep3(2), keep3(3), keep3(99)] }, "lineItems references unknown lineNumber 99."],
+    ["trùng dòng 2", { lineItems: [keep3(1), keep3(2), keep3(2), keep3(3)] }, "Duplicate lineNumber 2 in lineItems."],
+    ["lineNumber chữ", { lineItems: [{ lineNumber: "1" }, keep3(2), keep3(3)] }, "Invalid lineItems[0].lineNumber."],
+    ["unitPrice chữ", { lineItems: all({ unitPrice: "abc" }) }, "Invalid lineItems[0].unitPrice."],
+    ["unitPrice boolean", { lineItems: all({ unitPrice: true }) }, "Invalid lineItems[0].unitPrice."],
+    ["unitPrice quá lớn", { lineItems: all({ unitPrice: 1e16 }) }, "Invalid lineItems[0].unitPrice."],
+    ["rejected chữ", { lineItems: all({ rejected: "yes" }) }, "Invalid lineItems[0].rejected."],
+    ["includesExecutorDetail chữ", { lineItems: all({ includesExecutorDetail: "no" }) }, "Invalid lineItems[0].includesExecutorDetail."],
+    ["lineRemark 4001", { lineItems: all({ lineRemark: long(4001) }) }, "Invalid lineItems[0].lineRemark."],
+    ["rejectionReason 4001", { lineItems: all({ rejected: true, rejectionReason: long(4001) }, 1) }, "Invalid lineItems[1].rejectionReason."],
+    ["lineRemark số", { lineItems: all({ lineRemark: 5 }) }, "Invalid lineItems[0].lineRemark."],
+    ["vatRate chữ", { vatRate: "x", lineItems: all({}) }, "Invalid vatRate."],
+    ["deliveryTerms 501", { deliveryTerms: long(501), lineItems: all({}) }, "Invalid deliveryTerms."],
+    ["paymentTerms 501", { paymentTerms: long(501), lineItems: all({}) }, "Invalid paymentTerms."],
+    ["consolidationNote 4001", { consolidationNote: long(4001), lineItems: all({}) }, "Invalid consolidationNote."],
+  ];
+
+  BAD.forEach(([name, body, message], i) => {
+    test(`EXEC-C1 (${i + 1}) ${name} → 400 «${message}», không ghi gì`, async () => {
+      reset([line(1), line(2), line(3)]);
+      const res = await updateExecutorConsolidation({}, row, body);
+      assert.equal(res.statusCode, 400, JSON.stringify(res));
+      assert.ok(JSON.parse(res.body).error.message.includes(message), res.body);
+      assert.equal(rwrCalls.length, 0);
+    });
+  });
+
+  test("EXEC-C1b độ dài đúng biên (4000 / 500 ký tự) lưu được", async () => {
+    reset([line(1), line(2), line(3)]);
+    const res = await updateExecutorConsolidation({}, row, {
+      vatRate: 8,
+      paymentTerms: long(500),
+      deliveryTerms: long(500),
+      consolidationNote: long(4000),
+      lineItems: [
+        { lineNumber: 1, unitPrice: 1234, lineRemark: long(4000) },
+        { lineNumber: 2, rejected: true, rejectionReason: long(4000) },
+        keep3(3),
+      ],
+    });
+    assert.equal(res.statusCode, undefined, JSON.stringify(res));
+    const updates = rwrCalls[0].filter((c) => /UPDATE quotation_line_execution/.test(c.text));
+    assert.equal(updates[0].params[3].length, 4000);
+    assert.equal(updates[1].params[5].length, 4000);
+    const header = rwrCalls[0].find((c) => /UPDATE quotation_executor_consolidation/.test(c.text));
+    assert.equal(header.params[2].length, 500);
+    assert.equal(header.params[3].length, 4000);
+    assert.equal(header.params[4].length, 500);
+  });
+
+  test("EXEC-C2 giá trị sai luật vẫn Lưu được: giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500; không đổi trạng thái", async () => {
+    reset([line(1), line(2), line(3)]);
+    const res = await updateExecutorConsolidation({}, row, {
+      vatRate: 500,
+      lineItems: [
+        { lineNumber: 1, unitPrice: 0 },
+        { lineNumber: 2, unitPrice: -5, rejectionReason: "lý do thừa" },
+        { lineNumber: 3, rejected: true, rejectionReason: null, unitPrice: 100 },
+      ],
+    });
+    assert.equal(res.statusCode, undefined, JSON.stringify(res));
+    const calls = rwrCalls[0];
+    const updates = calls.filter((c) => /UPDATE quotation_line_execution/.test(c.text));
+    assert.deepEqual(updates.map((u) => u.params.slice(1)), [
+      [1, 0, null, false, null],
+      [2, -5, null, false, "lý do thừa"],
+      [3, 100, null, true, null],
+    ]);
+    assert.equal(calls.find((c) => /UPDATE quotation_executor_consolidation/.test(c.text)).params[5], 500);
+    assert.equal(calls.some((c) => /workflow_status|quotation_workflow_events|quotation_tasks/.test(c.text)), false, "Lưu không đổi trạng thái / task");
+  });
+}
