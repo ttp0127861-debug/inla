@@ -8,7 +8,7 @@
 
 Căn cứ: quyết định D-001..D-007 (`04-decision-log.md`).
 
-| # | Đầu mục | Nội dung chính | Công (ngày công) | Chi phí một lần (USD) | Chi phí hằng tháng (USD) | Chi tiết |
+| # | Đầu mục | Nội dung chính | Công (ngày công) | Estimated cost một lần (USD) | Estimated cost hằng tháng (USD) | Chi tiết |
 |---|---|---|---|---|---|---|
 | 1 | Chuẩn bị code cho prod | Bỏ giá trị dev ghi cứng, cấu hình theo môi trường, tắt tài khoản thử, script deploy prod | 2–3 | 0 | 0 | `10-architecture-readiness.md` (A1–A5, A7) |
 | 2 | Chuyển state terraform lên S3 | Bucket state có khóa, chuyển state dev | 0,5–1 | 0 | < 1 | `10-architecture-readiness.md` (A6) |
@@ -22,6 +22,6 @@ Căn cứ: quyết định D-001..D-007 (`04-decision-log.md`).
 
 Thứ tự: 1, 2, 3 làm song song → 4 → 5 → 6 → 8. Mục 7 làm trong khoảng 4–8.
 
-**Ghi chú về ước lượng:**
+**Ghi chú về estimated cost:**
 - Công: ước lượng của Claude, giả định 1 người quen repo; chưa gồm thời gian chờ (mua tên miền, INLA gửi danh sách người dùng).
-- Chi phí: giá tham khảo theo hiểu biết của Claude, chưa tra bảng giá hiện hành; phải tra lại AWS và Neon trước khi chốt. AWS (Lambda, API Gateway, S3, CloudFront, Cognito) ở quy mô một công ty thường nằm trong mức miễn phí hoặc vài USD/tháng.
+- Estimated cost: giá tham khảo theo hiểu biết của Claude, chưa tra bảng giá hiện hành; phải tra lại AWS và Neon trước khi chốt. AWS (Lambda, API Gateway, S3, CloudFront, Cognito) ở quy mô một công ty thường nằm trong mức miễn phí hoặc vài USD/tháng.
