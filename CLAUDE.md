@@ -52,6 +52,10 @@ Chạy trong thư mục của phần đã sửa, báo đúng kết quả:
 
 Review một PR hoặc diff thì dùng 3 skill trong `.claude/skills/`: `inla-code-review` (đúng sai, nghiệp vụ, test), `inla-security-review` (quyền, dữ liệu, SQL) và `inla-cross-module-consistency` (frontend ↔ `openapi.yaml` ↔ handler ↔ `SCHEMA.md` ↔ terraform ↔ đặc tả). Workflow `claude-review.yml` dùng đúng 3 skill này.
 
+## Chuẩn bị production (go-live)
+
+Bàn, viết tài liệu hoặc lập/review plan chạy production: nạp skill `inla-golive` (điều phối, luật chung, bộ tài liệu `INLA-S/document/golive/`) rồi skill vai liên quan: `inla-pm`, `inla-architect`, `inla-ba`, `inla-qa-lead`, `inla-ops`, `inla-director` (hỗ trợ user trong vai giám đốc phát triển soạn/review/trình plan cho INLA). Việc này chỉ tạo tài liệu và plan, không sửa code, terraform hay test.
+
 ## Bảo trì Cursor rules/skills
 
 Khi việc là review/sửa/thêm `.cursor/rules` hoặc `.cursor/skills`: dùng skill `cursor-rules-authoring` / `cursor-rules-review` và đọc `.claude/skills/cursor-rules-authoring/references/inla-rules-context.md` (quy ước, bảng agent, quyết định đã chốt, việc cần kiểm tra). Trong việc đó chỉ sửa rules/skills, không viết code ứng dụng.
