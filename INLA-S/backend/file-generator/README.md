@@ -77,6 +77,8 @@ Template mẫu trong `src/print-templates/`: `BM02-QT01-BH.json` (Sales, A4 ngan
 
 Noto Sans (SIL OFL), bản TTF hinted tĩnh tải từ `github.com/notofonts/notofonts.github.io` (`fonts/NotoSans/hinted/ttf/`), đặt trong `fonts/`.
 
+Noto Sans Math (SIL OFL, `fonts/NotoSansMath/hinted/ttf/NotoSansMath-Regular.ttf` cùng nguồn): Noto Sans không có ký hiệu toán (≥ ≤ ≈ ≠ và mũi tên), nên `render.js` tách các ký tự U+2190–U+22FF trong mọi `text` thành đoạn dùng font `NotoSansMath` (chỉ có kiểu Regular, dùng chung cho đậm/nghiêng).
+
 ## IAM
 
 Role Lambda **không có quyền S3** (quy tắc: chỉ Lambda `s3` được chạm S3). Role chỉ có: log CloudWatch và `lambda:InvokeFunction` trên Lambda `s3`. Role Lambda `quotation` cần `lambda:InvokeFunction` trên Lambda này. Quyền S3 (ghi và gắn tag `quotations/*`, `ListBucket`) nằm ở role của Lambda `s3` (xem `terraform/api/file_generator.tf`, `terraform/api/s3.tf`).

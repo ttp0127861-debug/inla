@@ -69,6 +69,15 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, chữ ký nằm trang cuối');
 });
 
+test('ký hiệu ≥ ≤ dùng font NotoSansMath (Noto Sans không có glyph), chữ thường giữ nguyên', async () => {
+  const { applyMathFont } = require('../src/render');
+  assert.deepEqual(applyMathFont({ text: 'Bục: ≥ 710 kPa' }).text, ['Bục: ', { text: '≥', font: 'NotoSansMath' }, ' 710 kPa']);
+  assert.equal(applyMathFont({ text: 'Không ký hiệu' }).text, 'Không ký hiệu');
+  assert.deepEqual(applyMathFont({ text: ['a ≤ b', { text: 'c', bold: true }] }).text, ['a ', { text: '≤', font: 'NotoSansMath' }, ' b', { text: 'c', bold: true }]);
+  const { pdf } = await build('BM03-QT02-LTM', { lines: [{ lineNumber: 1, productName: 'A', burst: '≥ 710 kPa', weight: '≤ 12.8 kg', plates: [] }] });
+  assert.ok(pdf.toString('latin1').includes('NotoSansMath'), 'PDF nhúng font ký hiệu');
+});
+
 test('data rỗng (không có lines) vẫn render được', async () => {
   const { pdf } = await build('BM03-QT02-LTM', {});
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
