@@ -25,7 +25,8 @@ const ready = prepared(async (browser, codes) => {
 test.beforeEach(() => ready());
 
 test.describe("SS-D. Chuyển giao sang role khác", () => {
-  for (const role of ["qa", "rnd", "admin", "director", "executor", "accounting"] as const) {
+  // Quyền theo từng role đã có unit test (routeAccess.test.ts) và ma trận API ở bộ IT; SIT chỉ kiểm nối dây thật với một role đại diện.
+  for (const role of ["executor"] as const) {
     test(`SS-D2 ${role} (UI): mở màn xem thấy báo giá, không có nút sửa; /edit bị chặn`, async ({ browser }) => {
       test.setTimeout(45_000);
       const as = await pageAs(browser, role);

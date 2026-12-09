@@ -382,6 +382,25 @@ describe("SaleQuoteForm", () => {
       expect(submitQuotation.mock.calls.map((c) => c[0])).toEqual(["QUO-261205-001-001", "QUO-261205-001-001"]);
     });
 
+    it("Lưu & xử lý (SS-H6): trong lúc submit còn treo, «Lưu & xử lý» và Hủy bị khóa, không gửi lần hai", async () => {
+      createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-006" } });
+      let finish!: (v: unknown) => void;
+      submitQuotation.mockReturnValue(new Promise((r) => (finish = r)));
+      await renderCreate();
+      fireEvent.click(screen.getByText("set-qty-ok"));
+      const submit = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+      await waitFor(() => expect(submit()).toBeEnabled());
+      fireEvent.click(submit());
+      await waitFor(() => expect(submitQuotation).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(submit()).toBeDisabled());
+      for (const cancel of screen.getAllByRole("button", { name: "Hủy" })) expect(cancel).toBeDisabled();
+      fireEvent.click(submit());
+      finish({ quotation: { code: "QUO-261205-001-006" } });
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/quotations/QUO-261205-001-006"));
+      expect(createQuotation).toHaveBeenCalledTimes(1);
+      expect(submitQuotation).toHaveBeenCalledTimes(1);
+    });
+
     it("Lưu & xử lý (SS-A5): bấm đúp trong cùng một tick chỉ gọi create/submit một lần", async () => {
       createQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-001" } });
       submitQuotation.mockResolvedValue({ quotation: { code: "QUO-261205-001-001" } });

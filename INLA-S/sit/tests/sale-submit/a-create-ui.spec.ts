@@ -10,7 +10,7 @@ import {
 } from "../../lib/sale-submit.ts";
 import { apiCall } from "../../lib/fixtures.ts";
 import { RUN_TAG, addLine, dashboardQuotationRow, saveDraftButton, submitButton } from "../../lib/app.ts";
-import { codesCleanedAfterAll, rolePage } from "../../lib/prepare.ts";
+import { codesCleanedAfterAll } from "../../lib/prepare.ts";
 
 /**
  * A. Tạo mới rồi bấm «Lưu & xử lý», điền form BM02 hoàn toàn qua UI.
@@ -18,11 +18,6 @@ import { codesCleanedAfterAll, rolePage } from "../../lib/prepare.ts";
  */
 const sit = useSitCustomer();
 const tracked = codesCleanedAfterAll();
-/** yymmdd theo giờ Việt Nam (UTC+7). */
-const VN_DAY = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(2, 10).replace(/-/g, "");
-const INLINE_CUSTOMER_NAME = `SIT inline-submit ${VN_DAY}`;
-/** MST 10 chữ số, mỗi ngày một số: 9999 + yymmdd. */
-const INLINE_CUSTOMER_TAX_ID = `9999${VN_DAY}`;
 
 test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
   test.describe.configure({ timeout: 45_000 });
@@ -50,29 +45,16 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     expect(detail.lineItems).toHaveLength(1);
   });
 
-  test("SS-A2 ba dòng với tổ hợp lớp và sóng khác nhau (3, 5, 7 lớp)", async ({ page }) => {
+  test("SS-A2 ba dòng: tổ hợp lớp/sóng 3, 5, 7; nhánh có điều kiện; 2 chiều phủ bì; chất pallet", async ({ page }) => {
     await openNewFormForSitCustomer(page);
     await addLine(page);
     await addLine(page);
     const specs = [
-      validLineSpec(`${RUN_TAG} A2-3`, { layerCount: "3", flute: "B", paper: ["a1", "a2", "a3"] }),
-      validLineSpec(`${RUN_TAG} A2-5`, { layerCount: "5", flute: "BC", paper: ["b1", "b2", "b3", "b4", "b5"] }),
-      validLineSpec(`${RUN_TAG} A2-7`, { layerCount: "7", flute: "CBE", paper: ["c1", "c2", "c3", "c4", "c5", "c6", "c7"] }),
-    ];
-    for (const [i, spec] of specs.entries()) await fillLineViaUi(page, i, spec);
-    const code = await submitAndWait(page);
-    tracked.push(code);
-    const detail = await expectSubmitted(page, code);
-    expect(detail.lineItems.map((l) => l.layerCount)).toEqual([3, 5, 7]);
-    expect(detail.lineItems.map((l) => l.fluteType)).toEqual(["B", "BC", "CBE"]);
-  });
-
-  test("SS-A3a nhánh có điều kiện: in màu kèm band mực, chống thấm kèm TC, cán màng kèm spec, lớp phủ kèm TC", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(
-      page,
-      0,
-      validLineSpec(`${RUN_TAG} A3a`, {
+      // Nhánh có điều kiện: in màu kèm band mực, chống thấm kèm TC, cán màng kèm spec, lớp phủ kèm TC.
+      validLineSpec(`${RUN_TAG} A2-3`, {
+        layerCount: "3",
+        flute: "B",
+        paper: ["a1", "a2", "a3"],
         printColors: "2",
         inkBand: "le_50",
         moisture: "Chống thấm mặt ngoài",
@@ -84,29 +66,24 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
         productionVolume: "5000",
         productionVolumeUnit: "/tháng",
       }),
-    );
-    const code = await submitAndWait(page);
-    tracked.push(code);
-    const detail = await expectSubmitted(page, code);
-    expect(detail.lineItems).toHaveLength(1);
-  });
-
-  test("SS-A3b chỉ 2 chiều phủ bì (chiều thứ ba trống) vẫn gửi được; không nhập lọt lòng", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3b`, { outer: ["320", "220", ""] }));
-    const code = await submitAndWait(page);
-    tracked.push(code);
-    await expectSubmitted(page, code);
-  });
-
-  // Bó/pallet bắt buộc (bỏ trống thì khóa nút) kiểm ở V1 (tests/v-form-validation-ui.spec.ts).
-  test("SS-A3c chất pallet (cột đai, có Bó/pallet) gửi được", async ({ page }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A3c`, { strapped: true, bundlesPerPallet: "10" }));
+      // Chỉ 2 chiều phủ bì (chiều thứ ba trống), không nhập lọt lòng.
+      validLineSpec(`${RUN_TAG} A2-5`, { layerCount: "5", flute: "BC", paper: ["b1", "b2", "b3", "b4", "b5"], outer: ["320", "220", ""] }),
+      // Chất pallet (cột đai, có Bó/pallet).
+      validLineSpec(`${RUN_TAG} A2-7`, {
+        layerCount: "7",
+        flute: "CBE",
+        paper: ["c1", "c2", "c3", "c4", "c5", "c6", "c7"],
+        strapped: true,
+        bundlesPerPallet: "10",
+      }),
+    ];
+    for (const [i, spec] of specs.entries()) await fillLineViaUi(page, i, spec);
     await expect(submitButton(page)).toBeEnabled();
     const code = await submitAndWait(page);
     tracked.push(code);
-    await expectSubmitted(page, code);
+    const detail = await expectSubmitted(page, code);
+    expect(detail.lineItems.map((l) => l.layerCount)).toEqual([3, 5, 7]);
+    expect(detail.lineItems.map((l) => l.fluteType)).toEqual(["B", "BC", "CBE"]);
   });
 
   test("SS-A4 khách có 2 liên hệ: chọn liên hệ phụ thì snapshot đúng người đó", async ({ page }) => {
@@ -117,45 +94,6 @@ test.describe("SS-A. Tạo mới → Lưu & xử lý", () => {
     const detail = await expectSubmitted(page, code);
     // Liên hệ sống đã NULL sau submit: tên hiển thị lấy từ bản chụp liên hệ.
     expect(detail.quotation.contactFullName).toBe("SIT Liên hệ phụ");
-  });
-
-  test("SS-A5 bấm đúp «Lưu & xử lý»: đúng 1 POST tạo và 1 POST submit", async ({ page, net }) => {
-    await openNewFormForSitCustomer(page);
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A5`));
-    const mark = net.mark();
-    await submitButton(page).dblclick();
-    await expect(page).toHaveURL(/\/quotations\/QUO-\d{6}-\d{3}-\d{2,3}$/, { timeout: 45_000 });
-    const code = page.url().match(/QUO-\d{6}-\d{3}-\d{2,3}/)![0];
-    tracked.push(code);
-    await page.waitForTimeout(1500);
-    expect(net.api("POST", /\/quotations$/, mark)).toHaveLength(1);
-    expect(net.api("POST", /\/submit$/, mark)).toHaveLength(1);
-  });
-
-  test("SS-A7 khách tạo từ drawer (mỗi ngày 1 khách): khách được chọn sẵn, chưa có liên hệ nên nút khóa", async ({ page, browser }) => {
-    // Khách không xóa được, và combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được khách chưa có liên hệ.
-    // Vì vậy tên và MST theo ngày (giờ VN): lần chạy đầu trong ngày tạo qua drawer; chạy lại cùng ngày thì bỏ qua.
-    {
-      const found = await apiCall(await rolePage(browser, "admin"), "GET", `/customers?q=${encodeURIComponent(INLINE_CUSTOMER_NAME)}&pageSize=50`);
-      expect(found.status).toBe(200);
-      const exists = (found.json as { customers: { name: string; taxId?: string | null }[] }).customers.some(
-        (c) => c.name === INLINE_CUSTOMER_NAME || c.taxId === INLINE_CUSTOMER_TAX_ID,
-      );
-      test.skip(exists, `Khách «${INLINE_CUSTOMER_NAME}» đã tạo qua drawer trong hôm nay; drawer đã được kiểm ở lần chạy đầu ngày.`);
-    }
-
-    await page.goto("/quotations/new");
-    const customer = page.getByTestId("quote-customer");
-    await page.getByRole("button", { name: /Tạo khách hàng mới/ }).click();
-    await page.getByPlaceholder("Nhập tên khách hàng").fill(INLINE_CUSTOMER_NAME);
-    await page.getByPlaceholder("Nhập mã số thuế").fill(INLINE_CUSTOMER_TAX_ID);
-    await page.getByPlaceholder("Nhập Tỉnh/Thành phố").fill("Hà Nội");
-    await page.getByRole("button", { name: /^Lưu/ }).click();
-    await expect(customer).toHaveValue(new RegExp(INLINE_CUSTOMER_NAME), { timeout: 20_000 });
-    await fillLineViaUi(page, 0, validLineSpec(`${RUN_TAG} A7`));
-    // Khách mới chưa có liên hệ: rule «Customer must have an active primary contact» → nút khóa.
-    await expect(submitButton(page)).toBeDisabled();
-    await expect(saveDraftButton(page)).toBeDisabled();
   });
 
   test("SS-A8 sau khi gửi: F5 giữ trạng thái, mở /edit không sửa được, dashboard có dòng báo giá", async ({ page }) => {

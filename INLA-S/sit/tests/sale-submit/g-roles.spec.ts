@@ -37,7 +37,8 @@ async function withRole(browser: Browser, role: (typeof NON_SALES_ROLES)[number]
 
 test.describe("SS-G. Ma trận role: UI", () => {
   test.describe.configure({ timeout: 45_000 });
-  for (const role of NON_SALES_ROLES) {
+  // Từng role đã có unit test (routeAccess.test.ts, canEditForm) và ma trận API ở bộ IT; SIT chỉ kiểm nối dây thật với một role đại diện.
+  for (const role of ["accounting"] as const satisfies readonly (typeof NON_SALES_ROLES)[number][]) {
     test(`SS-G ${role} (UI): /quotations/new và /edit của nháp lẫn báo giá đã gửi bị chặn, không có nút «Lưu & xử lý»`, async ({ browser }) => {
       await withRole(browser, role, async (page) => {
         for (const path of ["/quotations/new", `/quotations/${own}/edit`, `/quotations/${submitted}/edit`]) {

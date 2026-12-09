@@ -170,22 +170,21 @@ Phủ hai đường: tạo mới rồi «Lưu & xử lý» (`POST /quotations` r
 - **Khách SIT riêng** «SIT sale-submit» (2 liên hệ, quan hệ với `sales`): ADMIN tạo ở lần chạy đầu, các lần sau dùng lại và đưa về trạng thái chuẩn trước mỗi file. Khách không xóa được.
 - **Liên hệ của khách SIT:** liên hệ đã khóa không mở lại được (API không có activate), nên SS-E contact-inactive và no-primary khóa một **liên hệ tạm** «SIT tạm …» (tạo trong `beforeAll` hoặc trong case), không khóa hai liên hệ cố định. Mỗi lần chạy để lại 3 liên hệ tạm đã khóa (thêm 1 của SS-E contact-move-blocked).
 - **Khách SIT thứ hai** «SIT sale-submit khác» (MST `9999000002`, 1 liên hệ chính, không gán cho Sales): ADMIN tạo ở lần chạy đầu rồi dùng lại; chỉ để có liên hệ thuộc khách khác cho SS-E contact-*.
-- **Khách inline theo ngày** «SIT inline-submit {yymmdd}», MST `9999{yymmdd}` (SS-A7, giờ VN): lần chạy đầu trong ngày tạo bằng drawer trên form; chạy lại cùng ngày thì case bỏ qua (skip), vì combobox chỉ liệt kê khách có liên hệ chính nên không chọn lại được. Khách này không có liên hệ nên «Lưu & xử lý» và «Lưu nháp» khóa. Mỗi ngày có chạy thêm tối đa 1 khách.
 - **Chọn ô trên form BM02:** theo `data-testid` do frontend gắn (`bm02-{số dòng}-{trường}`, `quote-customer`, `quote-contact`, `quote-save-draft`, `quote-submit`), không theo nhãn. Banner lỗi của form là `quote-error` (role `alert`). Đổi tên trường ở frontend phải giữ id.
 - **Dọn dữ liệu:** báo giá đã gửi không xóa được. Cuối mỗi file (`afterAll`, song song) ADMIN gọi `cancel`; nháp còn lại thì Sales chủ xóa. Mỗi lần chạy đủ để lại khoảng 40 báo giá `cancelled` và tốn khoảng 40 mã trong quota 999.
-- **Thời gian:** nháp và báo giá dùng chung của mỗi file (B, C, D, E, F, G, H, I) dựng song song một lần trong `beforeAll` (timeout riêng); case gọi API qua phiên dùng lại theo role (`lib/prepare.ts`). Case API tối đa **20 giây**, case điền form qua UI tối đa **45 giây**.
+- **Thời gian:** nháp và báo giá dùng chung của mỗi file (B, C, D, E, G) dựng song song một lần trong `beforeAll` (timeout riêng); case gọi API qua phiên dùng lại theo role (`lib/prepare.ts`). Case API tối đa **20 giây**, case điền form qua UI tối đa **45 giây**.
 
 | Nhóm | Nội dung |
 |---|---|
-| SS-A | Tạo mới → «Lưu & xử lý» (validation UI của form gom ở V1, project draft): 1 dòng, 3 dòng (3/5/7 lớp), nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì, pallet, liên hệ phụ, bấm đúp, khách tạo inline, sau khi gửi (F5, /edit, dashboard) |
+| SS-A | Tạo mới → «Lưu & xử lý» (validation UI của form gom ở V1, project draft): A1 1 dòng; A2 một lần gửi 3 dòng phủ tổ hợp 3/5/7 lớp, nhánh có điều kiện (màu mực, chống thấm, cán màng, lớp phủ, sản lượng), chỉ 2 chiều phủ bì và pallet; A4 liên hệ phụ; A8 sau khi gửi (F5, /edit, dashboard). A5 bấm đúp và A7 khách inline là unit test |
 | SS-B | Sửa nháp → «Lưu & xử lý»: không đổi gì (không đòi dirty), sửa rồi gửi (PUT và REV-01), file đã lưu, xóa file, thêm/xóa dòng |
 | SS-C | Dữ liệu sau submit qua API: trạng thái, snapshot khách/liên hệ, 1 task chung `qa_rnd_review` SLA 5 giờ (in_progress), REV-01, sự kiện workflow, gửi lần 2/PUT/DELETE → 409, 200 dòng (mức tối đa) gửi qua API và REV-01 đủ 200 dòng |
-| SS-D | Chuyển giao: 7 role đọc được; QA, R&D cùng thấy task chung `qa_rnd_review` trong hộp việc; sales2 không thấy; UI chỉ đọc |
+| SS-D | Chuyển giao: 7 role đọc được; QA, R&D cùng thấy task chung `qa_rnd_review` trong hộp việc; sales2 không thấy; UI chỉ đọc (D2 một role đại diện `executor`; từng role do `routeAccess.test.ts` và IT) |
 | SS-E | Validation backend khi submit (khoảng 30 case: lưu nháp phải 201 vì nháp không kiểm nghiệp vụ, rồi submit 400 và nháp nguyên vẹn), lọt lòng thiếu 1 chiều vẫn gửi được, số màu 8 và nháp sai nhiều rule cùng lúc vẫn lưu 201 (submit mới 400), khách/liên hệ bị khóa, liên hệ thuộc khách khác (tạo nháp 400, PUT 400, chuyển liên hệ đang được nháp dùng 409) |
-| SS-F | Quan hệ Sales–khách phải còn hiệu lực lúc tạo, lưu nháp và gửi: mất quan hệ → 400 `CUSTOMER_NOT_ASSIGNED`; form «Lưu & xử lý» hiện toast «Khách hàng <tên> đã không gán cho bạn. Liên hệ admin để biết chi tiết.» |
-| SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI 6 role |
-| SS-H | UI bất thường: submit 500 rồi bấm lại không sinh nháp trùng, tạo 500, 409, 401, mất mạng, mạng chậm, mất phản hồi rồi gặp 409 (UI coi là thành công) |
-| SS-I | Hai submit song song (1 thành công, 1 conflict, đúng 1 task/1 revision), hai tab |
+| SS-F | Quan hệ Sales–khách phải còn hiệu lực lúc tạo, lưu nháp và gửi: mất quan hệ → 400 `CUSTOMER_NOT_ASSIGNED`. Chỉ còn ở bộ IT; phần UI (F5, toast có tên khách) là unit test `SaleQuoteForm.test.tsx` |
+| SS-G | Ma trận role: 6 role × 5 endpoint × 2 trạng thái → 403; sales2 → 404; không token và token giả → 401; chủ trên báo giá đã gửi; `resubmit/submit` trên nháp NEW → 400; UI một role đại diện (`accounting`; từng role do `routeAccess.test.ts`) |
+| SS-H | Đã chuyển hết sang unit test (`SaleQuoteForm.test.tsx`: H1, H2, H3, H6, H7; `api/http.test.ts`: 401 đăng xuất, mất mạng). SIT không còn case H |
+| SS-I | Hai submit song song qua API (1 thành công, 1 conflict, đúng 1 task/1 revision) ở bộ IT; case hai tab (I2) là unit test |
 
 **Rule lưu nháp (quyết định 2026-12-05):** không rule nào chặn lưu nháp (độ đầy đủ, nghiệp vụ, khoảng giá trị, độ dài, cặp cờ, bắt có dòng). Ngoại lệ duy nhất: khách + liên hệ. Giữ vì là giới hạn bảo mật/hợp đồng: quyền Sales và quan hệ Sales–khách, hình dạng body, UUID, `lineNumber` duy nhất, file đính kèm, tối đa 200 dòng, sai kiểu JSON → 400. Mọi rule giá trị chỉ áp khi submit.
 
