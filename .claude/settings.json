@@ -14,8 +14,6 @@
       "PowerShell(terraform * apply*)",
       "PowerShell(terraform destroy*)",
       "PowerShell(terraform * destroy*)",
-      "Bash(*deploy-*.bat*)",
-      "PowerShell(*deploy-*.bat*)",
       "Read(**/*.tfstate)",
       "Read(**/*.tfstate.*)",
       "Read(**/*.tfvars)",

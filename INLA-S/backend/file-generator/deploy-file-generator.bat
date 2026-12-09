@@ -36,7 +36,7 @@ if errorlevel 1 (
     call :maybe_pause
     exit /b 1
 )
-rem Zip: src, production node_modules, fonts, package.json. NOT templates\ (upload those to S3) and NOT test\.
+rem Zip: src (includes src\print-templates: print templates and the logo), production node_modules, fonts, package.json. NOT test\.
 tar -a -cf dist\file-generator.zip src node_modules fonts package.json
 if errorlevel 1 (
     echo Lambda zip failed!
@@ -52,7 +52,7 @@ if not exist dist\file-generator.zip (
 echo.
 echo ========================================
 echo Packaged: %FG_DIR%dist\file-generator.zip  ^(handler: src/index.handler^)
-echo Templates are NOT in the zip: upload templates\*.json and templates\assets\* to s3://TEMPLATES_BUCKET/templates/.
+echo Print templates and the logo are in the zip ^(src\print-templates^); nothing to upload to S3.
 echo Next: terraform apply in INLA-S\terraform\api creates/updates the Lambda from this zip.
 echo ========================================
 call :maybe_pause
