@@ -28,7 +28,7 @@ const saved = { ...process.env };
 test.beforeEach(() => {
   process.env.S3_LAMBDA_NAME = "s3-fn";
   process.env.FILE_GENERATOR_LAMBDA_NAME = "gen-fn";
-  quotationRow = { quotation_code: CODE, workflow_status: "approved", sales_owner_username: OWNER };
+  quotationRow = { quotation_code: CODE, workflow_status: "approved", sales_owner_username: OWNER, customer_name: "KHÔI NGUYÊN" };
 });
 test.afterEach(() => {
   process.env = { ...saved };
@@ -100,6 +100,7 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
   assert.equal(gen.requestId, "abcdef12-0000");
   assert.deepEqual(gen.data, {
     quotationCode: CODE,
+    customerName: "KHÔI NGUYÊN",
     printedAt: "09/12/2026 10:15",
     lines: [{ lineNumber: 1, productName: "Thùng A" }, { lineNumber: 2, productName: "" }],
   });

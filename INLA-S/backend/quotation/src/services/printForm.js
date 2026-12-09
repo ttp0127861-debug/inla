@@ -59,8 +59,8 @@ async function loadPrintLines(quotationCode) {
   return result.rows.map((r) => ({ lineNumber: Number(r.line_number), productName: r.item_name ?? "" }));
 }
 
-function buildPrintData(quotationCode, lines, now) {
-  return { quotationCode, printedAt: printedAtText(now), lines };
+function buildPrintData(quotationCode, lines, now, customerName) {
+  return { quotationCode, customerName: customerName ?? "", printedAt: printedAtText(now), lines };
 }
 
 function parsePayload(output) {
@@ -120,7 +120,7 @@ async function requestPrintForm(row, form, deps = {}) {
       requestId,
       templateName: config.templateName,
       quotationCode,
-      data: buildPrintData(quotationCode, lines, now),
+      data: buildPrintData(quotationCode, lines, now, row.customer_name),
     });
   } catch (error) {
     return infraFailure("file-generator invoke failed", { requestId, quotationCode, error: error.message });

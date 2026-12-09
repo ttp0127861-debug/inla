@@ -90,6 +90,25 @@
         0,
         0,
         0,
+        2
+      ]
+    },
+    {
+      "columns": [
+        {
+          "width": 70,
+          "text": "Khách hàng:"
+        },
+        {
+          "width": "*",
+          "text": "{{customerName}}",
+          "bold": true
+        }
+      ],
+      "margin": [
+        0,
+        0,
+        0,
         8
       ]
     },

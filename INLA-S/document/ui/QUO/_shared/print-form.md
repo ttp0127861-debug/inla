@@ -28,3 +28,5 @@ Nút **ẩn hẳn** khi không đủ điều kiện (không tắt mờ). Fronten
 | R&D | `BM03-QT02-LTM` | QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN | đứng |
 
 Tên file lấy từ `fileName` backend trả về.
+
+Form R&D (PASX): header gồm logo, tên công ty, «Mã tài liệu: BM03-QT02-LTM»; dưới «Mã báo giá» có dòng «Khách hàng: <tên>» (lấy từ `customerName` trong dữ liệu in); cuối trang có 4 cột chữ ký SẢN XUẤT, PHÒNG R&D, PHÒNG QA, BGĐ (mỗi cột: «(Ký, ghi rõ họ tên)», khoảng trống ký, đường kẻ, «Họ tên: …»).
