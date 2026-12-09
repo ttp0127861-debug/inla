@@ -47,7 +47,8 @@
 | Khoản | Chi phí (VNĐ) |
 |---|---|
 | Tên miền | 255.000 – 1.275.000 / năm |
-| Máy chủ đám mây và cơ sở dữ liệu | khoảng 26.000 – 77.000 / tháng, theo hóa đơn thực tế |
+| Máy chủ đám mây và cơ sở dữ liệu, môi trường chính thức | khoảng 26.000 – 77.000 / tháng, theo hóa đơn thực tế |
+| Máy chủ đám mây và cơ sở dữ liệu, môi trường thử nghiệm | khoảng 78.000 – 231.000 / tháng |
 
 ## Tổng thanh toán
 
