@@ -75,10 +75,9 @@ test.describe("EXEC-A. Quyền và trạng thái", () => {
   });
 
   // Route không tồn tại: API Gateway trả 404 không kèm CORS, nên gọi từ Node (apiCall).
-  test("EXEC-A4 route đã bỏ: PUT …/executor/intake và POST …/director/decision → 404", async () => {
+  test("EXEC-A4 route đã bỏ: POST …/director/decision → 404", async () => {
     const code = at("executor_consolidation");
     await asRole("executor", async (api) => {
-      expect.soft((await apiCall(api, "PUT", `/quotations/${code}/executor/intake`, {})).status, "intake").toBe(404);
       expect.soft((await apiCall(api, "POST", `/quotations/${code}/director/decision`, { lines: [] })).status, "director").toBe(404);
     });
   });

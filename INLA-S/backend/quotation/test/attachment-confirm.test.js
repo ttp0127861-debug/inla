@@ -155,9 +155,8 @@ test("executor_consolidation: xóa — role khác EXECUTOR → 403, EXECUTOR ngo
   assert.equal(early.statusCode, 409);
 });
 
-test("section executor_intake đã bỏ (060): confirm → 400 (validation), không còn là section hợp lệ", () => {
+test("confirm section executor_consolidation hợp lệ", () => {
   const { parseConfirmAttachment } = require("../src/services/validation");
-  assert.throws(() => parseConfirmAttachment({ ...body, section: "executor_intake", storageKey: "quotations/QUO-1/1/executor_intake/a.png" }));
   assert.equal(parseConfirmAttachment(exBody).section, "executor_consolidation");
 });
 

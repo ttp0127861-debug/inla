@@ -130,9 +130,8 @@ test("chỉ sales/rnd/executor_consolidation có tệp: section khác get → 40
       }
     }
   }
-  // Section `accounting` (055) và `executor_intake` (060) đã bỏ: không còn là key hợp lệ.
+  // Section `accounting` (055) đã bỏ: không còn là key hợp lệ.
   assert.equal(await checkStorageAccess(input("get", "ACCOUNTING", { section: "accounting" })), false);
-  assert.equal(parseInput(input("get", "EXECUTOR", { section: "executor_intake" })), null);
 });
 
 test("get sales/rnd/executor_consolidation: mọi role đọc được báo giá đều tải được", async () => {

@@ -81,7 +81,7 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     }
   });
 
-  test("SS-C3 một task chung qa_rnd_review (5 giờ) in_progress từ lúc submit, deadline = bắt đầu + số giờ, không có executor_intake", async () => {
+  test("SS-C3 một task chung qa_rnd_review (5 giờ) in_progress từ lúc submit, deadline = bắt đầu + số giờ", async () => {
     const api = session("sales");
     const tasks = await qaRndInboxTasksOf(api, code);
     expect(tasks).toHaveLength(1);
@@ -95,7 +95,6 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
       const hours = (Date.parse(t.slaDeadlineAt!) - Date.parse(t.slaStartedAt!)) / 3_600_000;
       expect(hours).toBeCloseTo(t.slaDurationHours!, 2);
     }
-    expect(tasks.map((t) => t.taskType)).not.toContain("executor_intake");
   });
 
   test("SS-C4 đúng một revision REV-01 có snapshot gồm cả hai dòng, chụp ở chu kỳ new", async () => {

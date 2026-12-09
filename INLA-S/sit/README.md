@@ -252,7 +252,7 @@ EXECUTOR lưu header (VAT, điều khoản thanh toán, điều kiện giao hàn
 
 | Nhóm | Nội dung |
 |---|---|
-| EXEC-A | Quyền và trạng thái: ma trận 7 role × 6 trạng thái cho PUT và Hoàn thành (`@role`; role khác kể cả ADMIN 403, nháp 404, trạng thái khác 409); đọc `GET …/executor` mọi role, nháp chỉ Sales chủ, dòng 99 → 404; sau R&D Hoàn thành task executor `in_progress` có `startedAt`; route `…/executor/intake`, `…/director/decision` → 404 |
+| EXEC-A | Quyền và trạng thái: ma trận 7 role × 6 trạng thái cho PUT và Hoàn thành (`@role`; role khác kể cả ADMIN 403, nháp 404, trạng thái khác 409); đọc `GET …/executor` mọi role, nháp chỉ Sales chủ, dòng 99 → 404; sau R&D Hoàn thành task executor `in_progress` có `startedAt`; route `…/director/decision` → 404 |
 | EXEC-B | Dữ liệu: response chỉ dòng `true`, dòng `false` giữ nguyên, header ghi đè (thiếu field = xóa); `null` xóa, VAT null → 10, dòng vắng cờ = `true`; chi phí R&D đúng; lưu sau ghi đè lưu trước |
 | EXEC-C | Lưu: sai tập dòng / kiểu / độ dài → 400, không ghi gì; đúng biên 4000 / 500 ký tự lưu được; giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500 vẫn lưu được |
 | EXEC-D | Hoàn thành: sai luật → 400 liệt kê mọi lỗi, không đổi trạng thái; 1 giá + 2 từ chối → `approved` (`not_updated`, sự kiện `approve`, mở task `sales_closing` 24h); mọi SKU từ chối → `rejected` (ghi chú = lý do SKU đầu, task `sales_closing` 2h); Hoàn thành lần 2 / Lưu sau Hoàn thành → 409 |

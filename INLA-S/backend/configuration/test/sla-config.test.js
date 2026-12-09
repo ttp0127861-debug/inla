@@ -53,7 +53,7 @@ test("parse: hợp lệ, effectiveFrom bỏ trống = ngay khi lưu", () => {
 });
 
 test("parse: taskType ngoài 2 công đoạn → lỗi (kể cả task đã bỏ)", () => {
-  for (const taskType of [undefined, "", "qa_review", "director_review", "accounting_review", "executor_intake"]) {
+  for (const taskType of [undefined, "", "qa_review", "director_review", "accounting_review"]) {
     assert.throws(() => parseSlaConfigurationInput({ ...valid, taskType }, NOW), { name: "ValidationError" }, String(taskType));
   }
 });

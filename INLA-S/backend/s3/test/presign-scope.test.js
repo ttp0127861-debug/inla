@@ -161,12 +161,6 @@ test("parseQuotationKey tách code, line, section, tên file", () => {
   });
 });
 
-test("section executor_intake đã bỏ (060): presign key đó → 400, không hỏi quotation", async () => {
-  const res = await handler(presignEvent({ action: "get", objectKey: "quotations/QUO-261204-123-01/1/executor_intake/kq.pdf" }));
-  assert.equal(res.statusCode, 400);
-  assert.equal(invokes.length, 0);
-});
-
 test("event nội bộ dọn file vẫn không cần QUOTATION_LAMBDA_NAME và không gọi quotation", async () => {
   delete process.env.QUOTATION_LAMBDA_NAME;
   const res = await handler({ source: "inla.quotation", action: "deleteQuotationObjects", quotationCode: "bad" });

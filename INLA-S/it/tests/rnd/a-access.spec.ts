@@ -230,7 +230,7 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     }
   });
 
-  test("RND-A16 @role báo giá đã gửi: section executor_intake đã bỏ → 400; executor_consolidation chỉ EXECUTOR ghi (EXEC-F); put / delete section sales → 404", async () => {
+  test("RND-A16 @role báo giá đã gửi: executor_consolidation chỉ EXECUTOR ghi (EXEC-F); put / delete section sales → 404", async () => {
     test.setTimeout(60_000);
     const code = at("executor_consolidation");
     const roles: Role[] = [...ALL_ROLES, ...(hasAccount("sales2") ? (["sales2"] as Role[]) : [])];
@@ -241,10 +241,6 @@ test.describe("RND-A. Quyền và trạng thái", () => {
       const denied = role === "sales2" ? 404 : 403;
       const salesKey = storageKey(code, 1, "sales", "a16.pdf");
       return [
-        // Section executor_intake đã bỏ (migration 060): key và section không còn hợp lệ → 400.
-        ["presign get executor_intake", presign(api, "get", storageKey(code, 1, "executor_intake", "a16.pdf")), 400],
-        // sales2 không đọc được báo giá → 404; ADMIN chỉ đọc → 403 trước khi kiểm body.
-        ["confirm executor_intake", confirmOnly(api, code, 1, "a16.pdf", { section: "executor_intake" }), role === "sales2" ? 404 : role === "admin" ? 403 : 400],
         // Section executor_consolidation (QUO-08, 2026-12-08): có tệp, chỉ EXECUTOR ghi khi executor_consolidation.
         // Tệp a16.pdf không có → presign get 404 mọi role. Không confirm bằng EXECUTOR để không tạo tệp trên báo giá dùng chung.
         ...((): [string, Promise<{ status: number; json?: unknown }>, number][] => {

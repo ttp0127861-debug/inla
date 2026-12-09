@@ -101,7 +101,7 @@ test.describe("G. Quyền theo role trên nháp", () => {
     // DIRECTOR chỉ đọc báo giá (`055`): không còn API ghi riêng.
     director: [],
     executor: [
-      // EXECUTOR chỉ còn một route ghi (PUT /executor/consolidation, mọi dòng; route intake đã bỏ ở 054).
+      // EXECUTOR chỉ còn một route ghi (PUT /executor/consolidation, mọi dòng).
       ["PUT", "/executor/consolidation", { lineItems: [{ lineNumber: 1, includesExecutorDetail: false }] }],
       ["POST", "/tasks/executor_consolidation/start", {}],
     ],

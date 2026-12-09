@@ -208,7 +208,7 @@ test("status outside a role order sorts after the last listed status", () => {
     const draft = row("draft", "2020-01-01T00:00:00.000Z", "QUO-200101-001");
     assert.ok(compareQuotationListRows(role, cancelled, draft) < 0, role);
   }
-  const unknown = row("executor_intake", "2030-01-01T00:00:00.000Z", "QUO-300101-001");
+  const unknown = row("unknown_status", "2030-01-01T00:00:00.000Z", "QUO-300101-001");
   const cancelled = row("cancelled", "2020-01-01T00:00:00.000Z", "QUO-200101-099");
   for (const role of Object.keys(EXPECTED)) {
     assert.ok(compareQuotationListRows(role, cancelled, unknown) < 0, role);

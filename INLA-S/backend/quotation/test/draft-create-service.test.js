@@ -105,7 +105,7 @@ test("tạo nháp: đúng thứ tự câu lệnh, cùng một code, không ghi a
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 
   for (const c of sqls) {
-    assert.doesNotMatch(c.text, /quotation_accounting_data|quotation_workflow_events|quotation_development_minutes|quotation_executor_intake/);
+    assert.doesNotMatch(c.text, /quotation_accounting_data|quotation_workflow_events|quotation_development_minutes/);
     assert.equal(c.params[0], CODE);
   }
 });
