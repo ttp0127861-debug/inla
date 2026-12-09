@@ -79,7 +79,17 @@ async function updateDraft(event) {
  */
 async function cancelDraft(event) {
   const code = parseQuotationCodeParam(pathParam(event, "code"));
-  if (getPrincipal(event).role === "SALES") {
+  const { groups } = getPrincipal(event);
+  const isSalesUser = groups.includes("SALES");
+  // Người có cả SALES và ADMIN: báo giá nháp đi đường SALES chủ, báo giá khác đi đường ADMIN (quyền là hợp các nhóm).
+  let loaded = null;
+  let salesPath = isSalesUser && !groups.includes("ADMIN");
+  if (isSalesUser && !salesPath) {
+    loaded = await loadQuotationForRead(event, code);
+    if (loaded.response) return loaded.response;
+    salesPath = loaded.row.workflow_status === "draft";
+  }
+  if (salesPath) {
     const denied = requireSales(event);
     if (denied) return denied;
     const owned = await loadQuotationForSalesOwner(event, code);
@@ -90,7 +100,7 @@ async function cancelDraft(event) {
   }
   const denied = requireAdmin(event);
   if (denied) return denied;
-  const loaded = await loadQuotationForRead(event, code);
+  loaded = loaded || (await loadQuotationForRead(event, code));
   if (loaded.response) return loaded.response;
   const cancelled = await quotationService.cancelQuotation(event, loaded.row);
   if (cancelled.statusCode) return cancelled;

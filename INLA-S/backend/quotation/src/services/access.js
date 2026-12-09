@@ -29,19 +29,30 @@ function salesOwnerMismatch(row, username) {
   return !sameSalesOwner(row, username);
 }
 
+/** Phạm vi đọc là HỢP các nhóm: SALES đọc báo giá của mình (kể cả nháp); nhóm đọc khác đọc mọi báo giá không phải nháp. */
+function readScopeOf(event) {
+  const { groups, username } = getPrincipal(event);
+  return {
+    username,
+    sales: groups.includes("SALES"),
+    reader: groups.some((group) => NON_DRAFT_READER_ROLES.has(group)),
+  };
+}
+
 function canReadQuotation(event, row) {
-  const { role, username } = getPrincipal(event);
-  if (role === "SALES") return sameSalesOwner(row, username);
-  if (NON_DRAFT_READER_ROLES.has(role)) return row.workflow_status !== "draft";
+  const { username, sales, reader } = readScopeOf(event);
+  if (sales && sameSalesOwner(row, username)) return true;
+  if (reader) return row.workflow_status !== "draft";
   return false;
 }
 
 function appendReadScopeWhere(event, where, params, alias = "q") {
-  const { role, username } = getPrincipal(event);
-  if (role === "SALES") {
+  const { username, sales, reader } = readScopeOf(event);
+  if (sales) {
     params.push(username);
-    where.push(`lower(${alias}.sales_owner_username) = lower($${params.length})`);
-  } else if (NON_DRAFT_READER_ROLES.has(role)) {
+    const own = `lower(${alias}.sales_owner_username) = lower($${params.length})`;
+    where.push(reader ? `(${alias}.workflow_status <> 'draft'::workflow_status_enum OR ${own})` : own);
+  } else if (reader) {
     where.push(`${alias}.workflow_status <> 'draft'::workflow_status_enum`);
   }
   return { where, params };
@@ -83,7 +94,7 @@ async function loadQuotationLandingForRead(event, code) {
 async function loadQuotationForSalesOwner(event, code) {
   const read = await loadQuotationForRead(event, code);
   if (read.response) return read;
-  if (getPrincipal(event).role !== "SALES") {
+  if (!getPrincipal(event).groups.includes("SALES")) {
     return { response: fail(403, "FORBIDDEN", "Only SALES can perform this action.") };
   }
   if (salesOwnerMismatch(read.row, getPrincipal(event).username)) {
@@ -106,6 +117,7 @@ module.exports = {
   loadQuotationForSalesOwner,
   canReadQuotation,
   appendReadScopeWhere,
+  readScopeOf,
   sameSalesOwner,
   salesOwnerMismatch,
   NON_DRAFT_READER_ROLES,

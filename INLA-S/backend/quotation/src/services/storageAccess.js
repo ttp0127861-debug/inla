@@ -73,22 +73,22 @@ async function storageAccessDecision(input) {
   const event = { requestContext: input.requestContext, headers: input.headers || {} };
   if (requireQuotationModule(event)) return { allowed: false };
   await enrichPrincipal(event);
-  const { role } = getPrincipal(event);
+  const { groups } = getPrincipal(event);
 
   const row = await findQuotationHeaderByCode(parsed.quotationCode);
   if (!row || !canReadQuotation(event, row)) return { allowed: false };
   if (parsed.operation === "get") return { allowed: await attachmentExists(parsed) };
 
   if (parsed.section === "rnd") {
-    const ok = role === "R&D" && row.workflow_status === "qa_rnd_review";
+    const ok = groups.includes("R&D") && row.workflow_status === "qa_rnd_review";
     return ok ? { allowed: true } : { allowed: false, forbidden: true };
   }
   if (parsed.section === "executor_consolidation") {
-    const ok = role === "EXECUTOR" && row.workflow_status === "executor_consolidation";
+    const ok = groups.includes("EXECUTOR") && row.workflow_status === "executor_consolidation";
     return ok ? { allowed: true } : { allowed: false, forbidden: true };
   }
   // Section `sales`: SALES chủ (canReadQuotation đã giới hạn SALES vào báo giá của mình) khi còn nháp.
-  return { allowed: role === "SALES" && row.workflow_status === "draft" };
+  return { allowed: groups.includes("SALES") && row.workflow_status === "draft" };
 }
 
 module.exports = { checkStorageAccess, storageAccessDecision, parseInput, SECTIONS, FILE_SECTIONS, CLOSED_STATUSES };

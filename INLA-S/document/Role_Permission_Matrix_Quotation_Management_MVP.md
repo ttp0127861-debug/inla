@@ -918,8 +918,8 @@ ADMIN
 Quản trị, không được workflow action.
 
 Giữ mapping một group tương ứng một business role.
+Một người có thể thuộc nhiều group (kể cả ADMIN cùng business role): quyền là HỢP các group (user 2026-12-09). ADMIN đứng riêng chỉ đọc (và hủy báo giá); có thêm group nghiệp vụ thì thao tác được phần của group đó. Frontend và backend dùng cùng luật này, không dựa vào «role chính» (nhóm đầu theo thứ tự ưu tiên, chỉ dùng để hiển thị và ghi nhật ký).
 Không cần scope chi tiết cho từng button trong token; backend kiểm tra role + state + ownership.
-Không gán ADMIN đồng thời với business role trong MVP.
 Các route/action frontend được derive từ role, nhưng backend là nguồn quyết định cuối.
 14. Action/Command Authorization Map
 Command nghiệp vụ

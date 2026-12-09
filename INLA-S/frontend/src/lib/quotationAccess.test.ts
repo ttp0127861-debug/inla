@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AuthUser } from "../auth/cognito";
 import type { QuotationDetailResponse, TaskStatus, WorkflowStatus } from "../api/quotations";
 import {
+  canCloseQuotation,
+  canEditConsolidationForm,
   canEditQaRndForm,
   canCloneQuotationFromList,
   canDeleteQuotationDraft,
@@ -280,5 +282,116 @@ describe("canEditQaRndForm", () => {
     expect(canEditQaRndForm(detail, userWith(["QA"]), "R&D")).toBe(false);
     expect(canEditQaRndForm(detail, userWith(["R&D"]), "QA")).toBe(false);
     expect(canEditQaRndForm(detail, userWith(["ADMIN"]), "QA")).toBe(false);
+  });
+});
+
+function consolidationDetail(status: WorkflowStatus, taskStatus: TaskStatus | null): QuotationDetailResponse {
+  const tasks =
+    taskStatus == null
+      ? []
+      : [{ id: "t2", quotationId: "q1", cycleId: "c1", taskType: "executor_consolidation" as const, taskStatus }];
+  return { quotation: { workflowStatus: status }, tasks } as unknown as QuotationDetailResponse;
+}
+
+describe("canEditConsolidationForm", () => {
+  it("EXECUTOR sửa được khi báo giá ở executor_consolidation và task còn mở (hoặc chưa có task)", () => {
+    for (const taskStatus of ["pending", "in_progress", null] as const) {
+      expect(canEditConsolidationForm(consolidationDetail("executor_consolidation", taskStatus), userWith(["EXECUTOR"]))).toBe(true);
+    }
+  });
+
+  it("task đã hoàn thành hoặc báo giá ngoài executor_consolidation thì không sửa được", () => {
+    expect(canEditConsolidationForm(consolidationDetail("executor_consolidation", "completed"), userWith(["EXECUTOR"]))).toBe(false);
+    for (const status of ["draft", "qa_rnd_review", "approved", "closed"] as const) {
+      expect(canEditConsolidationForm(consolidationDetail(status, "in_progress"), userWith(["EXECUTOR"]))).toBe(false);
+    }
+  });
+
+  it("role khác EXECUTOR và ADMIN đứng riêng không sửa được", () => {
+    const detail = consolidationDetail("executor_consolidation", "in_progress");
+    for (const group of ["QA", "R&D", "SALES", "DIRECTOR", "ACCOUNTING", "ADMIN"]) {
+      expect(canEditConsolidationForm(detail, userWith([group]))).toBe(false);
+    }
+  });
+});
+
+describe("người dùng nhiều nhóm nghiệp vụ (không có ADMIN): quyền là hợp các nhóm, mỗi form theo đúng nhóm của nó", () => {
+  const code = "QUO-260101-963-01";
+  const qaRnd = qaRndDetail("qa_rnd_review", "in_progress");
+  const consolidation = consolidationDetail("executor_consolidation", "in_progress");
+
+  it("QA + R&D sửa được cả hai form kỹ thuật", () => {
+    const user = userWith(["QA", "R&D"]);
+    expect(canEditQaRndForm(qaRnd, user, "QA")).toBe(true);
+    expect(canEditQaRndForm(qaRnd, user, "R&D")).toBe(true);
+  });
+
+  it("QA + EXECUTOR: sửa form QA ở qa_rnd_review, sửa form Tổng hợp ở executor_consolidation, không lẫn nhau", () => {
+    const user = userWith(["QA", "EXECUTOR"]);
+    expect(canEditQaRndForm(qaRnd, user, "QA")).toBe(true);
+    expect(canEditQaRndForm(qaRnd, user, "R&D")).toBe(false);
+    expect(canEditConsolidationForm(qaRnd, user)).toBe(false);
+    expect(canEditConsolidationForm(consolidation, user)).toBe(true);
+    expect(canEditQaRndForm(consolidation, user, "QA")).toBe(false);
+  });
+
+  it("tab mặc định theo trạng thái: QA + EXECUTOR vào qa ở qa_rnd_review, vào consolidation ở executor_consolidation", () => {
+    const user = userWith(["QA", "EXECUTOR"]);
+    expect(quotationDetailLinkForViewer(code, quote("qa_rnd_review", "other@example.com"), user)).toBe(`/quotations/${code}/qa`);
+    expect(quotationDetailLinkForViewer(code, quote("executor_consolidation", "other@example.com"), user)).toBe(
+      `/quotations/${code}/consolidation`,
+    );
+  });
+
+  it("thứ tự nhóm trong token không đổi kết quả", () => {
+    for (const groups of [["QA", "EXECUTOR"], ["EXECUTOR", "QA"]]) {
+      const user = userWith(groups);
+      expect(canEditQaRndForm(qaRnd, user, "QA")).toBe(true);
+      expect(canEditConsolidationForm(consolidation, user)).toBe(true);
+    }
+  });
+});
+
+describe("người dùng ADMIN kèm nhóm nghiệp vụ: quyền là hợp các nhóm (user 2026-12-09), khớp backend", () => {
+  const code = "QUO-260101-963-01";
+  const qaRnd = qaRndDetail("qa_rnd_review", "in_progress");
+  const consolidation = consolidationDetail("executor_consolidation", "in_progress");
+
+  it("ADMIN + EXECUTOR: vào tab Tổng hợp VÀ sửa được form Tổng hợp (tab mặc định và quyền sửa cùng một luật)", () => {
+    const user = userWith(["ADMIN", "EXECUTOR"]);
+    expect(quotationDetailLinkForViewer(code, quote("executor_consolidation", "other@example.com"), user)).toBe(
+      `/quotations/${code}/consolidation`,
+    );
+    expect(canEditConsolidationForm(consolidation, user)).toBe(true);
+    expect(canEditConsolidationForm(consolidationDetail("executor_consolidation", "completed"), user)).toBe(false);
+    expect(canEditConsolidationForm(consolidationDetail("approved", "completed"), user)).toBe(false);
+    expect(canEditQaRndForm(qaRnd, user, "QA")).toBe(false);
+  });
+
+  it("ADMIN + QA hoặc R&D: sửa được form của nhóm mình, không sửa form của nhóm kia", () => {
+    expect(canEditQaRndForm(qaRnd, userWith(["ADMIN", "QA"]), "QA")).toBe(true);
+    expect(canEditQaRndForm(qaRnd, userWith(["ADMIN", "QA"]), "R&D")).toBe(false);
+    expect(canEditQaRndForm(qaRnd, userWith(["ADMIN", "R&D"]), "R&D")).toBe(true);
+    expect(canEditQaRndForm(qaRnd, userWith(["R&D", "ADMIN"]), "R&D")).toBe(true);
+    expect(quotationDetailLinkForViewer(code, quote("qa_rnd_review", "other@example.com"), userWith(["ADMIN", "QA"]))).toBe(
+      `/quotations/${code}/qa`,
+    );
+  });
+
+  it("ADMIN + SALES: xóa nháp, vào tab sửa và chốt kết quả báo giá của mình", () => {
+    const user = userWith(["ADMIN", "SALES"]);
+    expect(canDeleteQuotationDraft(ownDraft, user)).toBe(true);
+    expect(quotationDetailLinkForViewer(code, ownDraft, user)).toBe(`/quotations/${code}/edit`);
+    expect(canCloseQuotation({ quotation: quote("approved", "sales@example.com") }, user)).toBe(true);
+    expect(canCloseQuotation({ quotation: quote("approved", "other@example.com") }, user)).toBe(false);
+  });
+
+  it("ADMIN + DIRECTOR / ACCOUNTING: không có nhóm sửa nào, mọi form chỉ đọc", () => {
+    for (const group of ["DIRECTOR", "ACCOUNTING"]) {
+      const user = userWith(["ADMIN", group]);
+      expect(canEditConsolidationForm(consolidation, user)).toBe(false);
+      expect(canEditQaRndForm(qaRnd, user, "QA")).toBe(false);
+      expect(canEditQaRndForm(qaRnd, user, "R&D")).toBe(false);
+    }
   });
 });

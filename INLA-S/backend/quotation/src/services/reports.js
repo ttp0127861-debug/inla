@@ -1,6 +1,6 @@
 const { query } = require("inla-s-db");
-const { getPrincipal, isSales } = require("../middleware/auth");
-const { NON_DRAFT_READER_ROLES } = require("./access");
+const { isSales } = require("../middleware/auth");
+const { appendReadScopeWhere } = require("./access");
 /**
  * Reporting period anchor, inclusive calendar days, UTC (user decisions 2026-12-08):
  * - RPT-01 operations: `quotations.created_at` (`quotationCreatedAt`).
@@ -59,13 +59,7 @@ function buildQuotationScope(event, filters, { anchorOnCreatedAt = true } = {}) 
     ? [`q.created_at >= $1::date`, `q.created_at < ($2::date + interval '1 day')`]
     : [];
 
-  const { role, username } = getPrincipal(event);
-  if (role === "SALES") {
-    params.push(username);
-    where.push(`lower(q.sales_owner_username) = lower($${params.length})`);
-  } else if (NON_DRAFT_READER_ROLES.has(role)) {
-    where.push(`q.workflow_status <> 'draft'::workflow_status_enum`);
-  }
+  appendReadScopeWhere(event, where, params, "q");
 
   if (filters.department) {
     params.push(filters.department);

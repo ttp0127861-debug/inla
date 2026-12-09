@@ -141,19 +141,29 @@ function requireQuotationModule(event) {
   return null;
 }
 
+/**
+ * Quyền nghiệp vụ là HỢP các nhóm Cognito của người gọi (user 2026-12-09), không dựa vào `role` chính
+ * (`role` = nhóm đầu theo GROUP_ORDER, chỉ dùng để ghi nhật ký và sắp xếp).
+ */
+function hasGroup(event, group) {
+  return getPrincipal(event).groups.includes(group);
+}
+
 function requireSales(event) {
   const denied = requireQuotationModule(event);
   if (denied) return denied;
-  if (getPrincipal(event).role !== "SALES") {
+  if (!hasGroup(event, "SALES")) {
     return fail(403, "FORBIDDEN", "Only SALES can perform this action.");
   }
   return null;
 }
 
+/** ADMIN đứng riêng chỉ đọc; người có thêm một nhóm nghiệp vụ vẫn thao tác được bằng nhóm đó. */
 function requireWorkflowMutation(event) {
   const denied = requireQuotationModule(event);
   if (denied) return denied;
-  if (getPrincipal(event).role === "ADMIN") {
+  const hasBusinessGroup = getPrincipal(event).groups.some((group) => QUOTATION_ROLES.has(group) && group !== "ADMIN");
+  if (!hasBusinessGroup) {
     return fail(403, "FORBIDDEN", "ADMIN is read-only for workflow mutations.");
   }
   return null;
@@ -162,7 +172,7 @@ function requireWorkflowMutation(event) {
 function requireRole(event, role) {
   const denied = requireWorkflowMutation(event);
   if (denied) return denied;
-  if (getPrincipal(event).role !== role) {
+  if (!hasGroup(event, role)) {
     return fail(403, "FORBIDDEN", `Only ${role} can perform this action.`);
   }
   return null;
@@ -200,6 +210,7 @@ module.exports = {
   requireTaskRole,
   enrichPrincipal,
   getPrincipal,
+  hasGroup,
   isSales,
   isAdmin,
   seesAllQuotations: (event) => !isSales(event),

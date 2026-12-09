@@ -145,9 +145,12 @@ export function canAdminCancelQuotation(workflowStatus: WorkflowStatus): boolean
   return workflowStatus !== "cancelled";
 }
 
-/** Role part of a form, declared in `routeAccess`. ADMIN reads only. */
+/**
+ * Role part of a form, declared in `routeAccess`. Quyền là hợp các nhóm (user 2026-12-09): ADMIN đứng riêng không có
+ * nhóm sửa nào nên chỉ đọc; người có thêm nhóm nghiệp vụ sửa được form của nhóm đó.
+ */
 function groupMayEdit(user: AuthUser | null | undefined, form: QuotationForm): boolean {
-  return Boolean(user && !viewerIsAdmin(user) && canEditForm(user.groups, form));
+  return Boolean(user && canEditForm(user.groups, form));
 }
 
 export function canAddQaPaperStructure(user: AuthUser | null | undefined): boolean {

@@ -41,9 +41,9 @@ const SECTION_ROLE = {
   executor_consolidation: "EXECUTOR",
 };
 
-function assertSectionRole(section, role) {
+function assertSectionRole(section, groups) {
   const expected = SECTION_ROLE[section];
-  if (!expected || expected !== role) {
+  if (!expected || !groups.includes(expected)) {
     return fail(403, "FORBIDDEN", "Attachment section does not match your role.");
   }
   return null;
@@ -93,8 +93,8 @@ async function confirmUpload(event, row, body) {
   if (!storageKeyMatchesQuotation(body.storageKey, code, body.lineNumber, body.section, body.fileName)) {
     return fail(400, "VALIDATION_ERROR", "storageKey does not match the expected object key for this quotation.");
   }
-  const { username, role } = getPrincipal(event);
-  const roleDenied = assertSectionRole(body.section, role);
+  const { username, groups } = getPrincipal(event);
+  const roleDenied = assertSectionRole(body.section, groups);
   if (roleDenied) return roleDenied;
   const rndClosed = assertRndSectionOpen(body.section, row);
   if (rndClosed) return rndClosed;
@@ -175,20 +175,20 @@ async function softDeleteAttachment(event, row, attachmentId) {
     return fail(403, "FORBIDDEN", "Attachment section does not match your role.");
   }
   if (parsed.section === "sales") {
-    const roleDenied = assertSectionRole("sales", getPrincipal(event).role);
+    const roleDenied = assertSectionRole("sales", getPrincipal(event).groups);
     if (roleDenied) return roleDenied;
     if (row.workflow_status !== "draft") {
       return fail(409, "CONFLICT", "Sales attachments can only change while the quotation is a draft.");
     }
   }
   if (parsed.section === "rnd") {
-    const roleDenied = assertSectionRole("rnd", getPrincipal(event).role);
+    const roleDenied = assertSectionRole("rnd", getPrincipal(event).groups);
     if (roleDenied) return roleDenied;
     const rndClosed = assertRndSectionOpen("rnd", row);
     if (rndClosed) return rndClosed;
   }
   if (parsed.section === "executor_consolidation") {
-    const roleDenied = assertSectionRole("executor_consolidation", getPrincipal(event).role);
+    const roleDenied = assertSectionRole("executor_consolidation", getPrincipal(event).groups);
     if (roleDenied) return roleDenied;
     const executorClosed = assertExecutorSectionOpen("executor_consolidation", row);
     if (executorClosed) return executorClosed;
