@@ -71,10 +71,10 @@ jobs:
       - name: Check secrets and variables
         env:
           HAS_PWD: ${{ secrets.SIT_USER_PWD != '' }}
-          HAS_CLIENT: ${{ vars.IT_COGNITO_CLIENT_ID != '' }}
+          HAS_CLIENT: ${{ (vars.IT_COGNITO_CLIENT_ID || secrets.IT_COGNITO_CLIENT_ID) != '' }}
         run: |
           [ "$HAS_PWD" = true ] || { echo "::error::Thiếu secret SIT_USER_PWD"; exit 1; }
-          [ "$HAS_CLIENT" = true ] || { echo "::error::Thiếu biến Actions IT_COGNITO_CLIENT_ID (client id Cognito app client frontend)"; exit 1; }
+          [ "$HAS_CLIENT" = true ] || { echo "::error::Thiếu biến hoặc secret Actions IT_COGNITO_CLIENT_ID (client id Cognito app client frontend)"; exit 1; }
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       # Type response API sinh lại từ openapi.yaml rồi tsc: assertion dùng field ngoài hợp đồng dừng ở đây.
@@ -93,7 +93,7 @@ jobs:
           IT_GREP_INVERT: ${{ inputs.grep_invert }}
           IT_API_URL: ${{ vars.SIT_API_URL }}
           IT_ATTACHMENTS_BUCKET: ${{ vars.QUOTATION_ATTACHMENTS_BUCKET }}
-          IT_COGNITO_CLIENT_ID: ${{ vars.IT_COGNITO_CLIENT_ID }}
+          IT_COGNITO_CLIENT_ID: ${{ vars.IT_COGNITO_CLIENT_ID || secrets.IT_COGNITO_CLIENT_ID }}
           IT_USER_PWD: ${{ secrets.SIT_USER_PWD }}
         run: |
           args=()
