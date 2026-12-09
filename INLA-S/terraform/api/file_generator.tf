@@ -35,7 +35,7 @@ resource "aws_iam_role_policy_attachment" "file_generator_logs" {
 
 resource "aws_cloudwatch_log_group" "file_generator" {
   name              = "/aws/lambda/${local.name_prefix}-file-generator"
-  retention_in_days = 14
+  retention_in_days = 3
 }
 
 resource "aws_lambda_function" "file_generator" {

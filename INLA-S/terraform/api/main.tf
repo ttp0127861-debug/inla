@@ -134,7 +134,7 @@ resource "aws_iam_role_policy_attachment" "logs" {
 
 resource "aws_cloudwatch_log_group" "users" {
   name              = "/aws/lambda/${local.name_prefix}-users"
-  retention_in_days = 14
+  retention_in_days = 3
 }
 
 resource "aws_lambda_function" "users" {
@@ -239,7 +239,7 @@ resource "aws_iam_role_policy_attachment" "customer_logs" {
 
 resource "aws_cloudwatch_log_group" "customer" {
   name              = "/aws/lambda/${local.name_prefix}-customer"
-  retention_in_days = 14
+  retention_in_days = 3
 }
 
 resource "aws_lambda_function" "customer" {
@@ -345,7 +345,7 @@ resource "aws_iam_role_policy" "quotation_invoke_s3" {
 
 resource "aws_cloudwatch_log_group" "quotation" {
   name              = "/aws/lambda/${local.name_prefix}-quotation"
-  retention_in_days = 14
+  retention_in_days = 3
 }
 
 resource "aws_lambda_function" "quotation" {

@@ -64,7 +64,7 @@ resource "aws_iam_role_policy_attachment" "s3_logs" {
 
 resource "aws_cloudwatch_log_group" "s3" {
   name              = "/aws/lambda/${local.name_prefix}-s3"
-  retention_in_days = 14
+  retention_in_days = 3
 }
 
 resource "aws_lambda_function" "s3" {
