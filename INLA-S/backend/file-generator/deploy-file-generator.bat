@@ -18,7 +18,9 @@ if not defined INLA_GIT_SYNCED (
 )
 
 set "MODE=%~1"
+set AWS_PROFILE=inla-admin
 set FG_DIR=%~dp0
+set TF_DIR=%~dp0..\..\terraform\api
 
 echo ========================================
 echo Installing and packaging file-generator Lambda...
@@ -50,10 +52,65 @@ if not exist dist\file-generator.zip (
 )
 
 echo.
-echo ========================================
 echo Packaged: %FG_DIR%dist\file-generator.zip  ^(handler: src/index.handler^)
 echo Print templates and the logo are in the zip ^(src\print-templates^); nothing to upload to S3.
-echo Next: terraform apply in INLA-S\terraform\api creates/updates the Lambda from this zip.
+
+if /I "%MODE%"=="package" exit /b 0
+
+if not defined DATABASE_URL (
+    echo DATABASE_URL is not set. Set Neon connection string before deploy, e.g.:
+    echo   set DATABASE_URL=postgresql://...
+    echo Note: required by terraform/api for all applies, not used by the file-generator Lambda runtime.
+    call :maybe_pause
+    exit /b 1
+)
+
+set "BACKEND_DIR=%~dp0.."
+if not exist "%BACKEND_DIR%\customer\dist\customer.zip" (
+    echo ERROR: Missing customer\dist\customer.zip ^(terraform plan needs it on disk^).
+    echo Run: backend\customer\deploy-customer-api.bat package
+    call :maybe_pause
+    exit /b 1
+)
+if not exist "%BACKEND_DIR%\quotation\dist\quotation.zip" (
+    echo ERROR: Missing quotation\dist\quotation.zip ^(terraform plan needs it on disk^).
+    echo Run: backend\quotation\deploy-quotation-api.bat package
+    call :maybe_pause
+    exit /b 1
+)
+if not exist "%BACKEND_DIR%\users\dist\users.zip" (
+    echo ERROR: Missing users\dist\users.zip ^(terraform plan needs it on disk^).
+    echo Run: backend\users\deploy-user-api.bat package
+    call :maybe_pause
+    exit /b 1
+)
+
+echo.
+echo ========================================
+echo Terraform init...
+echo ========================================
+cd /d "%TF_DIR%"
+call terraform init
+if errorlevel 1 (
+    echo terraform init failed!
+    call :maybe_pause
+    exit /b 1
+)
+
+echo.
+echo ========================================
+echo Terraform apply ^(file-generator Lambda only^)...
+echo ========================================
+call terraform apply -auto-approve -target=aws_lambda_function.file_generator
+if errorlevel 1 (
+    echo terraform apply failed!
+    call :maybe_pause
+    exit /b 1
+)
+
+echo.
+echo ========================================
+echo Deploy completed!
 echo ========================================
 call :maybe_pause
 exit /b 0
