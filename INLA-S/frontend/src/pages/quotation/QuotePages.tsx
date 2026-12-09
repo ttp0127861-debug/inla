@@ -65,7 +65,7 @@ import {
 import { QaLineItemsTable } from "./QaLineItemsTable";
 import { RndLineItemsTable } from "./RndLineItemsTable";
 import { canPrintForm } from "./canPrintForm";
-import { FormHeaderRow, PrintFormButton } from "./PrintFormButton";
+import { PrintFormButton } from "./PrintFormButton";
 import {
   QA_BURST_COMPRESSION_UNIT,
   QA_COMPRESSION_UNIT,
@@ -2001,14 +2001,13 @@ function QuoteQaPageBody() {
 
       <div className="form-stack">
         <section className="form-stack" data-testid="qa-form-block">
-          <FormHeaderRow title="Form QA" titleTestId="qa-form-title" hideTitle>
-            {canPrintForm("qa", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="qa" /> : null}
-          </FormHeaderRow>
+          <h2 className="sr-only" data-testid="qa-form-title">Form QA</h2>
           {lines.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
           ) : (
             <QaLineItemsTable
               lines={lines}
+              expandHeader={canPrintForm("qa", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="qa" compact /> : undefined}
               rows={qaLineRows}
               expanded={qaExpanded}
               onToggleLine={toggleQaLine}
@@ -2027,14 +2026,13 @@ function QuoteQaPageBody() {
           )}
         </section>
         <section className="form-stack" data-testid="rnd-form-block">
-          <FormHeaderRow title="Form R&D" titleTestId="rnd-form-title" hideTitle>
-            {canPrintForm("rnd", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="rnd" /> : null}
-          </FormHeaderRow>
+          <h2 className="sr-only" data-testid="rnd-form-title">Form R&D</h2>
           {lines.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
           ) : (
             <RndLineItemsTable
               lines={lines}
+              expandHeader={canPrintForm("rnd", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="rnd" compact /> : undefined}
               expanded={rndExpanded}
               onToggleLine={toggleRndLine}
               renderExpand={(line) => {

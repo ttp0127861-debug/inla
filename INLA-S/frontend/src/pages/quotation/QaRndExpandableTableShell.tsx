@@ -24,6 +24,8 @@ type QaRndExpandableTableShellProps = {
   rowActionsHeader?: ReactNode;
   /** Độ rộng cột thao tác (giá trị CSS, ví dụ `"2.75rem"`); bỏ trống thì giữ như cũ. */
   rowActionsWidth?: string;
+  /** Nội dung ô header đầu bảng (cột mở rộng), ví dụ nút in; bỏ trống thì ô rỗng như cũ. */
+  expandHeader?: ReactNode;
   /** Tiền tố `data-testid` của hàng dòng: `{prefix}-line-{lineNumber}` (SIT). */
   testIdPrefix?: string;
   /**
@@ -60,6 +62,7 @@ export function QaRndExpandableTableShell({
   renderRowActions,
   rowActionsHeader,
   rowActionsWidth,
+  expandHeader,
   testIdPrefix,
   stickySummary = false,
   loadingRows,
@@ -82,7 +85,7 @@ export function QaRndExpandableTableShell({
     <div ref={containerRef} className={stickySummary ? "sku-sticky-scroll" : "overflow-x-auto"}>
       <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-sm">
         <colgroup>
-          <col className={CHEVRON_COL} />
+          <col className={expandHeader ? "w-11" : CHEVRON_COL} />
           <col className={INDEX_COL} />
           {summaryColumns.map((col) => (
             <col key={col.key} />
@@ -91,7 +94,9 @@ export function QaRndExpandableTableShell({
         </colgroup>
         <thead ref={theadRef}>
           <tr className="bg-[#faf7f4] text-left text-xs text-[var(--color-text-muted)]">
-            <th className={headCell("border-l px-1 py-2")} style={headStyle} aria-label="Mở rộng" />
+            <th className={headCell("border-l px-1 py-1 text-center")} style={headStyle} aria-label={expandHeader ? undefined : "Mở rộng"}>
+              {expandHeader}
+            </th>
             <th className={headCell("px-1 py-2 text-center")} style={headStyle}>
               #
             </th>

@@ -9,15 +9,18 @@ type QaLineItemsTableProps = {
   rows: QaLinePayload[];
   expanded: Set<number>;
   onToggleLine: (lineNumber: number) => void;
+  /** Ô header đầu bảng (nút in). */
+  expandHeader?: ReactNode;
   renderExpand: (line: LineItem, row: QaLinePayload, lineIndex: number) => ReactNode;
 };
 
-export function QaLineItemsTable({ lines, rows, expanded, onToggleLine, renderExpand }: QaLineItemsTableProps) {
+export function QaLineItemsTable({ lines, rows, expanded, onToggleLine, expandHeader, renderExpand }: QaLineItemsTableProps) {
   return (
     <QaRndExpandableTableShell
       lines={lines}
       expanded={expanded}
       onToggleLine={onToggleLine}
+      expandHeader={expandHeader}
       summaryColumns={QA_RND_SUMMARY_COLUMNS}
       testIdPrefix="qa"
       stickySummary

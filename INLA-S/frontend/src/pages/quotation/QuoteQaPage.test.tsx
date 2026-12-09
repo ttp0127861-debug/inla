@@ -527,15 +527,17 @@ describe("nút in form ở tab QA/R&D", () => {
   });
   afterEach(() => cleanup());
 
-  it("hai khối riêng, mỗi khối có tiêu đề và nút in ngang hàng, bảng SKU riêng", () => {
+  it("hai khối riêng, mỗi khối có tiêu đề (ẩn) và nút in nằm trong ô đầu header bảng SKU riêng", () => {
     state.detail = { ...detail(), quotation: { ...detail().quotation, workflowStatus: "approved" } };
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     const qa = screen.getByTestId("qa-form-block");
     const rnd = screen.getByTestId("rnd-form-block");
     expect(within(qa).getByTestId("qa-form-title")).toHaveTextContent("Form QA");
     expect(within(rnd).getByTestId("rnd-form-title")).toHaveTextContent("Form R&D");
-    expect(within(qa).getByTestId("qa-form-title").parentElement).toContainElement(within(qa).getByTestId("print-form-qa"));
-    expect(within(rnd).getByTestId("rnd-form-title").parentElement).toContainElement(within(rnd).getByTestId("print-form-rnd"));
+    const qaHead = within(qa).getAllByRole("columnheader")[0];
+    const rndHead = within(rnd).getAllByRole("columnheader")[0];
+    expect(qaHead).toContainElement(within(qa).getByTestId("print-form-qa"));
+    expect(rndHead).toContainElement(within(rnd).getByTestId("print-form-rnd"));
     expect(within(qa).queryByTestId("print-form-rnd")).toBeNull();
     expect(within(rnd).queryByTestId("print-form-qa")).toBeNull();
     expect(within(qa).getByTestId("qa-line-1")).toBeInTheDocument();
