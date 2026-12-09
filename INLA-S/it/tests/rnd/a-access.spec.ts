@@ -231,10 +231,11 @@ test.describe("RND-A. Quyền và trạng thái", () => {
   });
 
   test("RND-A16 @role báo giá đã gửi: section executor_intake đã bỏ → 400; executor_consolidation chỉ EXECUTOR ghi (EXEC-F); put / delete section sales → 404", async () => {
+    test.setTimeout(60_000);
     const code = at("executor_consolidation");
     const roles: Role[] = [...ALL_ROLES, ...(hasAccount("sales2") ? (["sales2"] as Role[]) : [])];
     const pdf = { contentType: "application/pdf", contentLength: 100 };
-    // Mọi role và mọi lệnh chạy song song (chỉ đọc / bị chặn, không phụ thuộc nhau) để case nằm trong 20 giây.
+    // Lệnh trong mỗi role chạy song song (chỉ đọc / bị chặn, không phụ thuộc nhau); các role chạy lần lượt.
     const checks = (api: Session, role: Role): [string, Promise<{ status: number; json?: unknown }>, number][] => {
       // sales2 không đọc được báo giá của sales: API quotation trả 404 trước khi xét section.
       const denied = role === "sales2" ? 404 : 403;
@@ -268,15 +269,15 @@ test.describe("RND-A. Quyền và trạng thái", () => {
         ["presign delete sales", presign(api, "delete", salesKey), 404],
       ];
     };
-    await Promise.all(
-      roles.map(async (role) => {
-        const api = session(role);
-        const list = checks(api, role);
-        const results = await Promise.all(list.map(([, res]) => res));
-        const statuses = results.map((r) => r.status);
-        list.forEach(([name, , expected], i) => expect.soft(statuses[i], `${role} ${name} ${JSON.stringify(results[i]?.json ?? null).slice(0, 300)}`).toBe(expected));
-      }),
-    );
+    // Role chạy lần lượt (các lệnh trong một role vẫn song song): chạy cả ~100 request cùng lúc làm Lambda s3/quotation
+    // trả 500 «Unexpected error» ngẫu nhiên (quá tải), không phải lỗi quyền.
+    for (const role of roles) {
+      const api = session(role);
+      const list = checks(api, role);
+      const results = await Promise.all(list.map(([, res]) => res));
+      const statuses = results.map((r) => r.status);
+      list.forEach(([name, , expected], i) => expect.soft(statuses[i], `${role} ${name} ${JSON.stringify(results[i]?.json ?? null).slice(0, 300)}`).toBe(expected));
+    }
     const files = await asRole("rnd", async (api) => (await readRnd(api, code, 1)).attachments.map((f) => f.fileName));
     expect(files, "tệp R&D không đổi").toEqual(["rnd-1.pdf"]);
   });
