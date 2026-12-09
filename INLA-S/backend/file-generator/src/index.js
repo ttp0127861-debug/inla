@@ -1,7 +1,7 @@
 'use strict';
 
 const { validatePayload } = require('./validate');
-const { loadTemplateWithEtags, TemplateNotFoundError } = require('./templates');
+const { loadTemplateWithDigests, dirSource, TemplateNotFoundError } = require('./templates');
 const { expandTemplate, TemplateError } = require('./engine');
 const { createStorage, defaultGetLambdaClient, getConfig } = require('./storage');
 const { renderPdf } = require('./render');
@@ -34,16 +34,18 @@ function failure(ctx, error, msg, reason) {
 }
 
 /**
- * Handler factory (deps injectable for tests): { getStorage, render }.
+ * Handler factory (deps injectable for tests): { getStorage, render, templateSource }.
  * Invoked synchronously by quotation. The key is `quotations/{code}/print/{hash}.pdf`, where the hash covers the
- * template name, the template ETags and the data (not `printedAt`). If that key already exists the file is not
- * generated again. All S3 access goes through the s3 Lambda (this Lambda has no S3 permissions).
+ * template name, the digests of the template and logo (they ship in the zip) and the data (not `printedAt`). If that key already exists the file is not
+ * generated again. Template and logo are read from the zip; all S3 access (file exists / write) goes through the
+ * s3 Lambda (this Lambda has no S3 permissions).
  * Never throws: returns `{ ok: true, objectKey, existed }` or `{ ok: false, error }`.
  */
 function createHandler(deps = {}) {
   const getStorage =
     deps.getStorage || (() => createStorage({ client: defaultGetLambdaClient(), functionName: getConfig().functionName }));
   const render = deps.render || renderPdf;
+  const templateSource = deps.templateSource || dirSource();
 
   return async function handler(event) {
     const ctx = {
@@ -65,14 +67,14 @@ function createHandler(deps = {}) {
 
       let loaded;
       try {
-        loaded = await loadTemplateWithEtags({ storage, templateName });
+        loaded = loadTemplateWithDigests({ source: templateSource, templateName });
       } catch (e) {
         if (e instanceof TemplateNotFoundError) return failure(ctx, 'TEMPLATE_NOT_FOUND', 'template not found', reasonOf(e));
         if (e instanceof TemplateError) return failure(ctx, 'TEMPLATE_INVALID', 'template load failed', reasonOf(e));
-        return failure(ctx, 'STORAGE_FAILED', 'template read failed', reasonOf(e));
+        return failure(ctx, 'INTERNAL', 'template read failed', reasonOf(e));
       }
 
-      const objectKey = printObjectKey(quotationCode, printHash({ templateName, etags: loaded.etags, data }));
+      const objectKey = printObjectKey(quotationCode, printHash({ templateName, digests: loaded.digests, data }));
 
       try {
         if (await storage.exists(objectKey)) {

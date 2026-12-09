@@ -13,14 +13,15 @@ function canonicalJson(value) {
 }
 
 /**
- * Hash of what decides the printed file: template name, the S3 ETags of the template and its assets, and the data.
+ * Hash of what decides the printed file: template name, the SHA-256 digests of the template file and its assets
+ * (logo), and the data.
  * `printedAt` is left out on purpose: the printed time is the time of the first generation, so pressing print again
- * for the same content finds the same key. Editing the template on S3 changes its ETag, so the key changes too.
+ * for the same content finds the same key. A new template or logo shipped in a deploy changes its digest, so the key changes too.
  */
-function printHash({ templateName, etags, data }) {
+function printHash({ templateName, digests, data }) {
   const stable = { ...data };
   delete stable.printedAt;
-  return crypto.createHash('sha256').update(canonicalJson({ templateName, etags, data: stable })).digest('hex');
+  return crypto.createHash('sha256').update(canonicalJson({ templateName, digests, data: stable })).digest('hex');
 }
 
 function printObjectKey(quotationCode, hash) {

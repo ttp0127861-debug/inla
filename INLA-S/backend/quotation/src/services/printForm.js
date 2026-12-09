@@ -5,8 +5,8 @@ const { fail, json } = require("../lib/http");
 
 /**
  * In form báo giá ra PDF (Sales, QA, R&D). Quotation chỉ kiểm quyền, gom dữ liệu rồi:
- * 1) gọi ĐỒNG BỘ Lambda file-generator (template + dữ liệu). File-generator tự tính hash từ tên template, ETag của
- *    template và dữ liệu, kiểm tra `quotations/{code}/print/{hash}.pdf` trên S3, chỉ sinh khi chưa có, rồi trả `objectKey`;
+ * 1) gọi ĐỒNG BỘ Lambda file-generator (template + dữ liệu). File-generator tự tính hash từ tên template, nội dung
+ *    template/logo (đóng gói trong zip của nó) và dữ liệu, kiểm tra `quotations/{code}/print/{hash}.pdf` trên S3, chỉ sinh khi chưa có, rồi trả `objectKey`;
  * 2) gọi ĐỒNG BỘ Lambda s3 xin URL tải về (GET) cho `objectKey` đó;
  * 3) trả URL cho frontend. Khi URL được trả thì file đã có trên S3. Quotation không có S3 client.
  */

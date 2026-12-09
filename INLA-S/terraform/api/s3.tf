@@ -10,14 +10,6 @@ data "aws_iam_policy_document" "s3_storage" {
     resources = ["${aws_s3_bucket.quotation_attachments.arn}/quotations/*"]
   }
 
-  # Đọc template và logo in form (templates/*) cho Lambda file-generator (event nội bộ); chỉ đọc.
-  statement {
-    sid       = "ReadPrintTemplates"
-    effect    = "Allow"
-    actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.quotation_attachments.arn}/templates/*"]
-  }
-
   # File in do hệ thống sinh được ghi kèm tag kind=app-generated (lifecycle xóa sau 7 ngày): cần PutObjectTagging.
   statement {
     sid       = "TagGeneratedObjects"

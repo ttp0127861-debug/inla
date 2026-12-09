@@ -87,14 +87,13 @@ This Lambda is the **only** one with S3 permissions. The file-generator Lambda h
 
 | Action | Input | Answer |
 |---|---|---|
-| `readTemplateObject` | `objectKey` = `templates/{path}` (`[A-Za-z0-9_./-]`, no `..`) | `{ ok, found: true, bodyBase64, etag }` or `{ ok, found: false }` (404) |
 | `generatedObjectExists` | `objectKey` = `quotations/{code}/print/{name}.pdf` | `{ ok, exists }` |
 | `putGeneratedObject` | same `objectKey`, `bodyBase64` | `{ ok, bytes }` |
 
 - `putGeneratedObject` writes with `ContentType: application/pdf` and tag `kind=app-generated`; the body must start with `%PDF-` and be at most 4 MB (a synchronous invoke payload is limited to 6 MB, base64 adds 33%). The bucket lifecycle rule (terraform `api/quotation_attachments.tf`) deletes objects with this tag after 7 days.
-- Template and logo reads are limited to 3 MB. `templates/` is read-only here and is not reachable from the HTTP API presign routes.
+- Print templates and the logo ship inside the file-generator zip, so this Lambda has no template action and no permission on `templates/`.
 - Bad data → `{ ok: false, error: "VALIDATION_ERROR" }`. A 404 is `false`/`found:false`; a 403 or any other S3 error is thrown (never treated as "missing"), so the file-generator answers `STORAGE_FAILED`.
-- IAM: `s3:GetObject` on `templates/*`; `s3:PutObject`, `s3:PutObjectTagging`, `s3:GetObject` on `quotations/*`; `s3:ListBucket` on the bucket without a prefix condition (needed so a missing key answers 404, not 403). The file-generator role (and quotation for its own actions) reach this function through `lambda:InvokeFunction` in terraform `api/`.
+- IAM: `s3:PutObject`, `s3:PutObjectTagging`, `s3:GetObject` on `quotations/*`; `s3:ListBucket` on the bucket without a prefix condition (needed so a missing key answers 404, not 403). The file-generator role (and quotation for its own actions) reach this function through `lambda:InvokeFunction` in terraform `api/`.
 
 ## Object key convention (client-built)
 

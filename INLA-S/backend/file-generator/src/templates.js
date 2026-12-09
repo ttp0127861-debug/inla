@@ -1,21 +1,41 @@
 'use strict';
 
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { TemplateError } = require('./engine');
 
 const ASSET_NAME_RE = /^[A-Za-z0-9_-]{1,50}$/;
 const ASSET_PATH_RE = /^[A-Za-z0-9_./-]{1,200}$/;
 const MAX_ASSETS = 20;
 const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
-/** Template và asset nằm dưới prefix này trong bucket; Lambda s3 chỉ đọc dưới `templates/`. */
-const TEMPLATES_PREFIX = 'templates/';
+/** Template and assets (logo) ship inside the Lambda zip, under src/. Changing one means deploying a new zip. */
+const TEMPLATES_DIR = path.join(__dirname, 'print-templates');
 
 class TemplateNotFoundError extends Error {}
 
-/** Bytes và ETag của object; thiếu thì ném TemplateNotFoundError. `storage` xem storage.js. */
-async function getObject(storage, key) {
-  const obj = await storage.getObject(key);
-  if (!obj) throw new TemplateNotFoundError(`object not found: ${key}`);
-  return obj;
+/** Source of template files read from a directory: `read(relPath)` returns a Buffer, or null when the file is missing. */
+function dirSource(dir = TEMPLATES_DIR) {
+  return {
+    read(relPath) {
+      try {
+        return fs.readFileSync(path.join(dir, relPath));
+      } catch (e) {
+        if (e && (e.code === 'ENOENT' || e.code === 'EISDIR')) return null;
+        throw e;
+      }
+    },
+  };
+}
+
+function sha256(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function readOrThrow(source, relPath) {
+  const bytes = source.read(relPath);
+  if (!bytes) throw new TemplateNotFoundError(`file not found: ${relPath}`);
+  return bytes;
 }
 
 function assertAssetPath(p) {
@@ -25,15 +45,13 @@ function assertAssetPath(p) {
 }
 
 /**
- * Load `${prefix}${templateName}.json` and its $assets (as data URLs).
- * Returns { template, etags }: the docDefinition template (without $assets, with `images` set) and the S3 ETags of
+ * Load `${templateName}.json` and its $assets (as data URLs) from `source`.
+ * Returns { template, digests }: the docDefinition template (without $assets, with `images` set) and the SHA-256 of
  * the template file and of every asset (they decide the printed file together with the data).
  */
-async function loadTemplateWithEtags({ storage, templateName }) {
-  const prefix = TEMPLATES_PREFIX;
-  const main = await getObject(storage, `${prefix}${templateName}.json`);
-  const bytes = main.bytes;
-  const etags = { template: main.etag, assets: {} };
+function loadTemplateWithDigests({ source = dirSource(), templateName }) {
+  const bytes = readOrThrow(source, `${templateName}.json`);
+  const digests = { template: sha256(bytes), assets: {} };
   let template;
   try {
     template = JSON.parse(bytes.toString('utf8'));
@@ -59,23 +77,24 @@ async function loadTemplateWithEtags({ storage, templateName }) {
       const ext = assets[name].split('.').pop().toLowerCase();
       const mime = MIME_BY_EXT[ext];
       if (!mime) throw new TemplateError('unsupported asset type (png/jpg only)');
-      const asset = await getObject(storage, `${prefix}${assets[name]}`);
-      etags.assets[name] = asset.etag;
-      images[name] = `data:${mime};base64,${asset.bytes.toString('base64')}`;
+      const asset = readOrThrow(source, assets[name]);
+      digests.assets[name] = sha256(asset);
+      images[name] = `data:${mime};base64,${asset.toString('base64')}`;
     }
     template.images = images;
   }
-  return { template, etags };
+  return { template, digests };
 }
 
-async function loadTemplate(args) {
-  return (await loadTemplateWithEtags(args)).template;
+function loadTemplate(args) {
+  return loadTemplateWithDigests(args).template;
 }
 
 module.exports = {
   loadTemplate,
-  loadTemplateWithEtags,
+  loadTemplateWithDigests,
+  dirSource,
   TemplateNotFoundError,
-  TEMPLATES_PREFIX,
+  TEMPLATES_DIR,
   MAX_ASSETS,
 };

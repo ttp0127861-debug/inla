@@ -3,29 +3,21 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
+const TEMPLATES_DIR = path.join(__dirname, '..', 'src', 'print-templates');
 
 const crypto = require('node:crypto');
 
 /**
- * Fake storage (the contract of src/storage.js) over a map key -> Buffer|string. getObject returns null when missing.
- * Records requested template keys (`requested`, every getObject/exists) and stored PDFs (`puts`).
+ * Fake storage (the contract of src/storage.js, only the s3 Lambda side): `exists` and `putPdf` over a map key -> Buffer.
+ * Records stored PDFs in `puts` and every exists call in `requested`.
  */
-function fakeStorage(objects) {
+function fakeStorage(objects = {}) {
   const requested = [];
   const puts = [];
-  const etagOf = (buf) => `"${crypto.createHash('md5').update(buf).digest('hex')}"`;
-  const toBuf = (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v, 'utf8'));
   return {
     requested,
     puts,
     objects,
-    async getObject(key) {
-      requested.push(key);
-      if (!(key in objects)) return null;
-      const bytes = toBuf(objects[key]);
-      return { bytes, etag: etagOf(bytes) };
-    },
     async exists(key) {
       requested.push(key);
       return key in objects;
@@ -37,13 +29,27 @@ function fakeStorage(objects) {
   };
 }
 
-/** Objects map from the repo templates dir, under the prefix `templates/`. */
+/** Fake template source over a map relPath -> Buffer|string; `read` returns null when missing. Records `requested`. */
+function fakeSource(files) {
+  const requested = [];
+  return {
+    requested,
+    files,
+    read(rel) {
+      requested.push(rel);
+      if (!(rel in files)) return null;
+      return Buffer.isBuffer(files[rel]) ? files[rel] : Buffer.from(files[rel], 'utf8');
+    },
+  };
+}
+
+/** Files map from the repo templates dir (src/print-templates), keyed by the path relative to it. */
 function repoTemplates() {
   const objects = {};
   for (const f of fs.readdirSync(TEMPLATES_DIR)) {
-    if (f.endsWith('.json')) objects[`templates/${f}`] = fs.readFileSync(path.join(TEMPLATES_DIR, f));
+    if (f.endsWith('.json')) objects[f] = fs.readFileSync(path.join(TEMPLATES_DIR, f));
   }
-  objects['templates/assets/logo-laprint.png'] = fs.readFileSync(path.join(TEMPLATES_DIR, 'assets', 'logo-laprint.png'));
+  objects['assets/logo-laprint.png'] = fs.readFileSync(path.join(TEMPLATES_DIR, 'assets', 'logo-laprint.png'));
   return objects;
 }
 
@@ -83,4 +89,4 @@ async function captureConsole(fn) {
   return { errors, logs };
 }
 
-module.exports = { fakeStorage, repoTemplates, goodEvent, captureConsole, SAMPLE_DATA, TEMPLATES_DIR };
+module.exports = { fakeStorage, fakeSource, repoTemplates, goodEvent, captureConsole, SAMPLE_DATA, TEMPLATES_DIR };

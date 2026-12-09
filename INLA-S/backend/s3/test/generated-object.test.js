@@ -2,7 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   presignGeneratedDownload,
-  readTemplateObject,
   generatedObjectExists,
   putGeneratedObject,
   APP_GENERATED_TAG,
@@ -153,41 +152,22 @@ test("generatedObjectExists: có → true, 404 → false, 403 và lỗi khác n�
   await assert.rejects(generatedObjectExists({ objectKey: "quotations/x" }, fakeS3({})), { name: "ValidationError" });
 });
 
-test("readTemplateObject: trả base64 và ETag; 404 → found:false; 403 ném", async () => {
-  const body = Buffer.from('{"content":[]}');
-  const ok = fakeS3({ GetObjectCommand: async () => ({ ETag: '"e1"', Body: { transformToByteArray: async () => new Uint8Array(body) } }) });
-  const out = await readTemplateObject({ objectKey: "templates/BM02-QT01-BH.json" }, ok);
-  assert.deepEqual(out, { found: true, bodyBase64: body.toString("base64"), etag: '"e1"' });
-  assert.equal(ok.sent[0].input.Bucket, "bkt");
-
-  const missing = fakeS3({ GetObjectCommand: async () => { throw s3Err("NoSuchKey", 404); } });
-  assert.deepEqual(await readTemplateObject({ objectKey: "templates/x.json" }, missing), { found: false });
-  const denied = fakeS3({ GetObjectCommand: async () => { throw s3Err("AccessDenied", 403); } });
-  await assert.rejects(readTemplateObject({ objectKey: "templates/x.json" }, denied), { name: "AccessDenied" });
-});
-
-test("readTemplateObject: chỉ đọc dưới templates/, chặn .. và key khác — không gọi S3", async () => {
-  const s3 = fakeS3({ GetObjectCommand: async () => ({}) });
-  for (const objectKey of ["quotations/" + CODE + "/1/sales/a.pdf", "templates/../quotations/x", "/templates/a.json", "templates/", "", null, "uploads/a.json"]) {
-    await assert.rejects(readTemplateObject({ objectKey }, s3), { name: "ValidationError" }, String(objectKey));
-  }
-  assert.equal(s3.sent.length, 0);
-});
-
 test("handler nội bộ: mỗi nguồn chỉ gọi action của mình", async () => {
   const gen = (action) => internal.handle({ source: "inla.file-generator", action, objectKey: "x" });
   const quo = (action) => internal.handle({ source: "inla.quotation", action, objectKey: "x" });
   // file-generator không được xin URL tải hay xóa báo giá
   assert.deepEqual(await gen("presignGeneratedDownload"), { ok: false, error: "UNKNOWN_ACTION" });
   assert.deepEqual(await gen("deleteQuotationObjects"), { ok: false, error: "UNKNOWN_ACTION" });
-  // quotation không được đọc template hay ghi file
+  // quotation không được kiểm tra hay ghi file in; không còn action đọc template
   for (const a of ["readTemplateObject", "generatedObjectExists", "putGeneratedObject"]) {
     assert.deepEqual(await quo(a), { ok: false, error: "UNKNOWN_ACTION" }, a);
   }
   // dữ liệu sai của action hợp lệ → VALIDATION_ERROR (không ném)
-  for (const a of ["readTemplateObject", "generatedObjectExists", "putGeneratedObject"]) {
+  for (const a of ["generatedObjectExists", "putGeneratedObject"]) {
     assert.deepEqual(await gen(a), { ok: false, error: "VALIDATION_ERROR" }, a);
   }
+  // template/logo nằm trong zip của file-generator: s3 không còn action đọc template
+  assert.deepEqual(await gen("readTemplateObject"), { ok: false, error: "UNKNOWN_ACTION" });
   assert.deepEqual(await internal.handle({ source: "lạ", action: "putGeneratedObject" }), { ok: false, error: "UNKNOWN_ACTION" });
 });
 

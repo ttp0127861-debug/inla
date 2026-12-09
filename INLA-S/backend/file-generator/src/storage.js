@@ -48,12 +48,6 @@ function createStorage({ client, functionName }) {
   }
 
   return {
-    /** Bytes và ETag của object dưới `templates/`; null nếu không có. */
-    async getObject(key) {
-      const r = await call('readTemplateObject', { objectKey: key });
-      if (!r.found) return null;
-      return { bytes: Buffer.from(r.bodyBase64, 'base64'), etag: String(r.etag || '') };
-    },
     /** File in đã có trên S3 chưa. */
     async exists(key) {
       return (await call('generatedObjectExists', { objectKey: key })).exists === true;

@@ -21,22 +21,15 @@ function fakeLambda(reply) {
 
 const KEY = 'quotations/QUO-261209-247-032/print/' + 'a'.repeat(64) + '.pdf';
 
-test('getObject: gọi s3 đồng bộ với nguồn inla.file-generator, giải mã base64 và trả ETag', async () => {
-  const client = fakeLambda({ ok: true, found: true, bodyBase64: Buffer.from('xin chào').toString('base64'), etag: '"e1"' });
+test('exists: gọi s3 đồng bộ với nguồn inla.file-generator', async () => {
+  const client = fakeLambda({ ok: true, exists: true });
   const storage = createStorage({ client, functionName: 's3-fn' });
-  const obj = await storage.getObject('templates/a.json');
-  assert.equal(obj.bytes.toString('utf8'), 'xin chào');
-  assert.equal(obj.etag, '"e1"');
+  assert.equal(await storage.exists(KEY), true);
   assert.deepEqual(client.calls[0], {
     name: 's3-fn',
     type: 'RequestResponse',
-    event: { source: SOURCE, action: 'readTemplateObject', objectKey: 'templates/a.json' },
+    event: { source: SOURCE, action: 'generatedObjectExists', objectKey: KEY },
   });
-});
-
-test('getObject: found=false -> null', async () => {
-  const storage = createStorage({ client: fakeLambda({ ok: true, found: false }), functionName: 'f' });
-  assert.equal(await storage.getObject('templates/x.json'), null);
 });
 
 test('exists: true/false theo kết quả của s3', async () => {
