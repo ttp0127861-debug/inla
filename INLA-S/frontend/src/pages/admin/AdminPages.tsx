@@ -154,6 +154,7 @@ export function UserListBody() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [lockTarget, setLockTarget] = useState<ApiUser | null>(null);
   const [draft, setDraft] = useState<Draft>({ q: "", role: "", enabled: "" });
   const [applied, setApplied] = useState<Draft>({ q: "", role: "", enabled: "" });
 
@@ -269,7 +270,7 @@ export function UserListBody() {
                     variant="danger"
                     disabled={pending === account.username}
                     icon={<IconLock open={!account.enabled} />}
-                    onClick={() => void toggleEnabled(account)}
+                    onClick={() => setLockTarget(account)}
                   />
                 )}
                 <IconAction label="Thay thế" variant="muted" to={userHref(account.username, "replace")} icon={<IconReplace />} />
@@ -277,6 +278,32 @@ export function UserListBody() {
             ];
           })}
       />
+      {lockTarget ? (
+        <Modal
+          title={lockTarget.enabled ? "Khóa tài khoản" : "Mở khóa tài khoản"}
+          onClose={() => setLockTarget(null)}
+        >
+          <p className="text-sm">
+            {lockTarget.enabled
+              ? `Xác nhận khóa tài khoản ${lockTarget.name || lockTarget.email} (${lockTarget.email})? Người dùng sẽ không đăng nhập được cho đến khi được mở khóa.`
+              : `Xác nhận mở khóa tài khoản ${lockTarget.name || lockTarget.email} (${lockTarget.email})? Người dùng sẽ đăng nhập được trở lại.`}
+          </p>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button type="button" variant="text" onClick={() => setLockTarget(null)}>Hủy</Button>
+            <Button
+              type="button"
+              loading={pending === lockTarget.username}
+              disabled={pending === lockTarget.username}
+              onClick={() => {
+                const target = lockTarget;
+                void toggleEnabled(target).finally(() => setLockTarget(null));
+              }}
+            >
+              {lockTarget.enabled ? "Khóa" : "Mở khóa"}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
       {!loading && accounts ? (
         <p className="mt-3 text-sm text-[var(--color-text-muted)]">Hiển thị {visible.length} trong tổng số {accounts.length} người dùng</p>
       ) : null}
