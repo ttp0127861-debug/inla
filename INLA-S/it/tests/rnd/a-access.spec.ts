@@ -1,5 +1,5 @@
 import { test, expect, useSitCustomer } from "../../lib/test.ts";
-import { apiCall, apiNoAuth, ATTACHMENTS_BUCKET, session, urlStatus, type Session } from "../../lib/client.ts";
+import { apiCall, apiNoAuth, ATTACHMENTS_BUCKET, session, urlStatus } from "../../lib/client.ts";
 import { hasAccount, type Role } from "../../lib/accounts.ts";
 import { RUN_TAG } from "../../lib/data.ts";
 import { bodyFor as qaBodyFor, fullQa, readAllQa, saveQaOk } from "../../lib/qa.ts";
@@ -230,51 +230,16 @@ test.describe("RND-A. Quyền và trạng thái", () => {
     }
   });
 
-  test("RND-A16 @role báo giá đã gửi: executor_consolidation chỉ EXECUTOR ghi (EXEC-F); put / delete section sales → 404", async () => {
-    test.setTimeout(60_000);
+  // Ma trận quyền tệp đính kèm (role × trạng thái × section × presign/confirm/xóa, gồm sales2) được phủ 100% bằng UT:
+  // backend/quotation/test/attachment-permission-matrix.test.js (quyết định quyền) và backend/s3/test/presign-scope.test.js
+  // (map allowed/forbidden → 200/403/404). IT chỉ giữ 1 happy case và 1 exceptional case để kiểm dây nối thật
+  // (token → Lambda s3 → Lambda quotation → DB). Không thêm role/section vào đây: chạy cả ma trận trên API dev làm
+  // Lambda trả 500 «Unexpected error» ngẫu nhiên vì quá tải.
+  test("RND-A16 presign put section executor_consolidation ở executor_consolidation: EXECUTOR → 200; R&D → 403", async () => {
     const code = at("executor_consolidation");
-    const roles: Role[] = [...ALL_ROLES, ...(hasAccount("sales2") ? (["sales2"] as Role[]) : [])];
+    const key = storageKey(code, 1, "executor_consolidation", "a16.pdf");
     const pdf = { contentType: "application/pdf", contentLength: 100 };
-    // Lệnh trong mỗi role chạy song song (chỉ đọc / bị chặn, không phụ thuộc nhau); các role chạy lần lượt.
-    const checks = (api: Session, role: Role): [string, Promise<{ status: number; json?: unknown }>, number][] => {
-      // sales2 không đọc được báo giá của sales: API quotation trả 404 trước khi xét section.
-      const denied = role === "sales2" ? 404 : 403;
-      const salesKey = storageKey(code, 1, "sales", "a16.pdf");
-      return [
-        // Section executor_consolidation (QUO-08, 2026-12-08): có tệp, chỉ EXECUTOR ghi khi executor_consolidation.
-        // Tệp a16.pdf không có → presign get 404 mọi role. Không confirm bằng EXECUTOR để không tạo tệp trên báo giá dùng chung.
-        ...((): [string, Promise<{ status: number; json?: unknown }>, number][] => {
-          const section = "executor_consolidation";
-          const key = storageKey(code, 1, section, "a16.pdf");
-          // sales2 không đọc được báo giá → 404; EXECUTOR được ký URL; role khác đọc được nhưng không được ghi → 403.
-          const write = role === "sales2" ? 404 : role === "executor" ? 200 : 403;
-          return [
-            [`presign get ${section}`, presign(api, "get", key), 404],
-            [`presign put ${section}`, presign(api, "put", key, pdf), write],
-            [`presign delete ${section}`, presign(api, "delete", key), write],
-            ...(role === "executor"
-              ? ([[`xóa ${section} (không có tệp)`, deleteFile(api, code, attachmentId(1, "a16.pdf", section)), 404]] as [string, Promise<{ status: number; json?: unknown }>, number][])
-              : ([
-                  [`confirm ${section}`, confirmOnly(api, code, 1, "a16.pdf", { section }), denied],
-                  [`xóa ${section}`, deleteFile(api, code, attachmentId(1, "a16.pdf", section)), denied],
-                ] as [string, Promise<{ status: number; json?: unknown }>, number][])),
-          ];
-        })(),
-        // Section sales: chỉ SALES chủ khi còn nháp; báo giá đã gửi → 404 với mọi role, kể cả SALES chủ.
-        ["presign put sales", presign(api, "put", salesKey, pdf), 404],
-        ["presign delete sales", presign(api, "delete", salesKey), 404],
-      ];
-    };
-    // Role chạy lần lượt (các lệnh trong một role vẫn song song): chạy cả ~100 request cùng lúc làm Lambda s3/quotation
-    // trả 500 «Unexpected error» ngẫu nhiên (quá tải), không phải lỗi quyền.
-    for (const role of roles) {
-      const api = session(role);
-      const list = checks(api, role);
-      const results = await Promise.all(list.map(([, res]) => res));
-      const statuses = results.map((r) => r.status);
-      list.forEach(([name, , expected], i) => expect.soft(statuses[i], `${role} ${name} ${JSON.stringify(results[i]?.json ?? null).slice(0, 300)}`).toBe(expected));
-    }
-    const files = await asRole("rnd", async (api) => (await readRnd(api, code, 1)).attachments.map((f) => f.fileName));
-    expect(files, "tệp R&D không đổi").toEqual(["rnd-1.pdf"]);
+    await asRole("executor", async (api) => expect((await presign(api, "put", key, pdf)).status, "EXECUTOR (happy)").toBe(200));
+    await asRole("rnd", async (api) => expect((await presign(api, "put", key, pdf)).status, "R&D (exceptional)").toBe(403));
   });
 });
