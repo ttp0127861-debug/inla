@@ -4,6 +4,10 @@ import { DataTable, PageTitle } from "../../components/ui/DataTable";
 import { TaskPriorityTable } from "../dashboard/dashboardShared";
 import { viewerIsSales } from "../../lib/quotationAccess";
 import { type SlaFilter } from "../../lib/taskInbox";
+import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
+import { formatDeadline } from "../../lib/taskInbox";
+import { taskTypeLabel } from "../../lib/quotationLabels";
+import { useQuotationDetailWhenReady } from "../quotation/quotationContext";
 import { useWorkListPages } from "../dashboard/dashboardData";
 import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
 
@@ -67,22 +71,37 @@ export function TaskListPage() {
   );
 }
 
+function formatSlaHours(hours: number | null | undefined): string {
+  if (hours == null || Number.isNaN(hours)) return "—";
+  return `${hours.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giờ`;
+}
+
 /** Route `/quotations/:code/sla` đã bọc `QuotationDetailRoute` (đầu trang + tab): trang này không bọc thêm. */
 export function SlaHistoryPage() {
+  const detail = useQuotationDetailWhenReady();
+  const loading = detail == null;
+  const cycle = detail?.currentCycle ?? null;
+  const rows = (detail?.tasks ?? []).map((task) => [
+    cycle && task.cycleId === cycle.id ? `Vòng ${cycle.cycleNumber}` : "—",
+    taskTypeLabel(task.taskType),
+    formatDeadline(task.slaStartedAt ?? task.startedAt),
+    formatDeadline(task.slaDeadlineAt),
+    formatDeadline(task.slaCompletedAt ?? task.completedAt),
+    formatSlaHours(task.slaDurationHours),
+    <SlaIndicatorBadge key={task.id} state={task.slaAlertState} />,
+  ]);
+
   return (
     <>
       <PageTitle title="Lịch sử SLA theo Task" />
       <p className="mb-4 text-sm text-[var(--color-text-muted)]">
-        So sánh thời gian xử lý thực tế giữa các vòng báo giá. Tab này vẫn dùng mock — dữ liệu task đầy đủ có trong{" "}
-        <code className="text-xs">GET /quotations/{"{code}"}</code> (mảng <code className="text-xs">tasks</code>), chưa có API lịch sử SLA riêng.
+        Thời gian xử lý thực tế và hạn SLA của từng task trong báo giá này.
       </p>
       <DataTable
-        columns={["Vòng", "Tên Task / Công đoạn", "Người xử lý", "Bắt đầu", "Deadline", "Hoàn thành thực tế", "Thời lượng thực tế", "Trạng thái SLA"]}
-        rows={[
-          ["Vòng 2", "Tiếp nhận và phân loại yêu cầu", "Lê Hoàng Nam", "27/01/2026 · 09:10", "27/01/2026 · 11:10", "27/01/2026 · 10:40", "1,5 giờ", "Trong hạn"],
-          ["Vòng 2", "Đánh giá chất lượng", "Trần Thị B", "27/01/2026 · 10:45", "27/01/2026 · 14:45", "28/01/2026 · 11:25", "3,6 giờ", "Trong hạn"],
-          ["Vòng 1", "Tổng hợp báo giá", "Phạm Văn D", "20/01/2026 · 09:00", "20/01/2026 · 11:00", "20/01/2026 · 15:40", "6,6 giờ", "Quá hạn"],
-        ]}
+        columns={["Vòng", "Tên Task / Công đoạn", "Bắt đầu", "Deadline", "Hoàn thành thực tế", "Thời lượng thực tế", "Trạng thái SLA"]}
+        rows={rows}
+        loading={loading}
+        emptyMessage="Chưa có task"
       />
     </>
   );
