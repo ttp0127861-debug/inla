@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { ControlWithHoverLabel } from "./formControlChrome";
 import { type FieldIconKind, resolveFieldIcon } from "./fieldIcons";
 
 function foldVietnamese(input: string): string {
@@ -228,7 +228,6 @@ export function Combobox({
 
   return (
     <div className="w-full">
-      {hoverLabel ? <PrintOnlyFieldLabel label={resolvedLabel} /> : null}
       {!hoverLabel && label ? (
         <span className="mb-1 block text-sm leading-5 font-semibold text-[var(--color-text-body)]">{label}</span>
       ) : null}

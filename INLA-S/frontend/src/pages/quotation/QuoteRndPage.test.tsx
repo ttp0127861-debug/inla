@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuotationsApiError, type QuotationDetailResponse, type RndLineDataRow, type RndSaveRequest } from "../../api/quotations";
@@ -96,7 +96,7 @@ async function openRnd() {
     </MemoryRouter>,
   );
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+    fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
   });
   fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
   await waitFor(() => expect(state.getRnd).toHaveBeenCalled());
@@ -240,7 +240,7 @@ describe("form R&D (QUO-06/07)", () => {
     });
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
     const body = screen.getByTestId("rnd-line-body-1");
@@ -263,7 +263,7 @@ describe("form R&D (QUO-06/07)", () => {
     state.getRnd.mockRejectedValueOnce(new QuotationsApiError(500, "INTERNAL", "x"));
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     await waitFor(() => expect(screen.getByTestId("rnd-line-error-1")).toHaveTextContent("Không tải được dữ liệu R&D dòng 1"));
     fireEvent.click(screen.getByTestId("rnd-line-retry-1"));
@@ -277,10 +277,10 @@ describe("form R&D (QUO-06/07)", () => {
     fireEvent.change(screen.getByTestId("rnd-field-productionPlan-1"), { target: { value: "đang gõ" } });
     const gets = state.getRnd.mock.calls.length;
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Thu gọn dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Thu gọn dòng 1" }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
     expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("đang gõ");
@@ -342,22 +342,6 @@ describe("form R&D (QUO-06/07)", () => {
     fireEvent.change(input, { target: { files } });
     await waitFor(() => expect(state.uploadFile).toHaveBeenCalledTimes(2));
     expect(state.showToast).toHaveBeenCalledWith("Chỉ được upload tối đa 10 files!", "error");
-  });
-
-  it("RND-E13 In form R&D: window.print được gọi khi body có data-print=rnd", async () => {
-    const printed: (string | undefined)[] = [];
-    const print = vi.spyOn(window, "print").mockImplementation(() => {
-      printed.push(document.body.dataset.print);
-    });
-    try {
-      await openRnd();
-      fireEvent.click(screen.getByRole("button", { name: "In" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "In form R&D" }));
-      await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
-      expect(printed).toEqual(["rnd"]);
-    } finally {
-      print.mockRestore();
-    }
   });
 
   it("tệp R&D lấy từ attachments của GET …/line-items/{n}/rnd (như Sales), không gọi API danh sách riêng", async () => {

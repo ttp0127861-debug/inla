@@ -51,6 +51,7 @@ locals {
     resubmit_submit            = "POST /quotations/{code}/resubmit/submit"
     clone_quotation            = "POST /quotations/{code}/clone"
     post_close_quotation       = "POST /quotations/{code}/close"
+    post_print_quotation_form  = "POST /quotations/{code}/print"
     task_start                 = "POST /quotations/{code}/tasks/{taskType}/start"
     task_complete              = "POST /quotations/{code}/tasks/{taskType}/complete"
     put_qa                     = "PUT /quotations/{code}/qa"
@@ -316,15 +317,23 @@ resource "aws_iam_role_policy_attachment" "quotation_logs" {
 
 data "aws_caller_identity" "current" {}
 
-# Chỉ được gọi Lambda s3 (dọn file khi xóa nháp); không có quyền S3.
-# ARN ghép từ tên, không tham chiếu aws_lambda_function.s3: nếu tham chiếu thì
-# `-target=aws_lambda_function.quotation` kéo theo cả Lambda s3 vào lần apply. Phải khớp function_name trong s3.tf.
+# Chỉ được gọi Lambda s3 (đồng bộ: ký presigned URL file in; bất đồng bộ: dọn file khi xóa nháp) và Lambda
+# file-generator (bất đồng bộ); không có quyền S3. Cùng action lambda:InvokeFunction cho cả hai kiểu gọi.
+# ARN ghép từ tên, không tham chiếu aws_lambda_function.s3 / file_generator: nếu tham chiếu thì
+# `-target=aws_lambda_function.quotation` kéo theo cả Lambda đó vào lần apply. Phải khớp function_name trong s3.tf, file_generator.tf.
 data "aws_iam_policy_document" "quotation_invoke_s3" {
   statement {
-    sid       = "InvokeS3LambdaForDraftCleanup"
+    sid       = "InvokeS3Lambda"
     effect    = "Allow"
     actions   = ["lambda:InvokeFunction"]
     resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${local.name_prefix}-s3"]
+  }
+
+  statement {
+    sid       = "InvokeFileGeneratorLambda"
+    effect    = "Allow"
+    actions   = ["lambda:InvokeFunction"]
+    resources = ["arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${local.name_prefix}-file-generator"]
   }
 }
 
@@ -355,6 +364,8 @@ resource "aws_lambda_function" "quotation" {
       # Xóa nháp gọi Lambda s3 (bất đồng bộ) để dọn quotations/{code}/; quotation không dùng S3 trực tiếp.
       # Ghép tên thay vì tham chiếu aws_lambda_function.s3 để deploy quotation không kéo theo Lambda s3. Khớp s3.tf.
       S3_LAMBDA_NAME = "${local.name_prefix}-s3"
+      # Tạo file in: gọi Lambda file-generator (bất đồng bộ). Ghép tên, khớp file_generator.tf.
+      FILE_GENERATOR_LAMBDA_NAME = "${local.name_prefix}-file-generator"
     }
   }
 

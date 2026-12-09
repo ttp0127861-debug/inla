@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { LineItem, QuotationLineItemSales } from "../../api/quotations";
 import { FieldSalesInfoButton } from "../../components/ui/FieldSalesInfoButton";
-import { PrintOnlyFieldLabel } from "../../components/ui/formControlChrome";
 import { resolveFieldIcon } from "../../components/ui/fieldIcons";
 import { SkeletonBar } from "../../components/ui/Skeleton";
 import { salesReferenceForQaField, type QaSalesFieldKey } from "../../lib/qaSalesFieldReference";
@@ -101,7 +100,6 @@ export function QaMetricSalesField({
 
   return (
     <div className="form-field w-full text-left" data-testid={testId}>
-      <PrintOnlyFieldLabel label={label} />
       <span className="block w-full text-left">{inner}</span>
     </div>
   );

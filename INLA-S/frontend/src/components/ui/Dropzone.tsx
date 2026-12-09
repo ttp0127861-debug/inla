@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from "react";
-import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { ControlWithHoverLabel } from "./formControlChrome";
 import { fieldIcons } from "./fieldIcons";
 import { QUOTATION_ATTACHMENT_MAX_MB } from "../../lib/quotationAttachmentUpload";
 
@@ -113,7 +113,6 @@ export function Dropzone({
 
   return (
     <div className="w-full">
-      <PrintOnlyFieldLabel label={label} />
       <div className="flex items-stretch gap-2">
         <span className="flex shrink-0 items-center text-[#6b7280]" aria-hidden>
           {fieldIcons.file}

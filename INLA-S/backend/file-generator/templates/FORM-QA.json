@@ -1,0 +1,262 @@
+{
+  "$assets": {
+    "logo": "assets/logo-laprint.png"
+  },
+  "pageSize": "A4",
+  "pageOrientation": "landscape",
+  "pageMargins": [
+    36,
+    36,
+    36,
+    40
+  ],
+  "defaultStyle": {
+    "font": "NotoSans",
+    "fontSize": 10
+  },
+  "content": [
+    {
+      "columns": [
+        {
+          "image": "logo",
+          "width": 110
+        },
+        {
+          "width": "*",
+          "alignment": "right",
+          "fontSize": 9,
+          "stack": [
+            {
+              "text": "CÔNG TY TNHH IN L.A",
+              "bold": true,
+              "fontSize": 11
+            },
+            {
+              "text": "Lô A4, Đường số 1, KCN Đức Hòa III - Tập đoàn Tân Á Đại Thành, Ấp Đức Hạnh 2, Xã Đức Lập, Tỉnh Tây Ninh"
+            },
+            {
+              "text": "MST: 1101802347 · ĐT: 02723 581 268"
+            },
+            {
+              "text": "www.laprint.com.vn"
+            }
+          ]
+        }
+      ],
+      "columnGap": 16
+    },
+    {
+      "canvas": [
+        {
+          "type": "line",
+          "x1": 0,
+          "y1": 4,
+          "x2": 770,
+          "y2": 4,
+          "lineWidth": 1.5,
+          "lineColor": "#a9501a"
+        }
+      ]
+    },
+    {
+      "text": "QUY ĐỊNH TIÊU CHUẨN KỸ THUẬT",
+      "alignment": "center",
+      "bold": true,
+      "fontSize": 16,
+      "margin": [
+        0,
+        14,
+        0,
+        12
+      ]
+    },
+    {
+      "columns": [
+        {
+          "text": "Mã báo giá: {{quotationCode}}",
+          "bold": true
+        },
+        {
+          "text": "Ngày in: {{printedAt}}",
+          "alignment": "right"
+        }
+      ],
+      "margin": [
+        0,
+        0,
+        0,
+        8
+      ]
+    },
+    {
+      "table": {
+        "headerRows": 1,
+        "widths": [
+          40,
+          70,
+          "*"
+        ],
+        "body": [
+          [
+            {
+              "text": "STT",
+              "bold": true,
+              "alignment": "center",
+              "fillColor": "#f3e6dc"
+            },
+            {
+              "text": "Số SKU",
+              "bold": true,
+              "alignment": "center",
+              "fillColor": "#f3e6dc"
+            },
+            {
+              "text": "Tên sản phẩm",
+              "bold": true,
+              "fillColor": "#f3e6dc"
+            }
+          ],
+          {
+            "$each": "lines",
+            "as": "line",
+            "template": [
+              {
+                "text": "{{number}}",
+                "alignment": "center"
+              },
+              {
+                "text": "{{line.lineNumber}}",
+                "alignment": "center"
+              },
+              {
+                "text": "{{line.productName}}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "unbreakable": true,
+      "margin": [
+        0,
+        30,
+        0,
+        0
+      ],
+      "columns": [
+        {
+          "width": 220,
+          "stack": [
+            {
+              "text": "NGƯỜI BÀN GIAO",
+              "bold": true,
+              "alignment": "left",
+              "margin": [
+                0,
+                0,
+                0,
+                4
+              ]
+            },
+            {
+              "text": "Ngày ……… tháng ……… năm ………",
+              "alignment": "left"
+            },
+            {
+              "text": "(Ký, ghi rõ họ tên)",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "left"
+            },
+            {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 60,
+                  "x2": 200,
+                  "y2": 60,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
+              "text": "Họ tên: ……………………………",
+              "alignment": "left",
+              "margin": [
+                0,
+                4,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "width": "*",
+          "text": ""
+        },
+        {
+          "width": 220,
+          "stack": [
+            {
+              "text": "NGƯỜI TIẾP NHẬN",
+              "bold": true,
+              "alignment": "right",
+              "margin": [
+                0,
+                0,
+                0,
+                4
+              ]
+            },
+            {
+              "text": "Ngày ……… tháng ……… năm ………",
+              "alignment": "right"
+            },
+            {
+              "text": "(Ký, ghi rõ họ tên)",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "right"
+            },
+            {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 60,
+                  "x2": 200,
+                  "y2": 60,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
+              "text": "Họ tên: ……………………………",
+              "alignment": "right",
+              "margin": [
+                0,
+                4,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "footer": {
+    "text": "Trang {{page}} / {{pages}}",
+    "alignment": "center",
+    "fontSize": 9,
+    "margin": [
+      0,
+      10,
+      0,
+      0
+    ]
+  }
+}

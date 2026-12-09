@@ -940,6 +940,21 @@ export async function completeQaRndTask(code: string): Promise<QaRndCompleteResp
   return { quotation: mapQuotationFromApi(raw.quotation), lineItems: raw.lineItems ?? [] };
 }
 
+/** Form in được: Sales (BM02), QA, R&D. */
+export type QuotationPrintForm = "sales" | "qa" | "rnd";
+
+export type QuotationPrintResponse = {
+  /** Presigned GET URL (Content-Disposition attachment) tới file PDF trên S3. */
+  url: string;
+  /** Tên file gợi ý (.pdf). */
+  fileName: string;
+};
+
+/** Sinh PDF của một form trên backend (S3) và trả URL tải. Không polling, không retry. */
+export function printQuotationForm(code: string, form: QuotationPrintForm): Promise<QuotationPrintResponse> {
+  return request(`${quotationPath(code)}/print`, { method: "POST", body: JSON.stringify({ form }) });
+}
+
 /** QA lưu mọi dòng trong một lần (route ghi QA duy nhất). */
 export function saveQuotationQa(code: string, body: QaSaveRequest): Promise<QaSaveResponse> {
   return request(`${quotationPath(code)}/qa`, { method: "PUT", body: JSON.stringify(body) });

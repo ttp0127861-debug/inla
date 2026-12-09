@@ -11,7 +11,16 @@
 |------|----------|
 | [validations.md](validations.md) | Sửa / lưu / hoàn thành QA và R&D; field, luật lưu và ⓘ của form QA (QUO-06, `052`) và form R&D (QUO-07, `053`) |
 
-Route chung: [QUO/_shared/access-and-routing.md](../_shared/access-and-routing.md).
+Route chung: [QUO/_shared/access-and-routing.md](../_shared/access-and-routing.md). Nút in form (PDF): [print-form.md](../_shared/print-form.md).
+
+## Bố cục tab
+
+Tab gồm **hai khối riêng**, mỗi khối có hàng tiêu đề (tiêu đề bên trái, **nút in** canh phải ngang hàng) và bảng SKU riêng với phần thân tương ứng:
+
+- **Form QA** (`qa-form-block`): nút `print-form-qa`, thân dòng là Phân tích QA; hàng SKU `qa-line-{n}`.
+- **Form R&D** (`rnd-form-block`): nút `print-form-rnd`, thân dòng là Phân tích R&D (Sóng, In ấn, Thành phẩm, tệp); hàng SKU `rnd-line-{n}`.
+
+Mở / đóng dòng của hai khối **độc lập**. Ai sửa được gì, Lưu / Hoàn thành, tải lười từng SKU không đổi. Nút in hiện khi `executor_consolidation`, `approved`, `rejected`, `closed`; ẩn ở `draft`, `qa_rnd_review`, `cancelled`. Form QA in ngang («QUY ĐỊNH TIÊU CHUẨN KỸ THUẬT», `FORM-QA`), form R&D in đứng («QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN», `BM03-QT02-LTM`). Không còn cột «In» theo SKU.
 
 ## Tóm tắt QUO-06 (QA)
 

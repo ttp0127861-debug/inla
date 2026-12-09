@@ -1,6 +1,6 @@
 # Users, customer, quotation, configuration, and storage API stack
 
-Creates the users, customer, quotation, configuration, and S3 presign Lambdas, one HTTP API, a Cognito JWT authorizer, and IAM roles (Cognito management for users; CloudWatch logs only for DB-backed Lambdas; S3 object access for the storage Lambda).
+Creates the users, customer, quotation, configuration, and S3 presign, and file-generator Lambdas, one HTTP API, a Cognito JWT authorizer, and IAM roles (Cognito management for users; CloudWatch logs only for DB-backed Lambdas; S3 object access for the storage Lambda).
 
 The pool is `ap-southeast-1_2d8iwcBko` and the app client is `34g1h5s3oji7qjnj6695s21759`. The provider uses the `inla-admin` profile and region `ap-southeast-1`.
 
@@ -42,7 +42,9 @@ Storage route (S3 presign Lambda, JWT-protected):
 
 See `backend/quotation/README.md` and `backend/s3/README.md` for route and env details.
 
-**Quotation Lambda env:** `DATABASE_URL`, `S3_LAMBDA_NAME` (no `ATTACHMENTS_BUCKET`; presign moved to the S3 Lambda).
+**Quotation Lambda env:** `DATABASE_URL`, `S3_LAMBDA_NAME`, `FILE_GENERATOR_LAMBDA_NAME` (no `ATTACHMENTS_BUCKET`; presign moved to the S3 Lambda). Its role may `lambda:InvokeFunction` only the s3 and file-generator Lambdas (sync and async).
+
+**File-generator Lambda** (`file_generator.tf`): builds print files (pdfmake) from JSON templates. No API route; only the quotation Lambda invokes it asynchronously (`maximum_retry_attempts = 0`, `maximum_event_age_in_seconds = 120`). Role: logs plus `s3:GetObject` on `<attachments bucket>/templates/*` only; no DB. Env: `TEMPLATES_BUCKET` (attachments bucket id), `TEMPLATES_PREFIX=templates/`. Variables: `file_generator_reserved_concurrency` (default `5`, `null` to skip), `file_generator_memory_size` (default `512`). `file-generator.zip` must exist at `backend/file-generator/dist/file-generator.zip` before plan/apply (`backend/file-generator/deploy-file-generator.bat`). Upload `templates/*.json` and `templates/assets/logo-laprint.png` to the attachments bucket manually; keep `templates/` out of any lifecycle expiration.
 
 **S3 Lambda env:** `ATTACHMENTS_BUCKET` (quotation attachments bucket id), `ALLOWED_KEY_PREFIXES` (Terraform variable `s3_allowed_key_prefixes`, default `quotations/`). Optional `PRESIGN_EXPIRES_SECONDS` in application config.
 

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inla.local/file-generator/payload.schema.json",
+  "title": "file-generator invoke payload",
+  "description": "Event sent asynchronously (InvocationType=Event) by the quotation Lambda. The only contract of this module (no openapi.yaml: there is no API Gateway).",
+  "type": "object",
+  "required": ["templateName", "data", "putUrl", "contentType"],
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "description": "Correlation id, written to every log line."
+    },
+    "templateName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,100}$",
+      "description": "Template file name without extension, e.g. BM02-QT01-BH. Read from s3://TEMPLATES_BUCKET/TEMPLATES_PREFIX{templateName}.json."
+    },
+    "data": {
+      "type": "object",
+      "description": "JSON object poured into the template. Serialized size must be <= 1 MiB."
+    },
+    "putUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "description": "Presigned S3 PUT URL (https, not expired: X-Amz-Date + X-Amz-Expires)."
+    },
+    "contentType": {
+      "type": "string",
+      "enum": ["application/pdf"],
+      "description": "Must equal the Content-Type the URL was signed with."
+    }
+  },
+  "additionalProperties": true
+}

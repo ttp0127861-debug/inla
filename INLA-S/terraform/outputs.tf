@@ -100,6 +100,11 @@ output "s3_lambda_function_name" {
   value       = data.terraform_remote_state.api.outputs.s3_lambda_function_name
 }
 
+output "file_generator_lambda_function_name" {
+  description = "File-generator Lambda function name (invoked only by the quotation Lambda)."
+  value       = data.terraform_remote_state.api.outputs.file_generator_lambda_function_name
+}
+
 output "quotation_attachments_bucket_name" {
   description = "Private S3 bucket for quotation attachment uploads."
   value       = data.terraform_remote_state.api.outputs.quotation_attachments_bucket_name

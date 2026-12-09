@@ -20,12 +20,10 @@ type QaRndExpandableTableShellProps = {
   summaryColumns: QaRndSummaryColumn[];
   renderExpand: (line: LineItem, lineIndex: number) => ReactNode;
   renderRowActions?: (line: LineItem, lineIndex: number) => ReactNode;
-  /** Tiêu đề cột thao tác cuối hàng (mặc định «In» của tab Kỹ thuật). */
+  /** Tiêu đề cột thao tác cuối hàng (chỉ khi có `renderRowActions`). */
   rowActionsHeader?: ReactNode;
   /** Độ rộng cột thao tác (giá trị CSS, ví dụ `"2.75rem"`); bỏ trống thì giữ như cũ. */
   rowActionsWidth?: string;
-  /** e.g. `data-print-root="qa"` */
-  printRoot?: string;
   /** Tiền tố `data-testid` của hàng dòng: `{prefix}-line-{lineNumber}` (SIT). */
   testIdPrefix?: string;
   /**
@@ -60,9 +58,8 @@ export function QaRndExpandableTableShell({
   summaryColumns,
   renderExpand,
   renderRowActions,
-  rowActionsHeader = "In",
+  rowActionsHeader,
   rowActionsWidth,
-  printRoot,
   testIdPrefix,
   stickySummary = false,
   loadingRows,
@@ -82,11 +79,7 @@ export function QaRndExpandableTableShell({
   const headCell = (extra: string) => `border-t ${CELL_BORDER} ${extra}`;
 
   return (
-    <div
-      ref={containerRef}
-      className={stickySummary ? "sku-sticky-scroll" : "overflow-x-auto"}
-      {...(printRoot ? { "data-print-root": printRoot } : {})}
-    >
+    <div ref={containerRef} className={stickySummary ? "sku-sticky-scroll" : "overflow-x-auto"}>
       <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-sm">
         <colgroup>
           <col className={CHEVRON_COL} />

@@ -44,11 +44,11 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen min-h-0 overflow-hidden bg-[var(--color-surface-background)]">
-      <div className="print-hide relative z-20 hidden shrink-0 md:block">
+      <div className="relative z-20 hidden shrink-0 md:block">
         <Sidebar />
       </div>
       {navOpen ? (
-        <div className="print-hide fixed inset-0 z-[1200] md:hidden">
+        <div className="fixed inset-0 z-[1200] md:hidden">
           <div
             data-testid="nav-scrim"
             className="absolute inset-0 bg-[var(--color-scrim-drawer)]"
@@ -68,7 +68,7 @@ export function AppShell() {
         </div>
       ) : null}
       <div className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="print-hide relative z-[220] shrink-0 bg-white">
+        <div className="relative z-[220] shrink-0 bg-white">
           <Header onMenuClick={() => setNavOpen(true)} navOpen={navOpen} menuButtonRef={menuRef} crumb={crumbFor(pathname)} role={role} name={user?.name ?? ""} initials={user?.initials ?? ""} />
         </div>
         <main className="relative min-h-0 min-w-0 flex-1 overflow-x-clip overflow-y-auto px-4 py-6 pb-6 md:px-8 md:py-8">

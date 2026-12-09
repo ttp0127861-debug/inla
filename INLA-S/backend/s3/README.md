@@ -63,6 +63,24 @@ When a SALES owner deletes a draft, the quotation Lambda (after its DB transacti
 - Only the quotation Lambda role has `lambda:InvokeFunction` on this function (terraform `api/`). API Gateway events always carry `routeKey`, so browsers cannot reach this branch.
 - IAM: `s3:ListBucket` (prefix `quotations/*`) and `s3:DeleteObject` on `quotations/*`.
 
+## Internal invoke (no route): presign a generated file (print PDF)
+
+When a user prints a form, the quotation Lambda (after its own permission check) calls this Lambda **synchronously** (Lambda Invoke, `RequestResponse`). Same internal branch as above (no `routeKey`):
+
+```json
+{ "source": "inla.quotation", "action": "presignGeneratedObject",
+  "objectKey": "quotations/QUO-261201-963-01/print/sales-20261209-101500.pdf",
+  "contentType": "application/pdf", "downloadFileName": "YCBG-QUO-261201-963-01.pdf" }
+```
+
+Answer: `{ "ok": true, "putUrl", "getUrl", "expiresInSeconds", "contentType" }`.
+
+- `putUrl` is signed with `ContentType` (the file-generator must send the same `Content-Type`); the quotation Lambda hands it to the file-generator Lambda. `getUrl` is returned to the browser; it is signed with `ResponseContentDisposition: attachment; filename="..."` so the browser downloads the file.
+- The key is locked to `quotations/{QUO-code}/print/{name}.pdf` (`name`: `[A-Za-z0-9._-]`, at most 120 chars) and must pass `ALLOWED_KEY_PREFIXES`; `contentType` must be `application/pdf`. Otherwise `{ "ok": false, "error": "VALIDATION_ERROR" }` (nothing is signed).
+- S3 or configuration errors are thrown, so the synchronous invoke returns a `FunctionError` and quotation answers 500.
+- The `print/` objects sit under `quotations/{code}/`, so the draft-delete cleanup above removes them too.
+- IAM: signing needs `s3:PutObject` and `s3:GetObject` on `quotations/*`; only the quotation Lambda role may invoke this function.
+
 ## Object key convention (client-built)
 
 Typical quotation attachment path:

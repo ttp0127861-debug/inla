@@ -8,11 +8,6 @@ export function patchRndLine(rows: RndLinePayload[], lineNumber: number, patch: 
   return rows.map((row) => (row.lineNumber === lineNumber ? { ...row, ...patch, lineNumber } : row));
 }
 
-export const PRINT_TITLES = {
-  qa: "Tiêu chuẩn kiểm soát chất lượng",
-  rnd: "Phương án sản xuất tiêu chuẩn",
-} as const;
-
 export function truncateSummary(text: string, max = 28): string {
   const t = text.trim();
   if (t.length <= max) return t;

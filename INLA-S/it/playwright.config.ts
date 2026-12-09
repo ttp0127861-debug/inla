@@ -32,5 +32,7 @@ export default defineConfig({
     { name: "sla", testDir: "tests/sla" },
     // Gửi lại báo giá (re-submit, 2026-12-09): prepare, kết quả vòng trước, Hủy nháp gửi lại.
     { name: "resubmit", testDir: "tests/resubmit" },
+    // In form Sales / QA / R&D ra PDF (2026-12-09): quyền đọc báo giá × trạng thái × form.
+    { name: "print", testDir: "tests/print" },
   ],
 });

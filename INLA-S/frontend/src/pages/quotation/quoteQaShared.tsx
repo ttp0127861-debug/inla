@@ -29,7 +29,7 @@ export function PrintFormButton({ label, onClick }: { label: string; onClick: ()
   return (
     <button
       type="button"
-      className="print-hide inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--color-border)] bg-white px-2 py-1 text-xs font-semibold text-[var(--color-text-strong)]"
+      className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--color-border)] bg-white px-2 py-1 text-xs font-semibold text-[var(--color-text-strong)]"
       onClick={onClick}
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4" aria-hidden>

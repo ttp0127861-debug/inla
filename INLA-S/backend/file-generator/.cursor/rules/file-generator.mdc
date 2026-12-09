@@ -1,0 +1,33 @@
+---
+description: Rules for the backend file-generator module (PDF/file generator Lambda). Applied inside backend/file-generator/.
+alwaysApply: true
+---
+
+# file-generator Module (Lambda + S3 templates)
+
+Node.js (>= 20, CommonJS) AWS Lambda that renders files (first use: printing the quotation form as PDF) from templates stored on S3 and uploads the result to a presigned PUT URL. **No API Gateway, no database.**
+
+Workspace scope: everything under **`backend/file-generator/`**. Do not edit sibling modules, `backend/db/`, `terraform/`, `contracts/`.
+
+## Contract
+
+- Async invoke (InvocationType=Event) from the quotation Lambda, **no `routeKey`**. Payload `{ requestId, templateName, data, putUrl, contentType }` is defined **only** by `payload.schema.json` (this module has **no `openapi.yaml`**: no API Gateway; exception accepted by the user). Changing the payload means updating `payload.schema.json`, `src/validate.js`, tests, `README.md` and the caller (quotation) in the same change.
+- `exports.handler` (`src/index.js`) **never throws and returns nothing**: every failure is `console.error(JSON.stringify({ msg, requestId, templateName, reason }))` and stops. No internal retry.
+- Never log `data` or the full `putUrl` (signature is a secret); log the URL without query only.
+
+## Tech stack (fixed)
+
+- `@aws-sdk/client-s3` (GetObject only; client injectable for tests), `pdfmake` 0.2.x, Noto Sans TTF in `fonts/` (packaged in the zip).
+- Env: `TEMPLATES_BUCKET`, `TEMPLATES_PREFIX` (default `templates/`). No hard-coded bucket names.
+- Templates = pdfmake JSON docDefinition (pure data, **never eval / `Function`**), in `templates/` of this repo (user uploads them to S3; not in the zip). Engine in `src/engine.js`: `{{path}}`, `$each`, `$assets`; limits 20000 nodes, depth 50; `__proto__`/`constructor`/`prototype` are never accessible.
+- No database, no `pg`, no TypeScript.
+
+## Tests
+
+`npm test` (node:test) with fake S3 and fake `fetch`. Validation and engine rules are UT here; keep real S3/PUT checks out of unit tests.
+
+## Forbidden
+
+- Any file mutation outside `backend/file-generator/`.
+- Throwing from the handler; logging `data` or signed URLs; executing template content as code.
+- Adding an API surface or DB access to this module.

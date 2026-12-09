@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { ControlWithHoverLabel } from "./formControlChrome";
 import { type FieldIconKind, resolveFieldIcon } from "./fieldIcons";
 
 type FieldOption = string | { value: string; label: string };
@@ -99,7 +99,6 @@ export function Field({
     const iconNudge = textareaParagraphs ? "mt-0.5" : "";
     return (
       <div className={`form-field w-full ${stretch ? "h-full min-h-0 flex-1" : ""}`}>
-        {hoverLabel ? <PrintOnlyFieldLabel label={label} /> : null}
         {effectiveShowStaticLabel && !hoverLabel ? (
           <span className="text-sm leading-5 font-semibold text-[var(--color-text-body)]">
             {label}
@@ -126,7 +125,7 @@ export function Field({
               >
                 {text}
               </span>
-              {trailing ? <span className="absolute right-0 top-1/2 -translate-y-1/2 print-hide">{trailing}</span> : null}
+              {trailing ? <span className="absolute right-0 top-1/2 -translate-y-1/2">{trailing}</span> : null}
             </span>
           );
           if (!hoverLabel) {
@@ -283,7 +282,6 @@ export function Field({
 
   return (
     <label className={`form-field w-full ${stretch ? "h-full min-h-0 flex-1" : ""}`}>
-      {hoverLabel ? <PrintOnlyFieldLabel label={label} /> : null}
       {!hoverLabel ? (
         <span className="text-sm leading-5 font-semibold text-[var(--color-text-body)]">
           {label}{" "}

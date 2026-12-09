@@ -5,6 +5,7 @@ import { SaleViewForm } from "./SaleViewForm";
 import { TEST_QUOTATION_CODE } from "../../../test/bm02Fixtures";
 
 const lineItemsEditorSpy = vi.fn();
+const state = vi.hoisted(() => ({ status: "qa_rnd_review" as string }));
 
 vi.mock("../../../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -21,7 +22,7 @@ vi.mock("../../../auth/cognito", () => ({
 vi.mock("../quotationContext", () => ({
   useQuotationContext: () => ({ code: TEST_QUOTATION_CODE }),
   useQuotationDetailWhenReady: () => ({
-    quotation: { currentCycleId: "cycle-1" },
+    quotation: { currentCycleId: "cycle-1", workflowStatus: state.status },
     lineItems: [{ lineNumber: 1, itemName: "Thùng A" }],
     salesData: {},
   }),
@@ -71,5 +72,30 @@ describe("SaleViewForm", () => {
     );
     expect(screen.getByRole("link", { name: "Báo giá tương tự theo sản phẩm" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Báo giá tương tự theo khách hàng" })).toBeInTheDocument();
+  });
+
+  describe("nút in form Sales", () => {
+    it.each(["qa_rnd_review", "executor_consolidation", "approved", "rejected", "closed"])("hiện khi %s", (status) => {
+      state.status = status;
+      render(
+        <MemoryRouter>
+          <SaleViewForm />
+        </MemoryRouter>,
+      );
+      expect(screen.getByTestId("print-form-sales")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "In form Sales" })).toBeInTheDocument();
+      // Nút ngang hàng tiêu đề form, trong cùng hàng.
+      expect(screen.getByTestId("sales-form-title").parentElement).toContainElement(screen.getByTestId("print-form-sales"));
+    });
+
+    it.each(["draft", "cancelled"])("ẩn khi %s", (status) => {
+      state.status = status;
+      render(
+        <MemoryRouter>
+          <SaleViewForm />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByTestId("print-form-sales")).not.toBeInTheDocument();
+    });
   });
 });

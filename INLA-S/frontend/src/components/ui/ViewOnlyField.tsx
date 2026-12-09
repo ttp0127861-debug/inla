@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { ControlWithHoverLabel, PrintOnlyFieldLabel } from "./formControlChrome";
+import { ControlWithHoverLabel } from "./formControlChrome";
 import type { FieldIconKind } from "./fieldIcons";
 import { resolveFieldIcon } from "./fieldIcons";
 import { Field } from "./Field";
@@ -30,7 +30,6 @@ export function ViewOnlyFieldValueLoading({
   const resolvedIcon = resolveFieldIcon({ icon, iconKind, label });
   return (
     <div className="form-field w-full">
-      <PrintOnlyFieldLabel label={label} />
       <ControlWithHoverLabel label={label}>
         <span className="flex min-w-0 items-center gap-2">
           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-[#6b7280]" aria-hidden>

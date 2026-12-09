@@ -59,6 +59,7 @@
 | F-25 | Tệp EXECUTOR theo SKU | EXECUTOR | 1. Mở dòng SKU, tải tệp lên. 2. Role khác chỉ xem. | `executor/f-files.spec.ts` EXEC-F4 | Có | — |
 | F-26 | Sales chốt kết quả khi `approved`: won/lost + giá bán thực tế / lý do lost (QUO-13, `/closing`) | SALES chủ | 1. Mở tab Kết quả, tick won, nhập giá ≥ đơn giá EXECUTOR (hoặc lost + lý do). 2. Submit + xác nhận → `closed`, badge kết quả, SKU hiện won/lost. | Không | Thiếu | Cần báo giá `approved` của sales chủ (dựng bằng API `lib/executor.ts`, tốn 1 mã). Gộp F-17/F-18/F-19/F-32 vào cùng báo giá (đọc tab sau khi chốt). |
 | F-27 | Sales Kết thúc báo giá khi `rejected` (QUO-13) | SALES chủ | 1. Mở tab Kết quả của báo giá `rejected` (thấy lý do từ chối). 2. Kết thúc báo giá + xác nhận → `closed`, kết quả «Chưa có kết quả». | Không | Thiếu | Cần báo giá `rejected` (1 mã, dựng bằng API). Không dùng chung với F-28 vì F-28 cần còn `rejected`. |
+| F-52 | In form Sales / QA / R&D ra PDF (2026-12-09, `document/ui/QUO/_shared/print-form.md`) | SALES, QA, R&D (mọi role đọc được báo giá; nút hiện theo trạng thái) | 1. Mở form Sales (`/quotations/{code}`) hoặc tab QA/R&D (`/qa`, hai khối riêng): bấm nút in canh phải ở đầu form. 2. Backend sinh PDF lên S3 (bất đồng bộ), trình duyệt tải file về (`YCBG-`, `TCKT-`, `PASX-{mã}.pdf`), đầu file là `%PDF-`. | `executor/g-print-ui.spec.ts` PRINT-G1 (một báo giá `executor_consolidation`, ba form) | Có | Tốn 1 mã (dựng `executor_consolidation`). Ma trận role × trạng thái × form kiểm ở IT `it/tests/print` và UT. Chưa chạy được trên dev tới khi deploy file-generator, s3, quotation và frontend. |
 
 ### Nhóm F. Gửi lại, clone, tương tự
 
@@ -113,10 +114,10 @@
 
 | Trạng thái | Số chức năng | Mã |
 |---|---|---|
-| Có | 14 | F-10, F-11, F-12, F-13, F-14, F-15, F-20, F-21, F-22, F-23, F-24, F-25, F-49, F-50 |
+| Có | 15 | F-10, F-11, F-12, F-13, F-14, F-15, F-20, F-21, F-22, F-23, F-24, F-25, F-49, F-50, F-52 |
 | Một phần | 5 | F-01, F-03, F-05, F-16, F-35 |
 | Thiếu | 32 | F-02, F-04, F-06, F-07, F-08, F-09, F-17, F-18, F-19, F-26, F-27, F-28, F-29, F-30, F-31, F-32, F-33, F-34, F-36, F-37, F-38, F-39, F-40, F-41, F-42, F-43, F-44, F-45, F-46, F-47, F-48, F-51 |
-| **Tổng** | **51** | |
+| **Tổng** | **52** | |
 
 Nhận xét: phần Sales tạo/sửa/nháp/gửi và QA/R&D/EXECUTOR xử lý đã phủ tốt (nhiều case thuộc validation hoặc quyền, nên chuyển UT/IT theo rule mới). Khoảng trống lớn: **chốt kết quả và gửi lại** (nghiệp vụ lõi sau EXECUTOR), **báo cáo**, **khách hàng**, **quản trị người dùng**, **dashboard theo role/hộp công việc**.
 

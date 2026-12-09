@@ -42,7 +42,3 @@ export function ControlWithHoverLabel({
     </span>
   );
 }
-
-export function PrintOnlyFieldLabel({ label }: { label: string }) {
-  return <span className="print-only text-xs leading-4 font-semibold text-[var(--color-text-body)]">{label}</span>;
-}

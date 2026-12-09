@@ -28,6 +28,11 @@ output "s3_lambda_function_name" {
   value       = aws_lambda_function.s3.function_name
 }
 
+output "file_generator_lambda_function_name" {
+  description = "Name of the file-generator Lambda function (print files; invoked only by the quotation Lambda, no API route)."
+  value       = aws_lambda_function.file_generator.function_name
+}
+
 output "quotation_attachments_bucket_name" {
   description = "Private S3 bucket for quotation file uploads (presigned PUT from the SPA; bucket CORS matches cors_allowed_origins)."
   value       = aws_s3_bucket.quotation_attachments.id

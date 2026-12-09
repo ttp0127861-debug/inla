@@ -10,6 +10,8 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 Sửa nháp dùng cùng `SaleQuoteForm` (`mode="edit"`). Guard và luồng chỉ có lúc edit: [QUO-03](../03/validations.md).
 
+Form nháp (create và edit) không có nút in: chỉ form Sales ở [QUO-05](../05/validations.md) (báo giá đã gửi) mới có, xem [print-form.md](../_shared/print-form.md).
+
 Map payload / dirty: `sales/salesDraftFormModel.ts`. Hiện trạng dưới đây đọc từ `SaleQuoteForm.tsx` (create và edit dùng chung, trừ mục đánh dấu **chỉ create**).
 
 ## Guard trang (`QuoteCreatePage`)

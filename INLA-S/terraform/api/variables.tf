@@ -74,3 +74,15 @@ variable "quotation_attachments_bucket_name" {
   }
 }
 
+variable "file_generator_reserved_concurrency" {
+  description = "Reserved concurrent executions for the file-generator Lambda. Set null to skip reserving (needed if the account unreserved concurrency would drop below 10)."
+  type        = number
+  default     = 5
+  nullable    = true
+}
+
+variable "file_generator_memory_size" {
+  description = "Memory (MB) for the file-generator Lambda (pdfmake)."
+  type        = number
+  default     = 512
+}

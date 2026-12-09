@@ -26,7 +26,15 @@ const HTTP_METHOD = {
   delete: "DELETE",
 };
 
-async function createPresignedUrl({ action, bucket, objectKey, contentType, contentLength }) {
+async function createPresignedUrl({
+  action,
+  bucket,
+  objectKey,
+  contentType,
+  contentLength,
+  responseContentDisposition,
+  responseContentType,
+}) {
   const expiresIn = presignExpiresSeconds();
   let command;
   if (action === "put") {
@@ -37,7 +45,12 @@ async function createPresignedUrl({ action, bucket, objectKey, contentType, cont
       ContentLength: contentLength,
     });
   } else if (action === "get") {
-    command = new GetObjectCommand({ Bucket: bucket, Key: objectKey });
+    command = new GetObjectCommand({
+      Bucket: bucket,
+      Key: objectKey,
+      ...(responseContentDisposition ? { ResponseContentDisposition: responseContentDisposition } : {}),
+      ...(responseContentType ? { ResponseContentType: responseContentType } : {}),
+    });
   } else {
     command = new DeleteObjectCommand({ Bucket: bucket, Key: objectKey });
   }

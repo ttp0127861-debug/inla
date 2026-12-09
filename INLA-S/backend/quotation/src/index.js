@@ -10,6 +10,7 @@ const customerQuotations = require("./handlers/customerQuotations");
 const reports = require("./handlers/reports");
 const lineItems = require("./handlers/lineItems");
 const internal = require("./handlers/internal");
+const print = require("./handlers/print");
 
 async function route(event) {
   {
@@ -38,6 +39,7 @@ async function route(event) {
     if (key === "POST /quotations/{code}/resubmit/submit") return quotations.resubmitSubmit(event);
     if (key === "POST /quotations/{code}/clone") return quotations.clone(event);
     if (key === "POST /quotations/{code}/close") return quotations.close(event);
+    if (key === "POST /quotations/{code}/print") return print.printForm(event);
 
     if (key === "POST /quotations/{code}/tasks/{taskType}/start") return tasks.start(event);
     if (key === "POST /quotations/{code}/tasks/{taskType}/complete") return tasks.complete(event);

@@ -188,35 +188,6 @@ body {
   }
 }
 
-.print-only {
-  display: none;
-}
-
-@media print {
-  html,
-  body,
-  #root,
-  body[data-print] .h-screen,
-  body[data-print] main {
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-  }
-
-  .print-hide {
-    display: none !important;
-  }
-
-  .print-only {
-    display: block;
-  }
-
-  body[data-print="qa"] [data-print-root="rnd"],
-  body[data-print="rnd"] [data-print-root="qa"] {
-    display: none !important;
-  }
-}
-
 .ui-spinner,
 .ui-spin {
   flex: none;

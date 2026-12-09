@@ -63,7 +63,9 @@ import {
   shouldAttemptPerLineRndFetch,
 } from "../../lib/quotationLineRndCache";
 import { QaLineItemsTable } from "./QaLineItemsTable";
-import { QuoteLinePrintMenu } from "./QuoteLinePrintMenu";
+import { RndLineItemsTable } from "./RndLineItemsTable";
+import { canPrintForm } from "./canPrintForm";
+import { FormHeaderRow, PrintFormButton } from "./PrintFormButton";
 import {
   QA_BURST_COMPRESSION_UNIT,
   QA_COMPRESSION_UNIT,
@@ -78,11 +80,10 @@ import { FieldSalesInfoButton } from "../../components/ui/FieldSalesInfoButton";
 import { MOISTURE_RESISTANCE_NONE, MOISTURE_RESISTANCE_OPTIONS } from "../../lib/bm02ProductionOptions";
 import { salesReferenceForPaperStructures, salesReferenceForQaField } from "../../lib/qaSalesFieldReference";
 import { Bm02SubSelect, InputWithInlineSuffix } from "./Bm02LineItemsView";
-import { PrintOnlyFieldLabel } from "../../components/ui/formControlChrome";
 import { RndFluteKindField } from "./RndFluteKindField";
 import { PalletDiagramBlock } from "./PalletDiagramBlock";
 import { LineCollapseToggle, qaRndAnalysisToggleClass, qaRndFakeLinkLabelClass, qaRndNestedSectionToggleClass } from "./quoteQaShared";
-import { patchQaLine, patchRndLine, PRINT_TITLES } from "./quoteQaHelpers";
+import { patchQaLine, patchRndLine } from "./quoteQaHelpers";
 import type { QuotationLineItemSales } from "../../api/quotations";
 import { AttachmentUploadWizard } from "../../components/ui/AttachmentUploadWizard";
 import { AttachmentItemCard, AttachmentItemCardSkeleton } from "../../components/ui/AttachmentItemCard";
@@ -396,7 +397,7 @@ function RoleActionBar({
   completeTestId?: string;
 }) {
   return (
-    <div className="print-hide mt-6 flex justify-end gap-3">
+    <div className="mt-6 flex justify-end gap-3">
       {canComplete ? (
         <Button variant="secondary" disabled={pending || completeDisabled} onClick={onComplete} testId={completeTestId}>
           Hoàn thành
@@ -482,7 +483,7 @@ function QaRunPaperStructures({
             {!disabled && sets.length > 1 ? (
               <button
                 type="button"
-                className="print-hide cursor-pointer text-sm font-semibold text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer text-sm font-semibold text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={disabled}
                 data-testid={`qa-paper-remove-${lineNumber}-${setIndex + 1}`}
                 onClick={() => onChange(sets.filter((_, index) => index !== setIndex))}
@@ -527,7 +528,7 @@ function QaRunPaperStructures({
         <HoverTooltip title={atMax ? `Tối đa ${QA_MAX_PAPER_STRUCTURES} kết cấu giấy` : "Thêm kết cấu giấy"}>
           <button
             type="button"
-            className="print-hide inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Thêm kết cấu giấy"
             disabled={disabled || atMax}
             data-testid={`qa-paper-add-${lineNumber}`}
@@ -575,7 +576,6 @@ function QaMoistureFields({
   return (
     <>
       <div className="form-field w-full text-left" data-testid={`qa-field-runMoistureResistance-${lineNumber}`}>
-        <PrintOnlyFieldLabel label="Chống thấm" />
         <span className="flex w-full max-w-[16rem] items-center gap-1.5">
           {iconBox}
           <span className="min-w-0 flex-1">
@@ -613,7 +613,6 @@ function QaMoistureFields({
         />
       ) : (
       <div className="form-field w-full text-left" data-testid={`qa-field-runMoistureResistanceTc-${lineNumber}`}>
-        <PrintOnlyFieldLabel label="TC chống thấm" />
         <span className="flex w-full max-w-[12rem] items-center gap-1.5">
           {iconBox}
           <span className="min-w-0 flex-1">
@@ -648,8 +647,6 @@ function QaLineFieldsBody({
   row,
   disabled,
   onPatch,
-  showPrintTitle,
-  forceOpen,
   sales,
   line,
   load,
@@ -658,15 +655,13 @@ function QaLineFieldsBody({
   row: QaLinePayload;
   disabled: boolean;
   onPatch: (patch: Partial<QaLinePayload>) => void;
-  showPrintTitle: boolean;
-  forceOpen: boolean;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
   load: QaLineLoad;
   onRetry: () => void;
 }) {
   const [analysisOpen, setAnalysisOpen] = useState(false);
-  const analysisShown = forceOpen || analysisOpen;
+  const analysisShown = analysisOpen;
   const n = row.lineNumber;
   const loading = load.state === "loading";
 
@@ -687,7 +682,6 @@ function QaLineFieldsBody({
 
   return (
     <div className="form-stack" data-testid={`qa-line-body-${n}`} aria-busy={loading || undefined}>
-      {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.qa}</h1> : null}
       <div>
         <button
           type="button"
@@ -865,7 +859,6 @@ function RndTechnicalFields({
   row,
   disabled,
   onPatch,
-  forceOpen = false,
   sales,
   line,
   loading = false,
@@ -873,7 +866,6 @@ function RndTechnicalFields({
   row: RndLinePayload;
   disabled: boolean;
   onPatch: (patch: Partial<RndLinePayload>) => void;
-  forceOpen?: boolean;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
   /** Dòng đang tải: shimmer thay ô nhập (như form QA), mục con vẫn mở/đóng được. */
@@ -882,9 +874,9 @@ function RndTechnicalFields({
   const [fluteOpen, setFluteOpen] = useState(false);
   const [finishedOpen, setFinishedOpen] = useState(false);
   const [platesOpen, setPlatesOpen] = useState(false);
-  const fluteShown = forceOpen || fluteOpen;
-  const platesShown = forceOpen || platesOpen;
-  const finishedShown = forceOpen || finishedOpen;
+  const fluteShown = fluteOpen;
+  const platesShown = platesOpen;
+  const finishedShown = finishedOpen;
   const n = row.lineNumber;
   const tid = (key: string) => `rnd-field-${key}-${n}`;
   const onPlate = (plateNo: number, field: RndPlateField, value: string) =>
@@ -1284,7 +1276,7 @@ function LineAttachmentsBlock({
         </p>
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="print-hide">
+      <div>
         <AttachmentUploadWizard
           currentCount={files.length}
           maxFiles={maxFiles}
@@ -1337,8 +1329,6 @@ function RndLineFieldsBody({
   row,
   disabled,
   onPatch,
-  showPrintTitle,
-  forceOpen,
   sales,
   line,
   load,
@@ -1347,8 +1337,6 @@ function RndLineFieldsBody({
   row: RndLinePayload;
   disabled: boolean;
   onPatch: (patch: Partial<RndLinePayload>) => void;
-  showPrintTitle: boolean;
-  forceOpen: boolean;
   sales?: QuotationLineItemSales | null;
   line?: import("../../api/quotations").LineItem | null;
   /** Trạng thái GET R&D của dòng: chưa `loaded` thì không có ô nhập (dữ liệu về sau không ghi đè chữ vừa gõ). */
@@ -1356,7 +1344,7 @@ function RndLineFieldsBody({
   onRetry: () => void;
 }) {
   const [analysisOpen, setAnalysisOpen] = useState(false);
-  const analysisShown = forceOpen || analysisOpen;
+  const analysisShown = analysisOpen;
   const n = row.lineNumber;
   const tid = (key: string) => `rnd-field-${key}-${n}`;
   const loading = load.state === "loading";
@@ -1378,7 +1366,6 @@ function RndLineFieldsBody({
 
   return (
     <div className="form-stack" data-testid={`rnd-line-body-${n}`} aria-busy={loading || undefined}>
-      {showPrintTitle ? <h1 className="print-only mb-4 text-xl font-semibold">{PRINT_TITLES.rnd}</h1> : null}
       <div>
         <button
           type="button"
@@ -1508,7 +1495,6 @@ function RndLineFieldsBody({
         row={row}
         disabled={disabled}
         onPatch={onPatch}
-        forceOpen={forceOpen}
         sales={sales}
         line={line}
         loading={loading}
@@ -1549,7 +1535,9 @@ function QuoteQaPageBody() {
   const [rndSavedSignatures, setRndSavedSignatures] = useState<Record<number, string>>(() =>
     buildRndSavedSignatures(detail, (n) => peekQuotationLineRnd(code, n)),
   );
-  const [expandedLines, setExpandedLines] = useState<Set<number>>(() => new Set());
+  // Hai khối (Form QA, Form R&D) mở/đóng dòng độc lập; dữ liệu mỗi dòng vẫn tải lười khi mở.
+  const [qaExpanded, setQaExpanded] = useState<Set<number>>(() => new Set());
+  const [rndExpanded, setRndExpanded] = useState<Set<number>>(() => new Set());
   const [salesByLine, setSalesByLine] = useState<Record<number, QuotationLineItemSales>>({});
   const prevQuotationCodeRef = useRef<string | null>(null);
   // Promise tải dòng QA theo số dòng (của mã báo giá hiện tại): mở dòng và bấm Lưu dùng chung, không tải hai lần.
@@ -1558,21 +1546,18 @@ function QuoteQaPageBody() {
   // Như QA: promise tải R&D theo dòng (mở dòng, in và bấm Lưu/Hoàn thành dùng chung) + trạng thái tải.
   const rndLineLoadsRef = useRef<Map<number, Promise<RndLineDataRow>>>(new Map());
   const [rndLineLoad, setRndLineLoad] = useState<Record<number, QaLineLoad>>({});
-  const [printKind, setPrintKind] = useState<"qa" | "rnd" | null>(null);
-  const [printLineNumber, setPrintLineNumber] = useState<number | null>(null);
 
   // Đổi mã báo giá → reset state theo mã ngay trong render; effect chỉ xóa cache và ref.
   const [stateForCode, setStateForCode] = useState(code);
   if (stateForCode !== code) {
     setStateForCode(code);
-    setExpandedLines(new Set());
+    setQaExpanded(new Set());
+    setRndExpanded(new Set());
     setSalesByLine({});
     setQaSavedSignatures({});
     setQaLineLoad({});
     setRndLineLoad({});
     setRndSavedSignatures({});
-    setPrintLineNumber(null);
-    setPrintKind(null);
   }
 
   useEffect(() => {
@@ -1720,29 +1705,51 @@ function QuoteQaPageBody() {
     [ensureRndLineLoaded],
   );
 
-  const hydrateLineOnExpand = useCallback(
+  // Mở dòng ở khối QA: tải Sales (nếu chưa có) và QA. Lỗi đã hiện trong dòng (trạng thái `error`).
+  const hydrateQaLine = useCallback(
     (lineNumber: number) => {
-      // Lỗi đã hiện trong dòng (trạng thái `error`), không cần bắt thêm ở đây.
       ensureQaLineLoaded(lineNumber).catch(() => undefined);
+      void loadSalesForLine(lineNumber);
+    },
+    [ensureQaLineLoaded, loadSalesForLine],
+  );
+
+  // Mở dòng ở khối R&D: tải Sales (nếu chưa có) và R&D.
+  const hydrateRndLine = useCallback(
+    (lineNumber: number) => {
       void loadSalesForLine(lineNumber);
       loadPerLineRnd(lineNumber);
     },
-    [ensureQaLineLoaded, loadPerLineRnd, loadSalesForLine],
+    [loadPerLineRnd, loadSalesForLine],
   );
 
-  const toggleLine = useCallback(
+  const toggleQaLine = useCallback(
     (lineNumber: number) => {
-      const opening = !expandedLines.has(lineNumber);
-      setExpandedLines((prev) => {
+      const opening = !qaExpanded.has(lineNumber);
+      setQaExpanded((prev) => {
         const next = new Set(prev);
         if (opening) next.add(lineNumber);
         else next.delete(lineNumber);
         return next;
       });
       // Tải ngoài updater của setState: updater phải thuần (StrictMode gọi hai lần).
-      if (opening) hydrateLineOnExpand(lineNumber);
+      if (opening) hydrateQaLine(lineNumber);
     },
-    [expandedLines, hydrateLineOnExpand],
+    [qaExpanded, hydrateQaLine],
+  );
+
+  const toggleRndLine = useCallback(
+    (lineNumber: number) => {
+      const opening = !rndExpanded.has(lineNumber);
+      setRndExpanded((prev) => {
+        const next = new Set(prev);
+        if (opening) next.add(lineNumber);
+        else next.delete(lineNumber);
+        return next;
+      });
+      if (opening) hydrateRndLine(lineNumber);
+    },
+    [rndExpanded, hydrateRndLine],
   );
 
   const [pending, setPending] = useState(false);
@@ -1773,7 +1780,8 @@ function QuoteQaPageBody() {
       if (kept.size === prev.size && [...prev].every((lineNumber) => kept.has(lineNumber))) return prev;
       return kept;
     };
-    setExpandedLines(prune);
+    setQaExpanded(prune);
+    setRndExpanded(prune);
   }
 
   // Dòng QA khác bản đã lưu (kể cả do prefill). Sửa về đúng giá trị cũ → hết dirty.
@@ -1972,59 +1980,6 @@ function QuoteQaPageBody() {
     }
   };
 
-  const tableExpanded =
-    printKind != null
-      ? new Set(printLineNumber != null ? [printLineNumber] : lines.map((line) => line.lineNumber))
-      : expandedLines;
-
-  const startLinePrint = useCallback(
-    (kind: "qa" | "rnd", lineNumber: number | null) => {
-      if (lineNumber != null) hydrateLineOnExpand(lineNumber);
-      // In mọi dòng: dòng QA chưa tải thì tải (form của dòng chưa tải là shimmer); in R&D thì tải cả R&D các dòng.
-      else
-        for (const line of lines) {
-          ensureQaLineLoaded(line.lineNumber).catch(() => undefined);
-          if (kind === "rnd") loadPerLineRnd(line.lineNumber);
-        }
-      setPrintLineNumber(lineNumber);
-      setPrintKind(kind);
-    },
-    [ensureQaLineLoaded, hydrateLineOnExpand, lines, loadPerLineRnd],
-  );
-
-  const rowPrintMenu = useCallback(
-    (lineNumber: number) => (
-      <QuoteLinePrintMenu
-        lineNumber={lineNumber}
-        onPrintQa={(n) => startLinePrint("qa", n)}
-        onPrintRnd={(n) => startLinePrint("rnd", n)}
-      />
-    ),
-    [startLinePrint],
-  );
-
-  useEffect(() => {
-    if (!printKind) return;
-    const previousTitle = document.title;
-    document.body.dataset.print = printKind;
-    document.title = PRINT_TITLES[printKind];
-    let finished = false;
-    const cleanup = () => {
-      if (finished) return;
-      finished = true;
-      document.title = previousTitle;
-      delete document.body.dataset.print;
-      setPrintKind(null);
-      setPrintLineNumber(null);
-    };
-    window.addEventListener("afterprint", cleanup);
-    const frame = requestAnimationFrame(() => window.print());
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("afterprint", cleanup);
-    };
-  }, [printKind]);
-
   return (
     <Card>
       {canEditQa && !qaFormEditable ? (
@@ -2045,60 +2000,59 @@ function QuoteQaPageBody() {
       ) : null}
 
       <div className="form-stack">
-        <section className="form-stack">
-          <h2 className="text-base font-semibold text-[var(--color-text-strong)]">Bảng kỹ thuật</h2>
+        <section className="form-stack" data-testid="qa-form-block">
+          <FormHeaderRow title="Form QA" titleTestId="qa-form-title">
+            {canPrintForm("qa", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="qa" /> : null}
+          </FormHeaderRow>
           {lines.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
           ) : (
             <QaLineItemsTable
               lines={lines}
               rows={qaLineRows}
-              expanded={tableExpanded}
-              onToggleLine={toggleLine}
-              renderRowActions={(line) => rowPrintMenu(line.lineNumber)}
-              renderExpand={(line, row, lineIndex) => {
+              expanded={qaExpanded}
+              onToggleLine={toggleQaLine}
+              renderExpand={(line, row) => (
+                <QaLineFieldsBody
+                  row={row}
+                  disabled={!qaFormEditable}
+                  onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
+                  sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
+                  line={line}
+                  load={qaLineLoad[line.lineNumber] ?? { state: "loading" }}
+                  onRetry={() => hydrateQaLine(line.lineNumber)}
+                />
+              )}
+            />
+          )}
+        </section>
+        <section className="form-stack" data-testid="rnd-form-block">
+          <FormHeaderRow title="Form R&D" titleTestId="rnd-form-title">
+            {canPrintForm("rnd", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="rnd" /> : null}
+          </FormHeaderRow>
+          {lines.length === 0 ? (
+            <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
+          ) : (
+            <RndLineItemsTable
+              lines={lines}
+              expanded={rndExpanded}
+              onToggleLine={toggleRndLine}
+              renderExpand={(line) => {
                 const rndRow = rndLineRows.find((r) => r.lineNumber === line.lineNumber);
                 if (!rndRow) return null;
-                const singleLinePrint = printLineNumber != null && line.lineNumber === printLineNumber;
-                const multiLinePrint = printLineNumber == null && printKind != null;
-                const qaShowPrintTitle = printKind === "qa" && (singleLinePrint || (multiLinePrint && lineIndex === 0));
-                const rndShowPrintTitle = printKind === "rnd" && (singleLinePrint || (multiLinePrint && lineIndex === 0));
-                const qaForceOpen =
-                  printKind === "qa" && (printLineNumber == null || line.lineNumber === printLineNumber);
-                const rndForceOpen =
-                  printKind === "rnd" && (printLineNumber == null || line.lineNumber === printLineNumber);
                 return (
-                  <div className="form-stack">
-                    <div data-print-root="qa">
-                      <QaLineFieldsBody
-                        row={row}
-                        disabled={!qaFormEditable}
-                        onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
-                        showPrintTitle={qaShowPrintTitle}
-                        forceOpen={qaForceOpen}
-                        sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
-                        line={line}
-                        load={qaLineLoad[line.lineNumber] ?? { state: "loading" }}
-                        onRetry={() => hydrateLineOnExpand(line.lineNumber)}
-                      />
-                    </div>
-                    <div data-print-root="rnd" className="mt-4 border-t border-[var(--color-border)] pt-4">
-                      <RndLineFieldsBody
-                        row={rndRow}
-                        disabled={!rndFormEditable}
-                        onPatch={(patch) => setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch))}
-                        showPrintTitle={rndShowPrintTitle}
-                        forceOpen={rndForceOpen}
-                        sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
-                        line={line}
-                        load={
-                          rndLineLoad[line.lineNumber] ??
-                          (rndSavedSignatures[line.lineNumber] !== undefined ? { state: "loaded" } : { state: "loading" })
-                        }
-                        onRetry={() => loadPerLineRnd(line.lineNumber)}
-                      />
-                    </div>
-                  </div>
+                  <RndLineFieldsBody
+                    row={rndRow}
+                    disabled={!rndFormEditable}
+                    onPatch={(patch) => setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch))}
+                    sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
+                    line={line}
+                    load={
+                      rndLineLoad[line.lineNumber] ??
+                      (rndSavedSignatures[line.lineNumber] !== undefined ? { state: "loaded" } : { state: "loading" })
+                    }
+                    onRetry={() => loadPerLineRnd(line.lineNumber)}
+                  />
                 );
               }}
             />

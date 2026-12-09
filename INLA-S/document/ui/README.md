@@ -77,5 +77,6 @@ H1 trong `screens.md`:
 ## Liên kết
 
 - [QUO/_shared/access-and-routing.md](QUO/_shared/access-and-routing.md) — route guard, phụ thuộc lib, workflow báo giá
+- [QUO/_shared/print-form.md](QUO/_shared/print-form.md) — nút in form Sales / QA / R&D (PDF từ backend)
 - [Screen_Inventory_Quotation_Management_MVP.md](../Screen_Inventory_Quotation_Management_MVP.md)
 - [frontend/docs/screens.md](../../frontend/docs/screens.md)
