@@ -73,13 +73,13 @@ import {
   type InlineContactRow,
 } from "./customerFormShared";
 
-type CustomerCtx = {
+export type CustomerCtx = {
   customer: ApiCustomer;
   reload: () => Promise<void>;
   isAdmin: boolean;
 };
 
-const CustomerContext = createContext<CustomerCtx | null>(null);
+export const CustomerContext = createContext<CustomerCtx | null>(null);
 
 function useCustomerContext(): CustomerCtx {
   const ctx = useContext(CustomerContext);
@@ -1458,6 +1458,9 @@ export function CustomerSalesPage() {
     [accounts],
   );
 
+  const [unlinkTarget, setUnlinkTarget] = useState<{ username: string; name: string } | null>(null);
+  const closeUnlink = useCallback(() => setUnlinkTarget(null), []);
+
   const remove = async (username: string) => {
     setPending(username);
     setError(null);
@@ -1468,6 +1471,7 @@ export function CustomerSalesPage() {
       setError(customersErrorMessage(removeError));
     } finally {
       setPending(null);
+      setUnlinkTarget(null);
     }
   };
 
@@ -1536,7 +1540,7 @@ export function CustomerSalesPage() {
                 label="Gỡ liên kết"
                 variant="danger"
                 disabled={pending === row.salesUsername}
-                onClick={() => remove(row.salesUsername)}
+                onClick={() => setUnlinkTarget({ username: row.salesUsername, name: userDisplayName(account, row.salesUsername) })}
                 icon={<IconUnlink />}
               />,
             );
@@ -1544,6 +1548,25 @@ export function CustomerSalesPage() {
           return cells;
         })}
       />
+      {unlinkTarget ? (
+        <Modal title="Xác nhận gỡ liên kết" onClose={closeUnlink}>
+          <p className="text-sm">
+            Gỡ {unlinkTarget.name} khỏi khách hàng {code}? Sales này sẽ không còn xem được khách hàng và các báo giá liên quan.
+          </p>
+          <div className="mt-5 flex justify-end gap-3">
+            <Button variant="text" onClick={closeUnlink} disabled={pending === unlinkTarget.username}>
+              Hủy
+            </Button>
+            <Button
+              variant="error"
+              loading={pending === unlinkTarget.username}
+              onClick={() => remove(unlinkTarget.username)}
+            >
+              Gỡ liên kết
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
     </>
   );
 }

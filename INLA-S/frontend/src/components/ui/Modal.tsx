@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { OVERLAY_BACKDROP_CLASS } from "../../lib/overlayStacking";
 
@@ -12,9 +12,19 @@ export function Modal({
   title: string;
   children: ReactNode;
   closeTo?: string;
+  /** Khi có: nút đóng là <button> gọi onClose (không đổi route); Esc cũng đóng. */
   onClose?: () => void;
   width?: string;
 }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const closeClass = "grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)]";
   return (
     <div className={`fixed inset-0 ${OVERLAY_BACKDROP_CLASS} grid place-items-center bg-black/40 p-6`}>
       <section className={`w-full ${width} rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]`}>
@@ -23,11 +33,11 @@ export function Modal({
             {title}
           </h2>
           {onClose ? (
-            <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)]" aria-label="Đóng">
+            <button type="button" onClick={onClose} className={closeClass} aria-label="Đóng">
               ×
             </button>
           ) : (
-            <Link to={closeTo ?? "/"} className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)]" aria-label="Đóng">
+            <Link to={closeTo ?? "/"} className={closeClass} aria-label="Đóng">
               ×
             </Link>
           )}
