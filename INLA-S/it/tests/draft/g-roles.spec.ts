@@ -46,6 +46,7 @@ test.describe("G. Quyền theo role trên nháp", () => {
 
   // Một test cho cả 6 role (gọi qua phiên dùng lại theo role); `expect.soft` ghi role + request để một lần chạy báo đủ.
   test("G-api @role mọi role khác: tạo/sửa/xóa/gửi nháp → 403; đọc nháp → 404", async () => {
+    test.setTimeout(60_000); // 6 role × 11 request tuần tự, 20 giây không đủ trên GitHub runner
     for (const role of NON_SALES_ROLES) {
       const api = session(role);
       const isAdmin = role === "admin";
