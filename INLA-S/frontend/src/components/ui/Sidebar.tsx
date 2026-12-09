@@ -50,7 +50,7 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
       : "font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-background)] hover:text-[var(--color-text-strong)]",
   ].join(" ");
 
-export function Sidebar() {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { user } = useAuth();
   const role = user?.role || "SALES";
   const home = homeFor(user?.groups ?? []);
@@ -76,7 +76,7 @@ export function Sidebar() {
         {items.map((item) => {
           if (item.kind === "single") {
             return (
-              <NavLink key={item.id} to={item.to} end={item.end} className={linkClass}>
+              <NavLink key={item.id} to={item.to} end={item.end} className={linkClass} onClick={onNavigate}>
                 {({ isActive }) => (
                   <>
                     {isActive ? (
@@ -123,9 +123,10 @@ export function Sidebar() {
                       key={child.to}
                       to={child.to}
                       end={child.to === "/admin"}
+                      onClick={onNavigate}
                       className={({ isActive }) =>
                         [
-                          "flex min-h-9 items-center rounded-[var(--radius-md)] px-3 py-1.5 text-sm transition-colors",
+                          "flex min-h-10 items-center md:min-h-9 rounded-[var(--radius-md)] px-3 py-1.5 text-sm transition-colors",
                           "focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_rgba(99,53,23,0.25)]",
                           isActive
                             ? "bg-[var(--color-nav-active)] font-semibold text-[var(--color-brand-primary)]"
