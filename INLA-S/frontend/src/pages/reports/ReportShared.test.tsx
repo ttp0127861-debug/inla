@@ -6,15 +6,15 @@ import { DonutChart, ResubmitMonthlyColumns, SlaDepartmentBars, VerticalBarChart
 import type { DeptReportRowView, ResubmitTrendPoint } from "./reportMappers";
 import { donutArcs, type DonutSegment } from "./donutGeometry";
 
-const won: DonutSegment = { label: "Thành công", value: 30, color: "#047857", lightColor: "#34d399", softColor: "#ecfdf5" };
-const lost: DonutSegment = { label: "Thất bại", value: 18, color: "#b91c1c", lightColor: "#f87171", softColor: "#fef2f2" };
+const won: DonutSegment = { label: "Thành công", value: 30, color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" };
+const lost: DonutSegment = { label: "Thất bại", value: 18, color: "var(--color-chart-4)", softColor: "var(--color-chart-5)" };
 
 describe("WorkflowStatusBarChart (RPT-01)", () => {
   afterEach(cleanup);
 
   const statuses: WorkflowStatus[] = ["draft", "qa_rnd_review", "executor_consolidation", "approved", "rejected", "closed", "cancelled"];
 
-  it("mỗi cột tô đúng màu badge của trạng thái và nhãn dưới cột là badge đó", () => {
+  it("mọi cột cùng một màu cam biểu đồ; nhãn dưới cột là badge của trạng thái", () => {
     render(
       <WorkflowStatusBarChart bars={statuses.map((status, i) => ({ status, label: workflowStatusLabel(status), value: i + 1 }))} />,
     );
@@ -23,9 +23,7 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
     statuses.forEach((status, i) => {
       const bar = bars[i]!;
       const column = bar.children[1] as HTMLElement;
-      for (const cls of workflowStatusVariantClass(status).split(" ")) expect(column).toHaveClass(cls);
-      expect(column).toHaveClass("border-current");
-      expect(column).not.toHaveClass("bg-[var(--color-brand-primary)]");
+      expect(column).toHaveClass("bg-[var(--color-chart-3)]");
       const badge = bar.children[2] as HTMLElement;
       expect(badge).toHaveTextContent(workflowStatusLabel(status));
       for (const cls of workflowStatusVariantClass(status).split(" ")) expect(badge).toHaveClass(cls);
@@ -33,43 +31,45 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
     });
   });
 
-  it("VerticalBarChart không truyền màu → giữ màu thương hiệu và nhãn chữ", () => {
+  it("VerticalBarChart không truyền màu → màu cam biểu đồ và nhãn chữ", () => {
     render(<VerticalBarChart bars={[{ label: "Tháng 1", value: 3 }]} />);
     const bar = screen.getByTestId("report-bar");
-    expect(bar.children[1]).toHaveClass("bg-[var(--color-brand-primary)]");
+    expect(bar.children[1]).toHaveClass("bg-[var(--color-chart-3)]");
     expect(bar.children[2]).toHaveTextContent("Tháng 1");
   });
 });
 
-describe("DonutChart (RPT-02, phương án A)", () => {
+describe("DonutChart (RPT-02, tông cam phẳng)", () => {
   afterEach(cleanup);
 
-  it("vẽ mỗi khúc bo tròn, có khe; số ở giữa và chú giải đọc được bằng chữ", () => {
+  it("vẽ mỗi khúc phẳng, có khe trắng mảnh; số ở giữa và chú giải đọc được bằng chữ", () => {
     render(<DonutChart segments={[won, lost]} centerValue="62,5%" centerLabel="Tỷ lệ thắng" centerHint="48 SKU đã chốt" unit="SKU" />);
     const svg = screen.getByTestId("donut-chart");
     expect(svg).toHaveAttribute("aria-label", "Tỷ lệ thắng 62,5%. Thành công: 30 SKU (62,5%). Thất bại: 18 SKU (37,5%). 48 SKU đã chốt");
     const arcs = screen.getAllByTestId("donut-segment");
     expect(arcs).toHaveLength(2);
-    for (const arc of arcs) expect(arc).toHaveAttribute("stroke-linecap", "round");
+    expect(arcs[0]!.style.stroke).toBe("var(--color-chart-1)");
+    expect(arcs[1]!.style.stroke).toBe("var(--color-chart-4)");
+    expect(svg.querySelector("linearGradient, filter")).toBeNull();
     const items = screen.getAllByTestId("donut-legend-item");
     expect(items[0]).toHaveTextContent("Thành công30 SKU · 62,5%");
     expect(items[1]).toHaveTextContent("Thất bại18 SKU · 37,5%");
   });
 
-  it("độ dài khúc tỷ lệ với giá trị, trừ khe và đầu bo; khúc sau bắt đầu sau khúc trước", () => {
+  it("độ dài khúc tỷ lệ với giá trị, trừ khe; khúc sau bắt đầu sau khúc trước", () => {
     const c = 2 * Math.PI * 84;
     const [a, b] = donutArcs([won, lost]);
-    expect(a!.dash).toBeCloseTo(c * 0.625 - 38, 5);
-    expect(b!.dash).toBeCloseTo(c * 0.375 - 38, 5);
-    expect(a!.offset).toBeCloseTo(-19, 5);
-    expect(b!.offset).toBeCloseTo(-(c * 0.625 + 19), 5);
+    expect(a!.dash).toBeCloseTo(c * 0.625 - 3, 5);
+    expect(b!.dash).toBeCloseTo(c * 0.375 - 3, 5);
+    expect(a!.offset).toBeCloseTo(-1.5, 5);
+    expect(b!.offset).toBeCloseTo(-(c * 0.625 + 1.5), 5);
   });
 
-  it("chỉ một khúc có giá trị → vòng kín, không bo, không vẽ khúc 0", () => {
+  it("chỉ một khúc có giá trị → vòng kín, không khe, không vẽ khúc 0", () => {
     render(<DonutChart segments={[{ ...won, value: 5 }, { ...lost, value: 0 }]} centerValue="100,0%" centerLabel="Tỷ lệ thắng" />);
     const arcs = screen.getAllByTestId("donut-segment");
     expect(arcs).toHaveLength(1);
-    expect(arcs[0]).toHaveAttribute("stroke-linecap", "butt");
+    expect(Number(arcs[0]!.getAttribute("stroke-dasharray")!.split(" ")[0])).toBeCloseTo(2 * Math.PI * 84, 5);
   });
 });
 
@@ -100,16 +100,16 @@ describe("SlaDepartmentBars (RPT-03, phương án A)", () => {
     expect(screen.getByTestId("sla-axis")).toHaveTextContent("0612182430");
   });
 
-  it("màu và nhãn theo định mức: xanh lá «Trong định mức», đỏ «Vượt định mức»; số giờ ghi trong thanh", () => {
+  it("màu và nhãn theo định mức: cam sáng «Trong định mức», cam đậm «Vượt định mức»; số giờ ghi trong thanh", () => {
     render(<SlaDepartmentBars departments={[dept({}), dept({ taskType: "sales_closing", name: "Chốt kết quả", avgHours: 30, avgLabel: "30,0", overSla: true })]} />);
     const rows = screen.getAllByTestId("sla-dept-row");
     const bars = screen.getAllByTestId("sla-dept-bar");
     expect(rows[0]).toHaveTextContent("Trong định mức");
     expect(rows[0]).toHaveTextContent("SLA 24,0 giờ · 8 task hoàn thành · 1 task trễ hạn (12,5%)");
-    expect(bars[0]!.style.backgroundImage).toContain("#047857");
+    expect(bars[0]!.style.backgroundColor).toBe("var(--color-chart-3)");
     expect(bars[0]).toHaveTextContent("12,0 giờ");
     expect(rows[1]).toHaveTextContent("Vượt định mức");
-    expect(bars[1]!.style.backgroundImage).toContain("#b91c1c");
+    expect(bars[1]!.style.backgroundColor).toBe("var(--color-chart-1)");
     expect(screen.getByTestId("sla-legend")).toHaveTextContent("Định mức SLA trung bình");
   });
 

@@ -22,6 +22,12 @@
   --color-text-body: #374151;
   --color-text-muted: #756e68;
   --color-text-placeholder: #9ca3af;
+  /* Bảng màu biểu đồ: tông cam gần màu chủ đạo công ty (mẫu khách gửi 2026-12-09), đậm → nhạt. */
+  --color-chart-1: #a9501a;
+  --color-chart-2: #d0702a;
+  --color-chart-3: #ed7d31;
+  --color-chart-4: #f2a97f;
+  --color-chart-5: #f6cdb8;
   --color-border: #e5e7eb;
   --color-input-border: #d1d5db;
   --color-scrim: rgba(10, 13, 17, 0.68);

@@ -28,8 +28,8 @@ Cộng từ các phòng có task hoàn thành (không cần field API mới):
 
 ## Biểu đồ thanh có vạch định mức (`SlaDepartmentBars`, phương án A)
 
-- Chú giải trên cùng: thanh xanh lá = trung bình trong định mức; thanh đỏ = vượt định mức; vạch đứng 3px màu chữ đậm = định mức SLA trung bình.
-- Màu theo badge (`OUTCOME_COLORS`): thanh chuyển sáng → đậm, bóng mềm cùng màu; rãnh xám nhạt; thanh cao 22px bo tròn.
+- Chú giải trên cùng: thanh cam sáng = trung bình trong định mức; thanh cam đậm = vượt định mức; vạch đứng 3px màu chữ đậm = định mức SLA trung bình.
+- Màu tông cam phẳng (`SLA_COLORS` trong `reportMappers.ts`: `--color-chart-3` / `--color-chart-1`), không gradient, không bóng; rãnh xám nhạt; thanh cao 22px bo tròn.
 - Số giờ («14,2 giờ») ghi trắng ở cuối thanh; thanh ngắn hơn 14% thang thì ghi chữ đậm ngay sau thanh.
 - Thang chung cho mọi dòng = giá trị lớn nhất (thực tế hoặc SLA) + 10%, tối thiểu 1 giờ (`chartScale.ts`). Trục giờ dưới cùng, bước tròn giờ (1, 2, 3, 4, 6, 12, 24, 48…), tối đa 6 khoảng.
 - Không có SLA → không vẽ vạch. Không có thời gian trung bình → không có thanh, ghi «—».

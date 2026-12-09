@@ -91,10 +91,16 @@ export type ResubmitReportView = {
   trend: ResubmitTrendPoint[];
 };
 
-/** Màu kết quả theo badge của app: thành công như «Đã phê duyệt», thất bại như «Từ chối phê duyệt» (`workflowStatusVariantClass`). */
+/** Màu biểu đồ báo cáo: tông cam theo bảng `--color-chart-*` (mẫu khách gửi). Nghĩa nằm ở nhãn và số, không chỉ ở màu. */
 export const OUTCOME_COLORS = {
-  won: { color: "#047857", lightColor: "#34d399", softColor: "#ecfdf5" },
-  lost: { color: "#b91c1c", lightColor: "#f87171", softColor: "#fef2f2" },
+  won: { color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" },
+  lost: { color: "var(--color-chart-4)", softColor: "var(--color-chart-5)" },
+} as const;
+
+/** Thanh SLA (RPT-03): trong định mức cam sáng, vượt định mức cam đậm cho nổi bật. */
+export const SLA_COLORS = {
+  ok: { color: "var(--color-chart-3)", softColor: "var(--color-chart-5)" },
+  over: { color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" },
 } as const;
 
 const countFormatter = new Intl.NumberFormat("vi-VN");

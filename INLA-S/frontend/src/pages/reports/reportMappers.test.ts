@@ -57,8 +57,8 @@ describe("mapBusinessReport — donut (RPT-02)", () => {
     const view = mapBusinessReport(base);
     expect(view.skuWinRateLabel).toBe("37,5%");
     expect(view.skuSentLabel).toBe("8 SKU đã chốt");
-    expect(view.outcomeSplit[0]).toMatchObject({ label: "Thành công", color: "#047857", softColor: "#ecfdf5" });
-    expect(view.outcomeSplit[1]).toMatchObject({ label: "Thất bại", color: "#b91c1c", softColor: "#fef2f2" });
+    expect(view.outcomeSplit[0]).toMatchObject({ label: "Thành công", color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" });
+    expect(view.outcomeSplit[1]).toMatchObject({ label: "Thất bại", color: "var(--color-chart-4)", softColor: "var(--color-chart-5)" });
   });
 
   it("chưa có SKU chốt → tỷ lệ «—»", () => {

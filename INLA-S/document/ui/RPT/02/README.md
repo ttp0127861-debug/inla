@@ -45,9 +45,9 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 
 ## Donut tỷ lệ SKU (`DonutChart`, phương án A user chọn 2026-12-08)
 
-- Vòng 232px, khúc dày 30px, đầu bo tròn, khe 8px giữa các khúc; khúc «Thành công» bắt đầu ở đỉnh, chạy theo chiều kim đồng hồ, rồi đến «Thất bại». Chỉ một khúc có giá trị → vòng kín, không bo, không khe. Khúc 0 không vẽ.
-- Màu theo badge: thành công như «Đã phê duyệt» (xanh lá `#047857`, nền `#ecfdf5`), thất bại như «Từ chối phê duyệt» (đỏ `#b91c1c`, nền `#fef2f2`); `OUTCOME_COLORS` trong `reportMappers.ts`. Mỗi khúc chuyển màu sáng → đậm (`#34d399` → `#047857`, `#f87171` → `#b91c1c`), cả vòng đổ bóng mềm; rãnh xám nhạt hiện qua khe; lõi chuyển trắng → nền trang.
-- Giữa vòng: tỷ lệ thắng theo SKU (chữ xanh lá, «—» khi chưa có SKU), «Tỷ lệ thắng», «{skuSent} SKU đã chốt».
+- Vòng 232px, khúc dày 30px, đầu phẳng, khe trắng mảnh 3px giữa các khúc; khúc «Thành công» bắt đầu ở đỉnh, chạy theo chiều kim đồng hồ, rồi đến «Thất bại». Chỉ một khúc có giá trị → vòng kín, không khe. Khúc 0 không vẽ.
+- Màu theo mẫu khách gửi 2026-12-09 (biểu đồ tông cam đơn sắc, phẳng, không gradient, không bóng): thành công cam đậm `--color-chart-1`, thất bại cam nhạt `--color-chart-4`, nền nhãn `--color-chart-5`; `OUTCOME_COLORS` trong `reportMappers.ts`, token ở `tokens.css`. Nhãn và số ở chú giải mang nghĩa, không chỉ màu.
+- Giữa vòng: tỷ lệ thắng theo SKU (chữ cam đậm, «—» khi chưa có SKU), «Tỷ lệ thắng», «{skuSent} SKU đã chốt».
 - Chú giải bên phải (xuống dưới khi hẹp): nhãn kiểu badge, «{n} SKU · {%}», thanh tiến độ cùng màu trên nền badge.
 - `aria-label` của SVG đọc đủ: tỷ lệ thắng, từng khúc (số SKU, %), tổng SKU.
 
@@ -60,4 +60,4 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 ## Đã biết, chưa xử lý
 
 - «5 lý do thất bại gần nhất» luôn rỗng và hiện chữ TODO: frontend đọc `recentLostOutcomes` nhưng API chưa trả field này. Lý do lost có sẵn theo SKU (`quotation_line_execution.sales_lost_reason`).
-- Màu thẻ KPI và màu kết quả (`OUTCOME_COLORS`) là mã hex cứng lấy theo badge, chưa có token màu biểu đồ.
+- Thẻ KPI «thành công / thất bại» vẫn viền xanh lá / đỏ theo badge (chưa đổi sang tông cam; chờ user quyết).

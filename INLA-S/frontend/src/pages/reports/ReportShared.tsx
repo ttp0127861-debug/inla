@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
@@ -9,9 +9,8 @@ import { DataTable } from "../../components/ui/DataTable";
 import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
-import { workflowStatusVariantClass } from "../../lib/quotationLabels";
 import { quotationListLinkTo } from "../../lib/quotationAccess";
-import { OUTCOME_COLORS, type DeptReportRowView, type OpsDetailRow, type ResubmitTrendPoint } from "./reportMappers";
+import { SLA_COLORS, type DeptReportRowView, type OpsDetailRow, type ResubmitTrendPoint } from "./reportMappers";
 import { countAxis, slaAxisTicks, slaScaleMax } from "./chartScale";
 import {
   DONUT_CENTER,
@@ -149,7 +148,6 @@ export function DonutChart({
   /** Đơn vị sau số lượng ở chú giải, ví dụ «SKU». */
   unit?: string;
 }) {
-  const id = useId().replace(/:/g, "");
   const total = segments.reduce((sum, item) => sum + item.value, 0) || 1;
   const arcs = donutArcs(segments);
   const countLabel = (value: number) => `${donutCountFormatter.format(value)}${unit ? ` ${unit}` : ""}`;
@@ -172,30 +170,7 @@ export function DonutChart({
         className="shrink-0"
         data-testid="donut-chart"
       >
-        <defs>
-          {segments.map((segment, index) => (
-            <linearGradient key={segment.label} id={`${id}-seg-${index}`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor={segment.lightColor} />
-              <stop offset="1" stopColor={segment.color} />
-            </linearGradient>
-          ))}
-          <filter id={`${id}-shadow`} x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="6" stdDeviation="7" style={{ floodColor: "var(--color-text-strong)" }} floodOpacity="0.18" />
-          </filter>
-          <radialGradient id={`${id}-hole`} cx="0.5" cy="0.35" r="0.7">
-            <stop offset="0" style={{ stopColor: "var(--color-surface-base)" }} />
-            <stop offset="1" style={{ stopColor: "var(--color-surface-background)" }} />
-          </radialGradient>
-        </defs>
-        <circle
-          cx={DONUT_CENTER}
-          cy={DONUT_CENTER}
-          r={DONUT_RADIUS}
-          fill="none"
-          strokeWidth={DONUT_STROKE}
-          style={{ stroke: "var(--color-text-button-hover)" }}
-        />
-        <g filter={`url(#${id}-shadow)`} transform={`rotate(-90 ${DONUT_CENTER} ${DONUT_CENTER})`}>
+        <g transform={`rotate(-90 ${DONUT_CENTER} ${DONUT_CENTER})`}>
           {segments.map((segment, index) => {
             const arc = arcs[index]!;
             if (arc.dash <= 0) return null;
@@ -207,16 +182,14 @@ export function DonutChart({
                 cy={DONUT_CENTER}
                 r={DONUT_RADIUS}
                 fill="none"
-                stroke={`url(#${id}-seg-${index})`}
+                style={{ stroke: segment.color }}
                 strokeWidth={DONUT_STROKE}
-                strokeLinecap={arc.round ? "round" : "butt"}
                 strokeDasharray={`${arc.dash} ${DONUT_CIRCUMFERENCE}`}
                 strokeDashoffset={arc.offset}
               />
             );
           })}
         </g>
-        <circle cx={DONUT_CENTER} cy={DONUT_CENTER} r={DONUT_RADIUS - DONUT_STROKE / 2 - 7} fill={`url(#${id}-hole)`} />
         <text
           x={DONUT_CENTER}
           y={centerHint ? 112 : 120}
@@ -242,7 +215,7 @@ export function DonutChart({
             <div className="flex items-center justify-between gap-3">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                style={{ backgroundColor: segment.softColor, color: segment.color }}
+                style={{ backgroundColor: segment.softColor, color: "var(--color-text-strong)" }}
               >
                 <span className="size-2 rounded-full" style={{ backgroundColor: segment.color }} aria-hidden="true" />
                 {segment.label}
@@ -254,10 +227,7 @@ export function DonutChart({
             <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: segment.softColor }} aria-hidden="true">
               <div
                 className="h-full rounded-full"
-                style={{
-                  width: `${(segment.value / total) * 100}%`,
-                  backgroundImage: `linear-gradient(90deg, ${segment.lightColor}, ${segment.color})`,
-                }}
+                style={{ width: `${(segment.value / total) * 100}%`, backgroundColor: segment.color }}
               />
             </div>
           </li>
@@ -284,7 +254,7 @@ export function VerticalBarChart({ bars, maxHeight = 192 }: { bars: VerticalBar[
         <div key={bar.label} className="flex min-w-0 flex-1 flex-col items-center gap-2" data-testid="report-bar">
           <span className="text-sm font-semibold">{bar.value}</span>
           <div
-            className={`w-full rounded-t ${bar.barClassName ?? "bg-[var(--color-brand-primary)]"}`}
+            className={`w-full rounded-t ${bar.barClassName ?? "bg-[var(--color-chart-3)]"}`}
             style={{ height: `${Math.max(8, (bar.value / peak) * maxHeight)}px` }}
           />
           {bar.labelNode ?? <span className="text-center text-xs text-[var(--color-text-muted)]">{bar.label}</span>}
@@ -294,18 +264,14 @@ export function VerticalBarChart({ bars, maxHeight = 192 }: { bars: VerticalBar[
   );
 }
 
-/**
- * Cột theo trạng thái workflow (RPT-01): mỗi cột tô đúng màu badge của trạng thái (`workflowStatusVariantClass`, cùng
- * nguồn với `WorkflowStatusBadge`), thêm viền trên màu chữ của badge để cột nền nhạt vẫn rõ trên nền trắng; nhãn dưới
- * cột là chính badge đó.
- */
+/** Cột theo trạng thái workflow (RPT-01): một màu cam cho cả chuỗi; nhãn dưới cột là badge trạng thái. */
 export function WorkflowStatusBarChart({ bars }: { bars: { status: WorkflowStatus; label: string; value: number }[] }) {
   return (
     <VerticalBarChart
       bars={bars.map((bar) => ({
         label: bar.label,
         value: bar.value,
-        barClassName: `${workflowStatusVariantClass(bar.status)} border-t-[3px] border-current`,
+        barClassName: "bg-[var(--color-chart-3)]",
         labelNode: <WorkflowStatusBadge status={bar.status} />,
       }))}
     />
@@ -320,7 +286,7 @@ export function RevenueBarChart({ points }: { points: { label: string; value: nu
         <div key={point.label} className="flex flex-1 flex-col items-center gap-2">
           <span className="text-xs font-semibold">{point.value} tr</span>
           <div
-            className="w-full rounded-t bg-[var(--color-brand-primary)]"
+            className="w-full rounded-t bg-[var(--color-chart-3)]"
             style={{ height: `${(point.value / peak) * 160}px` }}
           />
           <span className="text-xs text-[var(--color-text-muted)]">{point.label}</span>
@@ -331,17 +297,14 @@ export function RevenueBarChart({ points }: { points: { label: string; value: nu
 }
 
 /** Đường xu hướng tỷ lệ Re-submit theo tháng (RPT-04): mỗi tháng trong kỳ một mốc; tháng không có dữ liệu để trống và ngắt đường. */
-const RESUBMIT_TOTAL_FROM = "color-mix(in srgb, var(--color-action-primary) 7%, var(--color-surface-base))";
-const RESUBMIT_TOTAL_TO = "color-mix(in srgb, var(--color-action-primary) 16%, var(--color-surface-base))";
-const RESUBMIT_PART_FROM = "color-mix(in srgb, var(--color-action-primary) 60%, var(--color-surface-base))";
-const RESUBMIT_PART_TO = "var(--color-action-primary)";
+const RESUBMIT_TOTAL = "var(--color-chart-5)";
+const RESUBMIT_PART = "var(--color-chart-1)";
 
 /**
  * RPT-04 phương án B: mỗi tháng một cột = số báo giá được gửi; phần đáy xanh đậm = báo giá có vòng Re-submit;
  * trên cột ghi tỷ lệ và «x/n báo giá». Tháng không có báo giá gửi ghi «—».
  */
 export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[] }) {
-  const id = useId().replace(/:/g, "");
   if (points.length === 0) return null;
   const left = 44;
   const right = 16;
@@ -370,7 +333,7 @@ export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[
         <span className="inline-flex items-center gap-1.5">
           <span
             className="h-3.5 w-3.5 rounded"
-            style={{ backgroundImage: `linear-gradient(180deg, ${RESUBMIT_TOTAL_FROM}, ${RESUBMIT_TOTAL_TO})` }}
+            style={{ backgroundColor: RESUBMIT_TOTAL }}
             aria-hidden="true"
           />
           Báo giá được gửi trong tháng
@@ -378,7 +341,7 @@ export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[
         <span className="inline-flex items-center gap-1.5">
           <span
             className="h-3.5 w-3.5 rounded"
-            style={{ backgroundImage: `linear-gradient(180deg, ${RESUBMIT_PART_FROM}, ${RESUBMIT_PART_TO})` }}
+            style={{ backgroundColor: RESUBMIT_PART }}
             aria-hidden="true"
           />
           Trong đó phải gửi lại (Re-submit)
@@ -393,19 +356,6 @@ export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[
           aria-label={`Số báo giá được gửi và phần phải gửi lại theo tháng. ${ariaLabel}`}
           data-testid="resubmit-columns"
         >
-          <defs>
-            <linearGradient id={`${id}-total`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" style={{ stopColor: RESUBMIT_TOTAL_FROM }} />
-              <stop offset="100%" style={{ stopColor: RESUBMIT_TOTAL_TO }} />
-            </linearGradient>
-            <linearGradient id={`${id}-part`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" style={{ stopColor: RESUBMIT_PART_FROM }} />
-              <stop offset="100%" style={{ stopColor: RESUBMIT_PART_TO }} />
-            </linearGradient>
-            <filter id={`${id}-shadow`} x="-20%" y="-10%" width="140%" height="130%">
-              <feDropShadow dx="0" dy="4" stdDeviation="4" style={{ floodColor: "var(--color-action-primary)" }} floodOpacity="0.18" />
-            </filter>
-          </defs>
           {axis.ticks.map((value) => (
             <g key={value}>
               <line x1={left} x2={width - right} y1={yOf(value)} y2={yOf(value)} style={{ stroke: "var(--color-border)" }} />
@@ -432,9 +382,7 @@ export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[
                       y={baseY - totalH}
                       width={barW}
                       height={totalH}
-                      rx={Math.min(10, totalH / 2)}
-                      fill={`url(#${id}-total)`}
-                      filter={`url(#${id}-shadow)`}
+                      style={{ fill: RESUBMIT_TOTAL }}
                     />
                     {partH > 0 ? (
                       <rect
@@ -443,8 +391,7 @@ export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[
                         y={baseY - partH}
                         width={barW}
                         height={partH}
-                        rx={Math.min(10, partH / 2)}
-                        fill={`url(#${id}-part)`}
+                        style={{ fill: RESUBMIT_PART }}
                       />
                     ) : null}
                     {partH >= 20 ? (
@@ -458,7 +405,7 @@ export function ResubmitMonthlyColumns({ points }: { points: ResubmitTrendPoint[
                       textAnchor="middle"
                       fontSize="13"
                       fontWeight="700"
-                      style={{ fill: "var(--color-action-primary)" }}
+                      style={{ fill: "var(--color-chart-1)" }}
                     >
                       {point.rateLabel}
                     </text>
@@ -487,8 +434,8 @@ function formatAxisCount(value: number) {
 /** Thanh trong cột phải đủ rộng (theo % thang) mới ghi số giờ bên trong; hẹp hơn thì ghi ngay sau thanh. */
 const SLA_LABEL_INSIDE_MIN_PCT = 14;
 
-function SlaLegendSwatch({ from, to }: { from: string; to: string }) {
-  return <span className="h-2.5 w-5 rounded-full" style={{ backgroundImage: `linear-gradient(90deg, ${from}, ${to})` }} aria-hidden="true" />;
+function SlaLegendSwatch({ color }: { color: string }) {
+  return <span className="h-2.5 w-5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
 export function SlaDepartmentBars({ departments }: { departments: DeptReportRowView[] }) {
@@ -499,11 +446,11 @@ export function SlaDepartmentBars({ departments }: { departments: DeptReportRowV
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--color-text-muted)]" data-testid="sla-legend">
         <span className="inline-flex items-center gap-1.5">
-          <SlaLegendSwatch from={OUTCOME_COLORS.won.lightColor} to={OUTCOME_COLORS.won.color} />
+          <SlaLegendSwatch color={SLA_COLORS.ok.color} />
           Trung bình trong định mức
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <SlaLegendSwatch from={OUTCOME_COLORS.lost.lightColor} to={OUTCOME_COLORS.lost.color} />
+          <SlaLegendSwatch color={SLA_COLORS.over.color} />
           Vượt định mức
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -512,7 +459,7 @@ export function SlaDepartmentBars({ departments }: { departments: DeptReportRowV
         </span>
       </div>
       {departments.map((dept) => {
-        const colors = dept.overSla ? OUTCOME_COLORS.lost : OUTCOME_COLORS.won;
+        const colors = dept.overSla ? SLA_COLORS.over : SLA_COLORS.ok;
         const widthPct = dept.avgHours == null ? 0 : pct(dept.avgHours);
         const markerPct = dept.slaHours == null ? null : pct(dept.slaHours);
         const labelInside = widthPct >= SLA_LABEL_INSIDE_MIN_PCT;
@@ -524,7 +471,7 @@ export function SlaDepartmentBars({ departments }: { departments: DeptReportRowV
                 {dept.name}
                 <span
                   className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                  style={{ backgroundColor: colors.softColor, color: colors.color }}
+                  style={{ backgroundColor: colors.softColor, color: "var(--color-text-strong)" }}
                 >
                   {dept.overSla ? "Vượt định mức" : "Trong định mức"}
                 </span>
@@ -539,11 +486,7 @@ export function SlaDepartmentBars({ departments }: { departments: DeptReportRowV
                 <div
                   data-testid="sla-dept-bar"
                   className="absolute inset-y-0 left-0 flex items-center justify-end rounded-full pr-2.5 text-xs font-bold text-white"
-                  style={{
-                    width: `${widthPct}%`,
-                    backgroundImage: `linear-gradient(90deg, ${colors.lightColor}, ${colors.color})`,
-                    boxShadow: `0 4px 10px color-mix(in srgb, ${colors.color} 28%, transparent)`,
-                  }}
+                  style={{ width: `${widthPct}%`, backgroundColor: colors.color }}
                 >
                   {labelInside ? valueLabel : null}
                 </div>

@@ -22,14 +22,14 @@ API: `GET /reports/resubmit` (`backend/quotation/openapi.yaml`, schema `Resubmit
 
 ## Biểu đồ cột theo tháng (`ResubmitMonthlyColumns`, phương án B, user chọn 2026-12-08)
 
-- Khối «Báo giá được gửi và phần phải gửi lại theo tháng», phụ đề «Cột: số báo giá được gửi trong tháng; phần xanh đậm: báo giá có vòng Re-submit; số trên cột: tỷ lệ. «—» = tháng không có báo giá nào được gửi».
-- Chú giải trên biểu đồ: «Báo giá được gửi trong tháng» (xanh rất nhạt), «Trong đó phải gửi lại (Re-submit)» (xanh đậm).
+- Khối «Báo giá được gửi và phần phải gửi lại theo tháng», phụ đề «Cột: số báo giá được gửi trong tháng; phần cam đậm: báo giá có vòng Re-submit; số trên cột: tỷ lệ. «—» = tháng không có báo giá nào được gửi».
+- Chú giải trên biểu đồ: «Báo giá được gửi trong tháng» (cam nhạt `--color-chart-5`), «Trong đó phải gửi lại (Re-submit)» (cam đậm `--color-chart-1`).
 - Mỗi tháng trong kỳ một cột (`monthsInRange`, tối đa 36), kể cả tháng API không trả. Nhãn «T11»; kỳ qua nhiều năm thì «T11/2026».
-- Cột = `submittedQuotations` của tháng; phần đáy = `quotationsWithResubmit`, có số trắng bên trong khi đủ cao (≥ 20px). Trên cột: tỷ lệ («25,0%», màu hành động) và «7/28 báo giá».
+- Cột = `submittedQuotations` của tháng; phần đáy = `quotationsWithResubmit`, có số trắng bên trong khi đủ cao (≥ 20px). Trên cột: tỷ lệ («25,0%», cam đậm) và «7/28 báo giá».
 - Một báo giá gửi ở nhiều tháng được đếm ở mỗi tháng, nên tổng các cột có thể lớn hơn thẻ «Báo giá đã gửi».
 - Tháng không có báo giá gửi: không có cột, ghi «—» (không vẽ thành 0%).
 - Trục số báo giá bắt đầu từ 0, bước tròn (1, 2, 5, 10, 20, 25, 50…), tối đa 5 khoảng, trần ≥ giá trị lớn nhất + 15% để chừa chỗ cho nhãn (`countAxis` ở `chartScale.ts`).
-- Màu: pha từ `--color-action-primary` (`color-mix`), chuyển sáng → đậm trong cùng tông, bóng mềm; không mã hex.
+- Màu: tông cam phẳng theo token `--color-chart-*`, không gradient, không bóng; không mã hex.
 - Mỗi cột rộng tối đa 72px; mỗi tháng tối thiểu 88px, nhiều tháng thì khung cuộn ngang.
 - `aria-label` đọc từng tháng: «T10: không có báo giá gửi», «T11: 7/28 báo giá phải gửi lại (25,0%)».
 
