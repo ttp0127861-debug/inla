@@ -1,6 +1,6 @@
 # INLA
 
-Repo `INLA/` gồm các sub-project (`INLA-S`, sau này `INLA-Q`, `INLA-M`). Mỗi phần được điều khiển bởi Cursor agents qua `.cursor/rules/*.mdc` và `.cursor/skills/**`.
+Repo `INLA/` gồm các sub-project (`INLA-S`, sau này `INLA-Q`, `INLA-M`). Làm việc bằng Claude Code; hướng dẫn nằm ở `CLAUDE.md`, `AGENTS.md` (cho agent trên CI) và `.claude/skills/`. Repo không còn rule/skill Cursor (đã xóa 2026-12-09).
 
 ## Quy tắc làm việc
 
@@ -21,20 +21,19 @@ INLA-S (Sales): phần mềm báo giá thùng carton.
 
 ## Viết code ứng dụng
 
-Claude Code không tự nạp rule Cursor. **Trước khi sửa, đọc rule của vùng đó** (và skill liên quan trong `.cursor/skills/` cùng thư mục):
+**Trước khi sửa, đọc code lân cận và tài liệu của vùng đó** để bám đúng pattern đang dùng:
 
 | Vùng sửa | Đọc trước |
 |---|---|
-| `INLA-S/frontend/` | `INLA-S/frontend/.cursor/rules/*.mdc`; sửa màn hình → thêm `INLA-S/document/ui/{MODULE}/{NN}/` |
-| `INLA-S/backend/<module>/` | `INLA-S/backend/<module>/.cursor/rules/*.mdc`; viết SQL → thêm `backend/db/SCHEMA.md` |
-| `INLA-S/terraform/` | `INLA-S/terraform/.cursor/rules/terraform.mdc` |
+| `INLA-S/frontend/` | Màn gần nhất đã có; sửa màn hình → `INLA-S/document/ui/{MODULE}/{NN}/` (tra route → màn ở `INLA-S/frontend/docs/screen-map.md`) |
+| `INLA-S/backend/<module>/` | `openapi.yaml` và `README.md` của module; viết SQL → thêm `backend/db/SCHEMA.md` |
+| `INLA-S/terraform/` | `terraform/api/README.md` và file `.tf` cùng thư mục |
 
 - **Báo cáo** (`frontend/src/pages/reports/`, `api/reports.ts`, `GET /reports/*` ở backend quotation, `document/ui/RPT/`): nạp skill `inla-reports` và `inla-ux-design` (`.claude/skills/`) trước khi làm. Việc look and feel, thiết kế lại màn hoặc dashboard khác: nạp `inla-ux-design`.
-- **Áp dụng:** stack, pattern, quy ước, điều cấm kỹ thuật, quyền sở hữu hợp đồng, cổng plan, regression gate.
-- **Không áp dụng:** vai trò và ranh giới workspace của agent Cursor (câu từ chối, «chỉ sửa trong module X», orchestrator cấm sửa code). Claude Code làm được việc xuyên frontend/backend/db trong phạm vi user giao.
+- Claude Code làm được việc xuyên frontend/backend/db/terraform trong phạm vi user giao.
 - `INLA-S/document/` (gồm `document/ui`): tự cập nhật khi việc đang làm đổi nghiệp vụ, field, luật hoặc hành vi màn hình, để tài liệu khớp code; nêu file tài liệu đã sửa khi báo xong. Không viết lại hay đổi nghiệp vụ trong tài liệu ngoài phạm vi việc được giao. `contracts/`: user làm tay.
 - Đổi field/validation API: sửa `openapi.yaml`, handler và frontend trong cùng việc.
-- Rule và code lệch nhau → báo user, không tự chọn bên nào.
+- Tài liệu và code lệch nhau → báo user, không tự chọn bên nào.
 
 ## Kiểm tra trước khi báo xong
 
@@ -71,10 +70,3 @@ Review một PR hoặc diff thì dùng 3 skill trong `.claude/skills/`: `inla-co
 ## Chuẩn bị production (go-live)
 
 Bàn, viết tài liệu hoặc lập/review plan chạy production: nạp skill `inla-golive` (điều phối, luật chung, bộ tài liệu `INLA-S/document/golive/`) rồi skill vai liên quan: `inla-pm`, `inla-architect`, `inla-ba`, `inla-qa-lead`, `inla-ops`, `inla-director` (hỗ trợ user trong vai giám đốc phát triển soạn/review/trình plan cho INLA). Việc này chỉ tạo tài liệu và plan, không sửa code, terraform hay test.
-
-## Bảo trì Cursor rules/skills
-
-Khi việc là review/sửa/thêm `.cursor/rules` hoặc `.cursor/skills`: dùng skill `cursor-rules-authoring` / `cursor-rules-review` và đọc `.claude/skills/cursor-rules-authoring/references/inla-rules-context.md` (quy ước, bảng agent, quyết định đã chốt, việc cần kiểm tra). Trong việc đó chỉ sửa rules/skills, không viết code ứng dụng.
-
-- `CLAUDE.md` và `.claude/` là của Claude Code — không chép thành rule Cursor.
-- **Chuyển bản nguồn sang repo:** nén **nội dung** thư mục bản nguồn, giải nén đè vào `INLA/`. Giải nén không xóa file → file/thư mục rules bị xóa hoặc đổi tên phải có đường dẫn **cũ** trong `cleanup-removed-cursor-files.ps1`; user chạy script đó sau khi giải nén (mặc định chạy thử, `-Apply` mới xóa).

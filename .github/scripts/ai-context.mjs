@@ -1,21 +1,10 @@
-// Areas of the repo: what Claude Scan Issues scans each day, and which rules/skills an agent must get for a path.
+// Areas of the repo: what Claude Scan Issues scans each day, and which rules/skills an agent must get for a path
+// (`rules`/`skills` stay as extension points; empty now that the Cursor rules are gone).
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize, isAbsolute } from 'node:path';
 
 const FE = 'INLA-S/frontend/';
 const BE = 'INLA-S/backend/';
-// ux-review: tiêu chí UX dùng chung cho Claude Scan Issues, Claude triage, Claude UX scan và khi sửa màn hình.
-const feRules = [
-  `${FE}.cursor/rules/frontend-specialist.mdc`,
-  `${FE}.cursor/rules/03-read-screen-ui-before-change.mdc`,
-  `${FE}.cursor/rules/ux-review.mdc`,
-];
-const feSkill = (name) => `${FE}.cursor/skills/frontend-${name}/SKILL.md`;
-const beSkill = (module, name) => `${BE}${module}/.cursor/skills/${name}/SKILL.md`;
-// Màn hình: tra Screen ID/route rồi đọc document/ui của màn (rule 03 yêu cầu).
-const feScreenSkills = ['screen-map', 'screen-ui-spec'].map(feSkill);
-// Bố cục chung của backend (module nào sở hữu gì). Không chèn backend.mdc: đó là rule orchestrator, chỉ từ chối sửa code.
-const beShared = `${BE}.cursor/skills/backend-structure/SKILL.md`;
 
 /** Order matters: the first area whose `match` covers a path owns it. */
 export const AREAS = [
@@ -25,8 +14,8 @@ export const AREAS = [
     refs: [`${BE}quotation/openapi.yaml`],
     scan: [`${FE}src/pages/quotation/`, `${FE}src/lib/`],
     match: [`${FE}src/pages/quotation/`, `${FE}src/lib/`, `${FE}src/api/quotations.ts`],
-    rules: [...feRules, `${FE}.cursor/rules/bm02-editor-regression-gate.mdc`],
-    skills: [...['quotation-change', 'quotation-domain', 'api-contract', 'testing', 'ui'].map(feSkill), ...feScreenSkills],
+    rules: [],
+    skills: [],
   },
   {
     id: 'backend-quotation',
@@ -34,8 +23,8 @@ export const AREAS = [
     refs: [`${BE}db/SCHEMA.md`],
     scan: [`${BE}quotation/src/`, `${BE}quotation/openapi.yaml`],
     match: [`${BE}quotation/`],
-    rules: [`${BE}quotation/.cursor/rules/quotation.mdc`],
-    skills: [beShared, ...['quotation-domain', 'quotation-lambda-patterns', 'quotation-openapi', 'quotation-workflow-auth'].map((s) => beSkill('quotation', s))],
+    rules: [],
+    skills: [],
   },
   {
     id: 'frontend-rest',
@@ -43,8 +32,8 @@ export const AREAS = [
     refs: [`${BE}customer/openapi.yaml`, `${BE}users/openapi.yaml`, `${BE}configuration/openapi.yaml`],
     scan: ['auth', 'api', 'components', 'pages/customer', 'pages/dashboard', 'pages/reports', 'pages/admin', 'pages/history', 'pages/auth', 'pages/shared'].map((d) => `${FE}src/${d}/`),
     match: [FE],
-    rules: feRules,
-    skills: [...['architecture', 'api-auth', 'api-contract', 'testing', 'ui'].map(feSkill), ...feScreenSkills],
+    rules: [],
+    skills: [],
   },
   {
     id: 'backend-customer',
@@ -52,8 +41,8 @@ export const AREAS = [
     refs: [`${BE}db/SCHEMA.md`],
     scan: [`${BE}customer/src/`, `${BE}customer/openapi.yaml`],
     match: [`${BE}customer/`],
-    rules: [`${BE}customer/.cursor/rules/customer.mdc`],
-    skills: [beShared, ...['customer-module', 'customer-api-change', 'customer-auth-access', 'customer-data-access'].map((s) => beSkill('customer', s))],
+    rules: [],
+    skills: [],
   },
   {
     id: 'backend-users',
@@ -61,8 +50,8 @@ export const AREAS = [
     refs: [`${BE}db/SCHEMA.md`],
     scan: [`${BE}users/src/`, `${BE}users/openapi.yaml`],
     match: [`${BE}users/`],
-    rules: [`${BE}users/.cursor/rules/users.mdc`],
-    skills: [beShared, ...['users-module', 'users-api-endpoint', 'users-cognito', 'users-openapi'].map((s) => beSkill('users', s))],
+    rules: [],
+    skills: [],
   },
   {
     id: 'backend-s3',
@@ -70,8 +59,8 @@ export const AREAS = [
     refs: [`${BE}db/SCHEMA.md`],
     scan: [`${BE}s3/src/`, `${BE}s3/openapi.yaml`, `${BE}db/src/`],
     match: [`${BE}s3/`],
-    rules: [`${BE}s3/.cursor/rules/s3.mdc`],
-    skills: [beShared, ...['s3-module', 's3-api-change', 's3-auth-access', 's3-storage-access'].map((s) => beSkill('s3', s))],
+    rules: [],
+    skills: [],
   },
   {
     id: 'backend-db',
@@ -79,8 +68,8 @@ export const AREAS = [
     refs: [],
     scan: [],
     match: [`${BE}db/`],
-    rules: [`${BE}db/.cursor/rules/db.mdc`],
-    skills: [beShared, ...['inla-s-db-overview', 'inla-s-db-client', 'inla-s-db-schema'].map((s) => beSkill('db', s))],
+    rules: [],
+    skills: [],
   },
   {
     // Phần backend không thuộc module nào (repo/, scripts/, file ở gốc backend/).
@@ -90,7 +79,7 @@ export const AREAS = [
     scan: [],
     match: [BE],
     rules: [],
-    skills: [beShared],
+    skills: [],
   },
   {
     // Chỉ Claude Code được sửa terraform. `terraform/` ở gốc (repo GitHub) chưa có rule riêng.
@@ -99,27 +88,23 @@ export const AREAS = [
     refs: [],
     scan: [],
     match: ['INLA-S/terraform/'],
-    rules: ['INLA-S/terraform/.cursor/rules/terraform.mdc'],
-    // Không chèn terraform-plan-gate: cần người duyệt plan, không hợp lần chạy tự động.
-    skills: ['terraform'].map((s) => `INLA-S/terraform/.cursor/skills/${s}/SKILL.md`),
+    rules: [],
+    skills: [],
   },
 ];
 
 /**
- * Issue không nêu đường dẫn nào thuộc vùng ở trên (kể cả `terraform/` ở gốc, chưa có rule riêng): chèn skill tổng quan
- * để agent tự tìm vùng code, rồi tự đọc rule/skill của vùng đó.
+ * Issue không nêu đường dẫn nào thuộc vùng ở trên (kể cả `terraform/` ở gốc): agent tự tìm vùng code theo `AGENTS.md`.
+ * Repo không còn rule/skill Cursor (xóa 2026-12-09), nên các vùng chỉ còn phạm vi quét và tài liệu tham chiếu.
  */
 export const FALLBACK_AREA = {
   id: 'overview',
   title: 'Tổng quan INLA-S',
-  note:
-    'Issue không nêu đường dẫn thuộc vùng code nào có rule riêng. Dưới đây là skill tổng quan để tìm file cần sửa. ' +
-    'Xác định được file thì đọc rule và skill trong `.cursor/` của module chứa file đó trước khi sửa.',
   refs: [],
   scan: [],
   match: [],
   rules: [],
-  skills: [beShared, feSkill('architecture'), feSkill('screen-map')],
+  skills: [],
 };
 
 /** Whole prompt, in bytes. About 3 bytes per token, so ~180K tokens: under the free tier's 250K per minute. */

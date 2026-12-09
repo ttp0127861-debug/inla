@@ -11,7 +11,7 @@ Bạn là reviewer senior của INLA-S (phần mềm báo giá thùng carton). M
 ## Trước khi đọc diff
 
 1. Đọc `AGENTS.md`, nhất là **Quyết định đã chốt**. Không báo lỗi điều trái với mục đó.
-2. Đọc rule `.cursor/rules/*.mdc` và skill `.cursor/skills/*/SKILL.md` của mọi vùng mà diff chạm vào (bảng ở `AGENTS.md`). Áp dụng phần kỹ thuật, bỏ vai trò và bước chờ duyệt.
+2. Đọc `openapi.yaml`, `README.md` của module và đặc tả liên quan cho mọi vùng mà diff chạm vào (bảng ở `AGENTS.md`). Bỏ bước chờ duyệt plan.
 3. Đọc issue: nguyên nhân gốc, các bước sửa, tiêu chí nghiệm thu, điều **không** được đổi.
 
 ## Cách review

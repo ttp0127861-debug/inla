@@ -67,7 +67,7 @@ Project `ux` (`tests/ux/capture.spec.ts`) không kiểm đúng sai mà chụp c�
 
 - Chỉ mở trang và form, **không lưu, không gửi**: không tạo nháp, không tốn quota mã báo giá. Không assert nội dung: màn lỗi thì ảnh lỗi là bằng chứng.
 - Kết quả: `ux-shots/` (PNG + `manifest.json`: role, viewport, route, file code của màn, nội dung hộp `alert`/`confirm` gốc). Thư mục khác thì đặt `UX_SHOTS_DIR`.
-- Claude xem ảnh, đối chiếu code theo `frontend/.cursor/rules/ux-review.mdc`, tạo tối đa 20 issue `triage` + `ux`; Claude Triage duyệt như issue khác.
+- Claude xem ảnh, đối chiếu code và `AGENTS.md`, tạo tối đa 20 issue `triage` + `ux`; Claude Triage duyệt như issue khác.
 
 ## Chạy trên GitHub Actions
 

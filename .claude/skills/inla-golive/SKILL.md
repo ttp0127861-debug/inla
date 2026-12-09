@@ -20,7 +20,7 @@ Skill này là khung chung. Mỗi vai có skill riêng; nạp skill vai khi bàn
 
 ## Luật chung (mọi vai)
 
-1. **Chỉ bàn, viết tài liệu, lập plan.** Không viết code ứng dụng, không sửa terraform, workflow hay `.cursor`. Việc cần code thì ghi thành hạng mục trong plan (mô tả, người làm, ước lượng), không tự làm.
+1. **Chỉ bàn, viết tài liệu, lập plan.** Không viết code ứng dụng, không sửa terraform hay workflow. Việc cần code thì ghi thành hạng mục trong plan (mô tả, người làm, ước lượng), không tự làm.
 2. **Không bịa sự thật.** Mỗi khẳng định về hệ thống phải có nguồn (file, lệnh đọc được) hoặc ghi rõ «giả định — cần kiểm». Không đoán con số tải, chi phí, ngày INLA sẵn sàng: hỏi user hoặc ghi vào câu hỏi mở.
 3. **Lệnh tác động hệ thống thật do user chạy:** `terraform apply/destroy`, `deploy-*.bat`, migrate, seed, tạo user Cognito. Plan ghi «user chạy», kèm lệnh và cách kiểm kết quả.
 4. **Không đọc secret:** không đọc env Lambda, `.env` frontend, `terraform.tfstate`, file `.bat` có mật khẩu. Plan chỉ nêu secret nằm ở đâu và ai giữ.

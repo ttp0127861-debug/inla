@@ -9,8 +9,8 @@ Người dùng là nhân viên văn phòng INLA, không rành kỹ thuật, dùn
 
 ## Đọc trước khi thiết kế
 
-1. Đặc tả màn trong `INLA-S/document/ui/{MODULE}/{NN}/` (skill `INLA-S/frontend/.cursor/skills/frontend-screen-ui-spec`). Đặc tả thắng mọi mục dưới đây.
-2. `INLA-S/frontend/.cursor/skills/frontend-ui/SKILL.md` (token, Tailwind, component) và `INLA-S/frontend/.cursor/rules/ux-review.mdc` (tiêu chí UX, 7 role).
+1. Đặc tả màn trong `INLA-S/document/ui/{MODULE}/{NN}/` (tra route → màn ở `INLA-S/frontend/docs/screen-map.md`). Đặc tả thắng mọi mục dưới đây.
+2. `INLA-S/frontend/src/styles/tokens.css` và `components/ui/` (token, Tailwind, component). Tiêu chí UX: soát theo mục «Tự kiểm bằng mắt» bên dưới, tính đủ 7 role.
 3. Màn gần nhất đã có (ví dụ `pages/admin/SlaConfigPage.tsx`, `pages/dashboard/`) để bám khoảng cách, cỡ chữ, cách đặt nút.
 
 ## Nguồn thiết kế
@@ -71,7 +71,7 @@ Người dùng là nhân viên văn phòng INLA, không rành kỹ thuật, dùn
   - local không có `SIT_USER_PWD`;
   - không giả phiên đăng nhập hay token để vượt route guard (đã bị chặn, không tìm cách lách);
   - cách đúng: nhờ user chụp, hoặc user chạy `npm run ux` trong `INLA-S/sit` (ra `ux-shots/`), hoặc workflow `claude-ux-scan.yml`. Workflow này tự tạo tới 20 issue GitHub, nên phải hỏi user trước khi chạy; ảnh nằm ở artifact `ux-shots` (giữ 3 ngày), tải bằng `gh run download`.
-- Khi xem ảnh, soát theo `ux-review.mdc`: canh lề và khoảng cách đều, phân cấp chữ rõ, số liệu có định dạng đúng, không tràn chữ, không còn khoảng trống thừa, đủ các trạng thái, mobile không vỡ.
+- Khi xem ảnh, soát: canh lề và khoảng cách đều, phân cấp chữ rõ, số liệu có định dạng đúng, không tràn chữ, không còn khoảng trống thừa, đủ các trạng thái, mobile không vỡ.
 - Test DOM (vitest + Testing Library) dùng cho logic và nội dung (định dạng số, nhãn, trạng thái rỗng), không thay được việc xem ảnh.
 
 ## Báo xong

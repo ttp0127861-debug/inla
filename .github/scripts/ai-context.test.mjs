@@ -19,19 +19,10 @@ test('every scan path, rule and skill in the map exists', () => {
   }
 });
 
-test('plan-gate and write-scope rules are never injected', () => {
-  const files = [...ctx.AREAS, ctx.FALLBACK_AREA].flatMap((a) => [...a.rules, ...a.skills]).join('\n');
-  assert.doesNotMatch(files, /plan-gate|plan-before|plan-template|frontend-scope|write-scope|orchestrator|backend\/\.cursor\/rules/);
-});
-
-test('frontend areas carry the screen skills, backend areas the backend structure', () => {
-  for (const area of ctx.AREAS.filter((a) => a.id.startsWith('frontend-'))) {
-    assert.ok(area.skills.some((f) => f.includes('frontend-screen-ui-spec/')), area.id);
-    assert.ok(area.skills.some((f) => f.includes('frontend-screen-map/')), area.id);
-  }
-  for (const area of ctx.AREAS.filter((a) => a.id.startsWith('backend-'))) {
-    assert.ok(area.skills.includes('INLA-S/backend/.cursor/skills/backend-structure/SKILL.md'), area.id);
-  }
+test('no area points at Cursor rules or skills (the .cursor folders were removed)', () => {
+  const files = [...ctx.AREAS, ctx.FALLBACK_AREA].flatMap((a) => [...a.rules, ...a.skills, ...a.refs, ...a.scan]).join('\n');
+  assert.doesNotMatch(files, /\.cursor/);
+  assert.ok(!tracked.some((f) => f.includes('.cursor/')), 'a tracked .cursor file came back');
 });
 
 test('the daily scan rotates through every part and changes at midnight in Vietnam', () => {
@@ -102,15 +93,13 @@ test('paths outside every area fall back to the overview', () => {
   assert.deepEqual(ids(['INLA-S/backend/s3/src/index.js']), ['backend-s3']);
 });
 
-test('an issue without a known path gets the overview skills', () => {
+test('an issue without a known path gets the overview area', () => {
   const ids = (issue) => ctx.areasForIssue(issue).map((a) => a.id);
   assert.deepEqual(ids({ title: 'Sửa lỗi', body: 'Không có đường dẫn' }), ['overview']);
   assert.deepEqual(ids({ title: 'x', body: null }), ['overview']);
   assert.deepEqual(ids({ title: 'x', body: '`terraform/github.tf`' }), ['overview']);
   assert.deepEqual(ids({ title: 'Lỗi ở frontend/src/auth/routeAccess.ts', body: '' }), ['frontend-rest']);
-  const full = ctx.contextText([ctx.FALLBACK_AREA], { root, skills: true });
-  assert.match(full, /không nêu đường dẫn/);
-  assert.match(full, /frontend-screen-map\/SKILL\.md"/);
+  assert.equal(ctx.contextText([ctx.FALLBACK_AREA], { root, skills: true }), '');
   assert.equal(ctx.contextText([ctx.FALLBACK_AREA], { root }), '');
 });
 
@@ -124,13 +113,16 @@ test('a cited location must be a real file and line inside the repo', () => {
 });
 
 test('context carries rules, and skills only on request', () => {
-  const areas = ctx.areasFor(['INLA-S/backend/quotation/src/index.js']);
+  // Không còn rule thật trong repo: dùng vùng giả trỏ vào file có sẵn để giữ test cho hàm.
+  const areas = [{ rules: ['AGENTS.md'], skills: ['CLAUDE.md'], note: 'ghi chú vùng' }];
   const rules = ctx.contextText(areas, { root });
   const full = ctx.contextText(areas, { root, skills: true });
-  assert.match(rules, /quotation\.mdc/);
-  assert.doesNotMatch(rules, /SKILL\.md"/);
-  assert.match(full, /quotation-lambda-patterns\/SKILL\.md"/);
+  assert.match(rules, /<rule file="AGENTS\.md">/);
+  assert.match(rules, /ghi chú vùng/);
+  assert.doesNotMatch(rules, /CLAUDE\.md"/);
+  assert.match(full, /<rule file="CLAUDE\.md">/);
   assert.equal(ctx.contextText([], { root }), '');
+  assert.equal(ctx.contextText(ctx.areasFor(['INLA-S/backend/quotation/src/index.js']), { root }), '');
 });
 
 test('artifactDir: one artifact is extracted into root, several into root/<name>', () => {

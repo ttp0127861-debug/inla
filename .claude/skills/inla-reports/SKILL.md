@@ -5,7 +5,7 @@ description: Nghiệp vụ, hợp đồng API và bản đồ code của màn B�
 
 # Báo cáo INLA-S (RPT-01..04)
 
-Nạp skill này cùng `inla-ux-design` mỗi khi việc chạm báo cáo. Theo `CLAUDE.md`, trước khi sửa vẫn phải đọc rule của từng vùng (`INLA-S/frontend/.cursor/rules/*.mdc`, `INLA-S/backend/quotation/.cursor/rules/*.mdc`, `backend/db/SCHEMA.md` khi viết SQL).
+Nạp skill này cùng `inla-ux-design` mỗi khi việc chạm báo cáo. Theo `CLAUDE.md`, trước khi sửa vẫn phải đọc tài liệu của từng vùng (`INLA-S/backend/quotation/openapi.yaml`, `INLA-S/document/ui/RPT/`, `backend/db/SCHEMA.md` khi viết SQL).
 
 Mục **Hiện trạng** dưới đây là ảnh chụp ngày 2026-12-08. Đọc lại code trước khi dựa vào nó; code thay đổi thì code đúng, rồi sửa skill này.
 

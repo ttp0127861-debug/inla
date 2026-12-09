@@ -30,4 +30,4 @@ Path from repo root: `INLA-S/document/`. Quick text index: `document/_extract_cu
 
 ## Rules
 
-Follow `../.cursor/rules/db.mdc`. Do not edit `backend/customer`, `terraform/`, or `frontend/` from the DB agent role.
+Follow `../SCHEMA.md`. Do not edit `backend/customer`, `terraform/`, or `frontend/` from the DB agent role.

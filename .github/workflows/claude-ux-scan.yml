@@ -5,7 +5,7 @@ name: Claude UX Scan
 #            chụp các màn hình theo role ở desktop 1440x900 và một số màn ở mobile 390x844, ghi nội dung dialog gốc.
 #            Chỉ mở trang và form, không lưu, không gửi: không tạo nháp (không tốn quota mã báo giá), không đổi dữ liệu.
 #   review:  Claude (chỉ công cụ đọc, không có token GitHub) xem từng ảnh, đối chiếu code INLA-S/frontend/src
-#            theo tiêu chí INLA-S/frontend/.cursor/rules/ux-review.mdc, trả tối đa 20 mục có bằng chứng file:dòng thật.
+#            theo AGENTS.md và đặc tả document/ui, trả tối đa 20 mục có bằng chứng file:dòng thật.
 #   create:  mục chưa trùng issue cũ thành issue mới, label `triage` + `ux`; Claude Triage Issues duyệt như mọi issue khác.
 # Ảnh có dữ liệu trên dev (tên khách, mã báo giá): artifact chỉ giữ 3 ngày.
 # Model: vars.CLAUDE_UX_MODEL (trống = model mặc định của CLI).

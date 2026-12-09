@@ -1,6 +1,6 @@
 # DB agent task — Quotation schema
 
-You are the specialist in `backend/db/`. Follow `../.cursor/rules/db.mdc`.
+You are the specialist in `backend/db/`. Follow `../SCHEMA.md`.
 
 ## Read first
 
