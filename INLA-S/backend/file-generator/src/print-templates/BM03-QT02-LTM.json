@@ -166,29 +166,29 @@
               ]
             },
             {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 75,
-                  "x2": 118,
-                  "y2": 75,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
               "text": "(Ký, ghi rõ họ tên)",
               "italics": true,
               "fontSize": 9,
               "alignment": "center"
             },
             {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 60,
+                  "x2": 118,
+                  "y2": 60,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                2,
+                4,
                 0,
                 0
               ]
@@ -210,29 +210,29 @@
               ]
             },
             {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 75,
-                  "x2": 118,
-                  "y2": 75,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
               "text": "(Ký, ghi rõ họ tên)",
               "italics": true,
               "fontSize": 9,
               "alignment": "center"
             },
             {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 60,
+                  "x2": 118,
+                  "y2": 60,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                2,
+                4,
                 0,
                 0
               ]
@@ -254,29 +254,29 @@
               ]
             },
             {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 75,
-                  "x2": 118,
-                  "y2": 75,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
               "text": "(Ký, ghi rõ họ tên)",
               "italics": true,
               "fontSize": 9,
               "alignment": "center"
             },
             {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 60,
+                  "x2": 118,
+                  "y2": 60,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                2,
+                4,
                 0,
                 0
               ]
@@ -298,29 +298,29 @@
               ]
             },
             {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 75,
-                  "x2": 118,
-                  "y2": 75,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
               "text": "(Ký, ghi rõ họ tên)",
               "italics": true,
               "fontSize": 9,
               "alignment": "center"
             },
             {
+              "canvas": [
+                {
+                  "type": "line",
+                  "x1": 0,
+                  "y1": 60,
+                  "x2": 118,
+                  "y2": 60,
+                  "lineWidth": 0.7
+                }
+              ]
+            },
+            {
               "text": "Họ tên: ………………",
               "alignment": "center",
               "margin": [
                 0,
-                2,
+                4,
                 0,
                 0
               ]
