@@ -6,11 +6,13 @@ export function Modal({
   title,
   children,
   closeTo,
+  onClose,
   width = "max-w-[560px]",
 }: {
   title: string;
   children: ReactNode;
-  closeTo: string;
+  closeTo?: string;
+  onClose?: () => void;
   width?: string;
 }) {
   return (
@@ -20,9 +22,15 @@ export function Modal({
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
             {title}
           </h2>
-          <Link to={closeTo} className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)]" aria-label="Đóng">
-            ×
-          </Link>
+          {onClose ? (
+            <button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)]" aria-label="Đóng">
+              ×
+            </button>
+          ) : (
+            <Link to={closeTo ?? "/"} className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)]" aria-label="Đóng">
+              ×
+            </Link>
+          )}
         </header>
         <div className="max-h-[min(720px,calc(100vh-8rem))] overflow-auto px-6 py-5">{children}</div>
       </section>
