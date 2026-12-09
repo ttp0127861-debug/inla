@@ -31,7 +31,7 @@ import {
   mapDepartmentsReport,
   mapOperationsReport,
   mapResubmitReport,
-  OUTCOME_COLORS,
+  DONUT_COLORS,
 } from "./reportMappers";
 import { useReportQuery } from "./useReportQuery";
 
@@ -130,7 +130,7 @@ export function ReportBusinessPage() {
                   centerValue={data.skuWinRateLabel}
                   centerLabel="Tỷ lệ thắng"
                   centerHint={data.skuSentLabel}
-                  centerValueColor={OUTCOME_COLORS.won.color}
+                  centerValueColor={DONUT_COLORS.won.color}
                   unit="SKU"
                 />
               </ReportSection>

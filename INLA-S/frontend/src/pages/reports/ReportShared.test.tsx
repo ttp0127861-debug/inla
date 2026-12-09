@@ -14,7 +14,7 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
 
   const statuses: WorkflowStatus[] = ["draft", "qa_rnd_review", "executor_consolidation", "approved", "rejected", "closed", "cancelled"];
 
-  it("mọi cột cùng một màu cam biểu đồ có bóng (gradient); nhãn dưới cột là badge của trạng thái", () => {
+  it("mỗi cột tô đúng màu badge của trạng thái và nhãn dưới cột là badge đó", () => {
     render(
       <WorkflowStatusBarChart bars={statuses.map((status, i) => ({ status, label: workflowStatusLabel(status), value: i + 1 }))} />,
     );
@@ -23,8 +23,9 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
     statuses.forEach((status, i) => {
       const bar = bars[i]!;
       const column = bar.children[1] as HTMLElement;
-      expect(column.style.backgroundImage).toContain("var(--color-chart-3)");
-      expect(column.style.boxShadow).not.toBe("");
+      for (const cls of workflowStatusVariantClass(status).split(" ")) expect(column).toHaveClass(cls);
+      expect(column).toHaveClass("border-current");
+      expect(column).not.toHaveClass("bg-[var(--color-brand-primary)]");
       const badge = bar.children[2] as HTMLElement;
       expect(badge).toHaveTextContent(workflowStatusLabel(status));
       for (const cls of workflowStatusVariantClass(status).split(" ")) expect(badge).toHaveClass(cls);
@@ -32,10 +33,10 @@ describe("WorkflowStatusBarChart (RPT-01)", () => {
     });
   });
 
-  it("VerticalBarChart không truyền màu → màu cam biểu đồ có bóng và nhãn chữ", () => {
+  it("VerticalBarChart không truyền màu → giữ màu thương hiệu và nhãn chữ", () => {
     render(<VerticalBarChart bars={[{ label: "Tháng 1", value: 3 }]} />);
     const bar = screen.getByTestId("report-bar");
-    expect((bar.children[1] as HTMLElement).style.backgroundImage).toContain("var(--color-chart-3)");
+    expect(bar.children[1]).toHaveClass("bg-[var(--color-brand-primary)]");
     expect(bar.children[2]).toHaveTextContent("Tháng 1");
   });
 });
@@ -103,16 +104,16 @@ describe("SlaDepartmentBars (RPT-03, phương án A)", () => {
     expect(screen.getByTestId("sla-axis")).toHaveTextContent("0612182430");
   });
 
-  it("màu và nhãn theo định mức: cam sáng «Trong định mức», cam đậm «Vượt định mức»; số giờ ghi trong thanh", () => {
+  it("màu và nhãn theo định mức: xanh lá «Trong định mức», đỏ «Vượt định mức»; số giờ ghi trong thanh", () => {
     render(<SlaDepartmentBars departments={[dept({}), dept({ taskType: "sales_closing", name: "Chốt kết quả", avgHours: 30, avgLabel: "30,0", overSla: true })]} />);
     const rows = screen.getAllByTestId("sla-dept-row");
     const bars = screen.getAllByTestId("sla-dept-bar");
     expect(rows[0]).toHaveTextContent("Trong định mức");
     expect(rows[0]).toHaveTextContent("SLA 24,0 giờ · 8 task hoàn thành · 1 task trễ hạn (12,5%)");
-    expect(bars[0]!.style.backgroundImage).toContain("var(--color-chart-3)");
+    expect(bars[0]!.style.backgroundImage).toContain("#047857");
     expect(bars[0]).toHaveTextContent("12,0 giờ");
     expect(rows[1]).toHaveTextContent("Vượt định mức");
-    expect(bars[1]!.style.backgroundImage).toContain("var(--color-chart-1)");
+    expect(bars[1]!.style.backgroundImage).toContain("#b91c1c");
     expect(screen.getByTestId("sla-legend")).toHaveTextContent("Định mức SLA trung bình");
   });
 

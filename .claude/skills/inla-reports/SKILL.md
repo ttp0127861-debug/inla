@@ -62,7 +62,7 @@ Mọi response có `fromDate`, `toDate`, `periodAnchor` (`ReportPeriodMeta`).
 2. **Lệch hợp đồng:** frontend khai `recentLostOutcomes?` trong `BusinessReportResponse`, nhưng `openapi.yaml` không có field này.
 3. **Bảng chi tiết RPT-01 tải phía client:** `loadOperationsDetailRows` gọi `GET /quotations?pageSize=100`, lọc theo ngày ở client, rồi gọi `GET /quotations/{code}` cho tối đa 50 báo giá. Chậm, thiếu dữ liệu khi có hơn 100 báo giá, và lệch phạm vi với số liệu tổng. Sửa đúng là thêm dữ liệu chi tiết vào API báo cáo.
 4. `ReportTableFooter` có `totalPages = 4` mặc định: kiểm xem có phải phân trang giả không.
-5. Biểu đồ dùng token `--color-chart-1..5` (tông cam đơn sắc, bóng glossy qua `chartGloss.ts`, theo mẫu khách gửi 2026-12-09) trong `tokens.css`; `OUTCOME_COLORS`, `SLA_COLORS` ở `reportMappers.ts`. Thẻ KPI thành công/thất bại vẫn viền xanh lá/đỏ.
+5. Chỉ donut RPT-02 dùng token `--color-chart-1..5` (tông cam glossy, `chartGloss.ts`, `DONUT_COLORS`; mẫu khách gửi, user chốt 2026-12-09); các biểu đồ khác giữ màu badge (`OUTCOME_COLORS` hex cứng).
 6. Không có thư viện biểu đồ; mọi biểu đồ là SVG tự vẽ.
 7. Đặc tả màn: có `INLA-S/document/ui/RPT/01/`, `RPT/02/`, `RPT/03/`, `RPT/04/` (đủ 4 màn).
 8. RPT-01: cột biểu đồ trạng thái dùng màu và nhãn của badge trạng thái (`WorkflowStatusBarChart`), làm ngày 2026-12-08.

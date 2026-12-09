@@ -91,16 +91,16 @@ export type ResubmitReportView = {
   trend: ResubmitTrendPoint[];
 };
 
-/** Màu biểu đồ báo cáo: tông cam theo bảng `--color-chart-*` (mẫu khách gửi). Nghĩa nằm ở nhãn và số, không chỉ ở màu. */
+/** Màu kết quả theo badge của app: thành công như «Đã phê duyệt», thất bại như «Từ chối phê duyệt» (`workflowStatusVariantClass`). */
 export const OUTCOME_COLORS = {
-  won: { color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" },
-  lost: { color: "var(--color-chart-4)", softColor: "var(--color-chart-5)" },
+  won: { color: "#047857", lightColor: "#34d399", softColor: "#ecfdf5" },
+  lost: { color: "#b91c1c", lightColor: "#f87171", softColor: "#fef2f2" },
 } as const;
 
-/** Thanh SLA (RPT-03): trong định mức cam sáng, vượt định mức cam đậm cho nổi bật. */
-export const SLA_COLORS = {
-  ok: { color: "var(--color-chart-3)", softColor: "var(--color-chart-5)" },
-  over: { color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" },
+/** Màu donut RPT-02 theo mẫu khách gửi 2026-12-09: tông cam `--color-chart-*`; nghĩa nằm ở nhãn và số chú giải. Chỉ dùng cho donut. */
+export const DONUT_COLORS = {
+  won: { color: "var(--color-chart-1)", softColor: "var(--color-chart-5)" },
+  lost: { color: "var(--color-chart-4)", softColor: "var(--color-chart-5)" },
 } as const;
 
 const countFormatter = new Intl.NumberFormat("vi-VN");
@@ -244,8 +244,8 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
       { label: "Báo giá thất bại", value: formatCount(lost), hint: "mọi SKU đều thất bại", tone: "neutral" },
     ],
     outcomeSplit: [
-      { label: "Thành công", value: skuWon, ...OUTCOME_COLORS.won },
-      { label: "Thất bại", value: skuLost, ...OUTCOME_COLORS.lost },
+      { label: "Thành công", value: skuWon, ...DONUT_COLORS.won },
+      { label: "Thất bại", value: skuLost, ...DONUT_COLORS.lost },
     ].filter((segment) => segment.value > 0),
   };
 }
