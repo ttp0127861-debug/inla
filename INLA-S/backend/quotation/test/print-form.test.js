@@ -11,6 +11,17 @@ let quotationRow;
 Object.assign(db, {
   isDatabaseConfigured: () => true,
   query: async (text, params) => {
+    if (/FROM quotation_line_items li/.test(text)) {
+      return {
+        rows: [
+          { line_number: 1, item_name: "Thùng A", quantity: 1700, quantity_unit: "/đơn hàng", layer_count: 3, flute_type: "B", outer_length_mm: "510.00", outer_width_mm: "420.00", outer_height_mm: "285.00", box_category: "Thùng RSC", run_burst_standard: "7", run_compression_standard: "200", run_paper_structures: [{ paperTypes: ["KT", "3M", "KT"], basisWeights: ["150", "125", "150"] }], finish_glue: "X" },
+          { line_number: 2, item_name: null },
+        ],
+      };
+    }
+    if (/FROM quotation_line_items_rnd_print_plates/.test(text)) {
+      return { rows: [{ line_number: 1, plate_no: 1, color_system: "14BK001B", trame: "50", anilox: null }] };
+    }
     if (/FROM quotation_line_items WHERE quotation_code/.test(text)) {
       return { rows: [{ line_number: 1, item_name: "Thùng A" }, { line_number: 2, item_name: null }] };
     }
@@ -102,8 +113,22 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
     quotationCode: CODE,
     customerName: "KHÔI NGUYÊN",
     printedAt: "09/12/2026 10:15",
-    lines: [{ lineNumber: 1, productName: "Thùng A" }, { lineNumber: 2, productName: "" }],
+    lines: gen.data.lines,
   });
+  assert.equal(gen.data.lines.length, 2);
+  const [l1, l2] = gen.data.lines;
+  assert.equal(l1.productText, "Thùng A (510x420x285) (sản lượng đơn hàng 1700 thùng)");
+  assert.equal(l1.spec, "510x420x285 mm");
+  assert.equal(l1.design, "Thùng RSC");
+  assert.equal(l1.burst, "7");
+  assert.equal(l1.proposal1, "KT150-3M125-KT150");
+  assert.equal(l1.glue, "X");
+  assert.equal(l1.pageBreak, "");
+  assert.equal(l2.pageBreak, "before", "mỗi SKU từ thứ hai bắt đầu trang mới");
+  assert.equal(l2.productText, "", "null → chuỗi rỗng");
+  assert.equal(l1.plates.length, 7);
+  assert.deepEqual(l1.plates[0], { no: 1, color: "14BK001B", trame: "50", anilox: "" });
+  assert.equal(l1.plates[6].color, "");
   assert.equal("putUrl" in gen, false, "không còn URL PUT: file-generator tự ghi S3");
 
   assert.equal(s3Call.FunctionName, "s3-fn");

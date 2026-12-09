@@ -29,4 +29,19 @@ Nút **ẩn hẳn** khi không đủ điều kiện (không tắt mờ). Fronten
 
 Tên file lấy từ `fileName` backend trả về.
 
-Form R&D (PASX): header gồm logo, tên công ty, «Mã tài liệu: BM03-QT02-LTM»; dưới «Mã báo giá» có dòng «Khách hàng: <tên>» (lấy từ `customerName` trong dữ liệu in); cuối trang có 4 cột chữ ký SẢN XUẤT, PHÒNG R&D, PHÒNG QA, BGĐ (mỗi cột: «(Ký, ghi rõ họ tên)», khoảng trống ký, đường kẻ, «Họ tên: …»).
+Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu trang mới). Mỗi trang có header (logo, tên công ty, «Mã tài liệu: BM03-QT02-LTM»), tiêu đề, «Mã báo giá», «Khách hàng», rồi khối thông tin kỹ thuật của SKU theo mẫu BM03; bảng STT / Số SKU / Tên sản phẩm cũ đã bỏ. 4 cột chữ ký (SẢN XUẤT, PHÒNG R&D, PHÒNG QA, BGĐ; mỗi cột: tên, «(Ký, ghi rõ họ tên)», khoảng trống ký, đường kẻ, «Họ tên: …») in một lần sau SKU cuối. Dữ liệu ghép ở `printForm.js` (`buildRndLine`):
+
+| Mục trên form | Nguồn |
+|---|---|
+| Sản phẩm | Tên SKU + (D×R×C phủ bì) + (sản lượng đơn hàng N thùng) |
+| Quy cách (mm) | D×R×C phủ bì Sales (không có thì bên trong) |
+| Số lớp/sóng | Loại sóng R&D, không có thì sóng Sales |
+| Thiết kế | Loại thùng Sales (`boxCategory`) |
+| Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |
+| KCG QA+SX ĐỀ XUẤT 1/2/3 | Kết cấu giấy QA 1..3 (loại giấy + định lượng mỗi lớp, nối «-») |
+| In ấn P1–P7 | Hệ màu = Mã mực, Trame, Anilox (R&D) |
+| Loại thùng | Bế, Dán, Ghim (R&D) |
+| Tạo bóng (UV) | Cán màng (R&D) |
+| Đóng gói/bảo quản | Cách bó cột, Đóng pallet (R&D) |
+| Khác | Khác (In ấn), Sóng khác, Ghi chú kỹ thuật (R&D) |
+| Thùng mẫu, Vận chuyển/giao hàng | Chưa có field → để trống (bàn lại sau) |

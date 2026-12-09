@@ -19,7 +19,7 @@ Xem `payload.schema.json`. Tóm tắt:
   "requestId": "id tương quan (ghi vào mọi log)",
   "templateName": "BM02-QT01-BH",
   "quotationCode": "QUO-261209-247-032",
-  "data": { "quotationCode": "...", "customerName": "...", "printedAt": "dd/MM/yyyy HH:mm", "lines": [{ "lineNumber": 1, "productName": "..." }] }
+  "data": { "quotationCode": "...", "customerName": "...", "printedAt": "dd/MM/yyyy HH:mm", "lines": [{ "lineNumber": 1, "productName": "..." }] } (form R&D: mỗi dòng còn có các chuỗi đã ghép sẵn, xem document/ui/QUO/_shared/print-form.md)
 }
 ```
 

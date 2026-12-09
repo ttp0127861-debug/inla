@@ -43,7 +43,7 @@ for (const [name, orientation, title] of FORMS) {
     }
     assert.ok(JSON.stringify(def).includes(title));
     assert.ok(JSON.stringify(def).includes('QT-2026-0001'));
-    assert.ok(JSON.stringify(def).includes('Thùng carton 3 lớp sóng B'));
+    if (name !== 'BM03-QT02-LTM') assert.ok(JSON.stringify(def).includes('Thùng carton 3 lớp sóng B'));
   });
 }
 
@@ -53,6 +53,20 @@ test('nhiều SKU -> nhiều trang, mọi trang giữ hướng', async () => {
   const boxes = mediaBoxes(pdf);
   assert.ok(boxes.length >= 2);
   assert.ok(boxes.every(([w, h]) => w > h));
+});
+
+test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật', async () => {
+  const plates = [1, 2, 3, 4, 5, 6, 7].map((no) => ({ no, color: no === 1 ? '14BK001B' : '', trame: '', anilox: '' }));
+  const line = (n) => ({
+    lineNumber: n, productName: `SKU ${n}`, pageBreak: n > 1 ? 'before' : '', productText: `SKU ${n} (510x420x285)`, spec: '510x420x285 mm',
+    flute: 'BE', design: 'Thùng RSC', burst: '7', compression: '200', weight: '1032', kcg: 'KT150-3M125-KT150',
+    proposal1: '', proposal2: '', proposal3: '', dieCut: '', glue: 'X', staple: '', lamination: 'Không',
+    bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates,
+  });
+  const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', lines: [line(1), line(2)] });
+  const json = JSON.stringify(def);
+  assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
+  assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, chữ ký nằm trang cuối');
 });
 
 test('data rỗng (không có lines) vẫn render được', async () => {

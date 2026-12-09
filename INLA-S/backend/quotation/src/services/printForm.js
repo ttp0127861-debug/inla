@@ -51,7 +51,110 @@ function printedAtText(date) {
   return `${pad(vn.getUTCDate())}/${pad(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()} ${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}`;
 }
 
-async function loadPrintLines(quotationCode) {
+const text = (v) => (v === null || v === undefined ? "" : String(v).trim());
+
+/** Số mm bỏ phần thập phân thừa: "510.00" → "510". */
+function mm(v) {
+  if (v === null || v === undefined || v === "") return "";
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : text(v);
+}
+
+function dimsText(a, b, c) {
+  const parts = [mm(a), mm(b), mm(c)];
+  return parts.every(Boolean) ? parts.join("x") : "";
+}
+
+/** "KT150-3M125-KT150": loại giấy + định lượng của từng lớp, chỉ lớp có dữ liệu. */
+function paperStructureText(types = [], weights = [], layers = 7) {
+  const out = [];
+  for (let i = 0; i < Math.min(Number(layers) || 7, 7); i += 1) {
+    const cell = text(types[i]) + text(weights[i]);
+    if (cell) out.push(cell);
+  }
+  return out.join("-");
+}
+
+function productText(row) {
+  const dims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
+  const qty = row.quantity === null || row.quantity === undefined ? "" : String(row.quantity);
+  const unit = text(row.quantity_unit).replace(/^\//, "");
+  let volume = "";
+  if (qty) volume = unit && unit !== "đơn hàng" ? `(sản lượng ${unit} ${qty} thùng)` : `(sản lượng đơn hàng ${qty} thùng)`;
+  return [text(row.item_name), dims ? `(${dims})` : "", volume].filter(Boolean).join(" ");
+}
+
+/**
+ * Một SKU của form R&D (PASX): chuỗi hiển thị đã ghép sẵn, null → "". Thiết kế = loại thùng Sales; Thùng mẫu và
+ * Vận chuyển/giao hàng chưa có field → để trống (bàn lại sau, user 2026-12-10).
+ */
+function buildRndLine(row, plates, index) {
+  const layers = row.layer_count;
+  const proposals = Array.isArray(row.run_paper_structures) ? row.run_paper_structures : [];
+  const salesPaper = [1, 2, 3, 4, 5, 6, 7].slice(0, Number(layers) || 7).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean);
+  const outerDims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
+  const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
+  const dims = outerDims || innerDims;
+  const other = [text(row.print_other_notes), text(row.flute_other), text(row.rnd_note)].filter(Boolean);
+  return {
+    lineNumber: Number(row.line_number),
+    productName: text(row.item_name),
+    pageBreak: index > 0 ? "before" : "",
+    productText: productText(row),
+    spec: dims ? `${dims} mm` : "",
+    flute: text(row.flute_kind) || text(row.flute_type),
+    design: text(row.box_category),
+    burst: text(row.run_burst_standard),
+    compression: text(row.run_compression_standard),
+    weight: text(row.run_weight_limit_standard),
+    kcg: salesPaper.join("-"),
+    proposal1: paperStructureText(proposals[0]?.paperTypes, proposals[0]?.basisWeights, layers),
+    proposal2: paperStructureText(proposals[1]?.paperTypes, proposals[1]?.basisWeights, layers),
+    proposal3: paperStructureText(proposals[2]?.paperTypes, proposals[2]?.basisWeights, layers),
+    dieCut: text(row.finish_die_cut),
+    glue: text(row.finish_glue),
+    staple: text(row.finish_staple),
+    lamination: text(row.film_lamination),
+    bundling: text(row.bundling_method),
+    pallet: text(row.pallet_notes),
+    other: other.join("\n"),
+    plates: [1, 2, 3, 4, 5, 6, 7].map((no) => {
+      const plate = plates.find((x) => Number(x.plate_no) === no) || {};
+      return { no, color: text(plate.color_system), trame: text(plate.trame), anilox: text(plate.anilox) };
+    }),
+  };
+}
+
+const RND_LINES_SQL = `
+  SELECT li.line_number, li.item_name, li.quantity, li.quantity_unit, li.layer_count, li.flute_type,
+         li.inner_length_mm, li.inner_width_mm, li.inner_height_mm,
+         li.outer_length_mm, li.outer_width_mm, li.outer_height_mm,
+         s.box_category,
+         s.paper_structure_1, s.paper_structure_2, s.paper_structure_3, s.paper_structure_4,
+         s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
+         qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
+         r.flute_kind, r.flute_other, r.print_other_notes, r.rnd_note, r.finish_glue, r.finish_staple,
+         r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes
+  FROM quotation_line_items li
+  LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
+  LEFT JOIN quotation_line_items_qa qa ON qa.quotation_code = li.quotation_code AND qa.line_number = li.line_number
+  LEFT JOIN quotation_line_items_rnd r ON r.quotation_code = li.quotation_code AND r.line_number = li.line_number
+  WHERE li.quotation_code = $1
+  ORDER BY li.line_number`;
+
+async function loadPrintLines(quotationCode, form) {
+  if (form === "rnd") {
+    const [lines, plates] = await Promise.all([
+      query(RND_LINES_SQL, [quotationCode]),
+      query(
+        `SELECT line_number, plate_no, color_system, trame, anilox FROM quotation_line_items_rnd_print_plates WHERE quotation_code = $1`,
+        [quotationCode]
+      ),
+    ]);
+    return lines.rows.map((row, i) =>
+      buildRndLine(row, plates.rows.filter((p) => Number(p.line_number) === Number(row.line_number)), i)
+    );
+  }
   const result = await query(
     `SELECT line_number, item_name FROM quotation_line_items WHERE quotation_code = $1 ORDER BY line_number`,
     [quotationCode]
@@ -111,7 +214,7 @@ async function requestPrintForm(row, form, deps = {}) {
     return infraFailure("lambda name env missing", { requestId, quotationCode });
   }
 
-  const lines = await loadLines(quotationCode);
+  const lines = await loadLines(quotationCode, form);
   const fileName = `${config.filePrefix}-${quotationCode}.pdf`;
 
   let generated;
@@ -155,6 +258,7 @@ async function requestPrintForm(row, form, deps = {}) {
 }
 
 module.exports = {
+  buildRndLine,
   PRINT_FORMS,
   parsePrintBody,
   canPrint,

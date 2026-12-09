@@ -16,148 +16,333 @@
   },
   "content": [
     {
-      "columns": [
-        {
-          "image": "logo",
-          "width": 110
-        },
-        {
-          "width": "*",
-          "text": "CÔNG TY TNHH IN L.A",
-          "bold": true,
-          "fontSize": 12,
-          "alignment": "left",
-          "margin": [
-            0,
-            16,
-            0,
-            0
-          ]
-        },
-        {
-          "width": "auto",
-          "text": "Mã tài liệu: BM03-QT02-LTM",
-          "italics": true,
-          "fontSize": 11,
-          "alignment": "right",
-          "margin": [
-            0,
-            17,
-            0,
-            0
-          ]
-        }
-      ],
-      "columnGap": 16
-    },
-    {
-      "canvas": [
-        {
-          "type": "line",
-          "x1": 0,
-          "y1": 4,
-          "x2": 523,
-          "y2": 4,
-          "lineWidth": 1.5,
-          "lineColor": "#a9501a"
-        }
-      ]
-    },
-    {
-      "text": "QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN",
-      "alignment": "center",
-      "bold": true,
-      "fontSize": 16,
-      "margin": [
-        0,
-        14,
-        0,
-        12
-      ]
-    },
-    {
-      "columns": [
-        {
-          "text": "Mã báo giá: {{quotationCode}}",
-          "bold": true
-        },
-        {
-          "text": "Ngày in: {{printedAt}}",
-          "alignment": "right"
-        }
-      ],
-      "margin": [
-        0,
-        0,
-        0,
-        2
-      ]
-    },
-    {
-      "columns": [
-        {
-          "width": 70,
-          "text": "Khách hàng:"
-        },
-        {
-          "width": "*",
-          "text": "{{customerName}}",
-          "bold": true
-        }
-      ],
-      "margin": [
-        0,
-        0,
-        0,
-        8
-      ]
-    },
-    {
-      "table": {
-        "headerRows": 1,
-        "widths": [
-          40,
-          70,
-          "*"
-        ],
-        "body": [
-          [
-            {
-              "text": "STT",
-              "bold": true,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "Số SKU",
-              "bold": true,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "Tên sản phẩm",
-              "bold": true,
-              "fillColor": "#f3e6dc"
-            }
-          ],
+      "$each": "lines",
+      "as": "line",
+      "template": {
+        "stack": [
           {
-            "$each": "lines",
-            "as": "line",
-            "template": [
+            "columns": [
               {
-                "text": "{{number}}",
-                "alignment": "center"
+                "image": "logo",
+                "width": 110
               },
               {
-                "text": "{{line.lineNumber}}",
-                "alignment": "center"
+                "width": "*",
+                "text": "CÔNG TY TNHH IN L.A",
+                "bold": true,
+                "fontSize": 12,
+                "alignment": "left",
+                "margin": [
+                  0,
+                  16,
+                  0,
+                  0
+                ]
               },
               {
-                "text": "{{line.productName}}"
+                "width": "auto",
+                "text": "Mã tài liệu: BM03-QT02-LTM",
+                "italics": true,
+                "fontSize": 11,
+                "alignment": "right",
+                "margin": [
+                  0,
+                  17,
+                  0,
+                  0
+                ]
+              }
+            ],
+            "columnGap": 16
+          },
+          {
+            "canvas": [
+              {
+                "type": "line",
+                "x1": 0,
+                "y1": 4,
+                "x2": 523,
+                "y2": 4,
+                "lineWidth": 1.5,
+                "lineColor": "#a9501a"
               }
             ]
+          },
+          {
+            "text": "QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN",
+            "alignment": "center",
+            "bold": true,
+            "fontSize": 16,
+            "margin": [
+              0,
+              14,
+              0,
+              12
+            ]
+          },
+          {
+            "columns": [
+              {
+                "text": "Mã báo giá: {{quotationCode}}",
+                "bold": true
+              },
+              {
+                "text": "Ngày in: {{printedAt}}",
+                "alignment": "right"
+              }
+            ],
+            "margin": [
+              0,
+              0,
+              0,
+              2
+            ]
+          },
+          {
+            "columns": [
+              {
+                "width": 70,
+                "text": "Khách hàng:"
+              },
+              {
+                "width": "*",
+                "text": "{{customerName}}",
+                "bold": true
+              }
+            ],
+            "margin": [
+              0,
+              0,
+              0,
+              8
+            ]
+          },
+          {
+            "margin": [
+              0,
+              6,
+              0,
+              0
+            ],
+            "table": {
+              "widths": [
+                110,
+                "*"
+              ],
+              "body": [
+                [
+                  {
+                    "text": "Sản phẩm:"
+                  },
+                  {
+                    "text": "{{line.productText}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Quy cách (mm):"
+                  },
+                  {
+                    "text": "{{line.spec}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Số lớp/sóng:"
+                  },
+                  {
+                    "text": "{{line.flute}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Thiết kế:"
+                  },
+                  {
+                    "text": "{{line.design}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Tiêu chuẩn kĩ thuật:"
+                  },
+                  {
+                    "text": [
+                      {
+                        "text": "Bục: "
+                      },
+                      {
+                        "text": "{{line.burst}}",
+                        "bold": true
+                      },
+                      {
+                        "text": "     Nén: "
+                      },
+                      {
+                        "text": "{{line.compression}}",
+                        "bold": true
+                      },
+                      {
+                        "text": "     TL: "
+                      },
+                      {
+                        "text": "{{line.weight}}",
+                        "bold": true
+                      },
+                      {
+                        "text": "     KCG: "
+                      },
+                      {
+                        "text": "{{line.kcg}}",
+                        "bold": true
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "text": "KCG QA+SX ĐỀ XUẤT:"
+                  },
+                  {
+                    "text": "1/ {{line.proposal1}}\n2/ {{line.proposal2}}\n3/ {{line.proposal3}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Thùng mẫu:"
+                  },
+                  {
+                    "text": ""
+                  }
+                ],
+                [
+                  {
+                    "text": "In ấn:"
+                  },
+                  {
+                    "table": {
+                      "widths": [
+                        22,
+                        "*",
+                        22,
+                        50,
+                        22,
+                        50
+                      ],
+                      "body": [
+                        [
+                          {
+                            "text": ""
+                          },
+                          {
+                            "text": "Hệ màu",
+                            "bold": true
+                          },
+                          {
+                            "text": ""
+                          },
+                          {
+                            "text": "Trame",
+                            "bold": true
+                          },
+                          {
+                            "text": ""
+                          },
+                          {
+                            "text": "Anilox",
+                            "bold": true
+                          }
+                        ],
+                        {
+                          "$each": "line.plates",
+                          "as": "plate",
+                          "template": [
+                            {
+                              "text": "P{{plate.no}}:"
+                            },
+                            {
+                              "text": "{{plate.color}}"
+                            },
+                            {
+                              "text": "P{{plate.no}}:"
+                            },
+                            {
+                              "text": "{{plate.trame}}"
+                            },
+                            {
+                              "text": "P{{plate.no}}:"
+                            },
+                            {
+                              "text": "{{plate.anilox}}"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "layout": "lightHorizontalLines"
+                  }
+                ],
+                [
+                  {
+                    "text": "Loại thùng:"
+                  },
+                  {
+                    "text": [
+                      {
+                        "text": "Bế: "
+                      },
+                      {
+                        "text": "{{line.dieCut}}",
+                        "bold": true
+                      },
+                      {
+                        "text": "     Dán: "
+                      },
+                      {
+                        "text": "{{line.glue}}",
+                        "bold": true
+                      },
+                      {
+                        "text": "     Ghim: "
+                      },
+                      {
+                        "text": "{{line.staple}}",
+                        "bold": true
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "text": "Tạo bóng (UV):"
+                  },
+                  {
+                    "text": "{{line.lamination}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Đóng gói/ bảo quản:"
+                  },
+                  {
+                    "text": "Cách bó cột: {{line.bundling}}\nĐóng pallet (nếu có): {{line.pallet}}\nVận chuyển/giao hàng: "
+                  }
+                ],
+                [
+                  {
+                    "text": "Khác:"
+                  },
+                  {
+                    "text": "{{line.other}}"
+                  }
+                ]
+              ]
+            },
+            "layout": "noBorders",
+            "fontSize": 9
           }
-        ]
+        ],
+        "pageBreak": "{{line.pageBreak}}"
       }
     },
     {
