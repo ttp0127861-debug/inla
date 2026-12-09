@@ -1,0 +1,113 @@
+name: IT
+
+# IT (integration test) chỉ gọi API cho INLA-S (`INLA-S/it`): đăng nhập Cognito bằng API, không mở trình duyệt.
+# Case có thao tác giao diện thuộc workflow SIT (`sit.yml`).
+on:
+  # Lần chạy theo lịch không có inputs: bật cả sáu bộ, grep và grep_invert trống (không bỏ @gap).
+  # 01:17 sáng thứ 6 giờ Việt Nam (18:17 UTC thứ 5), trước SIT một giờ.
+  schedule:
+    - cron: '17 18 * * 4'
+  workflow_dispatch:
+    inputs:
+      suite_draft:
+        description: 'Bộ Lưu nháp (project draft, phần API)'
+        type: boolean
+        default: false
+      suite_sale_submit:
+        description: 'Bộ sale-submit: Sales gửi báo giá (project sale-submit, phần API)'
+        type: boolean
+        default: false
+      suite_qa:
+        description: 'Bộ QA: QA lưu tiêu chuẩn kỹ thuật theo dòng (project qa, QUO-06, phần API)'
+        type: boolean
+        default: false
+      suite_rnd:
+        description: 'Bộ R&D: dữ liệu theo SKU, tệp R&D, Hoàn thành (project rnd, QUO-07, phần API)'
+        type: boolean
+        default: false
+      suite_executor:
+        description: 'Bộ EXECUTOR: lưu gộp theo SKU, từ chối SKU, Hoàn thành (project executor, QUO-08, phần API)'
+        type: boolean
+        default: false
+      suite_sla:
+        description: 'Bộ cấu hình SLA của Admin (project sla, ADM-06..08, phần API; đổi rồi khôi phục cấu hình SLA của dev)'
+        type: boolean
+        default: false
+      grep:
+        description: 'Chỉ chạy test có tên khớp regex (vd. "A2|F1", "@role"); để trống = chạy tất cả'
+        required: false
+        default: ''
+      grep_invert:
+        description: 'Bỏ các test có tên khớp regex (vd. "@gap")'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# Dùng chung tài khoản test và cấu hình SLA của dev với SIT: SIT và IT không bao giờ chạy cùng lúc.
+concurrency:
+  group: inla-s-dev-tests
+  cancel-in-progress: false
+
+jobs:
+  it:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: INLA-S/it
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Check secrets and variables
+        env:
+          HAS_PWD: ${{ secrets.SIT_USER_PWD != '' }}
+          HAS_CLIENT: ${{ vars.IT_COGNITO_CLIENT_ID != '' }}
+        run: |
+          [ "$HAS_PWD" = true ] || { echo "::error::Thiếu secret SIT_USER_PWD"; exit 1; }
+          [ "$HAS_CLIENT" = true ] || { echo "::error::Thiếu biến Actions IT_COGNITO_CLIENT_ID (client id Cognito app client frontend)"; exit 1; }
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      # Type response API sinh lại từ openapi.yaml rồi tsc: assertion dùng field ngoài hợp đồng dừng ở đây.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run IT
+        env:
+          SUITE_DRAFT: ${{ github.event_name == 'schedule' || inputs.suite_draft }}
+          SUITE_SALE_SUBMIT: ${{ github.event_name == 'schedule' || inputs.suite_sale_submit }}
+          SUITE_QA: ${{ github.event_name == 'schedule' || inputs.suite_qa }}
+          SUITE_RND: ${{ github.event_name == 'schedule' || inputs.suite_rnd }}
+          SUITE_EXECUTOR: ${{ github.event_name == 'schedule' || inputs.suite_executor }}
+          SUITE_SLA: ${{ github.event_name == 'schedule' || inputs.suite_sla }}
+          IT_GREP: ${{ inputs.grep }}
+          IT_GREP_INVERT: ${{ inputs.grep_invert }}
+          IT_API_URL: ${{ vars.SIT_API_URL }}
+          IT_ATTACHMENTS_BUCKET: ${{ vars.QUOTATION_ATTACHMENTS_BUCKET }}
+          IT_COGNITO_CLIENT_ID: ${{ vars.IT_COGNITO_CLIENT_ID }}
+          IT_USER_PWD: ${{ secrets.SIT_USER_PWD }}
+        run: |
+          args=()
+          if [ "$SUITE_DRAFT" = true ]; then args+=(--project draft); fi
+          if [ "$SUITE_SALE_SUBMIT" = true ]; then args+=(--project sale-submit); fi
+          if [ "$SUITE_QA" = true ]; then args+=(--project qa); fi
+          if [ "$SUITE_RND" = true ]; then args+=(--project rnd); fi
+          if [ "$SUITE_EXECUTOR" = true ]; then args+=(--project executor); fi
+          if [ "$SUITE_SLA" = true ]; then args+=(--project sla); fi
+          if [ "${#args[@]}" -eq 0 ]; then echo "::error::Chưa chọn bộ test nào (tick ít nhất một ô suite_*)"; exit 1; fi
+          if [ -n "$IT_GREP" ]; then args+=(--grep "$IT_GREP"); fi
+          if [ -n "$IT_GREP_INVERT" ]; then args+=(--grep-invert "$IT_GREP_INVERT"); fi
+          npx playwright test "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: it-report
+          path: |
+            INLA-S/it/playwright-report
+            INLA-S/it/test-results
+          retention-days: 7
+          if-no-files-found: ignore

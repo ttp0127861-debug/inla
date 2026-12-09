@@ -1,0 +1,10 @@
+# Tài khoản test IT (cùng tài khoản với SIT) trên dev, một tài khoản cho mỗi nhóm Cognito. Mỗi dòng: role=email.
+# KHÔNG ghi mật khẩu ở đây: mật khẩu dùng chung lấy từ biến IT_USER_PWD (GitHub: secret SIT_USER_PWD, dùng chung với SIT).
+sales=test.sales@inla.vn
+admin=test.admin@inla.vn
+director=test.director@inla.vn
+executor=test.executor@inla.vn
+qa=test.qa@inla.vn
+rnd=test.rnd@inla.vn
+accounting=test.accounting@inla.vn
+sales2=test.sales2@inla.vn

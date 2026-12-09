@@ -1,0 +1,21 @@
+{
+  "name": "inla-s-it",
+  "private": true,
+  "description": "IT (integration test) chỉ gọi API cho INLA-S, chạy trên môi trường dev đã deploy. Không mở trình duyệt.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report",
+    "gen:api": "openapi-typescript ../backend/quotation/openapi.yaml -o lib/api/quotation.ts && openapi-typescript ../backend/customer/openapi.yaml -o lib/api/customer.ts && openapi-typescript ../backend/configuration/openapi.yaml -o lib/api/configuration.ts",
+    "typecheck": "npm run gen:api && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@types/node": "^22.0.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,20 +1,17 @@
+import { test, expect, prepared, useSitCustomer } from "../../lib/test.ts";
+import { apiCall, session } from "../../lib/client.ts";
 import {
-  test,
-  expect,
-  useSitCustomer,
   createDraftFor,
-  uiReadyLine,
-  submitViaApi,
+  eventsOf,
   expectSubmitted,
+  qaRndInboxTasksOf,
   readDetail,
   revisionsOf,
-  eventsOf,
-  qaRndInboxTasksOf,
+  RUN_TAG,
+  submitViaApi,
+  submittableLine,
   type OpenTask,
-} from "../../lib/sale-submit.ts";
-import { apiCall } from "../../lib/fixtures.ts";
-import { prepared, rolePage } from "../../lib/prepare.ts";
-import { RUN_TAG } from "../../lib/app.ts";
+} from "../../lib/data.ts";
 import type { RevisionDetailResponse } from "../../lib/api/index.ts";
 
 /**
@@ -30,17 +27,17 @@ let code = "";
  * Dựng song song một lần: báo giá chung (2 dòng), báo giá riêng của C6, và báo giá 200 dòng của C7 (lưu rồi gửi; status
  * gửi giữ lại để C7 tự kiểm). Mọi báo giá đều đã gửi; ADMIN cancel trong afterAll.
  */
-const ready = prepared(async (browser, codes) => {
-  const sales = await rolePage(browser, "sales");
+const ready = prepared(async (codes) => {
+  const sales = session("sales");
   const sendNew = async (lines: Record<string, unknown>[]) => {
     const made = await createDraftFor(sales, sit(), lines);
     codes.push(made);
     return { code: made, submit: await submitViaApi(sales, made) };
   };
   const [shared, c6, c7] = await Promise.all([
-    sendNew([uiReadyLine(1, `${RUN_TAG} C`), uiReadyLine(2, `${RUN_TAG} C-2`)]),
-    sendNew([uiReadyLine(1, `${RUN_TAG} C6`)]),
-    sendNew(C7_NUMBERS.map((n, i) => uiReadyLine(n, C7_NAMES[i]!))),
+    sendNew([submittableLine(1, `${RUN_TAG} C`), submittableLine(2, `${RUN_TAG} C-2`)]),
+    sendNew([submittableLine(1, `${RUN_TAG} C6`)]),
+    sendNew(C7_NUMBERS.map((n, i) => submittableLine(n, C7_NAMES[i]!))),
   ]);
   expect(shared.submit.status, `submit ${JSON.stringify(shared.submit.json)}`).toBe(200);
   expect(c6.submit.status, `submit C6 ${JSON.stringify(c6.submit.json)}`).toBe(200);
@@ -50,16 +47,16 @@ const ready = prepared(async (browser, codes) => {
 test.beforeEach(() => ready());
 
 test.describe("SS-C. Dữ liệu sau submit", () => {
-  test("SS-C1 trạng thái qa_rnd_review, cycle new đã submit, 2 dòng còn nguyên", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
-    const d = await expectSubmitted(page, code);
+  test("SS-C1 trạng thái qa_rnd_review, cycle new đã submit, 2 dòng còn nguyên", async () => {
+    const api = session("sales");
+    const d = await expectSubmitted(api, code);
     expect(d.lineItems.map((l) => l.lineNumber)).toEqual([1, 2]);
     expect(code).toMatch(/^QUO-\d{6}-\d{3}-\d{2,3}$/);
   });
 
-  test("SS-C2 snapshot khách và liên hệ; khách/liên hệ sống bị NULL; sửa khách gốc không đổi snapshot", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
-    const d = await readDetail(page, code);
+  test("SS-C2 snapshot khách và liên hệ; khách/liên hệ sống bị NULL; sửa khách gốc không đổi snapshot", async () => {
+    const api = session("sales");
+    const d = await readDetail(api, code);
     expect(d.quotation.customerId ?? null).toBeNull();
     expect(d.quotation.contactId ?? null).toBeNull();
     expect(d.quotation.customerSnapshotId).toBeTruthy();
@@ -70,12 +67,12 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
 
     // Đổi tên khách gốc (field landing hiển thị được) rồi kiểm tên trên báo giá đã gửi vẫn là tên lúc gửi.
     // Tên tạm giữ tiền tố `SIT sale-submit ` để ensureSitCustomer tìm lại và khôi phục nếu lần chạy bị ngắt.
-    const admin = await rolePage(browser, "admin");
+    const admin = session("admin");
     const tempName = `${sit().name} ${RUN_TAG}-C2`;
     try {
       const put = await apiCall(admin, "PUT", `/customers/${sit().code}`, { name: tempName });
       expect(put.status, `PUT customer ${JSON.stringify(put.json)}`).toBe(200);
-      const after = (await readDetail(page, code)).quotation;
+      const after = (await readDetail(api, code)).quotation;
       expect(after.customerName).toBe(sit().name);
       expect(after.contactFullName).toBe("SIT Liên hệ chính");
     } finally {
@@ -84,9 +81,9 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     }
   });
 
-  test("SS-C3 một task chung qa_rnd_review (5 giờ) in_progress từ lúc submit, deadline = bắt đầu + số giờ, không có executor_intake", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
-    const tasks = await qaRndInboxTasksOf(page, code);
+  test("SS-C3 một task chung qa_rnd_review (5 giờ) in_progress từ lúc submit, deadline = bắt đầu + số giờ, không có executor_intake", async () => {
+    const api = session("sales");
+    const tasks = await qaRndInboxTasksOf(api, code);
     expect(tasks).toHaveLength(1);
     expect(tasks[0].taskType).toBe("qa_rnd_review");
     expect(tasks[0].slaDurationHours).toBe(5);
@@ -101,10 +98,10 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect(tasks.map((t) => t.taskType)).not.toContain("executor_intake");
   });
 
-  test("SS-C4 đúng một revision REV-01 có snapshot gồm cả hai dòng, chụp ở chu kỳ new", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
-    expect((await revisionsOf(page, code)).map((r) => r.revisionCode)).toEqual(["REV-01"]);
-    const rev = await apiCall(page, "GET", `/quotations/${code}/revisions/REV-01`);
+  test("SS-C4 đúng một revision REV-01 có snapshot gồm cả hai dòng, chụp ở chu kỳ new", async () => {
+    const api = session("sales");
+    expect((await revisionsOf(api, code)).map((r) => r.revisionCode)).toEqual(["REV-01"]);
+    const rev = await apiCall(api, "GET", `/quotations/${code}/revisions/REV-01`);
     expect(rev.status).toBe(200);
     const { revision, snapshot } = rev.json as RevisionDetailResponse;
     expect(revision.revisionNumber).toBe(1);
@@ -115,9 +112,9 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect(text).toContain(`${RUN_TAG} C-2`);
   });
 
-  test("SS-C5 sự kiện workflow: submit từ draft sang qa_rnd_review do role SALES", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
-    const events = await eventsOf(page, code);
+  test("SS-C5 sự kiện workflow: submit từ draft sang qa_rnd_review do role SALES", async () => {
+    const api = session("sales");
+    const events = await eventsOf(api, code);
     const submit = events.filter((e) => e.actionType === "submit");
     expect(submit).toHaveLength(1);
     expect(submit[0]!.fromStatus).toBe("draft");
@@ -125,35 +122,35 @@ test.describe("SS-C. Dữ liệu sau submit", () => {
     expect((submit[0]!.actorRole ?? "").toLowerCase()).toBe("sales");
   });
 
-  test("SS-C6 đã gửi thì: submit lần 2, PUT, DELETE đều 409 và không sinh thêm task hay revision", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
+  test("SS-C6 đã gửi thì: submit lần 2, PUT, DELETE đều 409 và không sinh thêm task hay revision", async () => {
+    const api = session("sales");
     const own = ready().c6;
     const byType = (tasks: OpenTask[]) => JSON.stringify([...tasks].sort((a, b) => (a.taskType ?? "").localeCompare(b.taskType ?? "")));
-    const tasksBefore = await qaRndInboxTasksOf(page, own);
+    const tasksBefore = await qaRndInboxTasksOf(api, own);
     expect(tasksBefore, "đúng 1 task chung QA + R&D").toHaveLength(1);
-    expect((await submitViaApi(page, own)).status).toBe(409);
-    expect((await apiCall(page, "PUT", `/quotations/${own}`, { customerId: sit().id, contactId: sit().primaryContactId, lineItems: [{ lineNumber: 1 }] })).status).toBe(409);
-    expect((await apiCall(page, "DELETE", `/quotations/${own}`)).status).toBe(409);
-    const after = await readDetail(page, own);
+    expect((await submitViaApi(api, own)).status).toBe(409);
+    expect((await apiCall(api, "PUT", `/quotations/${own}`, { customerId: sit().id, contactId: sit().primaryContactId, lineItems: [{ lineNumber: 1 }] })).status).toBe(409);
+    expect((await apiCall(api, "DELETE", `/quotations/${own}`)).status).toBe(409);
+    const after = await readDetail(api, own);
     expect(after.quotation.workflowStatus).toBe("qa_rnd_review");
-    expect(byType(await qaRndInboxTasksOf(page, own))).toBe(byType(tasksBefore));
-    expect(await revisionsOf(page, own)).toHaveLength(1);
-    expect((await eventsOf(page, own)).filter((e) => e.actionType === "submit")).toHaveLength(1);
+    expect(byType(await qaRndInboxTasksOf(api, own))).toBe(byType(tasksBefore));
+    expect(await revisionsOf(api, own)).toHaveLength(1);
+    expect((await eventsOf(api, own)).filter((e) => e.actionType === "submit")).toHaveLength(1);
     expect(after.lineItems).toHaveLength(1);
   });
 
   // QUO-017: tối đa 200 dòng (201 dòng bị chặn ở bộ Lưu nháp, H3). Gửi qua API để chứng minh backend chịu được mức tối đa:
   // validation từng dòng, snapshot và revision với 200 dòng, trong giới hạn thời gian của Lambda/API Gateway.
-  test("SS-C7 200 dòng (mức tối đa QUO-017) qua API: lưu nháp 201, gửi 200, landing và REV-01 đủ 200 dòng đúng thứ tự", async ({ browser }) => {
-    const page = await rolePage(browser, "sales");
+  test("SS-C7 200 dòng (mức tối đa QUO-017) qua API: lưu nháp 201, gửi 200, landing và REV-01 đủ 200 dòng đúng thứ tự", async () => {
+    const api = session("sales");
     const [numbers, names] = [C7_NUMBERS, C7_NAMES];
     const { code: own, submit: sub } = ready().c7;
     expect(sub.status, `submit ${JSON.stringify(sub.json).slice(0, 300)}`).toBe(200);
-    const d = await expectSubmitted(page, own);
+    const d = await expectSubmitted(api, own);
     expect(d.lineItems.map((l) => l.lineNumber), "landing đủ 200 dòng, đúng thứ tự").toEqual(numbers);
     expect(d.lineItems.map((l) => l.itemName)).toEqual(names);
-    expect((await revisionsOf(page, own)).map((r) => r.revisionCode)).toEqual(["REV-01"]);
-    const rev = await apiCall(page, "GET", `/quotations/${own}/revisions/REV-01`);
+    expect((await revisionsOf(api, own)).map((r) => r.revisionCode)).toEqual(["REV-01"]);
+    const rev = await apiCall(api, "GET", `/quotations/${own}/revisions/REV-01`);
     expect(rev.status).toBe(200);
     const { snapshot } = rev.json as RevisionDetailResponse;
     const snapLines = [...(snapshot.lineItems ?? [])].sort((a, b) => a.lineNumber - b.lineNumber);

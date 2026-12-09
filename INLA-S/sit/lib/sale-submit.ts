@@ -1,7 +1,7 @@
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { hasAccount, loadAccounts, storageStatePath, type Role } from "./accounts.ts";
-import { apiCall, API_URL, pageAs, parkOnBlank, SUBMITTABLE_LINE, test as base } from "./fixtures.ts";
-import { expandLine, lineField, lineNumberOf, lineRow, submitButton } from "./app.ts";
+import { apiCall, pageAs, parkOnBlank, SUBMITTABLE_LINE, test as base } from "./fixtures.ts";
+import { expandLine, lineField, lineNumberOf, submitButton } from "./app.ts";
 import type {
   Contact,
   ContactListResponse,
@@ -178,60 +178,6 @@ export async function addTempContact(admin: Page, customerCode: string, fullName
   return (res.json as ContactResponse).contact.id;
 }
 
-/** Khách SIT thứ hai «SIT sale-submit khác»: chỉ để có liên hệ thuộc khách khác (SS-E contact-*). Không gán quan hệ với Sales. */
-export const SIT_OTHER_CUSTOMER_NAME = "SIT sale-submit khác";
-const SIT_OTHER_TAX_ID = "9999000002";
-const SIT_OTHER_CONTACT = { fullName: "SIT Liên hệ khách khác", phone: "0900000003", isPrimary: true };
-
-export type SitOtherCustomer = { id: string; code: string; contactId: string };
-
-/** Khách thứ hai đang hoạt động, có liên hệ chính «SIT Liên hệ khách khác» đang hoạt động. Có rồi thì dùng lại; chưa có thì ADMIN tạo. */
-export async function ensureOtherSitCustomer(admin: Page): Promise<SitOtherCustomer> {
-  const found = await apiCall(admin, "GET", `/customers?q=${encodeURIComponent(SIT_OTHER_CUSTOMER_NAME)}&pageSize=50`);
-  expect(found.status, "GET /customers").toBe(200);
-  let customer: Customer | undefined = (found.json as CustomerListResponse).customers.find((c) => c.name === SIT_OTHER_CUSTOMER_NAME);
-  if (!customer) {
-    const created = await apiCall(admin, "POST", "/customers", {
-      customerType: "business",
-      name: SIT_OTHER_CUSTOMER_NAME,
-      taxId: SIT_OTHER_TAX_ID,
-      province: "Hà Nội",
-      phone: "0900000000",
-      contacts: [SIT_OTHER_CONTACT],
-    });
-    expect(created.status, `POST /customers ${JSON.stringify(created.json)}`).toBe(201);
-    customer = (created.json as CustomerResponse).customer;
-  }
-  if (customer.status !== 1) {
-    expect((await apiCall(admin, "POST", `/customers/${customer.code}/activate`, {})).status).toBe(200);
-  }
-  const activeNamed = async () =>
-    (await listSitContacts(admin, customer!.code)).find((c) => c.fullName === SIT_OTHER_CONTACT.fullName && c.status === 1);
-  let contact = await activeNamed();
-  if (!contact) {
-    const res = await apiCall(admin, "POST", `/customers/${customer.code}/contacts`, SIT_OTHER_CONTACT);
-    expect(res.status, `POST contact ${JSON.stringify(res.json)}`).toBe(201);
-    contact = await activeNamed();
-  }
-  expect(contact, "liên hệ của khách SIT thứ hai").toBeTruthy();
-  return { id: customer.id, code: customer.code, contactId: contact!.id };
-}
-
-/** ADMIN thử chuyển liên hệ sang khách khác (`UpdateContactRequest.customerId`, không làm liên hệ chính ở khách đích); trả kết quả để case tự kiểm. */
-export async function tryMoveContact(admin: Page, fromCustomerCode: string, contactId: string, toCustomerId: string): Promise<{ status: number; json: unknown }> {
-  return apiCall(admin, "PUT", `/customers/${fromCustomerCode}/contacts/${contactId}`, { customerId: toCustomerId, isPrimary: false });
-}
-
-export async function setPrimaryContact(admin: Page, customerCode: string, contactId: string): Promise<void> {
-  const res = await apiCall(admin, "PUT", `/customers/${customerCode}/contacts/${contactId}`, { isPrimary: true });
-  expect(res.status, `PUT isPrimary ${JSON.stringify(res.json)}`).toBe(200);
-}
-
-export async function deactivateContact(admin: Page, customerCode: string, contactId: string): Promise<void> {
-  const res = await apiCall(admin, "POST", `/customers/${customerCode}/contacts/${contactId}/deactivate`, {});
-  expect(res.status, `deactivate contact ${JSON.stringify(res.json)}`).toBe(200);
-}
-
 /** Mã báo giá của Sales cho khách SIT ở các trạng thái `statuses`, đọc hết mọi trang (lọc `q` theo tên khách). */
 export async function sitQuotationCodes(page: Page, statuses: string[] = ["draft", "qa_rnd_review"]): Promise<Set<string>> {
   const out = new Set<string>();
@@ -247,21 +193,6 @@ export async function sitQuotationCodes(page: Page, statuses: string[] = ["draft
   return out;
 }
 
-/** Duyệt mọi trang của một endpoint danh sách, trả true khi JSON một trang có chứa `needle`. */
-export async function anyPageContains(page: Page, path: string, needle: string): Promise<boolean> {
-  const sep = path.includes("?") ? "&" : "?";
-  for (let p = 1; p <= 50; p += 1) {
-    const res = await apiCall(page, "GET", `${path}${sep}page=${p}&pageSize=100`);
-    expect(res.status, `GET ${path} trang ${p}`).toBe(200);
-    const text = JSON.stringify(res.json);
-    if (text.includes(needle)) return true;
-    const json = res.json as Record<string, unknown>;
-    const rows = Object.values(json).find(Array.isArray) as unknown[] | undefined;
-    if (!rows || rows.length < 100) return false;
-  }
-  return false;
-}
-
 /** Banner lỗi của form báo giá (`SalesFormNotice` tone error: role=alert, data-testid `quote-error`). */
 export function errorBanner(page: Page): Locator {
   return page.getByTestId("quote-error");
@@ -270,11 +201,6 @@ export function errorBanner(page: Page): Locator {
 export async function removeSalesRelation(admin: Page, customerCode: string, username: string): Promise<void> {
   const res = await apiCall(admin, "POST", `/customers/${customerCode}/sales/${encodeURIComponent(username)}/remove`, {});
   expect(res.status, `remove relation ${JSON.stringify(res.json)}`).toBe(200);
-}
-
-export async function addSalesRelation(admin: Page, customerCode: string, username: string): Promise<void> {
-  const res = await apiCall(admin, "POST", `/customers/${customerCode}/sales`, { salesUsername: username });
-  expect([201, 409], `add relation ${JSON.stringify(res.json)}`).toContain(res.status);
 }
 
 /* ------------------------------------------------------------------ dữ liệu qua API */
@@ -465,11 +391,6 @@ export function validLineSpec(name: string, overrides: Partial<LineSpec> = {}): 
   };
 }
 
-/** Phần chi tiết của dòng đã mở (hàng ngay sau dòng tóm tắt). */
-export function detailOf(page: Page, index: number): Locator {
-  return lineRow(page, index).locator("xpath=following-sibling::tr[1]");
-}
-
 /**
  * Điền một dòng SKU qua UI: ô trên bảng tóm tắt, rồi mở dòng và điền phần chi tiết.
  * Chỉ thao tác thật trên giao diện; không gọi API.
@@ -567,10 +488,6 @@ export function cleanupAfterAll(codes: string[]): void {
     test.setTimeout(300_000);
     await cleanupTracked(browser, codes);
   });
-}
-
-export function apiUrl(path: string): string {
-  return `${API_URL}${path}`;
 }
 
 export { storageStatePath, submitButton };

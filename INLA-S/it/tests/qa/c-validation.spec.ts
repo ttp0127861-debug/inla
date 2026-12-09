@@ -1,7 +1,6 @@
-import { test, expect, useSitCustomer, cleanupAfterAll } from "../../lib/sale-submit.ts";
-import { pageAs } from "../../lib/fixtures.ts";
-import { RUN_TAG } from "../../lib/app.ts";
-import { apiSession, inPool } from "../../lib/prepare.ts";
+import { test, expect, useSitCustomer, cleanupAfterAll, inPool } from "../../lib/test.ts";
+import { session } from "../../lib/client.ts";
+import { RUN_TAG } from "../../lib/data.ts";
 import { createQaQuotation, fullQa, keep, paperSet, putQa, readAllQa, saveQaOk } from "../../lib/qa.ts";
 import type { QaLineItemInput, QuotationLineItemQa } from "../../lib/api/index.ts";
 
@@ -19,16 +18,12 @@ const L2 = 7;
 let code = "";
 let stored: QuotationLineItemQa[] = [];
 
-test.beforeAll(async ({ browser }) => {
+test.beforeAll(async () => {
   test.setTimeout(300_000);
-  code = await createQaQuotation(browser, sit(), shared, `${RUN_TAG} QA-C`, [L1, L2]);
-  const qa = await pageAs(browser, "qa");
-  try {
-    await saveQaOk(qa.page, code, { lineItems: [fullQa(1, L1), fullQa(2, L2)] });
-    stored = await readAllQa(qa.page, code, 2);
-  } finally {
-    await qa.close();
-  }
+  code = await createQaQuotation(sit(), shared, `${RUN_TAG} QA-C`, [L1, L2]);
+  const qa = session("qa");
+  await saveQaOk(qa, code, { lineItems: [fullQa(1, L1), fullQa(2, L2)] });
+  stored = await readAllQa(qa, code, 2);
 });
 
 /** Dòng 1 hợp lệ (tag C) sửa theo `patch`; dòng 2 giữ nguyên. */
@@ -80,14 +75,14 @@ const CASES: [string, unknown][] = [
 test.describe("QA-C. Validation → 400, không ghi", () => {
   // Một test cho mọi body sai: gửi song song (tối đa 8 cùng lúc, đều phải bị từ chối, không ghi), `expect.soft` theo nhãn
   // (giữ mã QA-Cn cũ) để một lần chạy báo đủ; dữ liệu QA kiểm một lần sau cùng.
-  test(`QA-C1…C${CASES.length} mọi body sai → 400 VALIDATION_ERROR, dữ liệu QA mọi dòng không đổi`, async ({ browser }) => {
-    const qa = await apiSession(browser, "qa");
-    const results = await inPool(CASES, 8, ([, body]) => putQa(qa.page, code, body as { lineItems: QaLineItemInput[] }));
+  test(`QA-C1…C${CASES.length} mọi body sai → 400 VALIDATION_ERROR, dữ liệu QA mọi dòng không đổi`, async () => {
+    const qa = session("qa");
+    const results = await inPool(CASES, 8, ([, body]) => putQa(qa, code, body as { lineItems: QaLineItemInput[] }));
     CASES.forEach(([label], i) => {
       const res = results[i]!;
       expect.soft(res.status, `QA-C${i + 1} ${label}: ${JSON.stringify(res.json)}`).toBe(400);
       expect.soft((res.json as { error?: { code?: string } } | null)?.error?.code, `QA-C${i + 1} ${label}`).toBe("VALIDATION_ERROR");
     });
-    expect(await readAllQa(qa.page, code, 2), "dữ liệu QA mọi dòng không đổi").toEqual(stored);
+    expect(await readAllQa(qa, code, 2), "dữ liệu QA mọi dòng không đổi").toEqual(stored);
   });
 });

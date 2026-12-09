@@ -1,19 +1,16 @@
-import { test, expect, useSitCustomer } from "../../lib/sale-submit.ts";
-import { RUN_TAG } from "../../lib/app.ts";
+import { test, expect, useSitCustomer, prepared } from "../../lib/test.ts";
+import { session } from "../../lib/client.ts";
+import { errorMessage, RUN_TAG, workflowStatusOf } from "../../lib/data.ts";
 import {
   consolidationOf,
   createExecutorQuotation,
-  errorMessage,
   executorBody,
   keep,
-  prepared,
   priced,
   putExecutor,
   readAllExecutor,
   rejectLine,
-  rolePage,
   saveExecutorOk,
-  workflowStatusOf,
 } from "../../lib/executor.ts";
 
 /**
@@ -22,9 +19,9 @@ import {
  */
 const sit = useSitCustomer();
 const BASE_HEADER = { vatRate: 8, paymentTerms: "C base" };
-const data = prepared(async (browser, codes) => {
-  const [c1, c2] = await Promise.all(["C1", "C2"].map((k) => createExecutorQuotation(browser, sit(), codes, `${RUN_TAG} EXEC-${k}`)));
-  await saveExecutorOk(await rolePage(browser, "executor"), c1, executorBody(3, [priced(1, 1234, { lineRemark: "C1 base" }), rejectLine(2, "C1 base lý do")], BASE_HEADER));
+const data = prepared(async (codes) => {
+  const [c1, c2] = await Promise.all(["C1", "C2"].map((k) => createExecutorQuotation(sit(), codes, `${RUN_TAG} EXEC-${k}`)));
+  await saveExecutorOk(await session("executor"), c1, executorBody(3, [priced(1, 1234, { lineRemark: "C1 base" }), rejectLine(2, "C1 base lý do")], BASE_HEADER));
   return { c1, c2 };
 });
 
@@ -55,24 +52,24 @@ const BAD: { name: string; body: unknown; message: string }[] = [
 ];
 
 test.describe("EXEC-C. Kiểm khi Lưu", () => {
-  test("EXEC-C1 sai tập dòng / kiểu / độ dài → 400 kèm message, không ghi gì (dòng và header giữ nguyên)", async ({ browser }) => {
+  test("EXEC-C1 sai tập dòng / kiểu / độ dài → 400 kèm message, không ghi gì (dòng và header giữ nguyên)", async () => {
     const code = data().c1;
-    const page = await rolePage(browser, "executor");
-    const before = await readAllExecutor(page, code, 3);
-    const headerBefore = await consolidationOf(page, code);
+    const api = await session("executor");
+    const before = await readAllExecutor(api, code, 3);
+    const headerBefore = await consolidationOf(api, code);
     for (const bad of BAD) {
-      const res = await putExecutor(page, code, bad.body);
+      const res = await putExecutor(api, code, bad.body);
       expect.soft(res.status, `${bad.name}: ${JSON.stringify(res.json)}`).toBe(400);
       expect.soft(errorMessage(res.json), bad.name).toContain(bad.message);
     }
-    expect(await readAllExecutor(page, code, 3), "dòng không đổi").toEqual(before);
-    expect(await consolidationOf(page, code), "header không đổi").toEqual(headerBefore);
+    expect(await readAllExecutor(api, code, 3), "dòng không đổi").toEqual(before);
+    expect(await consolidationOf(api, code), "header không đổi").toEqual(headerBefore);
   });
 
-  test("EXEC-C1b độ dài đúng biên (4000 / 500 ký tự) lưu được", async ({ browser }) => {
+  test("EXEC-C1b độ dài đúng biên (4000 / 500 ký tự) lưu được", async () => {
     const code = data().c1;
-    const page = await rolePage(browser, "executor");
-    const saved = await saveExecutorOk(page, code, {
+    const api = await session("executor");
+    const saved = await saveExecutorOk(api, code, {
       vatRate: 8,
       paymentTerms: long(500),
       deliveryTerms: long(500),
@@ -85,19 +82,19 @@ test.describe("EXEC-C. Kiểm khi Lưu", () => {
     expect.soft(saved.consolidation.paymentTerms).toHaveLength(500);
   });
 
-  test("EXEC-C2 giá trị sai luật vẫn Lưu được: giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500; vẫn executor_consolidation", async ({ browser }) => {
+  test("EXEC-C2 giá trị sai luật vẫn Lưu được: giá 0, giá âm, từ chối thiếu lý do, từ chối kèm giá, VAT 500; vẫn executor_consolidation", async () => {
     const code = data().c2;
-    const page = await rolePage(browser, "executor");
-    const saved = await saveExecutorOk(page, code, {
+    const api = await session("executor");
+    const saved = await saveExecutorOk(api, code, {
       vatRate: 500,
       lineItems: [priced(1, 0), priced(2, -5, { rejectionReason: "lý do thừa" }), rejectLine(3, null, { unitPrice: 100 })],
     });
     expect.soft(saved.consolidation.vatRate, "VAT 500").toBe(500);
-    const [l1, l2, l3] = await readAllExecutor(page, code, 3);
+    const [l1, l2, l3] = await readAllExecutor(api, code, 3);
     expect.soft(l1.unitPrice, "giá 0").toBe(0);
     expect.soft(l2).toMatchObject({ unitPrice: -5, rejected: false, rejectionReason: "lý do thừa" });
     expect.soft(l3).toMatchObject({ unitPrice: 100, rejected: true });
     expect.soft(l3.rejectionReason ?? null, "từ chối thiếu lý do").toBeNull();
-    expect(await workflowStatusOf(page, code)).toBe("executor_consolidation");
+    expect(await workflowStatusOf(api, code)).toBe("executor_consolidation");
   });
 });

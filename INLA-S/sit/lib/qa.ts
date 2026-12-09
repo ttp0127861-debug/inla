@@ -3,7 +3,7 @@ import { apiCall, pageAs } from "./fixtures.ts";
 import { createDraftFor, expect, submittableLine, submitViaApi, type SitCustomer } from "./sale-submit.ts";
 import { RUN_TAG } from "./app.ts";
 import { inPool } from "./prepare.ts";
-import type { AuditEvent, HistoryResponse, QaLineItemInput, QaSaveResponse, QuotationLineItemQa } from "./api/index.ts";
+import type { QaLineItemInput, QaSaveResponse, QuotationLineItemQa } from "./api/index.ts";
 
 /**
  * Bộ SIT QA (QUO-06): QA lưu tiêu chuẩn kỹ thuật theo dòng bằng một `PUT /quotations/{code}/qa` cho mọi dòng
@@ -95,18 +95,6 @@ export function fullQa(lineNumber: number, layers: number, opts: { sets?: number
   };
 }
 
-/** Payload QA tối thiểu hợp lệ (chỉ field bắt buộc). */
-export function minimalQa(lineNumber: number, layers: number): QaLineItemInput {
-  return {
-    lineNumber,
-    runBurstStandard: "8",
-    runCompressionStandard: "350",
-    runMoistureResistance: MOISTURE_NONE,
-    runMoistureResistanceTc: null,
-    runPaperStructures: [paperSet(layers)],
-  };
-}
-
 /** Dòng giữ nguyên (`includesQaDetail: false`). */
 export const keep = (lineNumber: number): QaLineItemInput => ({ lineNumber, includesQaDetail: false });
 
@@ -135,67 +123,7 @@ export async function readQa(page: Page, code: string, lineNumber: number): Prom
   return res.json as QuotationLineItemQa;
 }
 
-export async function readAllQa(page: Page, code: string, count: number): Promise<QuotationLineItemQa[]> {
-  const rows: QuotationLineItemQa[] = [];
-  for (let n = 1; n <= count; n++) rows.push(await readQa(page, code, n));
-  return rows;
-}
-
-/** Ô giấy đã lưu: server đệm mỗi bộ đủ 7 ô; ô trống có thể là "" hoặc null nên quy về "". */
-export function cells(values: (string | null | undefined)[] | undefined): string[] {
-  return Array.from({ length: PAPER_SLOTS }, (_, i) => (values?.[i] ?? "").trim());
-}
-
-/**
- * Dữ liệu QA đã lưu khớp payload đã gửi: từng field (field vắng = null), từng bộ giấy lớp 1..N khớp và N+1..7 trống.
- */
-export function expectStored(got: QuotationLineItemQa, sent: QaLineItemInput, layers: number): void {
-  const label = `dòng ${sent.lineNumber}`;
-  expect(got.lineNumber, label).toBe(sent.lineNumber);
-  for (const key of [
-    "runBurstStandard",
-    "runCompressionStandard",
-    "runWeightLimitStandard",
-    "runEdgeCrushStandard",
-    "runSlipAngleStandard",
-    "runMoistureResistance",
-    "runQaNote",
-  ] as const) {
-    expect.soft(got[key] ?? null, `${label} ${key}`).toBe(sent[key] ?? null);
-  }
-  const tc = got.runMoistureResistanceTc;
-  expect.soft(tc == null ? null : Number(tc), `${label} runMoistureResistanceTc`).toBe(sent.runMoistureResistanceTc ?? null);
-  const sentSets = sent.runPaperStructures ?? [];
-  expect(got.runPaperStructures?.length ?? 0, `${label} số bộ giấy`).toBe(sentSets.length);
-  sentSets.forEach((set, s) => {
-    const stored = got.runPaperStructures![s];
-    const types = cells(stored.paperTypes);
-    const weights = cells(stored.basisWeights);
-    expect.soft(types.slice(0, layers), `${label} bộ ${s + 1} loại giấy 1..${layers}`).toEqual(set.paperTypes);
-    expect.soft(weights.slice(0, layers), `${label} bộ ${s + 1} định lượng 1..${layers}`).toEqual(set.basisWeights);
-    expect.soft(types.slice(layers).concat(weights.slice(layers)).every((c) => c === ""), `${label} bộ ${s + 1} lớp ${layers + 1}..7 trống`).toBe(true);
-  });
-}
-
 /* ------------------------------------------------------------------ audit */
-
-/** Tổng số audit của báo giá (`HistoryResponse.total`). */
-export async function auditTotal(page: Page, code: string): Promise<number> {
-  const res = await apiCall(page, "GET", `/quotations/${code}/history?page=1&pageSize=1`);
-  expect(res.status, "GET history").toBe(200);
-  return (res.json as HistoryResponse).total;
-}
-
-/** Các audit mới sinh ra kể từ mốc `before` (mới nhất trước). */
-export async function auditSince(page: Page, code: string, before: number): Promise<AuditEvent[]> {
-  const total = await auditTotal(page, code);
-  const count = total - before;
-  if (count <= 0) return [];
-  expect(count, "số audit mới (≤ 100 để đọc một trang)").toBeLessThanOrEqual(100);
-  const res = await apiCall(page, "GET", `/quotations/${code}/history?page=1&pageSize=${count}`);
-  expect(res.status, "GET history").toBe(200);
-  return (res.json as HistoryResponse).auditEvents;
-}
 
 /**
  * Dựng song song các báo giá qa_rnd_review theo `specs` (tên case → số lớp của từng dòng), tên `${RUN_TAG} {case}`.

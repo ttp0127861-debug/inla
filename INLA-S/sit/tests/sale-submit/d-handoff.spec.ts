@@ -5,18 +5,14 @@ import {
   createDraftFor,
   uiReadyLine,
   submitViaApi,
-  requireSales2,
-  anyPageContains,
 } from "../../lib/sale-submit.ts";
-import { apiCall, pageAs } from "../../lib/fixtures.ts";
+import { pageAs } from "../../lib/fixtures.ts";
 import { RUN_TAG, saveDraftButton, submitButton } from "../../lib/app.ts";
-import { apiSession, prepared, rolePage } from "../../lib/prepare.ts";
-import type { Role } from "../../lib/accounts.ts";
+import { prepared, rolePage } from "../../lib/prepare.ts";
 
 /**
- * SS-D. Chuyển giao sau submit (chỉ đọc, đúng phạm vi đã chốt): Sales thấy trạng thái, QA/R&D thấy task chung qa_rnd_review,
- * các role khác thấy báo giá nhưng không sửa được, Sales khác không thấy. Việc QA/R&D xử lý tiếp thuộc SIT khác.
- * Case API gọi qua phiên dùng lại theo role (20 giây); case UI mở phiên riêng (45 giây).
+ * SS-D. Chuyển giao sau submit (chỉ đọc, đúng phạm vi đã chốt): các role khác thấy báo giá trên màn xem nhưng không sửa được.
+ * Phần đọc qua API (SS-D1: GET, danh sách, hộp task, Sales khác không thấy) ở bộ IT. Case UI mở phiên riêng (45 giây).
  */
 const sit = useSitCustomer();
 let code = "";
@@ -28,46 +24,7 @@ const ready = prepared(async (browser, codes) => {
 });
 test.beforeEach(() => ready());
 
-const READERS: Role[] = ["sales", "admin", "director", "executor", "qa", "rnd", "accounting"];
-
 test.describe("SS-D. Chuyển giao sang role khác", () => {
-  for (const role of READERS) {
-    test(`SS-D1 ${role}: đọc được báo giá qa_rnd_review qua GET và danh sách`, async ({ browser }) => {
-      const as = await apiSession(browser, role);
-      try {
-        const got = await apiCall(as.page, "GET", `/quotations/${code}`);
-        expect(got.status).toBe(200);
-        expect((got.json as { quotation: { workflowStatus: string } }).quotation.workflowStatus).toBe("qa_rnd_review");
-        expect(await anyPageContains(as.page, "/quotations?workflowStatus=qa_rnd_review", code), "danh sách qa_rnd_review có báo giá").toBe(true);
-      } finally {
-        await as.close();
-      }
-    });
-  }
-
-  for (const role of ["qa", "rnd"] as const) {
-    test(`SS-D1 ${role}: hộp task có báo giá với task chung qa_rnd_review`, async ({ browser }) => {
-      const as = await apiSession(browser, role);
-      try {
-        // Hộp task sắp theo deadline: task mới nằm cuối, nên đọc mọi trang.
-        expect(await anyPageContains(as.page, "/tasks", code), "hộp task có báo giá").toBe(true);
-      } finally {
-        await as.close();
-      }
-    });
-  }
-
-  test("SS-D1 sales2: không thấy báo giá (GET 404, danh sách không có)", async ({ browser }) => {
-    requireSales2();
-    const as = await apiSession(browser, "sales2");
-    try {
-      expect((await apiCall(as.page, "GET", `/quotations/${code}`)).status).toBe(404);
-      expect(await anyPageContains(as.page, "/quotations?workflowStatus=qa_rnd_review", code), "danh sách của sales2").toBe(false);
-    } finally {
-      await as.close();
-    }
-  });
-
   for (const role of ["qa", "rnd", "admin", "director", "executor", "accounting"] as const) {
     test(`SS-D2 ${role} (UI): mở màn xem thấy báo giá, không có nút sửa; /edit bị chặn`, async ({ browser }) => {
       test.setTimeout(45_000);

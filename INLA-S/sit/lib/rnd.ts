@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { apiCall, ATTACHMENTS_BUCKET, pageAs } from "./fixtures.ts";
+import { apiCall, ATTACHMENTS_BUCKET } from "./fixtures.ts";
 import { createDraftFor, expect, type SitCustomer } from "./sale-submit.ts";
 import { asRole, rolePage } from "./prepare.ts";
 
@@ -23,7 +23,6 @@ import type {
 export const PLATE_COUNT = 7;
 export const TRAME_VALUES = Array.from({ length: 11 }, (_, i) => String(50 + i * 5));
 export const RND_MAX_FILES = 10;
-export const OTHER_MAX_FILES = 5;
 
 /** Mọi field chữ của một dòng R&D (cột `quotation_line_items_rnd`). */
 export const RND_TEXT_KEYS = [
@@ -45,8 +44,6 @@ export const RND_TEXT_KEYS = [
   "bundlingMethod",
   "palletNotes",
 ] as const;
-export const RND_NUMBER_KEYS = ["printingPlateCost", "dieCost", "palletCartonsPerLayer", "palletLayers", "palletWrapRounds"] as const;
-export const PLATE_KEYS = ["colorSystem", "formulaComposition", "quota", "trame", "anilox"] as const;
 
 /** 7 bảng in đủ ô, khác nhau theo dòng và `tag`. */
 export function fullPlates(lineNumber: number, tag = "R"): RndPrintPlate[] {
@@ -77,19 +74,6 @@ export function fullRnd(lineNumber: number, opts: { tag?: string } = {}): RndLin
   };
 }
 
-/** Payload R&D tối thiểu hợp lệ (chỉ field bắt buộc; chi phí 0 hợp lệ). */
-export function minimalRnd(lineNumber: number): RndLineItemInput {
-  return {
-    lineNumber,
-    printingPlateCost: 0,
-    dieCost: 0,
-    productionPlan: `PA ${lineNumber}`,
-    palletCartonsPerLayer: 12,
-    palletLayers: 5,
-    palletWrapRounds: 0,
-  };
-}
-
 /** Dòng giữ nguyên (`includesRndDetail: false`). */
 export const keepRnd = (lineNumber: number): RndLineItemInput => ({ lineNumber, includesRndDetail: false });
 
@@ -116,48 +100,6 @@ export async function readRnd(page: Page, code: string, lineNumber: number): Pro
   const res = await apiCall(page, "GET", `/quotations/${code}/line-items/${lineNumber}/rnd`);
   expect(res.status, `GET line ${lineNumber} rnd: ${JSON.stringify(res.json)}`).toBe(200);
   return res.json as QuotationLineItemRnd;
-}
-
-export async function readAllRnd(page: Page, code: string, count: number): Promise<QuotationLineItemRnd[]> {
-  const rows: QuotationLineItemRnd[] = [];
-  for (let n = 1; n <= count; n++) rows.push(await readRnd(page, code, n));
-  return rows;
-}
-
-const textOf = (v: unknown): string | null => (v == null ? null : String(v).trim() || null);
-const numOf = (v: unknown): number | null => (v == null || v === "" ? null : Number(v));
-
-/** Bảng in đã lưu chuẩn hóa: đủ 7 phần tử theo `plateNo`, ô trống = null. */
-export function platesOf(row: { printPlates?: RndPrintPlate[] | null }): RndPrintPlate[] {
-  const byNo = new Map((row.printPlates ?? []).map((p) => [p.plateNo, p]));
-  return Array.from({ length: PLATE_COUNT }, (_, i) => {
-    const p = byNo.get(i + 1);
-    return {
-      plateNo: i + 1,
-      colorSystem: textOf(p?.colorSystem),
-      formulaComposition: textOf(p?.formulaComposition),
-      quota: textOf(p?.quota),
-      trame: textOf(p?.trame) as RndPrintPlate["trame"],
-      anilox: textOf(p?.anilox),
-    };
-  });
-}
-
-/**
- * Dữ liệu R&D đã lưu khớp payload đã gửi: mọi field (vắng = null; chữ so sau khi cắt khoảng trắng), 7 bảng in
- * (bảng không gửi = trống), response luôn đủ 7 bảng theo thứ tự `plateNo`.
- */
-export function expectRndStored(got: QuotationLineItemRnd, sent: RndLineItemInput): void {
-  const label = `dòng ${sent.lineNumber}`;
-  expect(got.lineNumber, label).toBe(sent.lineNumber);
-  for (const key of RND_TEXT_KEYS) {
-    expect.soft(textOf(got[key]), `${label} ${key}`).toBe(textOf(sent[key]));
-  }
-  for (const key of RND_NUMBER_KEYS) {
-    expect.soft(numOf(got[key]), `${label} ${key}`).toBe(numOf(sent[key]));
-  }
-  expect.soft((got.printPlates ?? []).map((p) => p.plateNo), `${label} đủ 7 bảng in theo thứ tự`).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  expect.soft(platesOf(got), `${label} bảng in`).toEqual(platesOf(sent));
 }
 
 /* ------------------------------------------------------------ báo giá */
@@ -281,13 +223,6 @@ export async function confirmOnly(
   });
 }
 
-/** Id tệp của API xóa: `{lineNumber}:{section}:{fileName}`. */
-export const attachmentId = (lineNumber: number, fileName: string, section = "rnd") => `${lineNumber}:${section}:${fileName}`;
-
-export async function deleteFile(page: Page, code: string, attachmentId: string): Promise<{ status: number; json: unknown }> {
-  return apiCall(page, "DELETE", `/quotations/${code}/attachments/${encodeURIComponent(attachmentId)}`);
-}
-
 /** Một tệp R&D cho mỗi dòng `1..count` (bằng phiên R&D đã mở). */
 export async function uploadOnePerLine(page: Page, code: string, count: number, prefix = "rnd"): Promise<void> {
   for (let n = 1; n <= count; n++) await uploadRndOk(page, code, n, `${prefix}-${n}.pdf`);
@@ -345,7 +280,6 @@ export async function advanceTo(
 
 /** Mọi role (sales2 chỉ khi có tài khoản thì do test tự thêm). */
 export const ALL_ROLES: Role[] = ["sales", "qa", "rnd", "admin", "director", "executor", "accounting"];
-export const NON_RND_ROLES: Role[] = ALL_ROLES.filter((r) => r !== "rnd");
 
 export const STATUSES = [
   "draft",

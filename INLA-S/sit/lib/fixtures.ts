@@ -167,61 +167,6 @@ export async function readLineSales(page: Page, code: string, lineNumber: number
   return { status: res.status, files };
 }
 
-/** Khách đang hoạt động của Sales có ít nhất `min` người liên hệ đang hoạt động (dùng cho case thiếu người liên hệ). */
-export async function findCustomerWithContacts(page: Page, min: number): Promise<{ code: string; name: string } | null> {
-  const list = await apiCall(page, "GET", "/customers?status=1&hasPrimaryContact=true&pageSize=50");
-  expect(list.status, "GET /customers").toBe(200);
-  for (const c of (list.json as { customers: { code: string; name: string }[] }).customers) {
-    const contacts = await apiCall(page, "GET", `/customers/${encodeURIComponent(c.code)}/contacts?status=1&pageSize=100`);
-    const active = ((contacts.json as { contacts?: { status: number }[] })?.contacts ?? []).filter((x) => x.status === 1);
-    if (active.length >= min) return { code: c.code, name: c.name };
-  }
-  return null;
-}
-
-/**
- * Gọi API từ Node (`page.request`) bằng access token của phiên trong page, không qua `fetch` của trình duyệt.
- * Dùng cho route không tồn tại: API Gateway trả 404 không kèm header CORS nên `fetch` trong trang báo «Failed to fetch»
- * thay vì cho đọc status.
- */
-export async function apiCallDirect(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
-  if (page.url() === "about:blank") await page.goto("/dashboard");
-  const token = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("CognitoIdentityServiceProvider.") && k.endsWith(".accessToken"));
-    return key ? localStorage.getItem(key) : null;
-  });
-  const res = await page.request.fetch(`${API_URL}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
-    data: body ? JSON.stringify(body) : undefined,
-    timeout: 20_000,
-  });
-  const text = await res.text();
-  let json: unknown = null;
-  try {
-    json = text ? JSON.parse(text) : null;
-  } catch {
-    json = text;
-  }
-  return { status: res.status(), json };
-}
-
-/** Gọi API không kèm token (kiểm API Gateway trả 401). */
-export async function apiNoAuth(page: Page, method: string, path: string, body?: unknown): Promise<number> {
-  if (page.url() === "about:blank") await page.goto("/");
-  return page.evaluate(
-    async ({ url, method, body }) =>
-      (
-        await fetch(url, {
-          method,
-          headers: body ? { "content-type": "application/json" } : {},
-          body: body ? JSON.stringify(body) : undefined,
-        })
-      ).status,
-    { url: `${API_URL}${path}`, method, body },
-  );
-}
-
 type ApiCustomer = { id: string; code: string; name: string };
 type ApiContact = { id: string; status: number; isPrimary: boolean };
 
@@ -256,13 +201,6 @@ export async function createDraftViaApi(page: Page, body: Record<string, unknown
   const res = await apiCall(page, "POST", "/quotations", body);
   expect(res.status, `POST /quotations ${JSON.stringify(res.json)}`).toBe(201);
   return (res.json as { quotation: { code: string } }).quotation.code;
-}
-
-/** Tổng số nháp Sales đang thấy (kiểm request lỗi không tạo nháp). */
-export async function draftCount(page: Page): Promise<number> {
-  const res = await apiCall(page, "GET", "/quotations?workflowStatus=draft&pageSize=1");
-  expect(res.status, "GET /quotations?workflowStatus=draft").toBe(200);
-  return (res.json as { total: number }).total;
 }
 
 const NON_DRAFT_STATUSES = ["qa_rnd_review", "executor_consolidation", "approved", "rejected", "cancelled"];

@@ -1,6 +1,7 @@
 name: SIT
 
-# SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy.
+# SIT Playwright (INLA-S/sit) chạy trên môi trường dev đã deploy: chỉ các case có thao tác giao diện.
+# Case chỉ gọi API nằm ở workflow IT (it.yml, INLA-S/it).
 # Chạy tay (workflow_dispatch) cho các case bị ảnh hưởng khi sửa; full suite chạy theo lịch mỗi tuần (schedule bên dưới).
 # Chọn bộ test bằng các ô tick: Lưu nháp (project draft), sale-submit (project sale-submit), QA (project qa), R&D (project rnd), EXECUTOR (project executor), cấu hình SLA (project sla). Mọi ô mặc định tắt: tick đúng bộ cần chạy, tick nhiều ô để chạy nhiều bộ.
 # Tài khoản (email) ở INLA-S/sit/env/dev/.accounts (đã commit). Cần secret SIT_USER_PWD: mật khẩu dùng chung của các tài khoản test.*.
@@ -61,9 +62,9 @@ on:
 permissions:
   contents: read
 
-# Các lần chạy dùng chung tài khoản test: không chạy song song.
+# Dùng chung tài khoản test và cấu hình SLA của dev với IT: SIT và IT không bao giờ chạy cùng lúc.
 concurrency:
-  group: sit
+  group: inla-s-dev-tests
   cancel-in-progress: false
 
 jobs:

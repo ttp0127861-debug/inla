@@ -1,5 +1,12 @@
 # INLA-S SIT (Playwright)
 
+> **Tách SIT / IT (2026-12-09):** từ ngày này SIT chỉ gồm case có thao tác giao diện: mở trang, bấm, điền form, đọc DOM, chặn request của app.
+> - Case chỉ gọi API đã chuyển sang [`../it`](../it/README.md) (workflow `it.yml`), giữ nguyên mã case.
+> - Các mục dưới đây vẫn liệt kê đủ case của từng bộ, kể cả case đã sang IT. Muốn biết case đang nằm bên nào thì tìm mã case trong `sit/tests` hoặc `it/tests`.
+> - Bộ draft: nhóm H (API bất thường) và G-api, G-own, G-s3, G-intact đã sang IT.
+> - Bộ qa, rnd, executor: gần hết phần API đã sang IT. Ở lại SIT có QA-D*, RND-E*, EXEC-E* và EXEC-F4.
+> - Bộ sla: chỉ SLA-A5 và SLA-A9 ở lại SIT.
+
 Kiểm thử tích hợp hệ thống (SIT) cho hai tính năng: **Lưu nháp** (project `draft`, thư mục `tests/`) và **sale-submit** (project `sale-submit`, thư mục `tests/sale-submit/`, xem mục cuối). Test chạy trên môi trường **dev đã deploy**: CloudFront, API Gateway, Cognito, Neon và S3 thật. Package này tách riêng, không thuộc test của `frontend/`, và chỉ chạy tay.
 
 Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Không truy vấn DB, không dùng credential AWS. Phần kiểm DB của T19 (mục D) thay bằng API đọc: `GET /quotations/{code}` (dòng, cột khách hàng) và `GET …/line-items/{n}/sales` (sales còn hay không, file chưa xóa mềm); trạng thái object S3 kiểm bằng presign get của app.

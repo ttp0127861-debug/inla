@@ -1,7 +1,7 @@
 {
   "name": "inla-s-sit",
   "private": true,
-  "description": "SIT Playwright cho INLA-S, chạy tay trên môi trường dev đã deploy (không phải test của frontend).",
+  "description": "SIT Playwright cho INLA-S (case có thao tác giao diện), chạy trên môi trường dev đã deploy. Case chỉ gọi API ở ../it.",
   "type": "module",
   "engines": {
     "node": ">=20"
