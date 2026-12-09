@@ -41,6 +41,7 @@ import { fetchQuotationLineSalesCached } from "../../../lib/quotationLineSalesCa
 import { draftAttachmentOps, hasPendingAttachments } from "../../../lib/quotationAttachmentUpload";
 import {
   canSalesEditDraft,
+  quotationDetailLinkForViewer,
   quotationOwnerMatches,
   viewerIsSales,
 } from "../../../lib/quotationAccess";
@@ -135,7 +136,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   // Đọc navigate/user/navigateApiError mới nhất mà không tải lại khi chúng đổi (giữ deps [mode, editCode]).
   const leaveIfNotEditable = useEffectEvent((detail: Awaited<ReturnType<typeof getQuotation>>, code: string) => {
     if (detail.quotation.workflowStatus !== "draft") {
-      navigate(quoteHref(code), { replace: true });
+      // Không còn nháp: về tab hợp vai trò (Sales chủ + approved / rejected → Kết quả).
+      navigate(quotationDetailLinkForViewer(code, detail.quotation, user), { replace: true });
       return true;
     }
     if (!quotationOwnerMatches(detail.quotation, user)) {

@@ -10,6 +10,7 @@ import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import type { WorkflowStatus } from "../../api/quotations";
 import { workflowStatusVariantClass } from "../../lib/quotationLabels";
+import { quotationListLinkTo } from "../../lib/quotationAccess";
 import { OUTCOME_COLORS, type DeptReportRowView, type OpsDetailRow, type ResubmitTrendPoint } from "./reportMappers";
 import { countAxis, slaAxisTicks, slaScaleMax } from "./chartScale";
 import {
@@ -89,9 +90,12 @@ export function ReportErrorBanner({ message }: { message: string }) {
   return <p className="mb-4 rounded-[var(--radius-sm)] border border-[#fecaca] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]">{message}</p>;
 }
 
-export function QuoteCodeLink({ code }: { code: string }) {
+/** Cùng đích với Danh sách báo giá (`quotationListLinkTo`): ví dụ Sales chủ + `rejected` → tab Kết quả. */
+export function QuoteCodeLink({ row }: { row: Pick<OpsDetailRow, "code" | "workflowStatus" | "salesOwnerUsername"> }) {
+  const { user } = useAuth();
+  const { code } = row;
   return (
-    <Link to={`/quotations/${encodeURIComponent(code)}`} className="font-semibold text-[var(--color-action-primary)] hover:underline">
+    <Link to={quotationListLinkTo(code, row, user)} className="font-semibold text-[var(--color-action-primary)] hover:underline">
       {code}
     </Link>
   );
@@ -111,7 +115,7 @@ export function OperationsDetailTable({ rows, loading }: { rows: OpsDetailRow[];
       skeletonCells={["link", "barWide", "barNarrow", "pill", "pill", "barNarrow"]}
       columns={["Mã Báo giá", "Khách hàng", "Loại vòng", "Trạng thái workflow", "Trạng thái SLA", "Thời gian đã xử lý"]}
       rows={rows.map((row) => [
-        <QuoteCodeLink key="code" code={row.code} />,
+        <QuoteCodeLink key="code" row={row} />,
         row.customerName,
         <CycleTypeBadge key="cycle" cycleType={row.cycleType} />,
         <WorkflowStatusBadge key="workflow" status={row.workflowStatus} />,

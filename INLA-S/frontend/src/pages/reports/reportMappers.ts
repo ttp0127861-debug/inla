@@ -16,6 +16,7 @@ export type OpsDetailRow = {
   customerName: string;
   cycleType: CycleType | undefined;
   workflowStatus: WorkflowStatus;
+  salesOwnerUsername: string;
   slaState: string;
   processedLabel: string;
 };
@@ -157,6 +158,7 @@ async function loadOperationsDetailRows(filters: ReportFilterState): Promise<Ops
       }),
       cycleType: detail.quotation.currentCycleType,
       workflowStatus: detail.quotation.workflowStatus,
+      salesOwnerUsername: detail.quotation.salesOwnerUsername,
       slaState: slaTask?.slaAlertState ?? "normal",
       processedLabel: "—",
     };

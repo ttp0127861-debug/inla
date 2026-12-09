@@ -36,7 +36,7 @@ Ai mở được báo giá thì thấy mọi tab (`quoteTabs`). Group được s
 
 Tab «Kết quả» (`closing`, QUO-13) không qua `formEditGroups`: chỉ `canCloseQuotation` (SALES, chủ báo giá, `approved` / `rejected`).
 
-Link mã báo giá ở Danh sách báo giá và Tổng quan (`quotationListLinkTo` → `quotationDetailLinkForViewer`) mở cùng tab với màn Công việc (`taskTabHref`): QA / R&D + `qa_rnd_review` → `qa`; EXECUTOR + `executor_consolidation` → `consolidation`; Sales chủ + `draft` → `/edit`; Sales chủ + `approved` / `rejected` → `closing`; còn lại → trang xem.
+Link mã báo giá ở Danh sách báo giá, Tổng quan, tab Báo giá của khách hàng, bảng chi tiết Báo cáo vận hành và danh sách báo giá tương tự (`quotationListLinkTo` → `quotationDetailLinkForViewer`) mở cùng tab với màn Công việc (`taskTabHref`): QA / R&D + `qa_rnd_review` → `qa`; EXECUTOR + `executor_consolidation` → `consolidation`; Sales chủ + `draft` → `/edit`; Sales chủ + `approved` / `rejected` → `closing`; còn lại → trang xem. Mở `/edit` của báo giá không còn là nháp cũng chuyển theo luật này (không về trang xem cố định).
 
 Page thêm điều kiện bản ghi (trạng thái, task mở, owner) qua `quotationAccess.ts`. Không đủ điều kiện: form chỉ đọc. ADMIN, DIRECTOR, ACCOUNTING chỉ đọc.
 

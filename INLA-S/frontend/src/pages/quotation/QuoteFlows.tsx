@@ -23,6 +23,8 @@ import { resolvedLineItems } from "../../lib/lineItems";
 import { isQuotationCode } from "../../lib/quotationCode";
 import { businessOutcomeLabel, businessOutcomeTone } from "../../lib/quotationLabels";
 import { quoteHref, useQuotationCode } from "./quotationContext";
+import { useAuth } from "../../auth/AuthContext";
+import { quotationListLinkTo } from "../../lib/quotationAccess";
 import { QuotationLayout } from "./QuotationLayout";
 import { QuoteListPage, QuoteRequestPage } from "./QuotePages";
 
@@ -186,6 +188,7 @@ export function QuoteResubmitPage() {
 function SimilarList({ title, load }: { title: string; load: (code: string) => Promise<{ quotations: Quotation[] }> }) {
   const [search] = useSearchParams();
   const source = sourceFromQuery(search);
+  const { user } = useAuth();
   const [items, setItems] = useState<Quotation[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -206,7 +209,7 @@ function SimilarList({ title, load }: { title: string; load: (code: string) => P
       {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
       <div className="form-grid form-grid--tight md:grid-cols-3">
         {items.map((row) => (
-          <Link key={row.id} to={quoteHref(row.code)} className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-4">
+          <Link key={row.id} to={quotationListLinkTo(row.code, row, user)} className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-4">
             <p className="font-semibold text-[var(--color-action-primary)]">{row.code}</p>
             <p className="mt-1 text-sm">{row.customerName ?? "—"}</p>
             <p className="mt-2 text-xs">

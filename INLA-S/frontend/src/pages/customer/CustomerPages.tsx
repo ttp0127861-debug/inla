@@ -29,6 +29,7 @@ import { listCustomerQuotations, quotationsErrorMessage, type Quotation } from "
 import { listAllUsers, type ApiUser } from "../../api/users";
 import { businessOutcomeLabel } from "../../lib/quotationLabels";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
+import { QuotationCodeLink } from "../quotation/quotationListUi";
 import { useAuth } from "../../auth/AuthContext";
 import { Badge } from "../../components/ui/Badge";
 import { statusTone } from "../../components/ui/badgeTone";
@@ -1549,6 +1550,7 @@ export function CustomerSalesPage() {
 
 export function CustomerQuotesPage() {
   const code = useCustomerCode();
+  const { user } = useAuth();
   const [rows, setRows] = useState<Quotation[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1580,9 +1582,8 @@ export function CustomerQuotesPage() {
         skeletonCells={["link", "pill", "bar", "barNarrow", "barNarrow"]}
         columns={["Mã Báo giá", "Trạng thái quy trình", "Kết quả", "Sales phụ trách", "Ngày tạo"]}
         rows={(rows ?? []).map((row) => [
-          <Link key={row.code} to={`/quotations/${encodeURIComponent(row.code)}`} className="font-semibold text-[var(--color-action-primary)]">
-            {row.code}
-          </Link>,
+          // Cùng đích với Danh sách báo giá: Sales chủ + nháp → form, + approved / rejected → tab Kết quả.
+          <QuotationCodeLink key={row.code} quotation={row} user={user} />,
           <WorkflowStatusBadge key={`${row.code}-status`} status={row.workflowStatus} />,
           businessOutcomeLabel(row.businessOutcome),
           row.salesOwnerUsername,
