@@ -243,9 +243,22 @@ test('PASX: khối thông tin kỹ thuật và bảng in ấn dùng 7pt (user 20
   assert.ok(sizes.includes('"fontSize": 7') || sizes.includes('"fontSize":7'), 'có khối 7pt');
 });
 
-test('PASX: cột ảnh pallet nằm sau (bên phải) cột chữ đóng gói', () => {
-  const tpl = fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8');
-  assert.ok(tpl.indexOf('Cách bó cột:') < tpl.indexOf('line.palletImages'), 'chữ ở trái, ảnh ở phải');
+test('PASX: ảnh pallet ở cột phải, bắt đầu từ dòng Gia công và rowSpan 3 dòng (Gia công, Đóng gói, Khác)', () => {
+  const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8'));
+  let found = null;
+  (function walk(n) {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (n && typeof n === 'object') {
+      if (n.table && Array.isArray(n.table.widths) && n.table.widths.length === 3 && n.table.widths[2] === 105) found = n.table;
+      Object.values(n).forEach(walk);
+    }
+  })(tpl.content);
+  assert.ok(found, 'có bảng 3 cột (nhãn, chữ, ảnh 105pt)');
+  assert.equal(found.body[0][0].text, 'Gia công:');
+  assert.equal(found.body[0][2].rowSpan, 3);
+  assert.equal(found.body.length, 3);
+  assert.equal(found.body[1][0].text, 'Đóng gói/ bảo quản:');
+  assert.equal(found.body[2][0].text, 'Khác:');
 });
 
 test('PASX: ảnh pallet cao đúng 5 dòng chữ (48pt ở cỡ 7pt), cột 105pt', () => {

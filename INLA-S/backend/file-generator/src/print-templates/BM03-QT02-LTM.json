@@ -358,7 +358,26 @@
                     },
                     "layout": "lightHorizontalLines"
                   }
-                ],
+                ]
+              ]
+            },
+            "layout": "noBorders",
+            "fontSize": 7
+          },
+          {
+            "margin": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "table": {
+              "widths": [
+                110,
+                "*",
+                105
+              ],
+              "body": [
                 [
                   {
                     "text": "Gia công:"
@@ -394,6 +413,23 @@
                         "bold": true
                       }
                     ]
+                  },
+                  {
+                    "rowSpan": 3,
+                    "stack": [
+                      {
+                        "$each": "line.palletImages",
+                        "as": "img",
+                        "template": {
+                          "image": "{{img.name}}",
+                          "fit": [
+                            105,
+                            48
+                          ],
+                          "alignment": "right"
+                        }
+                      }
+                    ]
                   }
                 ],
                 [
@@ -401,30 +437,9 @@
                     "text": "Đóng gói/ bảo quản:"
                   },
                   {
-                    "columns": [
-                      {
-                        "width": "*",
-                        "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
-                      },
-                      {
-                        "width": 105,
-                        "stack": [
-                          {
-                            "$each": "line.palletImages",
-                            "as": "img",
-                            "template": {
-                              "image": "{{img.name}}",
-                              "fit": [
-                                105,
-                                48
-                              ],
-                              "alignment": "right"
-                            }
-                          }
-                        ]
-                      }
-                    ]
-                  }
+                    "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
+                  },
+                  {}
                 ],
                 [
                   {
@@ -432,7 +447,8 @@
                   },
                   {
                     "text": "{{line.other}}"
-                  }
+                  },
+                  {}
                 ]
               ]
             },
