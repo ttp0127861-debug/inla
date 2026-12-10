@@ -6,7 +6,7 @@ import { lineItemsFromDetail } from "../../../lib/lineItems";
 import { Bm02LineItemsView } from "../Bm02LineItemsView";
 import { QuoteRequestViewLoading } from "../QuoteRequestViewLoading";
 import { canPrintForm } from "../canPrintForm";
-import { FormHeaderRow, PrintFormButton } from "../PrintFormButton";
+import { PrintFormButton } from "../PrintFormButton";
 import { useQuotationContext, useQuotationDetailWhenReady } from "../quotationContext";
 
 /** View-only alignment. The cells live in the shared editor; these rules stay on this screen. */
@@ -56,16 +56,15 @@ export function SaleViewForm() {
   return (
     <section className="sale-view-form min-w-0 max-w-full rounded-[var(--radius-md)] border-2 border-[#6b7280] bg-white p-6 shadow-[var(--shadow-card)]">
       <style>{SALE_VIEW_ALIGN_CSS}</style>
-      <div className="mb-4">
-        <FormHeaderRow title="Form Sales" titleTestId="sales-form-title">
-          {canPrintForm("sales", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="sales" /> : null}
-        </FormHeaderRow>
-      </div>
+      <h2 className="sr-only" data-testid="sales-form-title">
+        Form Sales
+      </h2>
       <div className="min-w-0 max-w-full">
         <Bm02LineItemsView
           rows={viewLineItems}
           quotationCode={code}
           attachmentCycleId={detail.quotation.currentCycleId ?? undefined}
+          expandHeader={canPrintForm("sales", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="sales" compact /> : undefined}
         />
       </div>
       {canOpenSimilar ? (

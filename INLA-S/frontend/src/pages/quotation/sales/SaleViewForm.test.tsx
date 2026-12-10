@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,9 +38,17 @@ vi.mock("../../../lib/lineItems", async (importOriginal) => {
 });
 
 vi.mock("../Bm02LineItemsView", () => ({
-  Bm02LineItemsView: (props: { quotationCode?: string | null }) => {
+  Bm02LineItemsView: (props: { quotationCode?: string | null; expandHeader?: ReactNode }) => {
     lineItemsEditorSpy(props);
-    return <div data-testid="line-items-editor" />;
+    return (
+      <table data-testid="line-items-editor">
+        <thead>
+          <tr>
+            <th>{props.expandHeader}</th>
+          </tr>
+        </thead>
+      </table>
+    );
   },
 }));
 
@@ -84,8 +93,9 @@ describe("SaleViewForm", () => {
       );
       expect(screen.getByTestId("print-form-sales")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "In form Sales" })).toBeInTheDocument();
-      // Nút ngang hàng tiêu đề form, trong cùng hàng.
-      expect(screen.getByTestId("sales-form-title").parentElement).toContainElement(screen.getByTestId("print-form-sales"));
+      // Nút nằm trong ô header đầu tiên của bảng SKU; tiêu đề form chỉ còn cho trình đọc màn hình.
+      expect(screen.getByTestId("print-form-sales").closest("th")).not.toBeNull();
+      expect(screen.getByTestId("sales-form-title")).toHaveClass("sr-only");
     });
 
     it.each(["draft", "cancelled"])("ẩn khi %s", (status) => {

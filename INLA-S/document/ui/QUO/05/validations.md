@@ -13,5 +13,5 @@ Shell `QuotationLayout` gọi `canViewQuotationDetail` trước khi render tab. 
 ## View BM02
 
 - `Bm02LineItemsView` (read-only). Không dùng `Bm02LineItemsEditor` của form nháp.
-- Đầu form có hàng tiêu đề «Form Sales» (`sales-form-title`) và, canh phải ngang hàng, nút **In form Sales** (`print-form-sales`) chỉ khi `canPrintForm("sales", workflowStatus)`: hiện ở `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `closed`; ẩn ở `draft`, `cancelled`. Hành vi tải PDF, lỗi, hướng giấy (ngang), template `BM02-QT01-BH`, tiêu đề «YÊU CẦU BÁO GIÁ»:  [print-form.md](../_shared/print-form.md).
+- Tiêu đề «Form Sales» (`sales-form-title`) chỉ còn cho trình đọc màn hình (`sr-only`). Nút **In form Sales** (`print-form-sales`, nhỏ) nằm trong ô header đầu tiên (cột mở rộng) của bảng SKU, chỉ khi `canPrintForm("sales", workflowStatus)`: hiện ở `qa_rnd_review`, `executor_consolidation`, `approved`, `rejected`, `closed`; ẩn ở `draft`, `cancelled`. Hành vi tải PDF, lỗi, hướng giấy (ngang), template `BM02-QT01-BH`, tiêu đề «YÊU CẦU BÁO GIÁ»:  [print-form.md](../_shared/print-form.md).
 - Nút similar-product / similar-customer chỉ khi `canAccessPath(..., "/quotations/similar-product")`.

@@ -418,6 +418,8 @@ type Props = {
   attachmentCycleId?: string;
   /** Override GET `.../line-items/{n}/sales` (default: `getQuotationLineItemSales(quotationCode, n)`). */
   loadLineSalesDetail?: (lineNumber: number) => Promise<QuotationLineItemSales>;
+  /** Nội dung ô header đầu tiên (cột mở rộng), vd. nút in form. */
+  expandHeader?: ReactNode;
 };
 
 function DetailValueSkeleton({ className = "" }: { className?: string }) {
@@ -470,8 +472,10 @@ function TableMainHead({
   theadRef,
   pinLefts,
   pageStickyTopPx,
+  expandHeader,
 }: {
   showActions?: boolean;
+  expandHeader?: ReactNode;
   /** When false, main headers omit required asterisks (view-only). Default: true when `showActions`. */
   showRequiredInHeader?: boolean;
   theadRef?: RefObject<HTMLTableSectionElement | null>;
@@ -493,8 +497,10 @@ function TableMainHead({
         <th
           className={`border-b ${headCell} ${collapseColW} ${BM02_CHEVRON_PARALLAX_CLASS}`}
           style={headSticky}
-          aria-label="Mở rộng dòng"
-        />
+          aria-label={expandHeader ? undefined : "Mở rộng dòng"}
+        >
+          {expandHeader}
+        </th>
         <th
           className={`border-b ${idxColW} ${pinClass()}`}
           style={headPinThStyle(pinLefts.num, 0, pageStickyTopPx)}
@@ -2345,6 +2351,7 @@ export function Bm02LineItemsView({
   quotationCode = null,
   attachmentCycleId,
   loadLineSalesDetail,
+  expandHeader,
 }: Props) {
   const disabled = true;
   const onChange = noopLineItemsChange;
@@ -2822,6 +2829,7 @@ export function Bm02LineItemsView({
                 theadRef={theadRef}
                 pinLefts={pinLefts}
                 pageStickyTopPx={cssStickyTopPx}
+                expandHeader={expandHeader}
               />
             </table>
             {hScrollOverlay ? (
