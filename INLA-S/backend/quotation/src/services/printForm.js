@@ -197,14 +197,13 @@ function buildRndLine(row, plates, index) {
   const salesPaper = [1, 2, 3, 4, 5, 6, 7].slice(0, Number(layers) || 7).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean);
   const outerDims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
   const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
-  const dims = outerDims || innerDims;
   const other = [text(row.print_other_notes), text(row.flute_other), text(row.rnd_note)].filter(Boolean);
   return {
     lineNumber: Number(row.line_number),
     productName: text(row.item_name),
     pageBreak: index > 0 ? "before" : "",
     productText: productText(row),
-    spec: dims ? `${dims} mm` : "",
+    spec: outerDims ? `${outerDims} (phủ bì)` : innerDims ? `${innerDims} (lọt lòng)` : "",
     flute: layerFluteText(row.layer_count, row.flute_type),
     design: [text(row.box_category), text(row.box_style)].filter(Boolean).join(" — "),
     burst: text(row.run_burst_standard),

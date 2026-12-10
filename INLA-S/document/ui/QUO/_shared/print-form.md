@@ -38,7 +38,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Mục trên form | Nguồn |
 |---|---|
 | Sản phẩm | Tên SKU + (D×R×C phủ bì) + (sản lượng đơn hàng N thùng) |
-| Quy cách (mm) | D×R×C phủ bì Sales (không có thì bên trong) |
+| Quy cách (mm) | «D×R×C (phủ bì)» của Sales, không có thì «D×R×C (lọt lòng)»; không in «mm» ở giá trị |
 | Số lớp/sóng | Theo dòng hàng của SKU: «<số lớp> lớp — sóng <sóng>» (vd. «3 lớp — sóng A»); thiếu vế nào bỏ vế đó (`layerFluteText`) |
 | Thiết kế | «<loại thùng> — <kiểu dáng thùng>» của Sales (`box_category`, `box_style`), thiếu vế nào bỏ vế đó |
 | Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |

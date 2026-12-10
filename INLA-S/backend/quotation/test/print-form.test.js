@@ -129,7 +129,7 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
   assert.equal(gen.data.lines.length, 2);
   const [l1, l2] = gen.data.lines;
   assert.equal(l1.productText, "Thùng A (510x420x285) (sản lượng đơn hàng 1700 thùng)");
-  assert.equal(l1.spec, "510x420x285 mm");
+  assert.equal(l1.spec, "510x420x285 (phủ bì)");
   assert.equal(l1.design, "Thùng RSC");
   assert.equal(l1.burst, "7");
   assert.equal(l1.proposals, "1/ KT150-3M125-KT150\n2/ KB140-3M115-KB140", "chỉ kết cấu có dữ liệu, đánh số lại, không dòng trống");
@@ -290,4 +290,11 @@ test("buildRndLine: Thiết kế = «<loại thùng> — <kiểu dáng thùng>»
   assert.equal(buildRndLine({ line_number: 1, box_category: "Thùng RSC" }, [], 0).design, "Thùng RSC");
   assert.equal(buildRndLine({ line_number: 1, box_style: "Ghim" }, [], 0).design, "Ghim");
   assert.equal(buildRndLine({ line_number: 1 }, [], 0).design, "");
+});
+
+test("buildRndLine: Quy cách = «<phủ bì> (phủ bì)», không có phủ bì thì «<lọt lòng> (lọt lòng)»", () => {
+  const { buildRndLine } = require("../src/services/printForm");
+  assert.equal(buildRndLine({ line_number: 1, outer_length_mm: "421", outer_width_mm: "314", outer_height_mm: "281" }, [], 0).spec, "421x314x281 (phủ bì)");
+  assert.equal(buildRndLine({ line_number: 1, inner_length_mm: "417", inner_width_mm: "310", inner_height_mm: "277" }, [], 0).spec, "417x310x277 (lọt lòng)");
+  assert.equal(buildRndLine({ line_number: 1 }, [], 0).spec, "");
 });
