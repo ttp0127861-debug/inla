@@ -67,6 +67,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   const json = JSON.stringify(def);
   assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
   assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, mỗi trang có chữ ký');
+  assert.equal(json.split('Tây Ninh, ngày ……tháng…..năm……').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh, ngày … tháng … năm …');
 });
 
 test('ký hiệu ≥ ≤ dùng font NotoSansMath (Noto Sans không có glyph), chữ thường giữ nguyên', async () => {
