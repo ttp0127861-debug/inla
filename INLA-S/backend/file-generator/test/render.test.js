@@ -68,6 +68,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
   for (const h of ['Mã mực', 'Thành phần công thức', 'Định mức', 'Trame', 'Anilox', 'Công thức P1 XYZ', '1.25 g/m²']) assert.ok(json.includes(h), `bảng in ấn có ${h}`);
   assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, mỗi trang có chữ ký');
+  assert.ok(json.includes('Tạo bóng (UV): ') && !json.includes('"Tạo bóng (UV):"'), 'Tạo bóng (UV) nằm cùng dòng Loại thùng');
   assert.ok(!json.includes('Ngày in'), 'form R&D không in «Ngày in»');
   assert.equal(json.split('Tây Ninh, ngày ……tháng…..năm……').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh, ngày … tháng … năm …');
 });

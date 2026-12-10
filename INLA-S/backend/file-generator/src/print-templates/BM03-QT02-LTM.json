@@ -342,16 +342,15 @@
                       {
                         "text": "{{line.staple}}",
                         "bold": true
+                      },
+                      {
+                        "text": "     Tạo bóng (UV): "
+                      },
+                      {
+                        "text": "{{line.lamination}}",
+                        "bold": true
                       }
                     ]
-                  }
-                ],
-                [
-                  {
-                    "text": "Tạo bóng (UV):"
-                  },
-                  {
-                    "text": "{{line.lamination}}"
                   }
                 ],
                 [
