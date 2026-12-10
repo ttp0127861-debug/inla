@@ -50,3 +50,5 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Vận chuyển/giao hàng | Ghi chú pallet R&D (`pallet_notes`, `palletNotes`), in nguyên văn |
 | Khác | Khác (In ấn), Sóng khác, Ghi chú kỹ thuật (R&D) |
 | Thùng mẫu | Chưa có field → để trống (bàn lại sau) |
+| Bảng in | Mã bảng in (R&D `layout_code`, ô «Bảng in» trên form), ngay dưới «Thùng mẫu» |
+| Khuôn bế | Mã khuôn bế (R&D `die_code`, ô «Khuôn bế» trên form), ngay dưới «Bảng in» |

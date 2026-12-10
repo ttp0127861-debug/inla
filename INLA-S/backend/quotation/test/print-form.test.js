@@ -296,6 +296,10 @@ test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» 
   assert.equal(layerFluteText(null, "BE"), "sóng BE");
   assert.equal(layerFluteText(7, null), "7 lớp");
   assert.equal(layerFluteText(null, null), "");
+  const codes = buildRndLine({ line_number: 1, layout_code: " BI-001 ", die_code: "KB-009" }, [], 0);
+  assert.equal(codes.layoutCode, "BI-001");
+  assert.equal(codes.dieCode, "KB-009");
+  assert.equal(buildRndLine({ line_number: 1 }, [], 0).dieCode, "");
   assert.equal(layerFluteText(3, "A", "Cán lằn 1", "800x600"), "3 lớp — sóng A — Cán lằn 1 — Tấm: 800x600");
   assert.equal(layerFluteText(3, "A", "", "800x600"), "3 lớp — sóng A — Tấm: 800x600");
   assert.equal(layerFluteText(3, "A", "Cán lằn 1", null), "3 lớp — sóng A — Cán lằn 1");

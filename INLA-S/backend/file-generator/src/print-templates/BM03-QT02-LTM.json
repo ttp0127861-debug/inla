@@ -248,6 +248,22 @@
                 ],
                 [
                   {
+                    "text": "Bảng in:"
+                  },
+                  {
+                    "text": "{{line.layoutCode}}"
+                  }
+                ],
+                [
+                  {
+                    "text": "Khuôn bế:"
+                  },
+                  {
+                    "text": "{{line.dieCode}}"
+                  }
+                ],
+                [
+                  {
                     "text": "In ấn:"
                   },
                   {
