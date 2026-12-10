@@ -273,7 +273,17 @@
                     "text": "Bảng in:"
                   },
                   {
-                    "text": "{{line.layoutCode}}"
+                    "columnGap": 24,
+                    "columns": [
+                      {
+                        "width": "auto",
+                        "text": "{{line.layoutCode}}"
+                      },
+                      {
+                        "width": "*",
+                        "text": "{{line.productionPlanText}}"
+                      }
+                    ]
                   }
                 ],
                 [
@@ -281,7 +291,17 @@
                     "text": "Khuôn bế:"
                   },
                   {
-                    "text": "{{line.dieCode}}"
+                    "columnGap": 24,
+                    "columns": [
+                      {
+                        "width": "auto",
+                        "text": "{{line.dieCode}}"
+                      },
+                      {
+                        "width": "*",
+                        "text": "{{line.rndNoteText}}"
+                      }
+                    ]
                   }
                 ],
                 [

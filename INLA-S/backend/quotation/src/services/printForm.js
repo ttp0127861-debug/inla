@@ -200,13 +200,17 @@ function palletImages(row) {
   return ok ? [{ name: `pallet_${c}_${l}` }] : [];
 }
 
-/** Mã bảng in / khuôn bế kèm mã báo giá (dòng đầu: mã + «Phương án sản xuất» ở bảng in / «Ghi chú kỹ thuật» ở khuôn bế, cùng hàng; dòng hai: mã báo giá): «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
-function codeWithQuote(code, quote, quoteLabel, extra, extraLabel) {
+/** «Nhãn: giá trị»; giá trị rỗng → chuỗi rỗng. */
+function labelled(label, value) {
+  const v = text(value);
+  return v ? `${label}: ${v}` : "";
+}
+
+/** Mã bảng in / khuôn bế kèm mã báo giá (dòng 1 mã, dòng 2 mã báo giá): «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
+function codeWithQuote(code, quote, quoteLabel) {
   const c = text(code);
   const q = text(quote);
-  const x = text(extra);
-  const first = [c, x ? `${extraLabel}: ${x}` : ""].filter(Boolean).join("     ");
-  return [first, q ? `${quoteLabel}: ${q}` : ""].filter(Boolean).join("\n");
+  return [c, q ? `${quoteLabel}: ${q}` : ""].filter(Boolean).join("\n");
 }
 
 /**
@@ -261,8 +265,11 @@ function buildRndLine(row, plates, index) {
     spec: outerDims ? `${outerDims} (phủ bì)` : innerDims ? `${innerDims} (lọt lòng)` : "",
     flute: layerFluteText(row.layer_count, row.flute_type, row.creasing, row.sheet_size),
     palletImages: palletImages(row),
-    layoutCode: codeWithQuote(row.layout_code, row.layout_quote_code, "Mã báo giá bảng in", row.production_plan, "Phương án sản xuất"),
-    dieCode: codeWithQuote(row.die_code, row.die_quote_code, "Mã báo giá khuôn bế", row.rnd_note, "Ghi chú kỹ thuật"),
+    layoutCode: codeWithQuote(row.layout_code, row.layout_quote_code, "Mã báo giá bảng in"),
+    // Cột phải cạnh mã: bắt đầu ngang dòng mã, dài thì xuống tiếp qua dòng mã báo giá (user 2026-12-10).
+    productionPlanText: labelled("Phương án sản xuất", row.production_plan),
+    rndNoteText: labelled("Ghi chú kỹ thuật", row.rnd_note),
+    dieCode: codeWithQuote(row.die_code, row.die_quote_code, "Mã báo giá khuôn bế"),
     design: [text(row.box_category), text(row.box_style)].filter(Boolean).join(" — "),
     burst: text(row.run_burst_standard),
     compression: text(row.run_compression_standard),
