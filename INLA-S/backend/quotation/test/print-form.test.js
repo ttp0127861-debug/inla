@@ -146,9 +146,8 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
   assert.equal(l1.pageBreak, "");
   assert.equal(l2.pageBreak, "before", "mỗi SKU từ thứ hai bắt đầu trang mới");
   assert.equal(l2.productText, "", "null → chuỗi rỗng");
-  assert.equal(l1.plates.length, 7);
+  assert.equal(l1.plates.length, 1, "chỉ in dòng có thông tin");
   assert.deepEqual(l1.plates[0], { no: 1, color: "14BK001B", formula: "", quota: "", trame: "50", anilox: "" });
-  assert.equal(l1.plates[6].color, "");
   assert.equal("putUrl" in gen, false, "không còn URL PUT: file-generator tự ghi S3");
 
   assert.equal(s3Call.FunctionName, "s3-fn");
@@ -283,10 +282,9 @@ test("palletText: xếp pallet R&D «giá trị (đơn vị)», bỏ mục chưa
 test("buildRndLine: bảng in ấn đủ Mã mực, Thành phần công thức, Định mức, Trame, Anilox cho P1–P7", () => {
   const { buildRndLine } = require("../src/services/printForm");
   const line = buildRndLine({ line_number: 1 }, [{ line_number: 1, plate_no: 2, color_system: "PMS 182C", formula_composition: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" }], 0);
-  assert.equal(line.plates.length, 7);
-  assert.deepEqual(line.plates[1], { no: 2, color: "PMS 182C", formula: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" });
+  assert.equal(line.plates.length, 1, "chỉ in dòng có thông tin");
+  assert.deepEqual(line.plates[0], { no: 2, color: "PMS 182C", formula: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" });
   assert.equal(buildRndLine({ line_number: 1, pallet_notes: "Pallet gỗ 1.2x1m" }, [], 0).transport, "Pallet gỗ 1.2x1m");
-  assert.deepEqual(line.plates[0], { no: 1, color: "", formula: "", quota: "", trame: "", anilox: "" });
 });
 
 test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» theo SKU, không lấy sóng R&D", () => {
@@ -304,7 +302,14 @@ test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» 
   const np = (v) => buildRndLine({ line_number: 1, print_color_count: v }, [], 0);
   assert.deepEqual([np(0).noPrint.length, np(0).printTables.length], [1, 0], "0 màu → Không in");
   assert.deepEqual([np("0").noPrint.length, np("0").printTables.length], [1, 0]);
-  for (const v of [3, null, undefined, ""]) assert.deepEqual([np(v).noPrint.length, np(v).printTables.length], [0, 1], String(v));
+  for (const v of [3, null, undefined, ""]) assert.deepEqual([np(v).noPrint.length, np(v).noPlates.length], [0, 1], String(v));
+  const pl = [{ plate_no: 1, color_system: "PMS 1" }, { plate_no: 3, trame: "55" }, { plate_no: 4, color_system: "  " }];
+  const withPlates = buildRndLine({ line_number: 1, print_color_count: 2 }, pl, 0);
+  assert.deepEqual(withPlates.plates.map((p) => p.no), [1, 3], "chỉ in dòng có thông tin, giữ số P gốc");
+  assert.deepEqual([withPlates.printTables.length, withPlates.noPlates.length, withPlates.noPrint.length], [1, 0, 0]);
+  const none = buildRndLine({ line_number: 1, print_color_count: 2 }, [], 0);
+  assert.deepEqual([none.printTables.length, none.noPlates.length, none.noPrint.length], [0, 1, 0], "không có thông tin in");
+  assert.deepEqual([np(0).noPlates.length], [0], "0 màu → Không in, không báo không tìm thấy");
   const codes = buildRndLine({ line_number: 1, layout_code: " BI-001 ", die_code: "KB-009" }, [], 0);
   assert.equal(codes.layoutCode, "BI-001");
   assert.equal(codes.dieCode, "KB-009");

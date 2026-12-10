@@ -61,7 +61,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
     lineNumber: n, productName: `SKU ${n}`, pageBreak: n > 1 ? 'before' : '', productText: `SKU ${n} (510x420x285)`, spec: '510x420x285 mm',
     flute: 'BE', design: 'Thùng RSC', burst: '7', compression: '200', weight: '1032', kcg: 'KT150-3M125-KT150',
     proposals: '1/ A\n2/ B\n3/ C\n4/ D\n5/ E', dieCut: '', glue: 'X', staple: '', lamination: 'Không',
-    bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates, printTables: [{}], noPrint: [], palletImages: n === 1 ? [{ name: 'pallet_12_5' }] : [],
+    bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates, printTables: [{}], noPrint: [], noPlates: [], palletImages: n === 1 ? [{ name: 'pallet_12_5' }] : [],
   });
   const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', placeDate: 'Tây Ninh, ngày 09 tháng 12 năm 2026', lines: [line(1), line(2)] });
   const json = JSON.stringify(def);
@@ -247,6 +247,14 @@ test('PASX: đường phân cách dưới dòng Mã báo giá là dãy 40 dấu 
   const json = fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8');
   assert.ok(json.includes('"' + '*'.repeat(40) + '"'));
   assert.ok(!json.includes('"x1": 142.4'), 'không còn đường kẻ đen ngắn');
+});
+
+test('PASX: không có thông tin in -> «Không tìm thấy thông tin in!», không bảng', async () => {
+  const base = { lineNumber: 1, productName: 'SKU', plates: [], palletImages: [], printTables: [], noPrint: [], noPlates: [{}] };
+  const { def } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'X', printedAt: '', placeDate: '', lines: [base] });
+  const json = JSON.stringify(def);
+  assert.ok(json.includes('Không tìm thấy thông tin in!'));
+  assert.ok(!json.includes('Thành phần công thức') && !json.includes('Không in'));
 });
 
 test('PASX: Số màu in = 0 -> thay bảng in ấn bằng chữ «Không in»', async () => {

@@ -364,6 +364,13 @@
                         "template": {
                           "text": "Không in"
                         }
+                      },
+                      {
+                        "$each": "line.noPlates",
+                        "as": "nq",
+                        "template": {
+                          "text": "Không tìm thấy thông tin in!"
+                        }
                       }
                     ]
                   }

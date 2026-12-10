@@ -245,6 +245,12 @@ function buildRndLine(row, plates, index) {
   const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
   // «Ghi chú kỹ thuật» (rnd_note) không in ở «Khác» mà ở dòng Khuôn bế; «Phương án sản xuất» ở dòng Bảng in (user 2026-12-10).
   const noPrint = row.print_color_count !== null && row.print_color_count !== undefined && row.print_color_count !== "" && Number(row.print_color_count) === 0;
+  const plateRows = [1, 2, 3, 4, 5, 6, 7]
+    .map((no) => {
+      const plate = plates.find((x) => Number(x.plate_no) === no) || {};
+      return { no, color: text(plate.color_system), formula: text(plate.formula_composition), quota: text(plate.quota), trame: text(plate.trame), anilox: text(plate.anilox) };
+    })
+    .filter((p) => p.color || p.formula || p.quota || p.trame || p.anilox);
   const other = [text(row.print_other_notes), text(row.flute_other)].filter(Boolean);
   return {
     lineNumber: Number(row.line_number),
@@ -272,11 +278,10 @@ function buildRndLine(row, plates, index) {
     other: other.join("\n"),
     // Sales «Số màu in» = 0 (không in): thay bảng in ấn bằng chữ «Không in» (mảng 0/1 phần tử cho $each).
     noPrint: noPrint ? [{}] : [],
-    printTables: noPrint ? [] : [{}],
-    plates: [1, 2, 3, 4, 5, 6, 7].map((no) => {
-      const plate = plates.find((x) => Number(x.plate_no) === no) || {};
-      return { no, color: text(plate.color_system), formula: text(plate.formula_composition), quota: text(plate.quota), trame: text(plate.trame), anilox: text(plate.anilox) };
-    }),
+    // Chỉ in những màu có thông tin; không màu nào có (và không phải 0 màu) → «Không tìm thấy thông tin in!».
+    noPlates: !noPrint && plateRows.length === 0 ? [{}] : [],
+    printTables: !noPrint && plateRows.length > 0 ? [{}] : [],
+    plates: plateRows,
   };
 }
 
