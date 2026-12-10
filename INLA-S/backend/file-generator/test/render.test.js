@@ -61,7 +61,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
     lineNumber: n, productName: `SKU ${n}`, pageBreak: n > 1 ? 'before' : '', productText: `SKU ${n} (510x420x285)`, spec: '510x420x285 mm',
     flute: 'BE', design: 'Thùng RSC', burst: '7', compression: '200', weight: '1032', kcg: 'KT150-3M125-KT150',
     proposals: '1/ A\n2/ B\n3/ C\n4/ D\n5/ E', dieCut: '', glue: 'X', staple: '', lamination: 'Không',
-    bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates,
+    bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates, palletImages: n === 1 ? [{ name: 'pallet_12_5' }] : [],
   });
   const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', placeDate: 'Tây Ninh, ngày 09 tháng 12 năm 2026', lines: [line(1), line(2)] });
   const json = JSON.stringify(def);
@@ -74,6 +74,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   assert.ok(!flat.includes('Bế: ') && !flat.includes('Dán: ') && !flat.includes('Ghim: '), 'dòng Gia công chỉ in giá trị, không nhãn Bế/Dán/Ghim');
   assert.ok(json.includes('"Khách hàng: "') && !json.includes('"Khách hàng:"'), 'Khách hàng nằm cùng dòng Mã báo giá, canh phải');
   assert.ok(json.includes('"Bảng in:"') && json.includes('"Khuôn bế:"'), 'có dòng Bảng in và Khuôn bế dưới Thùng mẫu');
+  assert.equal(json.split('"image":"pallet_12_5"').length - 1, 1, 'ảnh pallet chỉ in cho SKU có đủ thùng/lớp và lớp (cột trái, 150pt)');
   assert.ok(!json.includes('Ngày in'), 'form R&D không in «Ngày in»');
   assert.equal(json.split('Tây Ninh, ngày 09 tháng 12 năm 2026').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh + ngày R&D hoàn thành (placeDate)');
 });

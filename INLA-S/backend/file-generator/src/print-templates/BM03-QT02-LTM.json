@@ -1,6 +1,34 @@
 {
   "$assets": {
-    "logo": "assets/logo-laprint.png"
+    "logo": "assets/logo-laprint.png",
+    "pallet_10_4": "assets/pallet/pallet_10_thung_4_lop.png",
+    "pallet_10_5": "assets/pallet/pallet_10_thung_5_lop.png",
+    "pallet_10_6": "assets/pallet/pallet_10_thung_6_lop.png",
+    "pallet_10_7": "assets/pallet/pallet_10_thung_7_lop.png",
+    "pallet_11_4": "assets/pallet/pallet_11_thung_4_lop.png",
+    "pallet_11_5": "assets/pallet/pallet_11_thung_5_lop.png",
+    "pallet_11_6": "assets/pallet/pallet_11_thung_6_lop.png",
+    "pallet_11_7": "assets/pallet/pallet_11_thung_7_lop.png",
+    "pallet_12_4": "assets/pallet/pallet_12_thung_4_lop.png",
+    "pallet_12_5": "assets/pallet/pallet_12_thung_5_lop.png",
+    "pallet_12_6": "assets/pallet/pallet_12_thung_6_lop.png",
+    "pallet_12_7": "assets/pallet/pallet_12_thung_7_lop.png",
+    "pallet_13_4": "assets/pallet/pallet_13_thung_4_lop.png",
+    "pallet_13_5": "assets/pallet/pallet_13_thung_5_lop.png",
+    "pallet_13_6": "assets/pallet/pallet_13_thung_6_lop.png",
+    "pallet_13_7": "assets/pallet/pallet_13_thung_7_lop.png",
+    "pallet_14_4": "assets/pallet/pallet_14_thung_4_lop.png",
+    "pallet_14_5": "assets/pallet/pallet_14_thung_5_lop.png",
+    "pallet_14_6": "assets/pallet/pallet_14_thung_6_lop.png",
+    "pallet_14_7": "assets/pallet/pallet_14_thung_7_lop.png",
+    "pallet_15_4": "assets/pallet/pallet_15_thung_4_lop.png",
+    "pallet_15_5": "assets/pallet/pallet_15_thung_5_lop.png",
+    "pallet_15_6": "assets/pallet/pallet_15_thung_6_lop.png",
+    "pallet_15_7": "assets/pallet/pallet_15_thung_7_lop.png",
+    "pallet_16_4": "assets/pallet/pallet_16_thung_4_lop.png",
+    "pallet_16_5": "assets/pallet/pallet_16_thung_5_lop.png",
+    "pallet_16_6": "assets/pallet/pallet_16_thung_6_lop.png",
+    "pallet_16_7": "assets/pallet/pallet_16_thung_7_lop.png"
   },
   "pageSize": "A4",
   "pageOrientation": "portrait",
@@ -373,7 +401,25 @@
                     "text": "Đóng gói/ bảo quản:"
                   },
                   {
-                    "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
+                    "columns": [
+                      {
+                        "width": 157,
+                        "stack": [
+                          {
+                            "$each": "line.palletImages",
+                            "as": "img",
+                            "template": {
+                              "image": "{{img.name}}",
+                              "width": 150
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "width": "*",
+                        "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
+                      }
+                    ]
                   }
                 ],
                 [

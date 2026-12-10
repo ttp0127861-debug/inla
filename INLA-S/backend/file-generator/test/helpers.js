@@ -50,6 +50,9 @@ function repoTemplates() {
     if (f.endsWith('.json')) objects[f] = fs.readFileSync(path.join(TEMPLATES_DIR, f));
   }
   objects['assets/logo-laprint.png'] = fs.readFileSync(path.join(TEMPLATES_DIR, 'assets', 'logo-laprint.png'));
+  for (const f of fs.readdirSync(path.join(TEMPLATES_DIR, 'assets', 'pallet'))) {
+    objects['assets/pallet/' + f] = fs.readFileSync(path.join(TEMPLATES_DIR, 'assets', 'pallet', f));
+  }
   return objects;
 }
 

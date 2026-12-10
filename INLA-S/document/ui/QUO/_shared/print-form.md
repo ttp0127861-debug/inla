@@ -47,6 +47,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Gia công (trước là «Loại thùng») | Bế, Dán, Ghim, Tạo bóng (UV) cùng một dòng (R&D), chỉ in giá trị, không in nhãn «Bế:»/«Dán:»/«Ghim:» |
 | Tạo bóng (UV) | Cán màng (R&D), chỉ in giá trị (không in nhãn) ở cuối dòng «Loại thùng» |
 | Đóng gói/bảo quản | Cách bó cột (R&D); dòng pallet không còn nhãn «Đóng pallet (nếu có)», in «<Chất pallet, có cột đai | Chất pallet, không cột đai | Chất xá>, Số thùng/lớp (thùng/lớp), Số lớp (lớp), Số vòng màng phim (vòng màng phim)»: loại chất theo dữ liệu Sales của SKU (`pallet_stack_strapped`, `pallet_column_strap`, cùng luật form Sales), phần xếp pallet từ R&D (mục chưa nhập bỏ qua, 0 vẫn in; chưa có bản ghi Sales thì chỉ in phần xếp pallet; `palletText`) |
+| Ảnh xếp pallet | Ô «Đóng gói/ bảo quản» chia 2 cột: **trái** ảnh xếp pallet (rộng ~30% bề rộng form, không viền), **phải** là chữ như trên. Ảnh = `pallet_<thùng/lớp>_thung_<lớp>_lop.png` (28 ảnh, bản sao của `frontend/public/assets/pallet/`, nằm trong zip `file-generator/src/print-templates/assets/pallet/`); chỉ có ảnh khi thùng/lớp 10–16 và số lớp 4–7, ngược lại để trống (`palletImages`). Đổi/thêm ảnh ở frontend thì phải chép sang file-generator và deploy lại |
 | Vận chuyển/giao hàng | Ghi chú pallet R&D (`pallet_notes`, `palletNotes`), in nguyên văn |
 | Khác | Khác (In ấn), Sóng khác, Ghi chú kỹ thuật (R&D) |
 | Thùng mẫu | Chưa có field → để trống (bàn lại sau) |

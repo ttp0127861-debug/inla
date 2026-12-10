@@ -192,6 +192,14 @@ function layerFluteText(layers, flute, creasing, sheetSize) {
   return [l ? `${l} lớp` : "", f ? `sóng ${f}` : "", c, t ? `Tấm: ${t}` : ""].filter(Boolean).join(" — ");
 }
 
+/** Ảnh xếp pallet (file-generator có sẵn 28 ảnh pallet_<thùng/lớp>_<lớp>): chỉ khi thùng/lớp 10–16 và số lớp 4–7 (như màn hình R&D), ngược lại không có ảnh. */
+function palletImages(row) {
+  const c = Number(row.pallet_cartons_per_layer);
+  const l = Number(row.pallet_layers);
+  const ok = Number.isInteger(c) && c >= 10 && c <= 16 && Number.isInteger(l) && l >= 4 && l <= 7;
+  return ok ? [{ name: `pallet_${c}_${l}` }] : [];
+}
+
 /** Mã bảng in / khuôn bế kèm mã báo giá: «LYT-BG-001 — Mã báo giá: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
 function codeWithQuote(code, quote) {
   const c = text(code);
@@ -242,6 +250,7 @@ function buildRndLine(row, plates, index) {
     productText: productText(row),
     spec: outerDims ? `${outerDims} (phủ bì)` : innerDims ? `${innerDims} (lọt lòng)` : "",
     flute: layerFluteText(row.layer_count, row.flute_type, row.creasing, row.sheet_size),
+    palletImages: palletImages(row),
     layoutCode: codeWithQuote(row.layout_code, row.layout_quote_code),
     dieCode: codeWithQuote(row.die_code, row.die_quote_code),
     design: [text(row.box_category), text(row.box_style)].filter(Boolean).join(" — "),

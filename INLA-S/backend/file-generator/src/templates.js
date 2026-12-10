@@ -7,7 +7,7 @@ const { TemplateError } = require('./engine');
 
 const ASSET_NAME_RE = /^[A-Za-z0-9_-]{1,50}$/;
 const ASSET_PATH_RE = /^[A-Za-z0-9_./-]{1,200}$/;
-const MAX_ASSETS = 20;
+const MAX_ASSETS = 40;
 const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 /** Template and assets (logo) ship inside the Lambda zip, under src/. Changing one means deploying a new zip. */
 const TEMPLATES_DIR = path.join(__dirname, 'print-templates');
