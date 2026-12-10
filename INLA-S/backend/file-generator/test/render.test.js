@@ -226,3 +226,10 @@ test("fitTableWidths: bảng compactGrid tràn thì co cho vừa vùng in, khôn
   const plain = { layout: "noBorders", table: { widths: Array(13).fill(100), body: [] } };
   assert.equal(fitTableWidths([plain], def)[0], plain);
 });
+
+test('lề trên cả 3 mẫu in thấp (14pt) để logo sát mép trên, không chừa khoảng trắng lớn', () => {
+  for (const n of ['BM02-QT01-BH', 'BM03-QT02-LTM', 'FORM-QA']) {
+    const def = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', n + '.json'), 'utf8'));
+    assert.equal(def.pageMargins[1], 14, n + ' lề trên');
+  }
+});
