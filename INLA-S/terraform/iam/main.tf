@@ -349,6 +349,7 @@ data "aws_iam_policy_document" "inla_admin_users_api" {
       "logs:CreateLogGroup",
       "logs:CreateLogStream",
       "logs:DeleteLogGroup",
+      "logs:DeleteLogStream",
       "logs:PutLogEvents",
       "logs:PutRetentionPolicy",
       "logs:ListTagsForResource",
