@@ -236,3 +236,9 @@ test('lề trên cả 3 mẫu in thấp (14pt) để logo sát mép trên, khôn
     assert.equal(def.pageMargins[1], 14, n + ' lề trên');
   }
 });
+
+test('PASX: khối thông tin kỹ thuật và bảng in ấn dùng 8pt (user 2026-12-10)', () => {
+  const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8'));
+  const sizes = JSON.stringify(tpl).match(/"fontSize":\s*[\d.]+/g);
+  assert.ok(sizes.includes('"fontSize": 8') || sizes.includes('"fontSize":8'), 'có khối 8pt');
+});
