@@ -190,10 +190,17 @@ function layerFluteText(layers, flute) {
   return [l ? `${l} lớp` : "", f ? `sóng ${f}` : ""].filter(Boolean).join(" — ");
 }
 
-/** Xếp pallet R&D: «10 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)» (giá trị rồi đơn vị trong ngoặc như form Sales); mục chưa nhập bỏ qua, 0 vẫn in. */
+/**
+ * Dòng «Đóng pallet» R&D theo luật form Sales (dữ liệu Sales của cùng SKU): «Chất pallet, có cột đai, 12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)»;
+ * «Chất pallet, không cột đai, …»; «Chất xá, …». Giá trị (đơn vị trong ngoặc): mục chưa nhập bỏ qua, 0 vẫn in. Chưa có bản ghi Sales → chỉ phần xếp pallet.
+ */
 function palletText(row) {
   const part = (value, unit) => (value === null || value === undefined || value === "" ? "" : `${value} (${unit})`);
+  const hasSales = row.pallet_stack_strapped !== null && row.pallet_stack_strapped !== undefined;
+  const pallet = hasSales && row.pallet_stack_strapped === true;
+  const kind = !hasSales ? "" : pallet ? `Chất pallet, ${row.pallet_column_strap === true ? "có" : "không"} cột đai` : "Chất xá";
   return [
+    kind,
     part(row.pallet_cartons_per_layer, "thùng/lớp"),
     part(row.pallet_layers, "lớp"),
     part(row.pallet_wrap_rounds, "vòng màng phim"),
@@ -256,7 +263,8 @@ const RND_LINES_SQL = `
          s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
          qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
          r.flute_kind, r.flute_other, r.print_other_notes, r.rnd_note, r.finish_glue, r.finish_staple,
-         r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds
+         r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds,
+         s.pallet_stack_strapped, s.pallet_column_strap
   FROM quotation_line_items li
   LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
   LEFT JOIN quotation_line_items_qa qa ON qa.quotation_code = li.quotation_code AND qa.line_number = li.line_number

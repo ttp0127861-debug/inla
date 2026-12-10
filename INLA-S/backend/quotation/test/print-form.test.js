@@ -272,6 +272,12 @@ test("palletText: xếp pallet R&D «giá trị (đơn vị)», bỏ mục chưa
   assert.equal(palletText({ pallet_cartons_per_layer: 12, pallet_layers: 5, pallet_wrap_rounds: 2 }), "12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)");
   assert.equal(palletText({ pallet_cartons_per_layer: 10, pallet_layers: null, pallet_wrap_rounds: 0 }), "10 (thùng/lớp), 0 (vòng màng phim)");
   assert.equal(palletText({}), "");
+  // Luật Sales: Chất pallet có/không cột đai, hoặc Chất xá (dữ liệu Sales của SKU)
+  const n = { pallet_cartons_per_layer: 12, pallet_layers: 5, pallet_wrap_rounds: 2 };
+  assert.equal(palletText({ ...n, pallet_stack_strapped: true, pallet_column_strap: true }), "Chất pallet, có cột đai, 12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)");
+  assert.equal(palletText({ ...n, pallet_stack_strapped: true, pallet_column_strap: false }), "Chất pallet, không cột đai, 12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)");
+  assert.equal(palletText({ ...n, pallet_stack_strapped: false, pallet_column_strap: true }), "Chất xá, 12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)");
+  assert.equal(palletText({ pallet_stack_strapped: false }), "Chất xá");
 });
 
 test("buildRndLine: bảng in ấn đủ Mã mực, Thành phần công thức, Định mức, Trame, Anilox cho P1–P7", () => {
