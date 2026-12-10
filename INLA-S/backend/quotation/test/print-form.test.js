@@ -296,6 +296,7 @@ test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» 
   assert.equal(layerFluteText(null, "BE"), "sóng BE");
   assert.equal(layerFluteText(7, null), "7 lớp");
   assert.equal(layerFluteText(null, null), "");
+  assert.equal(buildRndLine({ line_number: 1, print_other_notes: "In 4 màu", flute_other: "Sóng BC", rnd_note: "R&D line 1 seed" }, [], 0).other, "In 4 màu\nSóng BC", "không in Ghi chú kỹ thuật (rnd_note)");
   assert.deepEqual(buildRndLine({ line_number: 1, pallet_cartons_per_layer: 12, pallet_layers: 5 }, [], 0).palletImages, [{ name: "pallet_12_5" }]);
   for (const bad of [{}, { pallet_cartons_per_layer: 9, pallet_layers: 5 }, { pallet_cartons_per_layer: 12, pallet_layers: 8 }, { pallet_cartons_per_layer: 12 }]) {
     assert.deepEqual(buildRndLine({ line_number: 1, ...bad }, [], 0).palletImages, [], JSON.stringify(bad));

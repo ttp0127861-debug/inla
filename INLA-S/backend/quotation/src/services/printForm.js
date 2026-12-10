@@ -242,7 +242,8 @@ function buildRndLine(row, plates, index) {
   const salesPaper = [1, 2, 3, 4, 5, 6, 7].slice(0, Number(layers) || 7).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean);
   const outerDims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
   const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
-  const other = [text(row.print_other_notes), text(row.flute_other), text(row.rnd_note)].filter(Boolean);
+  // Không in «Ghi chú kỹ thuật» (rnd_note) trên form R&D (user 2026-12-10).
+  const other = [text(row.print_other_notes), text(row.flute_other)].filter(Boolean);
   return {
     lineNumber: Number(row.line_number),
     productName: text(row.item_name),
@@ -282,7 +283,7 @@ const RND_LINES_SQL = `
          s.paper_structure_1, s.paper_structure_2, s.paper_structure_3, s.paper_structure_4,
          s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
          qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
-         r.layout_code, r.die_code, r.layout_quote_code, r.die_quote_code, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.rnd_note, r.finish_glue, r.finish_staple,
+         r.layout_code, r.die_code, r.layout_quote_code, r.die_quote_code, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.finish_glue, r.finish_staple,
          r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds,
          s.pallet_stack_strapped, s.pallet_column_strap
   FROM quotation_line_items li
