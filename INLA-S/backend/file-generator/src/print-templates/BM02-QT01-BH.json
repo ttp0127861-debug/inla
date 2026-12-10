@@ -23,23 +23,28 @@
         },
         {
           "width": "*",
+          "text": "CÔNG TY TNHH IN L.A",
+          "bold": true,
+          "fontSize": 12,
+          "alignment": "left",
+          "margin": [
+            0,
+            16,
+            0,
+            0
+          ]
+        },
+        {
+          "width": "auto",
+          "text": "Mã tài liệu: BM02-QT01-BH",
+          "italics": true,
+          "fontSize": 11,
           "alignment": "right",
-          "fontSize": 9,
-          "stack": [
-            {
-              "text": "CÔNG TY TNHH IN L.A",
-              "bold": true,
-              "fontSize": 11
-            },
-            {
-              "text": "Lô A4, Đường số 1, KCN Đức Hòa III - Tập đoàn Tân Á Đại Thành, Ấp Đức Hạnh 2, Xã Đức Lập, Tỉnh Tây Ninh"
-            },
-            {
-              "text": "MST: 1101802347 · ĐT: 02723 581 268"
-            },
-            {
-              "text": "www.laprint.com.vn"
-            }
+          "margin": [
+            0,
+            17,
+            0,
+            0
           ]
         }
       ],
