@@ -276,7 +276,7 @@
                     "columnGap": 24,
                     "columns": [
                       {
-                        "width": "auto",
+                        "width": 160,
                         "text": "{{line.layoutCode}}"
                       },
                       {
@@ -294,7 +294,7 @@
                     "columnGap": 24,
                     "columns": [
                       {
-                        "width": "auto",
+                        "width": 160,
                         "text": "{{line.dieCode}}"
                       },
                       {

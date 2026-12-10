@@ -260,6 +260,7 @@ test('PASX: không có thông tin in -> «Không tìm thấy thông tin in!», k
 test('PASX: Phương án sản xuất / Ghi chú kỹ thuật là cột phải cạnh mã bảng in / khuôn bế', () => {
   const json = fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8');
   assert.ok(json.includes('{{line.productionPlanText}}') && json.includes('{{line.rndNoteText}}'));
+  assert.ok(!/"width": "auto",\s*"text": "\{\{line\.(layoutCode|dieCode)\}\}"/.test(json), 'cột mã rộng cố định để hai cột phải thẳng hàng');
 });
 
 test('PASX: Số màu in = 0 -> thay bảng in ấn bằng chữ «Không in»', async () => {
