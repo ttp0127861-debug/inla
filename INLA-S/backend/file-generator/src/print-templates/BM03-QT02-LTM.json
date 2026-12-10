@@ -297,68 +297,83 @@
                     "text": "In ấn:"
                   },
                   {
-                    "table": {
-                      "widths": [
-                        20,
-                        66,
-                        "*",
-                        52,
-                        32,
-                        36
-                      ],
-                      "body": [
-                        [
-                          {
-                            "text": ""
+                    "stack": [
+                      {
+                        "$each": "line.printTables",
+                        "as": "pt",
+                        "template": {
+                          "table": {
+                            "widths": [
+                              20,
+                              66,
+                              "*",
+                              52,
+                              32,
+                              36
+                            ],
+                            "body": [
+                              [
+                                {
+                                  "text": ""
+                                },
+                                {
+                                  "text": "Mã mực",
+                                  "bold": true
+                                },
+                                {
+                                  "text": "Thành phần công thức",
+                                  "bold": true
+                                },
+                                {
+                                  "text": "Định mức",
+                                  "bold": true
+                                },
+                                {
+                                  "text": "Trame",
+                                  "bold": true
+                                },
+                                {
+                                  "text": "Anilox",
+                                  "bold": true
+                                }
+                              ],
+                              {
+                                "$each": "line.plates",
+                                "as": "plate",
+                                "template": [
+                                  {
+                                    "text": "P{{plate.no}}:"
+                                  },
+                                  {
+                                    "text": "{{plate.color}}"
+                                  },
+                                  {
+                                    "text": "{{plate.formula}}"
+                                  },
+                                  {
+                                    "text": "{{plate.quota}}"
+                                  },
+                                  {
+                                    "text": "{{plate.trame}}"
+                                  },
+                                  {
+                                    "text": "{{plate.anilox}}"
+                                  }
+                                ]
+                              }
+                            ]
                           },
-                          {
-                            "text": "Mã mực",
-                            "bold": true
-                          },
-                          {
-                            "text": "Thành phần công thức",
-                            "bold": true
-                          },
-                          {
-                            "text": "Định mức",
-                            "bold": true
-                          },
-                          {
-                            "text": "Trame",
-                            "bold": true
-                          },
-                          {
-                            "text": "Anilox",
-                            "bold": true
-                          }
-                        ],
-                        {
-                          "$each": "line.plates",
-                          "as": "plate",
-                          "template": [
-                            {
-                              "text": "P{{plate.no}}:"
-                            },
-                            {
-                              "text": "{{plate.color}}"
-                            },
-                            {
-                              "text": "{{plate.formula}}"
-                            },
-                            {
-                              "text": "{{plate.quota}}"
-                            },
-                            {
-                              "text": "{{plate.trame}}"
-                            },
-                            {
-                              "text": "{{plate.anilox}}"
-                            }
-                          ]
+                          "layout": "lightHorizontalLines"
                         }
-                      ]
-                    },
-                    "layout": "lightHorizontalLines"
+                      },
+                      {
+                        "$each": "line.noPrint",
+                        "as": "np",
+                        "template": {
+                          "text": "Không in"
+                        }
+                      }
+                    ]
                   }
                 ]
               ]

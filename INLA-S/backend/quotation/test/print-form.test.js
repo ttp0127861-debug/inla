@@ -301,6 +301,10 @@ test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» 
   for (const bad of [{}, { pallet_cartons_per_layer: 9, pallet_layers: 5 }, { pallet_cartons_per_layer: 12, pallet_layers: 8 }, { pallet_cartons_per_layer: 12 }]) {
     assert.deepEqual(buildRndLine({ line_number: 1, ...bad }, [], 0).palletImages, [], JSON.stringify(bad));
   }
+  const np = (v) => buildRndLine({ line_number: 1, print_color_count: v }, [], 0);
+  assert.deepEqual([np(0).noPrint.length, np(0).printTables.length], [1, 0], "0 màu → Không in");
+  assert.deepEqual([np("0").noPrint.length, np("0").printTables.length], [1, 0]);
+  for (const v of [3, null, undefined, ""]) assert.deepEqual([np(v).noPrint.length, np(v).printTables.length], [0, 1], String(v));
   const codes = buildRndLine({ line_number: 1, layout_code: " BI-001 ", die_code: "KB-009" }, [], 0);
   assert.equal(codes.layoutCode, "BI-001");
   assert.equal(codes.dieCode, "KB-009");

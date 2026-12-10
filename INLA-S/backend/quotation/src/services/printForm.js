@@ -244,6 +244,7 @@ function buildRndLine(row, plates, index) {
   const outerDims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
   const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
   // «Ghi chú kỹ thuật» (rnd_note) không in ở «Khác» mà ở dòng Khuôn bế; «Phương án sản xuất» ở dòng Bảng in (user 2026-12-10).
+  const noPrint = row.print_color_count !== null && row.print_color_count !== undefined && row.print_color_count !== "" && Number(row.print_color_count) === 0;
   const other = [text(row.print_other_notes), text(row.flute_other)].filter(Boolean);
   return {
     lineNumber: Number(row.line_number),
@@ -269,6 +270,9 @@ function buildRndLine(row, plates, index) {
     pallet: palletText(row),
     transport: text(row.pallet_notes),
     other: other.join("\n"),
+    // Sales «Số màu in» = 0 (không in): thay bảng in ấn bằng chữ «Không in» (mảng 0/1 phần tử cho $each).
+    noPrint: noPrint ? [{}] : [],
+    printTables: noPrint ? [] : [{}],
     plates: [1, 2, 3, 4, 5, 6, 7].map((no) => {
       const plate = plates.find((x) => Number(x.plate_no) === no) || {};
       return { no, color: text(plate.color_system), formula: text(plate.formula_composition), quota: text(plate.quota), trame: text(plate.trame), anilox: text(plate.anilox) };
@@ -286,7 +290,7 @@ const RND_LINES_SQL = `
          qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
          r.layout_code, r.die_code, r.layout_quote_code, r.die_quote_code, r.production_plan, r.rnd_note, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.finish_glue, r.finish_staple,
          r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds,
-         s.pallet_stack_strapped, s.pallet_column_strap
+         s.pallet_stack_strapped, s.pallet_column_strap, s.print_color_count
   FROM quotation_line_items li
   LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
   LEFT JOIN quotation_line_items_qa qa ON qa.quotation_code = li.quotation_code AND qa.line_number = li.line_number
