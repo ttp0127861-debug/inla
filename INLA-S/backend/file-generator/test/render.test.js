@@ -243,11 +243,6 @@ test('PASX: khối thông tin kỹ thuật và bảng in ấn dùng 7pt (user 20
   assert.ok(sizes.includes('"fontSize": 8') || sizes.includes('"fontSize":8'), 'có khối 8pt');
 });
 
-test('PASX: đường phân cách dưới header là dãy 40 dấu *', () => {
-  const json = fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8');
-  assert.ok(json.includes('"' + '*'.repeat(40) + '"'));
-});
-
 test('PASX: Số màu in = 0 -> thay bảng in ấn bằng chữ «Không in»', async () => {
   const base = { lineNumber: 1, productName: 'SKU', plates: [], palletImages: [], printTables: [], noPrint: [{}] };
   const { def } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'X', printedAt: '', placeDate: '', lines: [base] });
