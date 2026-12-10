@@ -15,7 +15,7 @@ Route chung: [QUO/_shared/access-and-routing.md](../_shared/access-and-routing.m
 
 ## Bố cục tab
 
-Tab có **một bảng SKU chung** cho QA và R&D (các cột tóm tắt giống nhau; `tech-form-block`, hàng SKU `qa-line-{n}`). Ô header đầu tiên của bảng chứa **nút in** (`print-form-menu`): bấm sổ menu hai mục «Quy định tiêu chuẩn kỹ thuật» (`print-form-qa`) và «Quy định phương án sản xuất chuẩn» (`print-form-rnd`); chọn mục nào in form đó.
+Tab có **một bảng SKU chung** cho QA và R&D (các cột tóm tắt giống nhau; `tech-form-block`, hàng SKU `qa-line-{n}`). Ô header đầu tiên của bảng chứa **nút in** (`print-form-menu`): bấm sổ menu (vẽ qua portal, `position: fixed` dưới nút để không bị bảng cuộn cắt) hai mục «Quy định tiêu chuẩn kỹ thuật» (`print-form-qa`) và «Quy định phương án sản xuất chuẩn» (`print-form-rnd`); chọn mục nào in form đó.
 
 Mở một dòng hiện **hai form riêng** của SKU đó, mỗi form có tiêu đề nhỏ:
 
