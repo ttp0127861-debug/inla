@@ -274,3 +274,12 @@ test("buildRndLine: bảng in ấn đủ Mã mực, Thành phần công thức, 
   assert.equal(buildRndLine({ line_number: 1, pallet_notes: "Pallet gỗ 1.2x1m" }, [], 0).transport, "Pallet gỗ 1.2x1m");
   assert.deepEqual(line.plates[0], { no: 1, color: "", formula: "", quota: "", trame: "", anilox: "" });
 });
+
+test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» theo SKU, không lấy sóng R&D", () => {
+  const { buildRndLine, layerFluteText } = require("../src/services/printForm");
+  assert.equal(buildRndLine({ line_number: 1, layer_count: 3, flute_type: "A", flute_kind: "BC" }, [], 0).flute, "3 lớp — sóng A");
+  assert.equal(layerFluteText(5, "BE"), "5 lớp — sóng BE");
+  assert.equal(layerFluteText(null, "BE"), "sóng BE");
+  assert.equal(layerFluteText(7, null), "7 lớp");
+  assert.equal(layerFluteText(null, null), "");
+});

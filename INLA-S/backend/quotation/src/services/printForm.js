@@ -162,6 +162,13 @@ function buildSalesLine(row) {
   };
 }
 
+/** Số lớp/sóng theo dữ liệu SKU (dòng hàng): «3 lớp — sóng A»; thiếu vế nào bỏ vế đó, thiếu cả hai → "". */
+function layerFluteText(layers, flute) {
+  const l = text(layers);
+  const f = text(flute);
+  return [l ? `${l} lớp` : "", f ? `sóng ${f}` : ""].filter(Boolean).join(" — ");
+}
+
 /** Xếp pallet R&D: «10 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)» (giá trị rồi đơn vị trong ngoặc như form Sales); mục chưa nhập bỏ qua, 0 vẫn in. */
 function palletText(row) {
   const part = (value, unit) => (value === null || value === undefined || value === "" ? "" : `${value} (${unit})`);
@@ -198,7 +205,7 @@ function buildRndLine(row, plates, index) {
     pageBreak: index > 0 ? "before" : "",
     productText: productText(row),
     spec: dims ? `${dims} mm` : "",
-    flute: text(row.flute_kind) || text(row.flute_type),
+    flute: layerFluteText(row.layer_count, row.flute_type),
     design: text(row.box_category),
     burst: text(row.run_burst_standard),
     compression: text(row.run_compression_standard),
@@ -382,6 +389,7 @@ async function requestPrintForm(row, form, deps = {}) {
 module.exports = {
   buildRndLine,
   palletText,
+  layerFluteText,
   buildSalesLine,
   PRINT_FORMS,
   parsePrintBody,
