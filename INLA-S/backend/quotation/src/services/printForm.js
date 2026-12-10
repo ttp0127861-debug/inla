@@ -160,14 +160,28 @@ async function loadPrintLines(quotationCode, form) {
     );
   }
   const result = await query(
-    `SELECT line_number, item_name FROM quotation_line_items WHERE quotation_code = $1 ORDER BY line_number`,
+    `SELECT li.line_number, li.item_name, s.sales_line_note
+     FROM quotation_line_items li
+     LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
+     WHERE li.quotation_code = $1 ORDER BY li.line_number`,
     [quotationCode]
   );
-  return result.rows.map((r) => ({ lineNumber: Number(r.line_number), productName: r.item_name ?? "" }));
+  return result.rows.map((r) => ({
+    lineNumber: Number(r.line_number),
+    productName: r.item_name ?? "",
+    note: text(r.sales_line_note),
+  }));
+}
+
+/** Ghi chú của từng SKU gộp cho form Sales: bỏ SKU không có ghi chú (trống / chỉ khoảng trắng). */
+function buildNotes(lines) {
+  return lines
+    .map((l) => ({ sku: l.lineNumber, text: text(l.note) }))
+    .filter((n) => n.text !== "");
 }
 
 function buildPrintData(quotationCode, lines, now, customerName) {
-  return { quotationCode, customerName: customerName ?? "", printedAt: printedAtText(now), lines };
+  return { quotationCode, customerName: customerName ?? "", printedAt: printedAtText(now), lines, notes: buildNotes(lines) };
 }
 
 function parsePayload(output) {

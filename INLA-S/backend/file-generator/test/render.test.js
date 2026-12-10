@@ -126,3 +126,19 @@ test("BM02: dưới tiêu đề có Số, Gửi, Đề nghị, Tên khách hàng
   assert.ok(!flat.includes("{{"), "không còn placeholder chưa thay");
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
 });
+
+test("BM02: footer có Ghi chú theo SKU và 3 bộ phận ký", async () => {
+  const notes = [{ sku: 1, text: "Giao trước 20/12" }, { sku: 5, text: "Cần mẫu thử" }];
+  const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, notes });
+  const flat = JSON.stringify(def.content);
+  assert.ok(flat.includes("*Ghi chú:"));
+  assert.ok(flat.includes("- SKU #1: Giao trước 20/12"));
+  assert.ok(flat.includes("- SKU #5: Cần mẫu thử"));
+  for (const d of ["PHÒNG KẾ HOẠCH", "PHỤ TRÁCH BỘ PHẬN", "PHÒNG KINH DOANH"]) assert.ok(flat.includes(d), d);
+  assert.ok(flat.includes("Ngày ……tháng…..năm……"));
+  assert.ok(!flat.includes("NGƯỜI BÀN GIAO"));
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+  const none = await build("BM02-QT01-BH", { ...SAMPLE_DATA, notes: [] });
+  assert.ok(JSON.stringify(none.def.content).includes("*Ghi chú:"), "vẫn có tiêu đề Ghi chú khi không SKU nào có ghi chú");
+  assert.ok(!JSON.stringify(none.def.content).includes("- SKU #"));
+});

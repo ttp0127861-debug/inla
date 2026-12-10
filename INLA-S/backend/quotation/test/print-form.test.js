@@ -11,6 +11,16 @@ let quotationRow;
 Object.assign(db, {
   isDatabaseConfigured: () => true,
   query: async (text, params) => {
+    if (/s\.sales_line_note/.test(text)) {
+      return {
+        rows: [
+          { line_number: 1, item_name: "Thùng A", sales_line_note: "  Giao trước 20/12  " },
+          { line_number: 2, item_name: null, sales_line_note: "   " },
+          { line_number: 3, item_name: "Thùng C", sales_line_note: null },
+          { line_number: 5, item_name: "Thùng E", sales_line_note: "Cần mẫu thử" },
+        ],
+      };
+    }
     if (/FROM quotation_line_items li/.test(text)) {
       return {
         rows: [
@@ -114,6 +124,7 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
     customerName: "KHÔI NGUYÊN",
     printedAt: "09/12/2026 10:15",
     lines: gen.data.lines,
+    notes: [],
   });
   assert.equal(gen.data.lines.length, 2);
   const [l1, l2] = gen.data.lines;
@@ -200,4 +211,16 @@ test("route: body sai → 400; SALES không phải chủ → 404 (không lộ t�
   assert.equal((await handler(ev("SALES", { form: "sales" }, "other@inla.vn"))).statusCode, 404);
   quotationRow.workflow_status = "draft";
   assert.equal((await handler(ev("QA", { form: "qa" }))).statusCode, 404);
+});
+
+test("form Sales: ghi chú gộp theo SKU, bỏ SKU trống, trim", async () => {
+  const client = fakeClient();
+  const res = await requestPrintForm(quotationRow, "sales", { client, now: NOW, requestId: "abcdef12-0001" });
+  assert.equal(res.statusCode, 200);
+  const gen = JSON.parse(client.calls[0].Payload.toString());
+  assert.equal(gen.templateName, "BM02-QT01-BH");
+  assert.deepEqual(gen.data.notes, [
+    { sku: 1, text: "Giao trước 20/12" },
+    { sku: 5, text: "Cần mẫu thử" },
+  ]);
 });

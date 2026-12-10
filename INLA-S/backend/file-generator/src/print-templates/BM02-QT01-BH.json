@@ -178,115 +178,106 @@
       }
     },
     {
+      "text": "*Ghi chú:",
+      "bold": true,
+      "italics": true,
+      "margin": [
+        0,
+        10,
+        0,
+        2
+      ]
+    },
+    {
+      "$each": "notes",
+      "as": "n",
+      "template": {
+        "text": "- SKU #{{n.sku}}: {{n.text}}",
+        "margin": [
+          10,
+          0,
+          0,
+          2
+        ]
+      }
+    },
+    {
       "unbreakable": true,
       "margin": [
         0,
-        30,
+        24,
         0,
         0
       ],
       "columns": [
         {
-          "width": 220,
+          "width": "*",
           "stack": [
             {
-              "text": "NGƯỜI BÀN GIAO",
-              "bold": true,
-              "alignment": "left",
-              "margin": [
-                0,
-                0,
-                0,
-                4
-              ]
-            },
-            {
-              "text": "Ngày ……… tháng ……… năm ………",
-              "alignment": "left"
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
+              "text": " ",
               "italics": true,
               "fontSize": 9,
-              "alignment": "left"
-            },
-            {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 60,
-                  "x2": 200,
-                  "y2": 60,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
-              "text": "Họ tên: ……………………………",
-              "alignment": "left",
+              "alignment": "center",
               "margin": [
                 0,
-                4,
                 0,
-                0
+                0,
+                6
               ]
+            },
+            {
+              "text": "PHÒNG KẾ HOẠCH",
+              "bold": true,
+              "alignment": "center"
             }
           ]
         },
         {
           "width": "*",
-          "text": ""
-        },
-        {
-          "width": 220,
           "stack": [
             {
-              "text": "NGƯỜI TIẾP NHẬN",
-              "bold": true,
-              "alignment": "right",
-              "margin": [
-                0,
-                0,
-                0,
-                4
-              ]
-            },
-            {
-              "text": "Ngày ……… tháng ……… năm ………",
-              "alignment": "right"
-            },
-            {
-              "text": "(Ký, ghi rõ họ tên)",
+              "text": " ",
               "italics": true,
               "fontSize": 9,
-              "alignment": "right"
-            },
-            {
-              "canvas": [
-                {
-                  "type": "line",
-                  "x1": 0,
-                  "y1": 60,
-                  "x2": 200,
-                  "y2": 60,
-                  "lineWidth": 0.7
-                }
-              ]
-            },
-            {
-              "text": "Họ tên: ……………………………",
-              "alignment": "right",
+              "alignment": "center",
               "margin": [
                 0,
-                4,
                 0,
-                0
+                0,
+                6
               ]
+            },
+            {
+              "text": "PHỤ TRÁCH BỘ PHẬN",
+              "bold": true,
+              "alignment": "center"
+            }
+          ]
+        },
+        {
+          "width": "*",
+          "stack": [
+            {
+              "text": "Ngày ……tháng…..năm……",
+              "italics": true,
+              "fontSize": 9,
+              "alignment": "center",
+              "margin": [
+                0,
+                0,
+                0,
+                6
+              ]
+            },
+            {
+              "text": "PHÒNG KINH DOANH",
+              "bold": true,
+              "alignment": "center"
             }
           ]
         }
-      ]
+      ],
+      "columnGap": 16
     }
   ],
   "footer": {
