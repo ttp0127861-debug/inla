@@ -46,6 +46,6 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | In ấn P1–P7 | Hệ màu = Mã mực, Trame, Anilox (R&D) |
 | Loại thùng | Bế, Dán, Ghim (R&D) |
 | Tạo bóng (UV) | Cán màng (R&D) |
-| Đóng gói/bảo quản | Cách bó cột, Đóng pallet (R&D) |
+| Đóng gói/bảo quản | Cách bó cột (R&D); Đóng pallet (nếu có) = «Số thùng/lớp (thùng/lớp), Số lớp (lớp), Số vòng màng phim (vòng màng phim)» (R&D, mục chưa nhập bỏ qua, 0 vẫn in; `palletText`), không còn in ghi chú pallet |
 | Khác | Khác (In ấn), Sóng khác, Ghi chú kỹ thuật (R&D) |
 | Thùng mẫu, Vận chuyển/giao hàng | Chưa có field → để trống (bàn lại sau) |

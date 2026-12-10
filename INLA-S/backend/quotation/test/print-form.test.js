@@ -258,3 +258,10 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
   assert.deepEqual([noRow.transport, noRow.shrink, noRow.quantity], ["", "", ""]);
   assert.deepEqual([noRow.inner, noRow.outer, noRow.burst, noRow.compression, noRow.weight], ["", "", "", "", ""], "không có giá trị thì không in đơn vị");
 });
+
+test("palletText: xếp pallet R&D «giá trị (đơn vị)», bỏ mục chưa nhập, 0 vẫn in", () => {
+  const { palletText } = require("../src/services/printForm");
+  assert.equal(palletText({ pallet_cartons_per_layer: 12, pallet_layers: 5, pallet_wrap_rounds: 2 }), "12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)");
+  assert.equal(palletText({ pallet_cartons_per_layer: 10, pallet_layers: null, pallet_wrap_rounds: 0 }), "10 (thùng/lớp), 0 (vòng màng phim)");
+  assert.equal(palletText({}), "");
+});
