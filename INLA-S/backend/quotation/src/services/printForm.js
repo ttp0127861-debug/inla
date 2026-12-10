@@ -192,6 +192,13 @@ function layerFluteText(layers, flute, creasing, sheetSize) {
   return [l ? `${l} lớp` : "", f ? `sóng ${f}` : "", c, t ? `Tấm: ${t}` : ""].filter(Boolean).join(" — ");
 }
 
+/** Mã bảng in / khuôn bế kèm mã báo giá: «LYT-BG-001 — Mã báo giá: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
+function codeWithQuote(code, quote) {
+  const c = text(code);
+  const q = text(quote);
+  return [c, q ? `Mã báo giá: ${q}` : ""].filter(Boolean).join(" — ");
+}
+
 /**
  * Dòng «Đóng pallet» R&D theo luật form Sales (dữ liệu Sales của cùng SKU): «Chất pallet, có cột đai, 12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)»;
  * «Chất pallet, không cột đai, …»; «Chất xá, …». Giá trị (đơn vị trong ngoặc): mục chưa nhập bỏ qua, 0 vẫn in. Chưa có bản ghi Sales → chỉ phần xếp pallet.
@@ -235,8 +242,8 @@ function buildRndLine(row, plates, index) {
     productText: productText(row),
     spec: outerDims ? `${outerDims} (phủ bì)` : innerDims ? `${innerDims} (lọt lòng)` : "",
     flute: layerFluteText(row.layer_count, row.flute_type, row.creasing, row.sheet_size),
-    layoutCode: text(row.layout_code),
-    dieCode: text(row.die_code),
+    layoutCode: codeWithQuote(row.layout_code, row.layout_quote_code),
+    dieCode: codeWithQuote(row.die_code, row.die_quote_code),
     design: [text(row.box_category), text(row.box_style)].filter(Boolean).join(" — "),
     burst: text(row.run_burst_standard),
     compression: text(row.run_compression_standard),
@@ -266,7 +273,7 @@ const RND_LINES_SQL = `
          s.paper_structure_1, s.paper_structure_2, s.paper_structure_3, s.paper_structure_4,
          s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
          qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
-         r.layout_code, r.die_code, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.rnd_note, r.finish_glue, r.finish_staple,
+         r.layout_code, r.die_code, r.layout_quote_code, r.die_quote_code, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.rnd_note, r.finish_glue, r.finish_staple,
          r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds,
          s.pallet_stack_strapped, s.pallet_column_strap
   FROM quotation_line_items li
