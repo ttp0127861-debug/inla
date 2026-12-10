@@ -329,24 +329,21 @@
     },
     {
       "table": {
-        "headerRows": 2,
+        "headerRows": 1,
         "dontBreakRows": true,
         "widths": [
           22,
           115,
-          76,
-          76,
-          90,
-          90,
-          66,
-          80,
-          120
+          120,
+          230,
+          110,
+          148
         ],
         "body": [
           [
             {
               "text": "STT",
-              "rowSpan": 2,
+              "rowSpan": 1,
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
@@ -354,7 +351,7 @@
             },
             {
               "text": "TÊN SẢN PHẨM",
-              "rowSpan": 2,
+              "rowSpan": 1,
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
@@ -366,69 +363,32 @@
               "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc",
-              "rowSpan": 2
+              "rowSpan": 1
             },
             {
               "text": "QUY CÁCH VẬN CHUYỂN",
-              "colSpan": 5,
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
-              "fillColor": "#f3e6dc"
+              "fillColor": "#f3e6dc",
+              "rowSpan": 1
             },
-            {},
-            {},
-            {},
-            {},
+            {
+              "text": "CUỐN MÀNG CO",
+              "bold": true,
+              "fontSize": 6.5,
+              "alignment": "center",
+              "fillColor": "#f3e6dc",
+              "rowSpan": 1
+            },
             {
               "text": "DIỆN\nTÍCH\nPHỦ\nMỰC\nIN/THÙNG",
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc",
-              "rowSpan": 2
+              "rowSpan": 1
             }
-          ],
-          [
-            {},
-            {},
-            {},
-            {
-              "text": "Số lượng bó/pallet",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "Chất pallet & cột đai",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "Chất pallet & không cột đai",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "Chất xá",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "Cuốn màng co",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {}
           ],
           {
             "$each": "lines",
@@ -447,19 +407,7 @@
                 "alignment": "center"
               },
               {
-                "text": "{{line.perPallet}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.palletStrap}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.palletNoStrap}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.loose}}",
+                "text": "{{line.transport}}",
                 "alignment": "center"
               },
               {

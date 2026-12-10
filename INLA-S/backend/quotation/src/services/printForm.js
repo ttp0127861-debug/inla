@@ -98,6 +98,17 @@ function groupThousands(v) {
 
 const MARK = "X";
 
+/**
+ * Cột Quy cách vận chuyển (một cột, 2 dòng): dòng trên «36 (bó/pallet)» (chỉ khi chất pallet và có số bó/pallet);
+ * dòng dưới «Chất pallet, có cột đai» / «Chất pallet, không cột đai» / «Chất xá». Chưa có bản ghi Sales → "".
+ */
+function transportText(hasSales, pallet, strap, bundlesPerPallet) {
+  if (!hasSales) return "";
+  const perPallet = pallet ? text(bundlesPerPallet) : "";
+  const kind = pallet ? `Chất pallet, ${strap ? "có" : "không"} cột đai` : "Chất xá";
+  return [perPallet ? `${perPallet} (bó/pallet)` : "", kind].filter(Boolean).join("\n");
+}
+
 /** ink_coverage_band → chữ in ở cột Diện tích phủ mực in/thùng (một cột, không dùng dấu X). */
 const INK_COVERAGE_TEXT = { le_30: "≤30%", le_50: "≤50%", le_70: "≤70%", le_100: "≤100%" };
 
@@ -137,10 +148,7 @@ function buildSalesLine(row) {
     quantity: qty ? [qty, unit].filter(Boolean).join(" ") : "",
     delivery: text(row.delivery_location),
     perBundle: withUnit(text(row.units_per_bundle), "Số lượng\nthùng/bó"),
-    perPallet: pallet ? text(row.bundles_per_pallet) : "",
-    palletStrap: mark(strap),
-    palletNoStrap: mark(pallet && !strap),
-    loose: mark(hasSales && !pallet),
+    transport: transportText(hasSales, pallet, strap, row.bundles_per_pallet),
     shrink: hasSales ? [{ text: shrink ? "Có" : "Không", bold: shrink }] : "",
     inkCoverage: INK_COVERAGE_TEXT[band] || "",
     note: text(row.sales_line_note),
