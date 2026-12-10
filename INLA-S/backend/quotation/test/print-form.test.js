@@ -271,5 +271,6 @@ test("buildRndLine: bảng in ấn đủ Mã mực, Thành phần công thức, 
   const line = buildRndLine({ line_number: 1 }, [{ line_number: 1, plate_no: 2, color_system: "PMS 182C", formula_composition: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" }], 0);
   assert.equal(line.plates.length, 7);
   assert.deepEqual(line.plates[1], { no: 2, color: "PMS 182C", formula: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" });
+  assert.equal(buildRndLine({ line_number: 1, pallet_notes: "Pallet gỗ 1.2x1m" }, [], 0).transport, "Pallet gỗ 1.2x1m");
   assert.deepEqual(line.plates[0], { no: 1, color: "", formula: "", quota: "", trame: "", anilox: "" });
 });

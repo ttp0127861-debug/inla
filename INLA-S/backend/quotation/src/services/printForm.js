@@ -211,6 +211,7 @@ function buildRndLine(row, plates, index) {
     lamination: text(row.film_lamination),
     bundling: text(row.bundling_method),
     pallet: palletText(row),
+    transport: text(row.pallet_notes),
     other: other.join("\n"),
     plates: [1, 2, 3, 4, 5, 6, 7].map((no) => {
       const plate = plates.find((x) => Number(x.plate_no) === no) || {};
@@ -228,7 +229,7 @@ const RND_LINES_SQL = `
          s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
          qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
          r.flute_kind, r.flute_other, r.print_other_notes, r.rnd_note, r.finish_glue, r.finish_staple,
-         r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds
+         r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds
   FROM quotation_line_items li
   LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
   LEFT JOIN quotation_line_items_qa qa ON qa.quotation_code = li.quotation_code AND qa.line_number = li.line_number

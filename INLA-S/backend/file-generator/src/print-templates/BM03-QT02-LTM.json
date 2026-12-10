@@ -359,7 +359,7 @@
                     "text": "Đóng gói/ bảo quản:"
                   },
                   {
-                    "text": "Cách bó cột: {{line.bundling}}\nĐóng pallet (nếu có): {{line.pallet}}\nVận chuyển/giao hàng: "
+                    "text": "Cách bó cột: {{line.bundling}}\nĐóng pallet (nếu có): {{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
                   }
                 ],
                 [
