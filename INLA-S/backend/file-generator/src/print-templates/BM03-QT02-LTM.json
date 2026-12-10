@@ -416,8 +416,17 @@
                       }
                     ]
                   },
+                  {}
+                ],
+                [
                   {
-                    "rowSpan": 3,
+                    "text": "Đóng gói/ bảo quản:"
+                  },
+                  {
+                    "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
+                  },
+                  {
+                    "rowSpan": 2,
                     "stack": [
                       {
                         "$each": "line.palletImages",
@@ -428,20 +437,11 @@
                             105,
                             48
                           ],
-                          "alignment": "right"
+                          "alignment": "center"
                         }
                       }
                     ]
                   }
-                ],
-                [
-                  {
-                    "text": "Đóng gói/ bảo quản:"
-                  },
-                  {
-                    "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
-                  },
-                  {}
                 ],
                 [
                   {

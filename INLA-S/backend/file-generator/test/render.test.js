@@ -243,7 +243,7 @@ test('PASX: khối thông tin kỹ thuật và bảng in ấn dùng 7pt (user 20
   assert.ok(sizes.includes('"fontSize": 8') || sizes.includes('"fontSize":8'), 'có khối 8pt');
 });
 
-test('PASX: ảnh pallet ở cột phải, bắt đầu từ dòng Gia công và rowSpan 3 dòng (Gia công, Đóng gói, Khác)', () => {
+test('PASX: ảnh pallet ở cột phải, bắt đầu từ dòng Đóng gói và rowSpan 2 dòng (Đóng gói, Khác), canh giữa', () => {
   const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8'));
   let found = null;
   (function walk(n) {
@@ -255,7 +255,9 @@ test('PASX: ảnh pallet ở cột phải, bắt đầu từ dòng Gia công và
   })(tpl.content);
   assert.ok(found, 'có bảng 3 cột (nhãn, chữ, ảnh 105pt)');
   assert.equal(found.body[0][0].text, 'Gia công:');
-  assert.equal(found.body[0][2].rowSpan, 3);
+  assert.deepEqual(found.body[0][2], {});
+  assert.equal(found.body[1][2].rowSpan, 2);
+  assert.equal(found.body[1][2].stack[0].template.alignment, 'center');
   assert.equal(found.body.length, 3);
   assert.equal(found.body[1][0].text, 'Đóng gói/ bảo quản:');
   assert.equal(found.body[2][0].text, 'Khác:');
