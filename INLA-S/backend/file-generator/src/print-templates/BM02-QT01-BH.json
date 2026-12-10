@@ -334,14 +334,13 @@
         "widths": [
           22,
           115,
-          70,
-          70,
+          76,
+          76,
+          90,
+          90,
+          66,
           80,
-          80,
-          60,
-          70,
-          70,
-          108
+          120
         ],
         "body": [
           [
@@ -371,13 +370,12 @@
             },
             {
               "text": "QUY CÁCH VẬN CHUYỂN",
-              "colSpan": 6,
+              "colSpan": 5,
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
-            {},
             {},
             {},
             {},
@@ -436,13 +434,6 @@
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
-            {
-              "text": "Không cuốn màng co",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
             {}
           ],
           {
@@ -479,10 +470,6 @@
               },
               {
                 "text": "{{line.shrink}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.noShrink}}",
                 "alignment": "center"
               },
               {

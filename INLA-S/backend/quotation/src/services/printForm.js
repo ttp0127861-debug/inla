@@ -109,7 +109,7 @@ function withUnit(value, unit) {
 /**
  * Một SKU của form Sales (BM02): chuỗi hiển thị đã ghép sẵn, null → "". Ô đánh dấu = "X".
  * Chất pallet / Chất xá theo `pallet_stack_strapped`; cột đai theo `pallet_column_strap` (chỉ khi chất pallet);
- * Cuốn / Không cuốn màng co theo `shrink_wrap`. Dòng chưa có bản ghi Sales thì mọi ô đánh dấu để trống.
+ * Cuốn màng co theo `shrink_wrap`: «Có» đậm / «Không» thường (rich text). Dòng chưa có bản ghi Sales thì mọi ô đánh dấu/Có-Không để trống.
  */
 function buildSalesLine(row) {
   const layers = Number(row.layer_count) || 7;
@@ -141,8 +141,7 @@ function buildSalesLine(row) {
     palletStrap: mark(strap),
     palletNoStrap: mark(pallet && !strap),
     loose: mark(hasSales && !pallet),
-    shrink: mark(shrink),
-    noShrink: mark(hasSales && !shrink),
+    shrink: hasSales ? [{ text: shrink ? "Có" : "Không", bold: shrink }] : "",
     inkCoverage: INK_COVERAGE_TEXT[band] || "",
     note: text(row.sales_line_note),
   };
