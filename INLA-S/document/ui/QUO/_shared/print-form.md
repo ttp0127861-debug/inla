@@ -39,7 +39,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 |---|---|
 | Sản phẩm | Tên SKU + (D×R×C phủ bì) + (sản lượng đơn hàng N thùng) |
 | Quy cách (mm) | «D×R×C (phủ bì)» của Sales, không có thì «D×R×C (lọt lòng)»; không in «mm» ở giá trị |
-| Số lớp/sóng | Theo dòng hàng của SKU: «<số lớp> lớp — sóng <sóng>» (vd. «3 lớp — sóng A»); thiếu vế nào bỏ vế đó (`layerFluteText`) |
+| Số lớp/sóng | Theo dòng hàng của SKU: «<số lớp> lớp — sóng <sóng> — <cán lằn> — Tấm: <kích thước tấm>» (vd. «3 lớp — sóng A — Cán lằn 1 — Tấm: 800x600»; lớp/sóng từ SKU, cán lằn `creasing` và tấm `sheet_size` từ R&D); thiếu vế nào bỏ vế đó (`layerFluteText`) |
 | Thiết kế | «<loại thùng> — <kiểu dáng thùng>» của Sales (`box_category`, `box_style`), thiếu vế nào bỏ vế đó |
 | Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |
 | KCG QA+SX ĐỀ XUẤT | Mọi kết cấu giấy QA đề xuất (1–5): mỗi kết cấu một dòng «n/ …», đánh số lại từ 1, bỏ kết cấu rỗng, không giới hạn số dòng; loại giấy + định lượng mỗi lớp nối «-» |
