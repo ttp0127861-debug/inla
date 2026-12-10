@@ -92,25 +92,24 @@
             ]
           },
           {
-            "text": "Mã báo giá: {{quotationCode}}",
-            "bold": true,
-            "margin": [
-              0,
-              0,
-              0,
-              2
-            ]
-          },
-          {
             "columns": [
               {
-                "width": 70,
-                "text": "Khách hàng:"
+                "width": "auto",
+                "text": "Mã báo giá: {{quotationCode}}",
+                "bold": true
               },
               {
                 "width": "*",
-                "text": "{{customerName}}",
-                "bold": true
+                "alignment": "right",
+                "text": [
+                  {
+                    "text": "Khách hàng: "
+                  },
+                  {
+                    "text": "{{customerName}}",
+                    "bold": true
+                  }
+                ]
               }
             ],
             "margin": [

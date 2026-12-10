@@ -72,6 +72,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   const flat = JSON.stringify(def);
   assert.ok(flat.includes('"Gia công:"') && !flat.includes('Loại thùng:'), 'nhãn «Loại thùng» đổi thành «Gia công»');
   assert.ok(!flat.includes('Bế: ') && !flat.includes('Dán: ') && !flat.includes('Ghim: '), 'dòng Gia công chỉ in giá trị, không nhãn Bế/Dán/Ghim');
+  assert.ok(json.includes('"Khách hàng: "') && !json.includes('"Khách hàng:"'), 'Khách hàng nằm cùng dòng Mã báo giá, canh phải');
   assert.ok(!json.includes('Ngày in'), 'form R&D không in «Ngày in»');
   assert.equal(json.split('Tây Ninh, ngày 09 tháng 12 năm 2026').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh + ngày R&D hoàn thành (placeDate)');
 });
