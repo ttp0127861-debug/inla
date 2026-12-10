@@ -3,6 +3,7 @@
 const path = require('node:path');
 const PdfPrinter = require('pdfmake');
 const { fillPageTokens } = require('./engine');
+const { fitAutoTable } = require('./tableFit');
 
 const FONT_DIR = path.join(__dirname, '..', 'fonts');
 const FONTS = {
@@ -56,7 +57,7 @@ function getPrinter() {
  * header/footer ({{page}} / {{pages}} tokens become per-page functions).
  */
 function prepareDocDefinition(def) {
-  const out = { ...def, content: fitTableWidths(applyMathFont(def.content), def) };
+  const out = { ...def, content: fitTableWidths(fitAutoTables(applyMathFont(def.content), def), def) };
   out.defaultStyle = { ...(def.defaultStyle || {}) };
   if (!out.defaultStyle.font) out.defaultStyle.font = 'NotoSans';
   for (const key of ['header', 'footer']) {
@@ -83,6 +84,12 @@ const TABLE_LAYOUTS = {
   },
 };
 
+/** Bảng zebra: như compactGrid, hàng dữ liệu chẵn tô nền nhạt (ô có fillColor riêng, ví dụ header, giữ màu của nó). */
+TABLE_LAYOUTS.zebraGrid = {
+  ...TABLE_LAYOUTS.compactGrid,
+  fillColor: (rowIndex, node) => (rowIndex >= node.table.headerRows && (rowIndex - node.table.headerRows) % 2 === 1 ? '#f2f2f2' : null),
+};
+
 const PAGE_SIZES = { A4: [595.28, 841.89] };
 
 /** Bề rộng vùng in (pt) = bề rộng trang trừ lề trái/phải; null nếu khổ trang lạ. */
@@ -99,6 +106,16 @@ function usableWidth(def) {
   return page - left - right;
 }
 
+/** Bảng cấp cao có `autoFit: true`: tự tính bề rộng cột theo nội dung (xem tableFit.js). */
+function fitAutoTables(content, def) {
+  const avail = usableWidth(def);
+  if (avail === null || !Array.isArray(content)) return content;
+  const defaultSize = (def.defaultStyle && def.defaultStyle.fontSize) || 12;
+  return content.map((node) => (node && node.autoFit && node.table
+    ? fitAutoTable(node, { avail, pad: GRID_PAD, line: GRID_LINE, fonts: FONTS, defaultSize })
+    : node));
+}
+
 /**
  * pdfmake cộng lề ô và nét kẻ NGOÀI `widths`, nên tổng `widths` bằng vùng in vẫn tràn trang.
  * Bảng `compactGrid` ở cấp cao nhất có widths toàn số mà tràn thì co đều các cột cho vừa vùng in
@@ -108,7 +125,7 @@ function fitTableWidths(content, def) {
   const avail = usableWidth(def);
   if (avail === null || !Array.isArray(content)) return content;
   return content.map((node) => {
-    const widths = node && node.layout === 'compactGrid' && node.table ? node.table.widths : null;
+    const widths = node && (node.layout === 'compactGrid' || node.layout === 'zebraGrid') && node.table ? node.table.widths : null;
     if (!Array.isArray(widths) || !widths.every((w) => typeof w === 'number')) return node;
     const n = widths.length;
     const target = avail - n * 2 * GRID_PAD - (n + 1) * GRID_LINE;
@@ -131,4 +148,4 @@ function renderPdf(def) {
   });
 }
 
-module.exports = { renderPdf, prepareDocDefinition, applyMathFont, fitTableWidths, FONTS };
+module.exports = { renderPdf, prepareDocDefinition, applyMathFont, fitTableWidths, fitAutoTables, FONTS };

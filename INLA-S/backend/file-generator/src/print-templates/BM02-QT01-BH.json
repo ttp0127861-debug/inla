@@ -5,9 +5,9 @@
   "pageSize": "A4",
   "pageOrientation": "landscape",
   "pageMargins": [
-    24,
+    14,
     36,
-    24,
+    14,
     40
   ],
   "defaultStyle": {
@@ -56,7 +56,7 @@
           "type": "line",
           "x1": 0,
           "y1": 4,
-          "x2": 793,
+          "x2": 813,
           "y2": 4,
           "lineWidth": 1.5,
           "lineColor": "#a9501a"
@@ -125,123 +125,142 @@
         "headerRows": 1,
         "dontBreakRows": true,
         "widths": [
-          22,
-          115,
-          56,
-          58,
-          24,
-          30,
-          46,
-          46,
-          38,
-          30,
-          125,
-          60,
-          81
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          150,
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto",
+          "auto"
         ],
         "body": [
           [
             {
               "text": "STT",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "TÊN SẢN PHẨM",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "QUY CÁCH LỌT LÒNG",
-              "rowSpan": 1,
+              "text": "QUY CÁCH\nLỌT LÒNG",
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "QUY CÁCH PHỦ BÌ\nDÀI×RỘNG×CAO",
-              "rowSpan": 1,
+              "text": "QUY CÁCH PHỦ BÌ DÀI\n×RỘNG×CAO",
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "LỚP",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "SÓNG",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "ĐỘ\nBỤC",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "ĐỘ\nNÉN",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "TRỌNG\nLƯỢNG",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "SỐ\nMÀU\nMỰC",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "KẾT CẤU GIẤY",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "SỐ LƯỢNG (dự kiến)",
-              "rowSpan": 1,
+              "text": "SỐ LƯỢNG\n(dự kiến)",
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "ĐỊA ĐIỂM GIAO HÀNG",
-              "rowSpan": 1,
               "bold": true,
-              "fontSize": 6.5,
+              "fontSize": 5.5,
+              "alignment": "center",
+              "fillColor": "#f3e6dc"
+            },
+            {
+              "text": "QUY CÁCH\nBAO GÓI",
+              "bold": true,
+              "fontSize": 5.5,
+              "alignment": "center",
+              "fillColor": "#f3e6dc"
+            },
+            {
+              "text": "QUY CÁCH\nVẬN CHUYỂN",
+              "bold": true,
+              "fontSize": 5.5,
+              "alignment": "center",
+              "fillColor": "#f3e6dc"
+            },
+            {
+              "text": "CUỐN\nMÀNG\nCO",
+              "bold": true,
+              "fontSize": 5.5,
+              "alignment": "center",
+              "fillColor": "#f3e6dc"
+            },
+            {
+              "text": "DIỆN TÍCH\nPHỦ MỰC\nIN/THÙNG",
+              "bold": true,
+              "fontSize": 5.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             }
@@ -256,7 +275,7 @@
               },
               {
                 "text": "{{line.productName}}",
-                "alignment": "left"
+                "alignment": "center"
               },
               {
                 "text": "{{line.inner}}",
@@ -300,107 +319,7 @@
               },
               {
                 "text": "{{line.delivery}}",
-                "alignment": "left"
-              }
-            ]
-          }
-        ]
-      },
-      "layout": "compactGrid",
-      "fontSize": 8,
-      "margin": [
-        0,
-        0,
-        0,
-        0
-      ]
-    },
-    {
-      "text": "*Điền hoặc đánh dấu X vào ô bên dưới các thông tin của sản phẩm dưới đây:",
-      "bold": true,
-      "italics": true,
-      "fontSize": 9,
-      "margin": [
-        0,
-        10,
-        0,
-        4
-      ]
-    },
-    {
-      "table": {
-        "headerRows": 1,
-        "dontBreakRows": true,
-        "widths": [
-          22,
-          115,
-          120,
-          230,
-          110,
-          148
-        ],
-        "body": [
-          [
-            {
-              "text": "STT",
-              "rowSpan": 1,
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "TÊN SẢN PHẨM",
-              "rowSpan": 1,
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "QUY CÁCH BAO GÓI",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc",
-              "rowSpan": 1
-            },
-            {
-              "text": "QUY CÁCH VẬN CHUYỂN",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc",
-              "rowSpan": 1
-            },
-            {
-              "text": "CUỐN MÀNG CO",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc",
-              "rowSpan": 1
-            },
-            {
-              "text": "DIỆN\nTÍCH\nPHỦ\nMỰC\nIN/THÙNG",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc",
-              "rowSpan": 1
-            }
-          ],
-          {
-            "$each": "lines",
-            "as": "line",
-            "template": [
-              {
-                "text": "{{line.lineNumber}}",
                 "alignment": "center"
-              },
-              {
-                "text": "{{line.productName}}",
-                "alignment": "left"
               },
               {
                 "text": "{{line.perBundle}}",
@@ -422,8 +341,16 @@
           }
         ]
       },
-      "layout": "compactGrid",
-      "fontSize": 8
+      "layout": "zebraGrid",
+      "autoFit": true,
+      "valign": "middle",
+      "fontSize": 6,
+      "margin": [
+        0,
+        0,
+        0,
+        0
+      ]
     },
     {
       "text": "*Ghi chú:",

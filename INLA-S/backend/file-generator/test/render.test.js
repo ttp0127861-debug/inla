@@ -143,38 +143,66 @@ test("BM02: footer có Ghi chú theo SKU và 3 bộ phận ký", async () => {
   assert.ok(!JSON.stringify(none.def.content).includes("- SKU #"));
 });
 
-test("BM02: hai bảng SKU (thông tin SP; đóng gói/vận chuyển/phủ mực), mỗi bảng vừa khổ trang, dữ liệu Sales điền đủ", async () => {
-  const line = (n) => ({
-    lineNumber: n, productName: "Thùng nắp đối khấu " + n, inner: "417×310×277", outer: "421×314×281", layers: "5", flute: "BE",
-    burst: "9.5", compression: "180", weight: "650", colors: "4", kcg: "Kraft 150-Sóng 115-Test 135-Sóng 115-Test 135",
-    quantity: "5.900 /đơn hàng", delivery: "Kho Bình Dương, KCN VSIP 1", perBundle: "25", transport: "40 (bó/pallet)\nChất pallet, có cột đai",
-    shrink: [{ text: "Không", bold: false }], inkCoverage: "≤50%", note: "",
-  });
-  const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [line(1), line(2), line(3)] });
+const BM02_LINE = (n, kcg) => ({
+  lineNumber: n, productName: "Thùng nắp đối khấu " + n, inner: "417×310×277\n(mm)", outer: "421×314×281\n(mm)", layers: "5", flute: "BE",
+  burst: "9.5\n(kgf/cm²)", compression: "180\n(kgf/cm²)", weight: "650\n(gam)", colors: "4",
+  kcg: kcg || "Mặt Kraft 150 gsm-Sóng A 115 gsm-Lót Test 135 gsm",
+  quantity: "5.900\n(/đơn hàng)", delivery: "Kho Bình Dương, KCN VSIP 1", perBundle: "25\n(thùng/bó)",
+  transport: "40 (bó/pallet)\nChất pallet, có cột đai", shrink: [{ text: "Có", bold: true }], inkCoverage: "≤50%", note: "",
+});
+const LONG_KCG = "Mặt Kraft 150 gsm-Sóng C 115 gsm-Giữa Test 135 gsm-Sóng B 115 gsm-Giữa Test 135 gsm-Sóng E 115 gsm-Lót Test 135 gsm";
+
+test("BM02: một bảng SKU 17 cột gộp thông tin SP + đóng gói/vận chuyển/phủ mực, hàng dữ liệu zebra, dữ liệu Sales điền đủ", async () => {
+  const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [BM02_LINE(1), BM02_LINE(2), BM02_LINE(3)] });
   const tables = def.content.filter((n) => n.table);
-  assert.equal(tables.length, 2);
-  for (const t of tables) {
-    const n = t.table.widths.length;
-    const w = t.table.widths.reduce((a, b) => a + b, 0) + n * 4 + (n + 1) * 0.5; // + lề ô 2+2 và nét kẻ 0.5 của compactGrid
-    assert.ok(w <= 841.89 - 48, "bề rộng thực " + w + " ≤ vùng in A4 ngang (lề 24pt)");
-    for (const row of t.table.body.slice(0, t.table.headerRows)) assert.equal(row.length, t.table.widths.length);
-    assert.equal(t.table.body.length, t.table.headerRows + 3);
-  }
-  const [t1, t2] = tables.map((t) => JSON.stringify(t.table.body));
-  for (const h of ["ĐỘ\\nBỤC", "ĐỘ\\nNÉN", "TRỌNG\\nLƯỢNG", "SỐ\\nMÀU\\nMỰC", "KẾT CẤU GIẤY", "ĐỊA ĐIỂM GIAO HÀNG"]) assert.ok(t1.includes(h), h);
-  assert.ok(!t1.includes("kgf") && !t1.includes("(mm)") && !t1.includes("(gam)"), "đơn vị không còn trên header");
-  for (const h of ["QUY CÁCH BAO GÓI", "QUY CÁCH VẬN CHUYỂN", "DIỆN\\nTÍCH\\nPHỦ\\nMỰC\\nIN/THÙNG", "TÊN SẢN PHẨM"]) assert.ok(t2.includes(h), h);
-  assert.equal(tables[1].table.widths.length, 6, "bảng 2: một cột Diện tích phủ mực, không còn 4 cột ≤x%");
-  assert.ok(t2.includes("≤50%") && !t2.includes("\"≤30%\"") && !t2.includes("\"≤100%\""), "ô hiện chữ mức phủ mực, không dấu X");
-  assert.ok(!t2.includes("Số lượng thùng/bó"), "không còn sub-header Số lượng thùng/bó");
-  assert.ok(t2.includes("CUỐN MÀNG CO") && t2.includes("Không"), "một cột Cuốn màng co, ô hiện Có/Không");
-  for (const gone of ["Số lượng bó/pallet", "Chất pallet & cột đai", "Chất pallet & không cột đai", "Chất xá"]) assert.ok(!t2.includes(gone), "đã bỏ sub-header " + gone);
-  assert.equal(tables[1].table.headerRows, 1);
-  assert.ok(t2.includes("40 (bó/pallet)\\nChất pallet, có cột đai"));
-  assert.ok(!(t1 + t2).includes("FGCODE") && !(t1 + t2).includes("SAPCODE"), "Sales không có FGCODE/SAPCODE nên không có cột");
-  assert.ok(t1.includes("Kho Bình Dương, KCN VSIP 1") && t1.includes("5.900 /đơn hàng"));
-  assert.ok(JSON.stringify(def.content).includes("Điền hoặc đánh dấu X"));
-  assert.ok(mediaBoxes(pdf).length >= 1);
+  assert.equal(tables.length, 1, "chỉ một bảng, không còn bảng đánh dấu X");
+  const t = tables[0];
+  assert.equal(t.table.headerRows, 1);
+  assert.equal(t.layout, "zebraGrid");
+  assert.equal(t.table.body.length, 1 + 3);
+  assert.equal(t.table.widths.length, 17);
+  for (const row of t.table.body) assert.equal(row.length, 17);
+  const header = t.table.body[0].map((c) => c.text);
+  assert.deepEqual(header, ["STT", "TÊN SẢN PHẨM", "QUY CÁCH\nLỌT LÒNG", "QUY CÁCH PHỦ BÌ DÀI\n×RỘNG×CAO", "LỚP", "SÓNG", "ĐỘ\nBỤC", "ĐỘ\nNÉN", "TRỌNG\nLƯỢNG", "SỐ\nMÀU\nMỰC", "KẾT CẤU GIẤY", "SỐ LƯỢNG\n(dự kiến)", "ĐỊA ĐIỂM GIAO HÀNG", "QUY CÁCH\nBAO GÓI", "QUY CÁCH\nVẬN CHUYỂN", "CUỐN\nMÀNG\nCO", "DIỆN TÍCH\nPHỦ MỰC\nIN/THÙNG"]);
+  assert.ok(t.table.body[0].every((c) => c.alignment === "center" && c.fillColor === "#f3e6dc"), "header canh giữa, giữ màu nền cũ");
+  const flat = JSON.stringify(def.content);
+  assert.ok(!flat.includes("Điền hoặc đánh dấu X"), "không còn dòng hướng dẫn đánh dấu X");
+  assert.ok(!flat.includes("FGCODE") && !flat.includes("SAPCODE"), "Sales không có FGCODE/SAPCODE nên không có cột");
+  assert.equal(mediaBoxes(pdf).length, 1, "3 SKU + chữ ký vừa một trang");
+});
+
+test("BM02: bảng tự vừa bề rộng vùng in (lề 14pt), cột Kết cấu giấy ép xuống dòng, ô canh giữa dọc", async () => {
+  const { prepareDocDefinition } = require("../src/render");
+  const { def } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [BM02_LINE(1), BM02_LINE(2, LONG_KCG)] });
+  const t = prepareDocDefinition(def).content.find((n) => n.table);
+  const n = t.table.widths.length;
+  assert.ok(t.table.widths.every((w) => typeof w === "number" && w > 0));
+  const total = t.table.widths.reduce((a, b) => a + b, 0) + n * 4 + (n + 1) * 0.5;
+  assert.ok(total <= 841.89 - 2 * def.pageMargins[0] + 0.01, "bề rộng thực " + total + " vừa vùng in");
+  assert.ok(total > 841.89 - 2 * def.pageMargins[0] - 5, "bảng căng đủ bề rộng như bảng Excel autofit");
+  assert.equal(t.autoFit, undefined);
+  const kcgWidth = t.table.widths[10];
+  const { textWidth } = require("../src/tableFit");
+  assert.ok(kcgWidth < textWidth(LONG_KCG, 6, false, FONTS) / 2, "kết cấu 7 lớp bị ép xuống nhiều dòng, không nới cột");
+  assert.ok(kcgWidth > textWidth("Mặt Kraft 150 gsm-Sóng A 115 gsm-Lót Test 135 gsm", 6, false, FONTS), "kết cấu 3 lớp nằm gọn một dòng");
+  const row2 = t.table.body[2]; // SKU có KCG 7 lớp: ô 2 dòng được đẩy xuống để canh giữa
+  assert.ok(row2[0].margin && row2[0].margin[1] > 5, "STT canh giữa dọc");
+  assert.equal(row2[10].margin, undefined, "ô cao nhất không cần đệm");
+  assert.equal(t.table.body[1][10].margin && t.table.body[1][10].margin[1] > 0, true, "KCG một dòng nằm giữa hai dòng đơn vị");
+});
+
+test("tableFit: bề rộng nhỏ nhất của cột là từ dài nhất nên chữ không tràn sang cột bên; bảng quá hẹp thì co theo tỉ lệ", () => {
+  const { fitAutoTables } = require("../src/render");
+  const def = { pageSize: "A4", pageOrientation: "landscape", pageMargins: [14, 36, 14, 40] };
+  const cell = (text) => ({ text, alignment: "center" });
+  const mk = (words) => ({ autoFit: true, layout: "zebraGrid", fontSize: 8, table: { headerRows: 1, widths: ["auto", "auto"], body: [[cell("A"), cell("B")], [cell(words), cell("x")]] } });
+  const [fit] = fitAutoTables([mk("Rất-dài ngắn")], def);
+  assert.equal(fit.table.widths.length, 2);
+  assert.ok(fit.table.widths[0] > 10);
+  const long = Array(200).fill("Supercalifragilistic").join(" ");
+  const [tight] = fitAutoTables([mk(long)], def);
+  const n = 2;
+  assert.ok(tight.table.widths.reduce((a, b) => a + b, 0) + n * 4 + (n + 1) * 0.5 <= 841.89 - 28 + 0.01, "không bao giờ vượt vùng in");
 });
 
 test("fitTableWidths: bảng compactGrid tràn thì co cho vừa vùng in, không tràn thì giữ nguyên", () => {

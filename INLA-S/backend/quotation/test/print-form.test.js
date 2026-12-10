@@ -237,12 +237,13 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
   assert.equal(l.outer, "421×314\n(mm)", "cạnh trống bị bỏ");
   assert.deepEqual([l.burst, l.compression, l.weight], ["9.5\n(kgf/cm²)", "180\n(kgf/cm²)", "650\n(gam)"]);
   assert.equal(l.kcg, "KT150-3M115-KT135-3M115-KT135", "chỉ layer_count lớp đầu");
-  assert.equal(l.quantity, "5.900 /đơn hàng");
+  assert.equal(l.quantity, "5.900\n(/đơn hàng)", "đơn vị số lượng xuống dòng dưới, trong ngoặc");
+  assert.equal(buildSalesLine({ ...base, quantity_unit: "" }).quantity, "5.900", "không có đơn vị thì chỉ số lượng");
   assert.equal(l.transport, "40 (bó/pallet)\nChất pallet, có cột đai");
   assert.deepEqual(l.shrink, [{ text: "Không", bold: false }], "Cuốn màng co một cột: không cuốn → «Không» thường");
   assert.equal(l.inkCoverage, "≤50%");
   for (const [band, txt] of [["le_30", "≤30%"], ["le_70", "≤70%"], ["le_100", "≤100%"], [null, ""], ["khac", ""]]) assert.equal(buildSalesLine({ ...base, ink_coverage_band: band }).inkCoverage, txt);
-  assert.equal(l.perBundle, "25\n(Số lượng\nthùng/bó)", "đơn vị «Số lượng thùng/bó» xuống ô, 2 dòng trong ngoặc");
+  assert.equal(l.perBundle, "25\n(thùng/bó)", "đơn vị «thùng/bó» xuống dòng dưới, trong ngoặc");
   assert.equal(buildSalesLine({ ...base, units_per_bundle: null }).perBundle, "");
   assert.equal(l.delivery, "Kho A");
   assert.equal(l.note, "ghi chú");
