@@ -264,9 +264,7 @@
                       "widths": [
                         22,
                         "*",
-                        22,
                         50,
-                        22,
                         50
                       ],
                       "body": [
@@ -279,14 +277,8 @@
                             "bold": true
                           },
                           {
-                            "text": ""
-                          },
-                          {
                             "text": "Trame",
                             "bold": true
-                          },
-                          {
-                            "text": ""
                           },
                           {
                             "text": "Anilox",
@@ -304,13 +296,7 @@
                               "text": "{{plate.color}}"
                             },
                             {
-                              "text": "P{{plate.no}}:"
-                            },
-                            {
                               "text": "{{plate.trame}}"
-                            },
-                            {
-                              "text": "P{{plate.no}}:"
                             },
                             {
                               "text": "{{plate.anilox}}"

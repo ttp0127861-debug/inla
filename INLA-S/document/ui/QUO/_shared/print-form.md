@@ -43,7 +43,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Thiết kế | Loại thùng Sales (`boxCategory`) |
 | Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |
 | KCG QA+SX ĐỀ XUẤT | Mọi kết cấu giấy QA đề xuất (1–5): mỗi kết cấu một dòng «n/ …», đánh số lại từ 1, bỏ kết cấu rỗng, không giới hạn số dòng; loại giấy + định lượng mỗi lớp nối «-» |
-| In ấn P1–P7 | Hệ màu = Mã mực, Trame, Anilox (R&D) |
+| In ấn P1–P7 | Bảng 4 cột: nhãn «Pn:» (một cột, không lặp lại ở Trame/Anilox), Hệ màu = Mã mực, Trame, Anilox (R&D) |
 | Loại thùng | Bế, Dán, Ghim (R&D) |
 | Tạo bóng (UV) | Cán màng (R&D) |
 | Đóng gói/bảo quản | Cách bó cột (R&D); Đóng pallet (nếu có) = «Số thùng/lớp (thùng/lớp), Số lớp (lớp), Số vòng màng phim (vòng màng phim)» (R&D, mục chưa nhập bỏ qua, 0 vẫn in; `palletText`), không còn in ghi chú pallet |
