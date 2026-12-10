@@ -1467,7 +1467,7 @@ function RndLineFieldsBody({
             onChange={(v) => onPatch({ productionPlan: v })}
           />
         </div>
-        <div className="flex min-h-0 flex-col md:col-start-4 md:row-start-2 md:row-span-2">
+        <div className="flex min-h-0 flex-col self-stretch md:col-start-4 md:row-start-2 md:row-span-2">
           <EditableOrViewField
             viewOnly={disabled} loading={loading}
             label="Ghi chú kỹ thuật"
