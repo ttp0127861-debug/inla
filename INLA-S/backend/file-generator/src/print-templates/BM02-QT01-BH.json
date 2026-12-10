@@ -334,17 +334,14 @@
         "widths": [
           22,
           115,
-          54,
-          52,
-          56,
-          56,
-          44,
-          50,
-          54,
-          58,
-          58,
-          58,
-          57
+          70,
+          70,
+          80,
+          80,
+          60,
+          70,
+          70,
+          108
         ],
         "body": [
           [
@@ -386,16 +383,13 @@
             {},
             {},
             {
-              "text": "DIỆN TÍCH PHỦ MỰC IN/THÙNG",
-              "colSpan": 4,
+              "text": "DIỆN\nTÍCH\nPHỦ\nMỰC\nIN/THÙNG",
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {},
-            {},
-            {}
+              "fillColor": "#f3e6dc",
+              "rowSpan": 2
+            }
           ],
           [
             {},
@@ -449,34 +443,7 @@
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
-            {
-              "text": "≤30%",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "≤50%",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "≤70%",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
-            {
-              "text": "≤100%",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            }
+            {}
           ],
           {
             "$each": "lines",
@@ -519,19 +486,7 @@
                 "alignment": "center"
               },
               {
-                "text": "{{line.ink30}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.ink50}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.ink70}}",
-                "alignment": "center"
-              },
-              {
-                "text": "{{line.ink100}}",
+                "text": "{{line.inkCoverage}}",
                 "alignment": "center"
               }
             ]

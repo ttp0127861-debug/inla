@@ -239,7 +239,8 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
   assert.equal(l.kcg, "KT150-3M115-KT135-3M115-KT135", "chỉ layer_count lớp đầu");
   assert.equal(l.quantity, "5.900 /đơn hàng");
   assert.deepEqual([l.palletStrap, l.palletNoStrap, l.loose, l.shrink, l.noShrink], ["X", "", "", "", "X"]);
-  assert.deepEqual([l.ink30, l.ink50, l.ink70, l.ink100], ["", "X", "", ""]);
+  assert.equal(l.inkCoverage, "≤50%");
+  for (const [band, txt] of [["le_30", "≤30%"], ["le_70", "≤70%"], ["le_100", "≤100%"], [null, ""], ["khac", ""]]) assert.equal(buildSalesLine({ ...base, ink_coverage_band: band }).inkCoverage, txt);
   assert.equal(l.perPallet, "40");
   assert.equal(l.delivery, "Kho A");
   assert.equal(l.note, "ghi chú");

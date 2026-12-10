@@ -148,7 +148,7 @@ test("BM02: hai bảng SKU (thông tin SP; đóng gói/vận chuyển/phủ mự
     lineNumber: n, productName: "Thùng nắp đối khấu " + n, inner: "417×310×277", outer: "421×314×281", layers: "5", flute: "BE",
     burst: "9.5", compression: "180", weight: "650", colors: "4", kcg: "Kraft 150-Sóng 115-Test 135-Sóng 115-Test 135",
     quantity: "5.900 /đơn hàng", delivery: "Kho Bình Dương, KCN VSIP 1", perBundle: "25", perPallet: "40",
-    palletStrap: "X", palletNoStrap: "", loose: "", shrink: "", noShrink: "X", ink30: "", ink50: "X", ink70: "", ink100: "", note: "",
+    palletStrap: "X", palletNoStrap: "", loose: "", shrink: "", noShrink: "X", inkCoverage: "≤50%", note: "",
   });
   const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [line(1), line(2), line(3)] });
   const tables = def.content.filter((n) => n.table);
@@ -163,7 +163,9 @@ test("BM02: hai bảng SKU (thông tin SP; đóng gói/vận chuyển/phủ mự
   const [t1, t2] = tables.map((t) => JSON.stringify(t.table.body));
   for (const h of ["ĐỘ\\nBỤC", "ĐỘ\\nNÉN", "TRỌNG\\nLƯỢNG", "SỐ\\nMÀU\\nMỰC", "KẾT CẤU GIẤY", "ĐỊA ĐIỂM GIAO HÀNG"]) assert.ok(t1.includes(h), h);
   assert.ok(!t1.includes("kgf") && !t1.includes("(mm)") && !t1.includes("(gam)"), "đơn vị không còn trên header");
-  for (const h of ["QUY CÁCH BAO GÓI", "QUY CÁCH VẬN CHUYỂN", "DIỆN TÍCH PHỦ MỰC IN/THÙNG", "Chất xá", "TÊN SẢN PHẨM"]) assert.ok(t2.includes(h), h);
+  for (const h of ["QUY CÁCH BAO GÓI", "QUY CÁCH VẬN CHUYỂN", "DIỆN\\nTÍCH\\nPHỦ\\nMỰC\\nIN/THÙNG", "Chất xá", "TÊN SẢN PHẨM"]) assert.ok(t2.includes(h), h);
+  assert.equal(tables[1].table.widths.length, 10, "bảng 2: một cột Diện tích phủ mực, không còn 4 cột ≤x%");
+  assert.ok(t2.includes("≤50%") && !t2.includes("\"≤30%\"") && !t2.includes("\"≤100%\""), "ô hiện chữ mức phủ mực, không dấu X");
   assert.ok(!(t1 + t2).includes("FGCODE") && !(t1 + t2).includes("SAPCODE"), "Sales không có FGCODE/SAPCODE nên không có cột");
   assert.ok(t1.includes("Kho Bình Dương, KCN VSIP 1") && t1.includes("5.900 /đơn hàng"));
   assert.ok(JSON.stringify(def.content).includes("Điền hoặc đánh dấu X"));

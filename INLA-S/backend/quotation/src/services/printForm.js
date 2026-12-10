@@ -98,6 +98,9 @@ function groupThousands(v) {
 
 const MARK = "X";
 
+/** ink_coverage_band → chữ in ở cột Diện tích phủ mực in/thùng (một cột, không dùng dấu X). */
+const INK_COVERAGE_TEXT = { le_30: "≤30%", le_50: "≤50%", le_70: "≤70%", le_100: "≤100%" };
+
 /** Giá trị + đơn vị xuống dòng trong cùng ô: "9.5\n(kgf/cm²)"; giá trị rỗng thì ô để trống (không in đơn vị lẻ). */
 function withUnit(value, unit) {
   return value ? `${value}\n(${unit})` : "";
@@ -140,10 +143,7 @@ function buildSalesLine(row) {
     loose: mark(hasSales && !pallet),
     shrink: mark(shrink),
     noShrink: mark(hasSales && !shrink),
-    ink30: mark(band === "le_30"),
-    ink50: mark(band === "le_50"),
-    ink70: mark(band === "le_70"),
-    ink100: mark(band === "le_100"),
+    inkCoverage: INK_COVERAGE_TEXT[band] || "",
     note: text(row.sales_line_note),
   };
 }
