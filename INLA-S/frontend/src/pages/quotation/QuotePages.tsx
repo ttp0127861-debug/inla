@@ -2009,9 +2009,6 @@ function QuoteQaPageBody() {
                   <div className="form-stack">
                     {qaRow ? (
                       <section className="form-stack" data-testid="qa-form-block">
-                        <h3 className="text-sm font-semibold text-[var(--color-text-strong)]" data-testid="qa-form-title">
-                          Form QA
-                        </h3>
                         <QaLineFieldsBody
                           row={qaRow}
                           disabled={!qaFormEditable}
@@ -2025,9 +2022,6 @@ function QuoteQaPageBody() {
                     ) : null}
                     {rndRow ? (
                       <section className="form-stack" data-testid="rnd-form-block">
-                        <h3 className="text-sm font-semibold text-[var(--color-text-strong)]" data-testid="rnd-form-title">
-                          Form R&D
-                        </h3>
                         <RndLineFieldsBody
                           row={rndRow}
                           disabled={!rndFormEditable}

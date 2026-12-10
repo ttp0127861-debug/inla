@@ -19,8 +19,8 @@ Tab có **một bảng SKU chung** cho QA và R&D (các cột tóm tắt giống
 
 Mở một dòng hiện **hai form riêng** của SKU đó, mỗi form có tiêu đề nhỏ:
 
-- **Form QA** (`qa-form-block`): Phân tích QA.
-- **Form R&D** (`rnd-form-block`): Phân tích R&D (Sóng, In ấn, Thành phẩm, tệp).
+- **Form QA** (`qa-form-block`): Phân tích QA. **Không có tiêu đề chữ «Form QA»** trong khối (đã bỏ theo yêu cầu user, không thêm lại).
+- **Form R&D** (`rnd-form-block`): Phân tích R&D (Sóng, In ấn, Thành phẩm, tệp). **Không có tiêu đề chữ «Form R&D»** trong khối (đã bỏ theo yêu cầu user, không thêm lại).
 
 Mở dòng tải Sales + QA + R&D của SKU đó (lười, một lần). Ai sửa được gì, Lưu / Hoàn thành không đổi. Menu in hiện khi `executor_consolidation`, `approved`, `rejected`, `closed`; ẩn ở `draft`, `qa_rnd_review`, `cancelled`. Form QA in ngang («QUY ĐỊNH TIÊU CHUẨN KỸ THUẬT», `FORM-QA`), form R&D in đứng («QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN», `BM03-QT02-LTM`). Không còn cột «In» theo SKU.
 

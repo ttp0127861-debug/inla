@@ -554,7 +554,7 @@ describe("nút in form ở tab QA/R&D", () => {
     expect(screen.queryByTestId("print-form-sales")).toBeNull();
   });
 
-  it("mở một dòng hiện cả Form QA và Form R&D của SKU đó (hai khối riêng, có tiêu đề)", async () => {
+  it("mở một dòng hiện cả Form QA và Form R&D của SKU đó (hai khối riêng, KHÔNG có tiêu đề «Form QA» / «Form R&D»: user đã yêu cầu bỏ nhiều lần, đừng thêm lại)", async () => {
     state.detail = detail();
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
@@ -562,8 +562,10 @@ describe("nút in form ở tab QA/R&D", () => {
     });
     const qa = screen.getByTestId("qa-form-block");
     const rnd = screen.getByTestId("rnd-form-block");
-    expect(within(qa).getByTestId("qa-form-title")).toHaveTextContent("Form QA");
-    expect(within(rnd).getByTestId("rnd-form-title")).toHaveTextContent("Form R&D");
+    expect(screen.queryByTestId("qa-form-title")).toBeNull();
+    expect(screen.queryByTestId("rnd-form-title")).toBeNull();
+    expect(within(qa).queryByText("Form QA")).toBeNull();
+    expect(within(rnd).queryByText("Form R&D")).toBeNull();
     expect(within(qa).getByTestId("qa-line-body-1")).toBeInTheDocument();
     expect(within(rnd).getByTestId("rnd-line-body-1")).toBeInTheDocument();
   });
