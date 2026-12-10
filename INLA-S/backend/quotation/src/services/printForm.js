@@ -200,11 +200,11 @@ function palletImages(row) {
   return ok ? [{ name: `pallet_${c}_${l}` }] : [];
 }
 
-/** Mã bảng in / khuôn bế kèm mã báo giá: «LYT-BG-001 — Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
+/** Mã bảng in / khuôn bế kèm mã báo giá: «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
 function codeWithQuote(code, quote, quoteLabel) {
   const c = text(code);
   const q = text(quote);
-  return [c, q ? `${quoteLabel}: ${q}` : ""].filter(Boolean).join(" — ");
+  return [c, q ? `${quoteLabel}: ${q}` : ""].filter(Boolean).join("\n");
 }
 
 /**
