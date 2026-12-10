@@ -362,11 +362,11 @@
             },
             {
               "text": "QUY CÁCH BAO GÓI",
-              "colSpan": 1,
               "bold": true,
               "fontSize": 6.5,
               "alignment": "center",
-              "fillColor": "#f3e6dc"
+              "fillColor": "#f3e6dc",
+              "rowSpan": 2
             },
             {
               "text": "QUY CÁCH VẬN CHUYỂN",
@@ -392,13 +392,7 @@
           [
             {},
             {},
-            {
-              "text": "Số lượng thùng/bó",
-              "bold": true,
-              "fontSize": 6.5,
-              "alignment": "center",
-              "fillColor": "#f3e6dc"
-            },
+            {},
             {
               "text": "Số lượng bó/pallet",
               "bold": true,

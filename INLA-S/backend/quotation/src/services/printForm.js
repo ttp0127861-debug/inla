@@ -136,7 +136,7 @@ function buildSalesLine(row) {
     kcg,
     quantity: qty ? [qty, unit].filter(Boolean).join(" ") : "",
     delivery: text(row.delivery_location),
-    perBundle: text(row.units_per_bundle),
+    perBundle: withUnit(text(row.units_per_bundle), "Số lượng\nthùng/bó"),
     perPallet: pallet ? text(row.bundles_per_pallet) : "",
     palletStrap: mark(strap),
     palletNoStrap: mark(pallet && !strap),

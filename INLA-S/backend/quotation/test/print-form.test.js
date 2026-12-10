@@ -243,6 +243,8 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
   assert.equal(l.inkCoverage, "≤50%");
   for (const [band, txt] of [["le_30", "≤30%"], ["le_70", "≤70%"], ["le_100", "≤100%"], [null, ""], ["khac", ""]]) assert.equal(buildSalesLine({ ...base, ink_coverage_band: band }).inkCoverage, txt);
   assert.equal(l.perPallet, "40");
+  assert.equal(l.perBundle, "25\n(Số lượng\nthùng/bó)", "đơn vị «Số lượng thùng/bó» xuống ô, 2 dòng trong ngoặc");
+  assert.equal(buildSalesLine({ ...base, units_per_bundle: null }).perBundle, "");
   assert.equal(l.delivery, "Kho A");
   assert.equal(l.note, "ghi chú");
   const loose = buildSalesLine({ ...base, pallet_stack_strapped: false, pallet_column_strap: false, shrink_wrap: true });

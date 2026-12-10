@@ -166,6 +166,7 @@ test("BM02: hai bảng SKU (thông tin SP; đóng gói/vận chuyển/phủ mự
   for (const h of ["QUY CÁCH BAO GÓI", "QUY CÁCH VẬN CHUYỂN", "DIỆN\\nTÍCH\\nPHỦ\\nMỰC\\nIN/THÙNG", "Chất xá", "TÊN SẢN PHẨM"]) assert.ok(t2.includes(h), h);
   assert.equal(tables[1].table.widths.length, 9, "bảng 2: một cột Diện tích phủ mực, không còn 4 cột ≤x%");
   assert.ok(t2.includes("≤50%") && !t2.includes("\"≤30%\"") && !t2.includes("\"≤100%\""), "ô hiện chữ mức phủ mực, không dấu X");
+  assert.ok(!t2.includes("Số lượng thùng/bó"), "không còn sub-header Số lượng thùng/bó");
   assert.ok(t2.includes("Cuốn màng co") && !t2.includes("Không cuốn màng co") && t2.includes("Không"), "một cột Cuốn màng co, ô hiện Có/Không");
   assert.ok(!(t1 + t2).includes("FGCODE") && !(t1 + t2).includes("SAPCODE"), "Sales không có FGCODE/SAPCODE nên không có cột");
   assert.ok(t1.includes("Kho Bình Dương, KCN VSIP 1") && t1.includes("5.900 /đơn hàng"));
