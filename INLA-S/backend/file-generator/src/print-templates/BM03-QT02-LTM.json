@@ -403,6 +403,10 @@
                   {
                     "columns": [
                       {
+                        "width": "*",
+                        "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
+                      },
+                      {
                         "width": 105,
                         "stack": [
                           {
@@ -410,14 +414,11 @@
                             "as": "img",
                             "template": {
                               "image": "{{img.name}}",
-                              "width": 70
+                              "width": 70,
+                              "alignment": "right"
                             }
                           }
                         ]
-                      },
-                      {
-                        "width": "*",
-                        "text": "Cách bó cột: {{line.bundling}}\n{{line.pallet}}\nVận chuyển/giao hàng: {{line.transport}}"
                       }
                     ]
                   }

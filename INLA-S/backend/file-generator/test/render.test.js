@@ -242,3 +242,8 @@ test('PASX: khối thông tin kỹ thuật và bảng in ấn dùng 7pt (user 20
   const sizes = JSON.stringify(tpl).match(/"fontSize":\s*[\d.]+/g);
   assert.ok(sizes.includes('"fontSize": 7') || sizes.includes('"fontSize":7'), 'có khối 7pt');
 });
+
+test('PASX: cột ảnh pallet nằm sau (bên phải) cột chữ đóng gói', () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8');
+  assert.ok(tpl.indexOf('Cách bó cột:') < tpl.indexOf('line.palletImages'), 'chữ ở trái, ảnh ở phải');
+});
