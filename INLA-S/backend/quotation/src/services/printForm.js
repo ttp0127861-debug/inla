@@ -84,6 +84,65 @@ function productText(row) {
   return [text(row.item_name), dims ? `(${dims})` : "", volume].filter(Boolean).join(" ");
 }
 
+/** "421×314×281": các cạnh có dữ liệu, nối bằng × (giống màn Sales). */
+function dimsView(a, b, c) {
+  return [mm(a), mm(b), mm(c)].filter(Boolean).join("×");
+}
+
+/** 5900 → "5.900". */
+function groupThousands(v) {
+  const n = Number(v);
+  if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return text(v);
+  return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+const MARK = "X";
+
+/**
+ * Một SKU của form Sales (BM02): chuỗi hiển thị đã ghép sẵn, null → "". Ô đánh dấu = "X".
+ * Chất pallet / Chất xá theo `pallet_stack_strapped`; cột đai theo `pallet_column_strap` (chỉ khi chất pallet);
+ * Cuốn / Không cuốn màng co theo `shrink_wrap`. Dòng chưa có bản ghi Sales thì mọi ô đánh dấu để trống.
+ */
+function buildSalesLine(row) {
+  const layers = Number(row.layer_count) || 7;
+  const kcg = [1, 2, 3, 4, 5, 6, 7].slice(0, layers).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean).join("-");
+  const hasSales = row.pallet_stack_strapped !== null && row.pallet_stack_strapped !== undefined;
+  const pallet = hasSales && row.pallet_stack_strapped === true;
+  const strap = pallet && row.pallet_column_strap === true;
+  const shrink = hasSales && row.shrink_wrap === true;
+  const unit = text(row.quantity_unit);
+  const qty = groupThousands(row.quantity);
+  const band = text(row.ink_coverage_band);
+  const mark = (on) => (on ? MARK : "");
+  return {
+    lineNumber: Number(row.line_number),
+    productName: text(row.item_name),
+    inner: dimsView(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm),
+    outer: dimsView(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm),
+    layers: text(row.layer_count),
+    flute: text(row.flute_type),
+    burst: text(row.burst_with_driver_note),
+    compression: text(row.compression_strength_note),
+    weight: text(row.product_weight_g),
+    colors: text(row.print_color_count),
+    kcg,
+    quantity: qty ? [qty, unit].filter(Boolean).join(" ") : "",
+    delivery: text(row.delivery_location),
+    perBundle: text(row.units_per_bundle),
+    perPallet: pallet ? text(row.bundles_per_pallet) : "",
+    palletStrap: mark(strap),
+    palletNoStrap: mark(pallet && !strap),
+    loose: mark(hasSales && !pallet),
+    shrink: mark(shrink),
+    noShrink: mark(hasSales && !shrink),
+    ink30: mark(band === "le_30"),
+    ink50: mark(band === "le_50"),
+    ink70: mark(band === "le_70"),
+    ink100: mark(band === "le_100"),
+    note: text(row.sales_line_note),
+  };
+}
+
 /**
  * Một SKU của form R&D (PASX): chuỗi hiển thị đã ghép sẵn, null → "". Thiết kế = loại thùng Sales; Thùng mẫu và
  * Vận chuyển/giao hàng chưa có field → để trống (bàn lại sau, user 2026-12-10).
@@ -146,6 +205,22 @@ const RND_LINES_SQL = `
   WHERE li.quotation_code = $1
   ORDER BY li.line_number`;
 
+/** Form Sales: toàn bộ dữ liệu lấy từ form Sales (quotation_line_items + quotation_line_items_sales), không nguồn khác. */
+const SALES_LINES_SQL = `
+  SELECT li.line_number, li.item_name, li.quantity, li.quantity_unit, li.layer_count, li.flute_type,
+         li.inner_length_mm, li.inner_width_mm, li.inner_height_mm,
+         li.outer_length_mm, li.outer_width_mm, li.outer_height_mm,
+         s.paper_structure_1, s.paper_structure_2, s.paper_structure_3, s.paper_structure_4,
+         s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
+         s.burst_with_driver_note, s.compression_strength_note, s.product_weight_g,
+         s.print_color_count, s.ink_coverage_band,
+         s.units_per_bundle, s.bundles_per_pallet, s.pallet_stack_strapped, s.pallet_column_strap, s.shrink_wrap,
+         s.delivery_location, s.sales_line_note
+  FROM quotation_line_items li
+  LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
+  WHERE li.quotation_code = $1
+  ORDER BY li.line_number`;
+
 async function loadPrintLines(quotationCode, form) {
   if (form === "rnd") {
     const [lines, plates] = await Promise.all([
@@ -159,18 +234,15 @@ async function loadPrintLines(quotationCode, form) {
       buildRndLine(row, plates.rows.filter((p) => Number(p.line_number) === Number(row.line_number)), i)
     );
   }
+  if (form === "sales") {
+    const sales = await query(SALES_LINES_SQL, [quotationCode]);
+    return sales.rows.map(buildSalesLine);
+  }
   const result = await query(
-    `SELECT li.line_number, li.item_name, s.sales_line_note
-     FROM quotation_line_items li
-     LEFT JOIN quotation_line_items_sales s ON s.quotation_code = li.quotation_code AND s.line_number = li.line_number
-     WHERE li.quotation_code = $1 ORDER BY li.line_number`,
+    `SELECT line_number, item_name FROM quotation_line_items WHERE quotation_code = $1 ORDER BY line_number`,
     [quotationCode]
   );
-  return result.rows.map((r) => ({
-    lineNumber: Number(r.line_number),
-    productName: r.item_name ?? "",
-    note: text(r.sales_line_note),
-  }));
+  return result.rows.map((r) => ({ lineNumber: Number(r.line_number), productName: r.item_name ?? "" }));
 }
 
 /** Ghi chú của từng SKU gộp cho form Sales: bỏ SKU không có ghi chú (trống / chỉ khoảng trắng). */
@@ -277,6 +349,7 @@ async function requestPrintForm(row, form, deps = {}) {
 
 module.exports = {
   buildRndLine,
+  buildSalesLine,
   PRINT_FORMS,
   parsePrintBody,
   canPrint,

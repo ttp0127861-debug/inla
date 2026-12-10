@@ -42,7 +42,7 @@ Object.assign(db, {
   },
 });
 
-const { requestPrintForm, parsePrintBody, canPrint, PRINT_FORMS, printedAtText } = require("../src/services/printForm");
+const { requestPrintForm, parsePrintBody, canPrint, PRINT_FORMS, printedAtText, buildSalesLine } = require("../src/services/printForm");
 const { handler } = require("../src/index");
 
 const saved = { ...process.env };
@@ -223,4 +223,28 @@ test("form Sales: ghi chú gộp theo SKU, bỏ SKU trống, trim", async () => 
     { sku: 1, text: "Giao trước 20/12" },
     { sku: 5, text: "Cần mẫu thử" },
   ]);
+});
+
+test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () => {
+  const base = { line_number: 2, item_name: "Thùng B", quantity: 5900, quantity_unit: "/đơn hàng", layer_count: 5, flute_type: "BE",
+    inner_length_mm: "417.00", inner_width_mm: "310.00", inner_height_mm: "277.00", outer_length_mm: "421.00", outer_width_mm: "314.00", outer_height_mm: null,
+    paper_structure_1: "KT150", paper_structure_2: "3M115", paper_structure_3: "KT135", paper_structure_4: "3M115", paper_structure_5: "KT135", paper_structure_6: "X", paper_structure_7: "Y",
+    burst_with_driver_note: "9.5", compression_strength_note: "180", product_weight_g: 650, print_color_count: 4, ink_coverage_band: "le_50",
+    units_per_bundle: 25, bundles_per_pallet: 40, pallet_stack_strapped: true, pallet_column_strap: true, shrink_wrap: false,
+    delivery_location: " Kho A ", sales_line_note: "  ghi chú  " };
+  const l = buildSalesLine(base);
+  assert.equal(l.inner, "417×310×277");
+  assert.equal(l.outer, "421×314", "cạnh trống bị bỏ");
+  assert.equal(l.kcg, "KT150-3M115-KT135-3M115-KT135", "chỉ layer_count lớp đầu");
+  assert.equal(l.quantity, "5.900 /đơn hàng");
+  assert.deepEqual([l.palletStrap, l.palletNoStrap, l.loose, l.shrink, l.noShrink], ["X", "", "", "", "X"]);
+  assert.deepEqual([l.ink30, l.ink50, l.ink70, l.ink100], ["", "X", "", ""]);
+  assert.equal(l.perPallet, "40");
+  assert.equal(l.delivery, "Kho A");
+  assert.equal(l.note, "ghi chú");
+  const loose = buildSalesLine({ ...base, pallet_stack_strapped: false, pallet_column_strap: false, shrink_wrap: true });
+  assert.deepEqual([loose.palletStrap, loose.palletNoStrap, loose.loose, loose.shrink, loose.noShrink], ["", "", "X", "X", ""]);
+  assert.equal(loose.perPallet, "", "chất xá thì không có số bó/pallet");
+  const noRow = buildSalesLine({ line_number: 3, item_name: "C", pallet_stack_strapped: null });
+  assert.deepEqual([noRow.palletStrap, noRow.palletNoStrap, noRow.loose, noRow.shrink, noRow.noShrink, noRow.quantity], ["", "", "", "", "", ""]);
 });

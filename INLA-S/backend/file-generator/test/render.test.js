@@ -142,3 +142,24 @@ test("BM02: footer có Ghi chú theo SKU và 3 bộ phận ký", async () => {
   assert.ok(JSON.stringify(none.def.content).includes("*Ghi chú:"), "vẫn có tiêu đề Ghi chú khi không SKU nào có ghi chú");
   assert.ok(!JSON.stringify(none.def.content).includes("- SKU #"));
 });
+
+test("BM02: một bảng SKU 1 trang ngang, dữ liệu Sales điền đủ, bảng vừa khổ trang", async () => {
+  const line = (n) => ({
+    lineNumber: n, productName: "Thùng nắp đối khấu " + n, inner: "417×310×277", outer: "421×314×281", layers: "5", flute: "BE",
+    burst: "9.5", compression: "180", weight: "650", colors: "4", kcg: "Kraft 150-Sóng 115-Test 135-Sóng 115-Test 135",
+    quantity: "5.900 /đơn hàng", delivery: "Kho Bình Dương, KCN VSIP 1", perBundle: "25", perPallet: "40",
+    palletStrap: "X", palletNoStrap: "", loose: "", shrink: "", noShrink: "X", ink30: "", ink50: "X", ink70: "", ink100: "", note: "",
+  });
+  const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [line(1), line(2), line(3)] });
+  const table = def.content.find((n) => n.table);
+  const w = table.table.widths.reduce((a, b) => a + b, 0);
+  assert.ok(w <= 770, "tổng bề rộng cột " + w + " ≤ 770pt (A4 ngang trừ lề)");
+  assert.equal(table.table.body[0].length, table.table.widths.length);
+  assert.equal(table.table.body[1].length, table.table.widths.length);
+  assert.equal(table.table.body.length, 2 + 3);
+  const flat = JSON.stringify(table.table.body);
+  for (const h of ["ĐỘ BỤC", "KẾT CẤU GIẤY", "ĐỊA ĐIỂM GIAO HÀNG", "QUY CÁCH VẬN CHUYỂN", "DIỆN TÍCH PHỦ MỰC IN/THÙNG", "Chất xá"]) assert.ok(flat.includes(h), h);
+  assert.ok(!flat.includes("FGCODE") && !flat.includes("SAPCODE"), "Sales không có FGCODE/SAPCODE nên không có cột");
+  assert.ok(flat.includes("Kho Bình Dương, KCN VSIP 1") && flat.includes("5.900 /đơn hàng"));
+  assert.equal(mediaBoxes(pdf).length, 1, "3 SKU gọn trong 1 trang");
+});

@@ -68,9 +68,21 @@ function prepareDocDefinition(def) {
   return out;
 }
 
+/** Bảng lưới nhỏ gọn (lề ô 2pt, nét 0.5pt) cho bảng nhiều cột; template gọi bằng `layout: "compactGrid"`. */
+const TABLE_LAYOUTS = {
+  compactGrid: {
+    hLineWidth: () => 0.5,
+    vLineWidth: () => 0.5,
+    paddingLeft: () => 2,
+    paddingRight: () => 2,
+    paddingTop: () => 2,
+    paddingBottom: () => 2,
+  },
+};
+
 /** Render docDefinition to a PDF Buffer. */
 function renderPdf(def) {
-  const doc = getPrinter().createPdfKitDocument(prepareDocDefinition(def));
+  const doc = getPrinter().createPdfKitDocument(prepareDocDefinition(def), { tableLayouts: TABLE_LAYOUTS });
   return new Promise((resolve, reject) => {
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
