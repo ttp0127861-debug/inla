@@ -283,3 +283,11 @@ test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» 
   assert.equal(layerFluteText(7, null), "7 lớp");
   assert.equal(layerFluteText(null, null), "");
 });
+
+test("buildRndLine: Thiết kế = «<loại thùng> — <kiểu dáng thùng>», thiếu vế nào bỏ vế đó", () => {
+  const { buildRndLine } = require("../src/services/printForm");
+  assert.equal(buildRndLine({ line_number: 1, box_category: "Thùng carton nắp gập (RSC)", box_style: "Dán" }, [], 0).design, "Thùng carton nắp gập (RSC) — Dán");
+  assert.equal(buildRndLine({ line_number: 1, box_category: "Thùng RSC" }, [], 0).design, "Thùng RSC");
+  assert.equal(buildRndLine({ line_number: 1, box_style: "Ghim" }, [], 0).design, "Ghim");
+  assert.equal(buildRndLine({ line_number: 1 }, [], 0).design, "");
+});

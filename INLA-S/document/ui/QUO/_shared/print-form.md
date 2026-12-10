@@ -40,7 +40,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Sản phẩm | Tên SKU + (D×R×C phủ bì) + (sản lượng đơn hàng N thùng) |
 | Quy cách (mm) | D×R×C phủ bì Sales (không có thì bên trong) |
 | Số lớp/sóng | Theo dòng hàng của SKU: «<số lớp> lớp — sóng <sóng>» (vd. «3 lớp — sóng A»); thiếu vế nào bỏ vế đó (`layerFluteText`) |
-| Thiết kế | Loại thùng Sales (`boxCategory`) |
+| Thiết kế | «<loại thùng> — <kiểu dáng thùng>» của Sales (`box_category`, `box_style`), thiếu vế nào bỏ vế đó |
 | Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |
 | KCG QA+SX ĐỀ XUẤT | Mọi kết cấu giấy QA đề xuất (1–5): mỗi kết cấu một dòng «n/ …», đánh số lại từ 1, bỏ kết cấu rỗng, không giới hạn số dòng; loại giấy + định lượng mỗi lớp nối «-» |
 | In ấn P1–P7 | Bảng đủ như form R&D, 6 cột: nhãn «Pn:», Mã mực, Thành phần công thức, Định mức (text như đã nhập), Trame, Anilox (R&D, 7 hàng P1–P7) |
