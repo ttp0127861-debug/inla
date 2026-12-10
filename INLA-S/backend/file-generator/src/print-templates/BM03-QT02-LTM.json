@@ -364,7 +364,7 @@
               ]
             },
             "layout": "noBorders",
-            "fontSize": 7
+            "fontSize": 8
           },
           {
             "margin": [
@@ -455,7 +455,7 @@
               ]
             },
             "layout": "noBorders",
-            "fontSize": 7
+            "fontSize": 8
           },
           {
             "unbreakable": true,
