@@ -62,10 +62,9 @@ import {
   reloadQuotationLineRndAttachments,
   shouldAttemptPerLineRndFetch,
 } from "../../lib/quotationLineRndCache";
-import { QaLineItemsTable } from "./QaLineItemsTable";
-import { RndLineItemsTable } from "./RndLineItemsTable";
+import { TechLineItemsTable } from "./TechLineItemsTable";
 import { canPrintForm } from "./canPrintForm";
-import { PrintFormButton } from "./PrintFormButton";
+import { PrintTechFormsMenu } from "./PrintFormButton";
 import {
   QA_BURST_COMPRESSION_UNIT,
   QA_COMPRESSION_UNIT,
@@ -1535,9 +1534,8 @@ function QuoteQaPageBody() {
   const [rndSavedSignatures, setRndSavedSignatures] = useState<Record<number, string>>(() =>
     buildRndSavedSignatures(detail, (n) => peekQuotationLineRnd(code, n)),
   );
-  // Hai khối (Form QA, Form R&D) mở/đóng dòng độc lập; dữ liệu mỗi dòng vẫn tải lười khi mở.
-  const [qaExpanded, setQaExpanded] = useState<Set<number>>(() => new Set());
-  const [rndExpanded, setRndExpanded] = useState<Set<number>>(() => new Set());
+  // Một bảng SKU chung: mở một dòng hiện cả Form QA và Form R&D; dữ liệu mỗi dòng vẫn tải lười khi mở.
+  const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
   const [salesByLine, setSalesByLine] = useState<Record<number, QuotationLineItemSales>>({});
   const prevQuotationCodeRef = useRef<string | null>(null);
   // Promise tải dòng QA theo số dòng (của mã báo giá hiện tại): mở dòng và bấm Lưu dùng chung, không tải hai lần.
@@ -1551,8 +1549,7 @@ function QuoteQaPageBody() {
   const [stateForCode, setStateForCode] = useState(code);
   if (stateForCode !== code) {
     setStateForCode(code);
-    setQaExpanded(new Set());
-    setRndExpanded(new Set());
+    setExpanded(new Set());
     setSalesByLine({});
     setQaSavedSignatures({});
     setQaLineLoad({});
@@ -1723,33 +1720,22 @@ function QuoteQaPageBody() {
     [loadPerLineRnd, loadSalesForLine],
   );
 
-  const toggleQaLine = useCallback(
+  const toggleLine = useCallback(
     (lineNumber: number) => {
-      const opening = !qaExpanded.has(lineNumber);
-      setQaExpanded((prev) => {
+      const opening = !expanded.has(lineNumber);
+      setExpanded((prev) => {
         const next = new Set(prev);
         if (opening) next.add(lineNumber);
         else next.delete(lineNumber);
         return next;
       });
       // Tải ngoài updater của setState: updater phải thuần (StrictMode gọi hai lần).
-      if (opening) hydrateQaLine(lineNumber);
+      if (opening) {
+        hydrateQaLine(lineNumber);
+        hydrateRndLine(lineNumber);
+      }
     },
-    [qaExpanded, hydrateQaLine],
-  );
-
-  const toggleRndLine = useCallback(
-    (lineNumber: number) => {
-      const opening = !rndExpanded.has(lineNumber);
-      setRndExpanded((prev) => {
-        const next = new Set(prev);
-        if (opening) next.add(lineNumber);
-        else next.delete(lineNumber);
-        return next;
-      });
-      if (opening) hydrateRndLine(lineNumber);
-    },
-    [rndExpanded, hydrateRndLine],
+    [expanded, hydrateQaLine, hydrateRndLine],
   );
 
   const [pending, setPending] = useState(false);
@@ -1780,8 +1766,7 @@ function QuoteQaPageBody() {
       if (kept.size === prev.size && [...prev].every((lineNumber) => kept.has(lineNumber))) return prev;
       return kept;
     };
-    setQaExpanded(prune);
-    setRndExpanded(prune);
+    setExpanded(prune);
   }
 
   // Dòng QA khác bản đã lưu (kể cả do prefill). Sửa về đúng giá trị cũ → hết dirty.
@@ -2000,57 +1985,64 @@ function QuoteQaPageBody() {
       ) : null}
 
       <div className="form-stack">
-        <section className="form-stack" data-testid="qa-form-block">
-          <h2 className="sr-only" data-testid="qa-form-title">Form QA</h2>
+        <section className="form-stack" data-testid="tech-form-block">
+          <h2 className="sr-only" data-testid="tech-form-title">Form QA và Form R&D</h2>
           {lines.length === 0 ? (
             <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
           ) : (
-            <QaLineItemsTable
+            <TechLineItemsTable
               lines={lines}
-              expandHeader={canPrintForm("qa", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="qa" compact /> : undefined}
-              rows={qaLineRows}
-              expanded={qaExpanded}
-              onToggleLine={toggleQaLine}
-              renderExpand={(line, row) => (
-                <QaLineFieldsBody
-                  row={row}
-                  disabled={!qaFormEditable}
-                  onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
-                  sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
-                  line={line}
-                  load={qaLineLoad[line.lineNumber] ?? { state: "loading" }}
-                  onRetry={() => hydrateQaLine(line.lineNumber)}
+              expandHeader={
+                <PrintTechFormsMenu
+                  code={code}
+                  forms={(["qa", "rnd"] as const).filter((form) => canPrintForm(form, detail.quotation.workflowStatus))}
+                  compact
                 />
-              )}
-            />
-          )}
-        </section>
-        <section className="form-stack" data-testid="rnd-form-block">
-          <h2 className="sr-only" data-testid="rnd-form-title">Form R&D</h2>
-          {lines.length === 0 ? (
-            <p className="text-sm text-[var(--color-text-muted)]">Chưa có dòng hàng.</p>
-          ) : (
-            <RndLineItemsTable
-              lines={lines}
-              expandHeader={canPrintForm("rnd", detail.quotation.workflowStatus) ? <PrintFormButton code={code} form="rnd" compact /> : undefined}
-              expanded={rndExpanded}
-              onToggleLine={toggleRndLine}
+              }
+              expanded={expanded}
+              onToggleLine={toggleLine}
               renderExpand={(line) => {
+                const qaRow = qaLineRows.find((r) => r.lineNumber === line.lineNumber);
                 const rndRow = rndLineRows.find((r) => r.lineNumber === line.lineNumber);
-                if (!rndRow) return null;
+                const sales = salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber);
                 return (
-                  <RndLineFieldsBody
-                    row={rndRow}
-                    disabled={!rndFormEditable}
-                    onPatch={(patch) => setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch))}
-                    sales={salesByLine[line.lineNumber] ?? peekQuotationLineSales(code, line.lineNumber)}
-                    line={line}
-                    load={
-                      rndLineLoad[line.lineNumber] ??
-                      (rndSavedSignatures[line.lineNumber] !== undefined ? { state: "loaded" } : { state: "loading" })
-                    }
-                    onRetry={() => loadPerLineRnd(line.lineNumber)}
-                  />
+                  <div className="form-stack">
+                    {qaRow ? (
+                      <section className="form-stack" data-testid="qa-form-block">
+                        <h3 className="text-sm font-semibold text-[var(--color-text-strong)]" data-testid="qa-form-title">
+                          Form QA
+                        </h3>
+                        <QaLineFieldsBody
+                          row={qaRow}
+                          disabled={!qaFormEditable}
+                          onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
+                          sales={sales}
+                          line={line}
+                          load={qaLineLoad[line.lineNumber] ?? { state: "loading" }}
+                          onRetry={() => hydrateQaLine(line.lineNumber)}
+                        />
+                      </section>
+                    ) : null}
+                    {rndRow ? (
+                      <section className="form-stack" data-testid="rnd-form-block">
+                        <h3 className="text-sm font-semibold text-[var(--color-text-strong)]" data-testid="rnd-form-title">
+                          Form R&D
+                        </h3>
+                        <RndLineFieldsBody
+                          row={rndRow}
+                          disabled={!rndFormEditable}
+                          onPatch={(patch) => setRndLineRows((prev) => patchRndLine(prev, line.lineNumber, patch))}
+                          sales={sales}
+                          line={line}
+                          load={
+                            rndLineLoad[line.lineNumber] ??
+                            (rndSavedSignatures[line.lineNumber] !== undefined ? { state: "loaded" } : { state: "loading" })
+                          }
+                          onRetry={() => loadPerLineRnd(line.lineNumber)}
+                        />
+                      </section>
+                    ) : null}
+                  </div>
                 );
               }}
             />

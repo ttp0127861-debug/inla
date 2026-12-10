@@ -58,9 +58,9 @@ async function openPage(page: Page, code: string): Promise<void> {
   await expect(page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
 }
 
-/** Mở dòng `n` ở khối Form R&D (hàng `rnd-line-n`) và «Phân tích R&D»; chờ dữ liệu R&D tải xong (hết `aria-busy`, không lỗi tải). */
+/** Mở dòng `n` ở bảng SKU chung của tab Kỹ thuật (hàng `qa-line-n`; mở ra cả Form QA và Form R&D) và «Phân tích R&D»; chờ dữ liệu R&D tải xong (hết `aria-busy`, không lỗi tải). */
 async function openLine(page: Page, n: number): Promise<Locator> {
-  await page.getByTestId(`rnd-line-${n}`).getByRole("button", { name: `Mở rộng dòng ${n}` }).click();
+  await page.getByTestId(`qa-line-${n}`).getByRole("button", { name: `Mở rộng dòng ${n}` }).click();
   const body = page.getByTestId(`rnd-line-body-${n}`);
   await expect(body).toBeVisible();
   await page.getByTestId(`rnd-analysis-toggle-${n}`).click();

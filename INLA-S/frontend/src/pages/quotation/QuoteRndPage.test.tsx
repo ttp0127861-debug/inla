@@ -96,7 +96,7 @@ async function openRnd() {
     </MemoryRouter>,
   );
   await act(async () => {
-    fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+    fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
   });
   fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
   await waitFor(() => expect(state.getRnd).toHaveBeenCalled());
@@ -240,7 +240,7 @@ describe("form R&D (QUO-06/07)", () => {
     });
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
     const body = screen.getByTestId("rnd-line-body-1");
@@ -263,7 +263,7 @@ describe("form R&D (QUO-06/07)", () => {
     state.getRnd.mockRejectedValueOnce(new QuotationsApiError(500, "INTERNAL", "x"));
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     await waitFor(() => expect(screen.getByTestId("rnd-line-error-1")).toHaveTextContent("Không tải được dữ liệu R&D dòng 1"));
     fireEvent.click(screen.getByTestId("rnd-line-retry-1"));
@@ -277,10 +277,10 @@ describe("form R&D (QUO-06/07)", () => {
     fireEvent.change(screen.getByTestId("rnd-field-productionPlan-1"), { target: { value: "đang gõ" } });
     const gets = state.getRnd.mock.calls.length;
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Thu gọn dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Thu gọn dòng 1" }));
     });
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("rnd-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     fireEvent.click(screen.getByTestId("rnd-analysis-toggle-1"));
     expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("đang gõ");

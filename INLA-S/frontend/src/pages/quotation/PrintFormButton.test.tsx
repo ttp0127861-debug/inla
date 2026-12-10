@@ -15,7 +15,7 @@ vi.mock("../../api/quotations", async (original) => ({
 vi.mock("../../lib/downloadUrl", () => ({ downloadUrl: mocks.downloadUrl }));
 vi.mock("../../components/ui/toast", () => ({ showToast: mocks.showToast }));
 
-import { PrintFormButton } from "./PrintFormButton";
+import { PrintFormButton, PrintTechFormsMenu } from "./PrintFormButton";
 
 const CODE = "QUO-261207-001-01";
 
@@ -80,5 +80,86 @@ describe("PrintFormButton", () => {
     mocks.printQuotationForm.mockRejectedValueOnce(new Error("boom"));
     fireEvent.click(screen.getByTestId("print-form-sales"));
     await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith("Không thể hoàn tất thao tác. Vui lòng thử lại.", "error"));
+  });
+});
+
+describe("PrintTechFormsMenu", () => {
+  beforeEach(() => {
+    mocks.printQuotationForm.mockReset();
+    mocks.downloadUrl.mockReset();
+    mocks.showToast.mockReset();
+  });
+  afterEach(() => cleanup());
+
+  it("đóng sẵn; bấm nút mở menu hai mục đúng tên", () => {
+    render(<PrintTechFormsMenu code={CODE} forms={["qa", "rnd"]} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    const trigger = screen.getByTestId("print-form-menu");
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Quy định tiêu chuẩn kỹ thuật",
+      "Quy định phương án sản xuất chuẩn",
+    ]);
+  });
+
+  it.each([
+    ["print-form-qa", "qa"],
+    ["print-form-rnd", "rnd"],
+  ] as const)("chọn mục %s → in đúng form %s, tải file, đóng menu", async (testId, form) => {
+    mocks.printQuotationForm.mockResolvedValue({ url: "https://s3.example/f.pdf", fileName: "F.pdf" });
+    render(<PrintTechFormsMenu code={CODE} forms={["qa", "rnd"]} />);
+    fireEvent.click(screen.getByTestId("print-form-menu"));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(testId));
+    });
+    expect(mocks.printQuotationForm).toHaveBeenCalledTimes(1);
+    expect(mocks.printQuotationForm).toHaveBeenCalledWith(CODE, form);
+    expect(mocks.downloadUrl).toHaveBeenCalledWith("https://s3.example/f.pdf", "F.pdf");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByTestId("print-form-menu")).toBeEnabled();
+  });
+
+  it("Escape và bấm ra ngoài đều đóng menu", () => {
+    render(<div><span data-testid="outside">x</span><PrintTechFormsMenu code={CODE} forms={["qa", "rnd"]} /></div>);
+    fireEvent.click(screen.getByTestId("print-form-menu"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByTestId("print-form-menu"));
+    fireEvent.mouseDown(screen.getByTestId("outside"));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("đang in: khóa nút + spinner, không in hai lần; xong mở khóa", async () => {
+    let release!: (v: { url: string; fileName: string }) => void;
+    mocks.printQuotationForm.mockReturnValue(new Promise((resolve) => (release = resolve)));
+    render(<PrintTechFormsMenu code={CODE} forms={["qa", "rnd"]} />);
+    fireEvent.click(screen.getByTestId("print-form-menu"));
+    fireEvent.click(screen.getByTestId("print-form-qa"));
+    const trigger = screen.getByTestId("print-form-menu");
+    expect(trigger).toBeDisabled();
+    expect(screen.getByTestId("print-form-menu-spinner")).toBeInTheDocument();
+    expect(mocks.printQuotationForm).toHaveBeenCalledTimes(1);
+    await act(async () => release({ url: "https://s3.example/q.pdf", fileName: "q.pdf" }));
+    expect(trigger).toBeEnabled();
+  });
+
+  it("lỗi API: toast lỗi, không tải file", async () => {
+    mocks.printQuotationForm.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Báo giá chưa đủ điều kiện in."));
+    render(<PrintTechFormsMenu code={CODE} forms={["qa", "rnd"]} />);
+    fireEvent.click(screen.getByTestId("print-form-menu"));
+    fireEvent.click(screen.getByTestId("print-form-rnd"));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith("Báo giá chưa đủ điều kiện in.", "error"));
+    expect(mocks.downloadUrl).not.toHaveBeenCalled();
+  });
+
+  it("forms rỗng → không hiện gì; chỉ một form được phép → chỉ một mục", () => {
+    const { container, rerender } = render(<PrintTechFormsMenu code={CODE} forms={[]} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<PrintTechFormsMenu code={CODE} forms={["rnd"]} />);
+    fireEvent.click(screen.getByTestId("print-form-menu"));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    expect(screen.getByTestId("print-form-rnd")).toBeInTheDocument();
   });
 });

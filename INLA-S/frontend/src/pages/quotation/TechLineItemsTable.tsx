@@ -1,20 +1,23 @@
 import type { ReactNode } from "react";
 import type { LineItem } from "../../api/quotations";
-import type { QaLinePayload } from "../../lib/qaRndLineData";
 import { QaRndExpandableTableShell } from "./QaRndExpandableTableShell";
 import { QA_RND_SUMMARY_COLUMNS } from "./qaRndSummaryColumns";
 
-type QaLineItemsTableProps = {
+type TechLineItemsTableProps = {
   lines: LineItem[];
-  rows: QaLinePayload[];
   expanded: Set<number>;
   onToggleLine: (lineNumber: number) => void;
   /** Ô header đầu bảng (nút in). */
   expandHeader?: ReactNode;
-  renderExpand: (line: LineItem, row: QaLinePayload, lineIndex: number) => ReactNode;
+  /** Thân dòng khi mở rộng: Form QA và Form R&D của SKU đó. */
+  renderExpand: (line: LineItem, lineIndex: number) => ReactNode;
 };
 
-export function QaLineItemsTable({ lines, rows, expanded, onToggleLine, expandHeader, renderExpand }: QaLineItemsTableProps) {
+/**
+ * Bảng SKU duy nhất của tab Kỹ thuật (QA + R&D dùng chung các cột tóm tắt). Mở một dòng hiện cả hai form;
+ * hàng có `data-testid="qa-line-{n}"`.
+ */
+export function TechLineItemsTable({ lines, expanded, onToggleLine, expandHeader, renderExpand }: TechLineItemsTableProps) {
   return (
     <QaRndExpandableTableShell
       lines={lines}
@@ -24,11 +27,7 @@ export function QaLineItemsTable({ lines, rows, expanded, onToggleLine, expandHe
       summaryColumns={QA_RND_SUMMARY_COLUMNS}
       testIdPrefix="qa"
       stickySummary
-      renderExpand={(line, lineIndex) => {
-        const row = rows.find((r) => r.lineNumber === line.lineNumber);
-        if (!row) return null;
-        return renderExpand(line, row, lineIndex);
-      }}
+      renderExpand={renderExpand}
     />
   );
 }

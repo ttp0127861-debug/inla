@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { printQuotationForm, quotationsErrorMessage, type QuotationPrintForm } from "../../api/quotations";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { showToast } from "../../components/ui/toast";
@@ -24,16 +24,15 @@ function PrinterIcon({ size = 20 }: { size?: number }) {
  * Nút in ở đầu mỗi form: gọi backend sinh PDF (S3) rồi tải file về. Đang gọi thì khóa nút (chặn bấm đúp).
  * Việc ẩn/hiện theo trạng thái báo giá do nơi dùng quyết (`canPrintForm`).
  */
-export function PrintFormButton({ code, form, compact = false }: { code: string; form: QuotationPrintForm; compact?: boolean }) {
-  const [pending, setPending] = useState(false);
+function usePrintForm(code: string) {
+  const [pendingForm, setPendingForm] = useState<QuotationPrintForm | null>(null);
   // Ref chặn click thứ hai trong cùng tick, trước khi state kịp render.
   const inFlight = useRef(false);
-  const label = FORM_LABEL[form];
 
-  const onClick = async () => {
+  const print = async (form: QuotationPrintForm) => {
     if (inFlight.current) return;
     inFlight.current = true;
-    setPending(true);
+    setPendingForm(form);
     try {
       const { url, fileName } = await printQuotationForm(code, form);
       downloadUrl(url, fileName);
@@ -41,9 +40,17 @@ export function PrintFormButton({ code, form, compact = false }: { code: string;
       showToast(quotationsErrorMessage(error), "error");
     } finally {
       inFlight.current = false;
-      setPending(false);
+      setPendingForm(null);
     }
   };
+  return { pendingForm, print };
+}
+
+export function PrintFormButton({ code, form, compact = false }: { code: string; form: QuotationPrintForm; compact?: boolean }) {
+  const { pendingForm, print } = usePrintForm(code);
+  const pending = pendingForm === form;
+  const label = FORM_LABEL[form];
+  const onClick = () => print(form);
 
   return (
     <HoverTooltip title={label} lines={[label]} placement="below">
@@ -87,6 +94,88 @@ export function FormHeaderRow({
         {title}
       </h2>
       {children}
+    </div>
+  );
+}
+
+const MENU_ITEMS: { form: QuotationPrintForm; label: string }[] = [
+  { form: "qa", label: "Quy định tiêu chuẩn kỹ thuật" },
+  { form: "rnd", label: "Quy định phương án sản xuất chuẩn" },
+];
+
+/**
+ * Nút in chung của tab Kỹ thuật (QA + R&D): bấm mở menu hai mục, mỗi mục in đúng form tương ứng.
+ * `forms` = các form được phép in (do nơi dùng quyết bằng `canPrintForm`); rỗng thì không hiện gì.
+ */
+export function PrintTechFormsMenu({ code, forms, compact = false }: { code: string; forms: QuotationPrintForm[]; compact?: boolean }) {
+  const { pendingForm, print } = usePrintForm(code);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const items = MENU_ITEMS.filter((item) => forms.includes(item.form));
+  if (items.length === 0) return null;
+  const busy = pendingForm !== null;
+
+  return (
+    <div ref={rootRef} className="relative inline-flex">
+      <button
+        type="button"
+        onClick={() => setOpen((was) => !was)}
+        disabled={busy}
+        aria-label="In form"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-busy={busy || undefined}
+        data-testid="print-form-menu"
+        className={`inline-flex ${compact ? "h-7 w-7" : "h-9 w-9"} cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-action-primary)] transition-colors hover:bg-[var(--color-secondary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-action-primary)] disabled:cursor-wait disabled:opacity-60`}
+      >
+        {busy ? (
+          <span className="ui-spin" aria-hidden="true" data-testid="print-form-menu-spinner">
+            <img src="/icons/button-spinner-secondary.svg" alt="" />
+          </span>
+        ) : (
+          <PrinterIcon size={compact ? 16 : 20} />
+        )}
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          aria-label="In form"
+          className="absolute left-0 top-full z-50 mt-1 w-max min-w-[16rem] overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white py-1 text-left shadow-[var(--shadow-card)]"
+        >
+          {items.map((item) => (
+            <button
+              key={item.form}
+              type="button"
+              role="menuitem"
+              data-testid={`print-form-${item.form}`}
+              className="block w-full cursor-pointer px-3 py-2 text-left text-sm font-normal text-[var(--color-text-body)] hover:bg-[#f9fafb] focus-visible:bg-[#f9fafb] focus-visible:outline-none"
+              onClick={() => {
+                setOpen(false);
+                void print(item.form);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

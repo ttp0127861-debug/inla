@@ -15,12 +15,14 @@ Route chung: [QUO/_shared/access-and-routing.md](../_shared/access-and-routing.m
 
 ## Bố cục tab
 
-Tab gồm **hai khối riêng**, mỗi khối có hàng tiêu đề (tiêu đề bên trái, **nút in** canh phải ngang hàng) và bảng SKU riêng với phần thân tương ứng:
+Tab có **một bảng SKU chung** cho QA và R&D (các cột tóm tắt giống nhau; `tech-form-block`, hàng SKU `qa-line-{n}`). Ô header đầu tiên của bảng chứa **nút in** (`print-form-menu`): bấm sổ menu hai mục «Quy định tiêu chuẩn kỹ thuật» (`print-form-qa`) và «Quy định phương án sản xuất chuẩn» (`print-form-rnd`); chọn mục nào in form đó.
 
-- **Form QA** (`qa-form-block`): nút `print-form-qa`, thân dòng là Phân tích QA; hàng SKU `qa-line-{n}`.
-- **Form R&D** (`rnd-form-block`): nút `print-form-rnd`, thân dòng là Phân tích R&D (Sóng, In ấn, Thành phẩm, tệp); hàng SKU `rnd-line-{n}`.
+Mở một dòng hiện **hai form riêng** của SKU đó, mỗi form có tiêu đề nhỏ:
 
-Mở / đóng dòng của hai khối **độc lập**. Ai sửa được gì, Lưu / Hoàn thành, tải lười từng SKU không đổi. Nút in hiện khi `executor_consolidation`, `approved`, `rejected`, `closed`; ẩn ở `draft`, `qa_rnd_review`, `cancelled`. Form QA in ngang («QUY ĐỊNH TIÊU CHUẨN KỸ THUẬT», `FORM-QA`), form R&D in đứng («QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN», `BM03-QT02-LTM`). Không còn cột «In» theo SKU.
+- **Form QA** (`qa-form-block`): Phân tích QA.
+- **Form R&D** (`rnd-form-block`): Phân tích R&D (Sóng, In ấn, Thành phẩm, tệp).
+
+Mở dòng tải Sales + QA + R&D của SKU đó (lười, một lần). Ai sửa được gì, Lưu / Hoàn thành không đổi. Menu in hiện khi `executor_consolidation`, `approved`, `rejected`, `closed`; ẩn ở `draft`, `qa_rnd_review`, `cancelled`. Form QA in ngang («QUY ĐỊNH TIÊU CHUẨN KỸ THUẬT», `FORM-QA`), form R&D in đứng («QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN», `BM03-QT02-LTM`). Không còn cột «In» theo SKU.
 
 ## Tóm tắt QUO-06 (QA)
 

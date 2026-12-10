@@ -90,7 +90,7 @@ function savedQa(sets = 1, lineNumber = 1): QaLineDataRow {
 async function openLine() {
   render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
   await act(async () => {
-    fireEvent.click(within(screen.getByTestId("qa-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+    fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
   });
   fireEvent.click(screen.getByRole("button", { name: /Phân tích QA/ }));
   await waitFor(() => expect(screen.queryByDisplayValue("8") ?? screen.queryAllByText("8")[0] ?? null).not.toBeNull());
@@ -402,7 +402,7 @@ function deferred<T>() {
 /** Mở dòng `n` và phần Phân tích QA, không chờ dữ liệu về. */
 async function expandLine(n = 1) {
   await act(async () => {
-    fireEvent.click(within(screen.getByTestId("qa-form-block")).getByRole("button", { name: `Mở rộng dòng ${n}` }));
+    fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: `Mở rộng dòng ${n}` }));
   });
   fireEvent.click(within(screen.getByTestId(`qa-line-body-${n}`)).getByRole("button", { name: /Phân tích QA/ }));
 }
@@ -478,7 +478,7 @@ describe("tải dòng QA khi mở dòng: shimmer, không mất chữ đã gõ", 
     });
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("qa-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
     await waitFor(() => expect(screen.getByTestId("qa-line-error-1")).toHaveTextContent("Không tải được dữ liệu QA dòng 1"));
     expect(within(screen.getByTestId("qa-line-body-1")).queryAllByRole("textbox")).toHaveLength(0);
@@ -527,41 +527,44 @@ describe("nút in form ở tab QA/R&D", () => {
   });
   afterEach(() => cleanup());
 
-  it("hai khối riêng, mỗi khối có tiêu đề (ẩn) và nút in nằm trong ô đầu header bảng SKU riêng", () => {
+  it("một bảng SKU chung; nút in trong ô đầu header mở menu hai mục QA / R&D", () => {
     state.detail = { ...detail(), quotation: { ...detail().quotation, workflowStatus: "approved" } };
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
-    const qa = screen.getByTestId("qa-form-block");
-    const rnd = screen.getByTestId("rnd-form-block");
-    expect(within(qa).getByTestId("qa-form-title")).toHaveTextContent("Form QA");
-    expect(within(rnd).getByTestId("rnd-form-title")).toHaveTextContent("Form R&D");
-    const qaHead = within(qa).getAllByRole("columnheader")[0];
-    const rndHead = within(rnd).getAllByRole("columnheader")[0];
-    expect(qaHead).toContainElement(within(qa).getByTestId("print-form-qa"));
-    expect(rndHead).toContainElement(within(rnd).getByTestId("print-form-rnd"));
-    expect(within(qa).queryByTestId("print-form-rnd")).toBeNull();
-    expect(within(rnd).queryByTestId("print-form-qa")).toBeNull();
-    expect(within(qa).getByTestId("qa-line-1")).toBeInTheDocument();
-    expect(within(rnd).getByTestId("rnd-line-1")).toBeInTheDocument();
+    const block = screen.getByTestId("tech-form-block");
+    expect(within(block).getAllByRole("table")).toHaveLength(1);
+    expect(screen.queryByTestId("rnd-line-1")).toBeNull();
+    expect(within(block).getByTestId("qa-line-1")).toBeInTheDocument();
+    const trigger = within(block).getByTestId("print-form-menu");
+    expect(within(block).getAllByRole("columnheader")[0]).toContainElement(trigger);
+    expect(screen.queryByTestId("print-form-qa")).toBeNull();
+    fireEvent.click(trigger);
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Quy định tiêu chuẩn kỹ thuật", "Quy định phương án sản xuất chuẩn"]);
+    expect(screen.getByTestId("print-form-qa")).toBe(items[0]);
+    expect(screen.getByTestId("print-form-rnd")).toBe(items[1]);
+    expect(screen.queryByTestId("print-form-sales")).toBeNull();
     // Không còn cột «In» theo SKU.
     expect(screen.queryByRole("columnheader", { name: "In" })).toBeNull();
   });
 
-  it.each(DETAIL_STATUSES)("trạng thái %s: nút QA và R&D hiện/ẩn cùng nhau theo luật", (status) => {
+  it.each(DETAIL_STATUSES)("trạng thái %s: nút in (menu QA + R&D) hiện/ẩn theo luật", (status) => {
     state.detail = { ...detail(), quotation: { ...detail().quotation, workflowStatus: status } };
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
-    const shown = SHOWN.has(status);
-    expect(screen.queryByTestId("print-form-qa") !== null).toBe(shown);
-    expect(screen.queryByTestId("print-form-rnd") !== null).toBe(shown);
+    expect(screen.queryByTestId("print-form-menu") !== null).toBe(SHOWN.has(status));
     expect(screen.queryByTestId("print-form-sales")).toBeNull();
   });
 
-  it("mở dòng ở khối QA không mở dòng ở khối R&D (mở/đóng độc lập)", async () => {
+  it("mở một dòng hiện cả Form QA và Form R&D của SKU đó (hai khối riêng, có tiêu đề)", async () => {
     state.detail = detail();
     render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
     await act(async () => {
-      fireEvent.click(within(screen.getByTestId("qa-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
     });
-    expect(screen.getByTestId("qa-line-body-1")).toBeInTheDocument();
-    expect(screen.queryByTestId("rnd-line-body-1")).toBeNull();
+    const qa = screen.getByTestId("qa-form-block");
+    const rnd = screen.getByTestId("rnd-form-block");
+    expect(within(qa).getByTestId("qa-form-title")).toHaveTextContent("Form QA");
+    expect(within(rnd).getByTestId("rnd-form-title")).toHaveTextContent("Form R&D");
+    expect(within(qa).getByTestId("qa-line-body-1")).toBeInTheDocument();
+    expect(within(rnd).getByTestId("rnd-line-body-1")).toBeInTheDocument();
   });
 });
