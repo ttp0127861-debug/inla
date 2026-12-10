@@ -98,6 +98,11 @@ function groupThousands(v) {
 
 const MARK = "X";
 
+/** Giá trị + đơn vị xuống dòng trong cùng ô: "9.5\n(kgf/cm²)"; giá trị rỗng thì ô để trống (không in đơn vị lẻ). */
+function withUnit(value, unit) {
+  return value ? `${value}\n(${unit})` : "";
+}
+
 /**
  * Một SKU của form Sales (BM02): chuỗi hiển thị đã ghép sẵn, null → "". Ô đánh dấu = "X".
  * Chất pallet / Chất xá theo `pallet_stack_strapped`; cột đai theo `pallet_column_strap` (chỉ khi chất pallet);
@@ -117,13 +122,13 @@ function buildSalesLine(row) {
   return {
     lineNumber: Number(row.line_number),
     productName: text(row.item_name),
-    inner: dimsView(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm),
-    outer: dimsView(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm),
+    inner: withUnit(dimsView(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm), "mm"),
+    outer: withUnit(dimsView(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm), "mm"),
     layers: text(row.layer_count),
     flute: text(row.flute_type),
-    burst: text(row.burst_with_driver_note),
-    compression: text(row.compression_strength_note),
-    weight: text(row.product_weight_g),
+    burst: withUnit(text(row.burst_with_driver_note), "kgf/cm²"),
+    compression: withUnit(text(row.compression_strength_note), "kgf/cm²"),
+    weight: withUnit(text(row.product_weight_g), "gam"),
     colors: text(row.print_color_count),
     kcg,
     quantity: qty ? [qty, unit].filter(Boolean).join(" ") : "",

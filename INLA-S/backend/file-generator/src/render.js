@@ -56,7 +56,7 @@ function getPrinter() {
  * header/footer ({{page}} / {{pages}} tokens become per-page functions).
  */
 function prepareDocDefinition(def) {
-  const out = { ...def, content: applyMathFont(def.content) };
+  const out = { ...def, content: fitTableWidths(applyMathFont(def.content), def) };
   out.defaultStyle = { ...(def.defaultStyle || {}) };
   if (!out.defaultStyle.font) out.defaultStyle.font = 'NotoSans';
   for (const key of ['header', 'footer']) {
@@ -68,17 +68,56 @@ function prepareDocDefinition(def) {
   return out;
 }
 
+const GRID_PAD = 2;
+const GRID_LINE = 0.5;
+
 /** Bảng lưới nhỏ gọn (lề ô 2pt, nét 0.5pt) cho bảng nhiều cột; template gọi bằng `layout: "compactGrid"`. */
 const TABLE_LAYOUTS = {
   compactGrid: {
-    hLineWidth: () => 0.5,
-    vLineWidth: () => 0.5,
-    paddingLeft: () => 2,
-    paddingRight: () => 2,
-    paddingTop: () => 2,
-    paddingBottom: () => 2,
+    hLineWidth: () => GRID_LINE,
+    vLineWidth: () => GRID_LINE,
+    paddingLeft: () => GRID_PAD,
+    paddingRight: () => GRID_PAD,
+    paddingTop: () => GRID_PAD,
+    paddingBottom: () => GRID_PAD,
   },
 };
+
+const PAGE_SIZES = { A4: [595.28, 841.89] };
+
+/** Bề rộng vùng in (pt) = bề rộng trang trừ lề trái/phải; null nếu khổ trang lạ. */
+function usableWidth(def) {
+  const size = PAGE_SIZES[def.pageSize];
+  if (!size) return null;
+  const page = def.pageOrientation === 'landscape' ? Math.max(...size) : Math.min(...size);
+  const m = def.pageMargins;
+  let left = 40;
+  let right = 40;
+  if (typeof m === 'number') left = right = m;
+  else if (Array.isArray(m) && m.length === 2) left = right = m[0];
+  else if (Array.isArray(m) && m.length === 4) [left, , right] = m;
+  return page - left - right;
+}
+
+/**
+ * pdfmake cộng lề ô và nét kẻ NGOÀI `widths`, nên tổng `widths` bằng vùng in vẫn tràn trang.
+ * Bảng `compactGrid` ở cấp cao nhất có widths toàn số mà tràn thì co đều các cột cho vừa vùng in
+ * (không bao giờ nới ra). Bảng khác, khổ trang lạ, widths có `*`/auto: giữ nguyên.
+ */
+function fitTableWidths(content, def) {
+  const avail = usableWidth(def);
+  if (avail === null || !Array.isArray(content)) return content;
+  return content.map((node) => {
+    const widths = node && node.layout === 'compactGrid' && node.table ? node.table.widths : null;
+    if (!Array.isArray(widths) || !widths.every((w) => typeof w === 'number')) return node;
+    const n = widths.length;
+    const target = avail - n * 2 * GRID_PAD - (n + 1) * GRID_LINE;
+    const sum = widths.reduce((a, b) => a + b, 0);
+    if (sum <= target) return node;
+    const k = target / sum;
+    return { ...node, table: { ...node.table, widths: widths.map((w) => Math.floor(w * k * 100) / 100) } };
+  });
+}
 
 /** Render docDefinition to a PDF Buffer. */
 function renderPdf(def) {
@@ -92,4 +131,4 @@ function renderPdf(def) {
   });
 }
 
-module.exports = { renderPdf, prepareDocDefinition, applyMathFont, FONTS };
+module.exports = { renderPdf, prepareDocDefinition, applyMathFont, fitTableWidths, FONTS };

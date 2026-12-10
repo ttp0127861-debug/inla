@@ -114,14 +114,14 @@ test('docDefinition đặt font NotoSans mặc định và footer có số trang
   assert.ok(fs.existsSync(path.join(TEMPLATES_DIR, 'assets', 'logo-laprint.png')));
 });
 
-test("BM02: dưới tiêu đề có Số, Gửi, Đề nghị, Tên khách hàng", async () => {
+test("BM02: dưới tiêu đề có Số + khách hàng (cùng dòng), Gửi, Đề nghị", async () => {
   const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, quotationCode: "QUO-261209-247-032", customerName: "KHÔI NGUYÊN" });
   const flat = JSON.stringify(def.content);
-  assert.ok(flat.includes("Số: QUO-261209-247-032"));
+  assert.ok(flat.includes("Số: QUO-261209-247-032, khách hàng: "), "Số và khách hàng cùng một dòng");
   assert.ok(flat.includes("Gửi: "));
   assert.ok(flat.includes("Phòng Kế hoạch"));
   assert.ok(flat.includes("Đề nghị phòng Kế hoạch làm báo giá cho mặt hàng sau:"));
-  assert.ok(flat.includes("Tên khách hàng: "));
+  assert.ok(!flat.includes("Tên khách hàng"), "không còn dòng riêng Tên khách hàng");
   assert.ok(flat.includes("KHÔI NGUYÊN"));
   assert.ok(!flat.includes("{{"), "không còn placeholder chưa thay");
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
@@ -135,7 +135,7 @@ test("BM02: footer có Ghi chú theo SKU và 3 bộ phận ký", async () => {
   assert.ok(flat.includes("- SKU #1: Giao trước 20/12"));
   assert.ok(flat.includes("- SKU #5: Cần mẫu thử"));
   for (const d of ["PHÒNG KẾ HOẠCH", "PHỤ TRÁCH BỘ PHẬN", "PHÒNG KINH DOANH"]) assert.ok(flat.includes(d), d);
-  assert.ok(flat.includes("Ngày ……tháng…..năm……"));
+  assert.ok(flat.includes("Tây Ninh, ngày ……tháng…..năm……"));
   assert.ok(!flat.includes("NGƯỜI BÀN GIAO"));
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   const none = await build("BM02-QT01-BH", { ...SAMPLE_DATA, notes: [] });
@@ -154,16 +154,34 @@ test("BM02: hai bảng SKU (thông tin SP; đóng gói/vận chuyển/phủ mự
   const tables = def.content.filter((n) => n.table);
   assert.equal(tables.length, 2);
   for (const t of tables) {
-    const w = t.table.widths.reduce((a, b) => a + b, 0);
-    assert.ok(w <= 770, "tổng bề rộng cột " + w + " ≤ 770pt (A4 ngang trừ lề)");
+    const n = t.table.widths.length;
+    const w = t.table.widths.reduce((a, b) => a + b, 0) + n * 4 + (n + 1) * 0.5; // + lề ô 2+2 và nét kẻ 0.5 của compactGrid
+    assert.ok(w <= 841.89 - 48, "bề rộng thực " + w + " ≤ vùng in A4 ngang (lề 24pt)");
     for (const row of t.table.body.slice(0, t.table.headerRows)) assert.equal(row.length, t.table.widths.length);
     assert.equal(t.table.body.length, t.table.headerRows + 3);
   }
   const [t1, t2] = tables.map((t) => JSON.stringify(t.table.body));
-  for (const h of ["ĐỘ BỤC", "ĐỘ NÉN", "KẾT CẤU GIẤY", "ĐỊA ĐIỂM GIAO HÀNG", "SỐ MÀU MỰC"]) assert.ok(t1.includes(h), h);
+  for (const h of ["ĐỘ\\nBỤC", "ĐỘ\\nNÉN", "TRỌNG\\nLƯỢNG", "SỐ\\nMÀU\\nMỰC", "KẾT CẤU GIẤY", "ĐỊA ĐIỂM GIAO HÀNG"]) assert.ok(t1.includes(h), h);
+  assert.ok(!t1.includes("kgf") && !t1.includes("(mm)") && !t1.includes("(gam)"), "đơn vị không còn trên header");
   for (const h of ["QUY CÁCH BAO GÓI", "QUY CÁCH VẬN CHUYỂN", "DIỆN TÍCH PHỦ MỰC IN/THÙNG", "Chất xá", "TÊN SẢN PHẨM"]) assert.ok(t2.includes(h), h);
   assert.ok(!(t1 + t2).includes("FGCODE") && !(t1 + t2).includes("SAPCODE"), "Sales không có FGCODE/SAPCODE nên không có cột");
   assert.ok(t1.includes("Kho Bình Dương, KCN VSIP 1") && t1.includes("5.900 /đơn hàng"));
   assert.ok(JSON.stringify(def.content).includes("Điền hoặc đánh dấu X"));
   assert.ok(mediaBoxes(pdf).length >= 1);
+});
+
+test("fitTableWidths: bảng compactGrid tràn thì co cho vừa vùng in, không tràn thì giữ nguyên", () => {
+  const { fitTableWidths } = require("../src/render");
+  const def = { pageSize: "A4", pageOrientation: "landscape", pageMargins: [24, 36, 24, 40] };
+  const mk = (widths) => ({ layout: "compactGrid", table: { widths, body: [] } });
+  const sum = (w) => w.reduce((a, b) => a + b, 0);
+  const [big] = fitTableWidths([mk(Array(13).fill(60))], def); // 780 + 59 > 793.89
+  assert.ok(sum(big.table.widths) + 13 * 4 + 14 * 0.5 <= 841.89 - 48 + 1e-6);
+  assert.ok(sum(big.table.widths) > 730, "co đều, không co quá tay");
+  const ok = mk(Array(13).fill(50));
+  assert.equal(fitTableWidths([ok], def)[0], ok);
+  const star = mk([50, "*"]);
+  assert.equal(fitTableWidths([star], def)[0], star);
+  const plain = { layout: "noBorders", table: { widths: Array(13).fill(100), body: [] } };
+  assert.equal(fitTableWidths([plain], def)[0], plain);
 });

@@ -233,8 +233,9 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
     units_per_bundle: 25, bundles_per_pallet: 40, pallet_stack_strapped: true, pallet_column_strap: true, shrink_wrap: false,
     delivery_location: " Kho A ", sales_line_note: "  ghi chú  " };
   const l = buildSalesLine(base);
-  assert.equal(l.inner, "417×310×277");
-  assert.equal(l.outer, "421×314", "cạnh trống bị bỏ");
+  assert.equal(l.inner, "417×310×277\n(mm)", "đơn vị nằm dòng dưới giá trị, trong cùng ô");
+  assert.equal(l.outer, "421×314\n(mm)", "cạnh trống bị bỏ");
+  assert.deepEqual([l.burst, l.compression, l.weight], ["9.5\n(kgf/cm²)", "180\n(kgf/cm²)", "650\n(gam)"]);
   assert.equal(l.kcg, "KT150-3M115-KT135-3M115-KT135", "chỉ layer_count lớp đầu");
   assert.equal(l.quantity, "5.900 /đơn hàng");
   assert.deepEqual([l.palletStrap, l.palletNoStrap, l.loose, l.shrink, l.noShrink], ["X", "", "", "", "X"]);
@@ -247,4 +248,5 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
   assert.equal(loose.perPallet, "", "chất xá thì không có số bó/pallet");
   const noRow = buildSalesLine({ line_number: 3, item_name: "C", pallet_stack_strapped: null });
   assert.deepEqual([noRow.palletStrap, noRow.palletNoStrap, noRow.loose, noRow.shrink, noRow.noShrink, noRow.quantity], ["", "", "", "", "", ""]);
+  assert.deepEqual([noRow.inner, noRow.outer, noRow.burst, noRow.compression, noRow.weight], ["", "", "", "", ""], "không có giá trị thì không in đơn vị");
 });

@@ -5,9 +5,9 @@
   "pageSize": "A4",
   "pageOrientation": "landscape",
   "pageMargins": [
+    24,
     36,
-    36,
-    36,
+    24,
     40
   ],
   "defaultStyle": {
@@ -56,7 +56,7 @@
           "type": "line",
           "x1": 0,
           "y1": 4,
-          "x2": 770,
+          "x2": 793,
           "y2": 4,
           "lineWidth": 1.5,
           "lineColor": "#a9501a"
@@ -76,7 +76,15 @@
       ]
     },
     {
-      "text": "Số: {{quotationCode}}",
+      "text": [
+        {
+          "text": "Số: {{quotationCode}}, khách hàng: "
+        },
+        {
+          "text": "{{customerName}}",
+          "bold": true
+        }
+      ],
       "alignment": "center",
       "fontSize": 10,
       "margin": [
@@ -109,23 +117,6 @@
         0,
         0,
         0,
-        6
-      ]
-    },
-    {
-      "text": [
-        {
-          "text": "Tên khách hàng: "
-        },
-        {
-          "text": "{{customerName}}",
-          "bold": true
-        }
-      ],
-      "margin": [
-        0,
-        0,
-        0,
         10
       ]
     },
@@ -134,19 +125,19 @@
         "headerRows": 1,
         "dontBreakRows": true,
         "widths": [
+          22,
+          115,
+          56,
+          58,
           24,
-          130,
-          66,
-          66,
-          28,
-          32,
-          44,
-          44,
+          30,
           46,
-          36,
-          110,
+          46,
+          38,
+          30,
+          125,
           60,
-          84
+          81
         ],
         "body": [
           [
@@ -154,7 +145,7 @@
               "text": "STT",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -162,23 +153,23 @@
               "text": "TÊN SẢN PHẨM",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "QUY CÁCH LỌT LÒNG (mm)",
+              "text": "QUY CÁCH LỌT LÒNG",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "QUY CÁCH PHỦ BÌ (mm)\nDÀI×RỘNG×CAO",
+              "text": "QUY CÁCH PHỦ BÌ\nDÀI×RỘNG×CAO",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -186,7 +177,7 @@
               "text": "LỚP",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -194,39 +185,39 @@
               "text": "SÓNG",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "ĐỘ BỤC (kgf/cm²)",
+              "text": "ĐỘ\nBỤC",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "ĐỘ NÉN (kgf/cm²)",
+              "text": "ĐỘ\nNÉN",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "TRỌNG LƯỢNG (gam)",
+              "text": "TRỌNG\nLƯỢNG",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
-              "text": "SỐ MÀU MỰC",
+              "text": "SỐ\nMÀU\nMỰC",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -234,7 +225,7 @@
               "text": "KẾT CẤU GIẤY",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -242,7 +233,7 @@
               "text": "SỐ LƯỢNG (dự kiến)",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -250,7 +241,7 @@
               "text": "ĐỊA ĐIỂM GIAO HÀNG",
               "rowSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             }
@@ -341,19 +332,19 @@
         "headerRows": 2,
         "dontBreakRows": true,
         "widths": [
-          24,
-          130,
-          62,
+          22,
+          115,
+          54,
           52,
-          58,
-          62,
+          56,
+          56,
           44,
           50,
-          56,
+          54,
           58,
           58,
           58,
-          58
+          57
         ],
         "body": [
           [
@@ -361,7 +352,7 @@
               "text": "STT",
               "rowSpan": 2,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -369,7 +360,7 @@
               "text": "TÊN SẢN PHẨM",
               "rowSpan": 2,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -377,7 +368,7 @@
               "text": "QUY CÁCH BAO GÓI",
               "colSpan": 1,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -385,7 +376,7 @@
               "text": "QUY CÁCH VẬN CHUYỂN",
               "colSpan": 6,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -398,7 +389,7 @@
               "text": "DIỆN TÍCH PHỦ MỰC IN/THÙNG",
               "colSpan": 4,
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
@@ -412,77 +403,77 @@
             {
               "text": "Số lượng thùng/bó",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "Số lượng bó/pallet",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "Chất pallet & cột đai",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "Chất pallet & không cột đai",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "Chất xá",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "Cuốn màng co",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "Không cuốn màng co",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "≤30%",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "≤50%",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "≤70%",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "≤100%",
               "bold": true,
-              "fontSize": 7,
+              "fontSize": 6.5,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             }
@@ -631,7 +622,7 @@
           "width": "*",
           "stack": [
             {
-              "text": "Ngày ……tháng…..năm……",
+              "text": "Tây Ninh, ngày ……tháng…..năm……",
               "italics": true,
               "fontSize": 9,
               "alignment": "center",
