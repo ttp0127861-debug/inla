@@ -465,6 +465,7 @@
               0,
               0
             ],
+            "fontSize": 9,
             "columnGap": 10,
             "columns": [
               {
@@ -484,7 +485,7 @@
                   {
                     "text": "(Ký, ghi rõ họ tên)",
                     "italics": true,
-                    "fontSize": 9,
+                    "fontSize": 8,
                     "alignment": "center"
                   },
                   {
@@ -528,7 +529,7 @@
                   {
                     "text": "(Ký, ghi rõ họ tên)",
                     "italics": true,
-                    "fontSize": 9,
+                    "fontSize": 8,
                     "alignment": "center"
                   },
                   {
@@ -572,7 +573,7 @@
                   {
                     "text": "(Ký, ghi rõ họ tên)",
                     "italics": true,
-                    "fontSize": 9,
+                    "fontSize": 8,
                     "alignment": "center"
                   },
                   {
@@ -616,7 +617,7 @@
                   {
                     "text": "(Ký, ghi rõ họ tên)",
                     "italics": true,
-                    "fontSize": 9,
+                    "fontSize": 8,
                     "alignment": "center"
                   },
                   {
