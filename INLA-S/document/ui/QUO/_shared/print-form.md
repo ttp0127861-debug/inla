@@ -31,6 +31,8 @@ Tên file lấy từ `fileName` backend trả về.
 
 Header chung của cả 3 form (BM02, QA, R&D): logo bên trái, «CÔNG TY TNHH IN L.A» cạnh logo, «Mã tài liệu: <mã>» in nghiêng canh phải (BM02-QT01-BH, FORM-QA, BM03-QT02-LTM), rồi đường kẻ nâu. Địa chỉ, MST, website không còn in ở header. «FORM-QA» là tên template, chưa phải mã tài liệu chính thức.
 
+Form Sales (BM02) dưới tiêu đề: «Số: <mã báo giá>» canh giữa; «Gửi: **Phòng Kế hoạch**»; «Đề nghị phòng Kế hoạch làm báo giá cho mặt hàng sau:»; «Tên khách hàng: <tên khách hàng>» (lấy từ `customerName`); rồi bảng STT / Số SKU / Tên sản phẩm. Dòng «Mã báo giá / Ngày in» cũ đã bỏ khỏi form này.
+
 Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu trang mới). Mỗi trang có header (logo, tên công ty, «Mã tài liệu: BM03-QT02-LTM»), tiêu đề, «Mã báo giá», «Khách hàng», rồi khối thông tin kỹ thuật của SKU theo mẫu BM03; bảng STT / Số SKU / Tên sản phẩm cũ đã bỏ. 4 cột chữ ký (SẢN XUẤT, PHÒNG R&D, PHÒNG QA, BGĐ; mỗi cột: tên, «(Ký, ghi rõ họ tên)», khoảng trống ký, đường kẻ, «Họ tên: …») in **ở cuối mỗi trang SKU**. Dữ liệu ghép ở `printForm.js` (`buildRndLine`):
 
 | Mục trên form | Nguồn |

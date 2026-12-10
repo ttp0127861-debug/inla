@@ -113,3 +113,16 @@ test('docDefinition đặt font NotoSans mặc định và footer có số trang
   assert.equal(prepareDocDefinition({ content: [], defaultStyle: { font: 'NotoSans', fontSize: 8 } }).defaultStyle.fontSize, 8);
   assert.ok(fs.existsSync(path.join(TEMPLATES_DIR, 'assets', 'logo-laprint.png')));
 });
+
+test("BM02: dưới tiêu đề có Số, Gửi, Đề nghị, Tên khách hàng", async () => {
+  const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, quotationCode: "QUO-261209-247-032", customerName: "KHÔI NGUYÊN" });
+  const flat = JSON.stringify(def.content);
+  assert.ok(flat.includes("Số: QUO-261209-247-032"));
+  assert.ok(flat.includes("Gửi: "));
+  assert.ok(flat.includes("Phòng Kế hoạch"));
+  assert.ok(flat.includes("Đề nghị phòng Kế hoạch làm báo giá cho mặt hàng sau:"));
+  assert.ok(flat.includes("Tên khách hàng: "));
+  assert.ok(flat.includes("KHÔI NGUYÊN"));
+  assert.ok(!flat.includes("{{"), "không còn placeholder chưa thay");
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+});

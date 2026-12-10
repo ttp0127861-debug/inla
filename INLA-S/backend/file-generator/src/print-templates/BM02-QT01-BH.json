@@ -76,21 +76,57 @@
       ]
     },
     {
-      "columns": [
+      "text": "Số: {{quotationCode}}",
+      "alignment": "center",
+      "fontSize": 10,
+      "margin": [
+        0,
+        0,
+        0,
+        8
+      ]
+    },
+    {
+      "text": [
         {
-          "text": "Mã báo giá: {{quotationCode}}",
-          "bold": true
+          "text": "Gửi: "
         },
         {
-          "text": "Ngày in: {{printedAt}}",
-          "alignment": "right"
+          "text": "Phòng Kế hoạch",
+          "bold": true
+        }
+      ],
+      "margin": [
+        36,
+        0,
+        0,
+        2
+      ]
+    },
+    {
+      "text": "Đề nghị phòng Kế hoạch làm báo giá cho mặt hàng sau:",
+      "margin": [
+        0,
+        0,
+        0,
+        6
+      ]
+    },
+    {
+      "text": [
+        {
+          "text": "Tên khách hàng: "
+        },
+        {
+          "text": "{{customerName}}",
+          "bold": true
         }
       ],
       "margin": [
         0,
         0,
         0,
-        8
+        10
       ]
     },
     {
