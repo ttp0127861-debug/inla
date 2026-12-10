@@ -92,16 +92,8 @@
             ]
           },
           {
-            "columns": [
-              {
-                "text": "Mã báo giá: {{quotationCode}}",
-                "bold": true
-              },
-              {
-                "text": "Ngày in: {{printedAt}}",
-                "alignment": "right"
-              }
-            ],
+            "text": "Mã báo giá: {{quotationCode}}",
+            "bold": true,
             "margin": [
               0,
               0,
