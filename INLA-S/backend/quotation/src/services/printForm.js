@@ -200,12 +200,13 @@ function palletImages(row) {
   return ok ? [{ name: `pallet_${c}_${l}` }] : [];
 }
 
-/** Mã bảng in / khuôn bế kèm mã báo giá (và dòng thứ ba: «Phương án sản xuất» ở bảng in, «Ghi chú kỹ thuật» ở khuôn bế): «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
+/** Mã bảng in / khuôn bế kèm mã báo giá (dòng đầu: mã + «Phương án sản xuất» ở bảng in / «Ghi chú kỹ thuật» ở khuôn bế, cùng hàng; dòng hai: mã báo giá): «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
 function codeWithQuote(code, quote, quoteLabel, extra, extraLabel) {
   const c = text(code);
   const q = text(quote);
   const x = text(extra);
-  return [c, q ? `${quoteLabel}: ${q}` : "", x ? `${extraLabel}: ${x}` : ""].filter(Boolean).join("\n");
+  const first = [c, x ? `${extraLabel}: ${x}` : ""].filter(Boolean).join("     ");
+  return [first, q ? `${quoteLabel}: ${q}` : ""].filter(Boolean).join("\n");
 }
 
 /**

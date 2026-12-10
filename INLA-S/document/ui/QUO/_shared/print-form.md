@@ -51,5 +51,5 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Vận chuyển/giao hàng | Ghi chú pallet R&D (`pallet_notes`, `palletNotes`), in nguyên văn |
 | Khác | Khác (In ấn), Sóng khác (R&D); **không** in Ghi chú kỹ thuật (`rnd_note`, đã chuyển sang dòng Khuôn bế) |
 | Thùng mẫu | Chưa có field → để trống (bàn lại sau) |
-| Bảng in | 3 dòng: «<mã bảng in>» / «Mã báo giá bảng in: <mã báo giá bảng in>» / «Phương án sản xuất: <phương án>» (R&D `layout_code`, `layout_quote_code`, `production_plan`; dòng thiếu thì bỏ), ngay dưới «Thùng mẫu» (`codeWithQuote`) |
-| Khuôn bế | 3 dòng: «<mã khuôn bế>» / «Mã báo giá khuôn bế: <mã báo giá khuôn bế>» / «Ghi chú kỹ thuật: <ghi chú>» (R&D `die_code`, `die_quote_code`, `rnd_note`; dòng thiếu thì bỏ), ngay dưới «Bảng in» |
+| Bảng in | 2 dòng: «<mã bảng in>     Phương án sản xuất: <phương án>» (cùng hàng, dài thì tự xuống dòng) / «Mã báo giá bảng in: <mã báo giá bảng in>» (R&D `layout_code`, `layout_quote_code`, `production_plan`; dòng thiếu thì bỏ), ngay dưới «Thùng mẫu» (`codeWithQuote`) |
+| Khuôn bế | 2 dòng: «<mã khuôn bế>     Ghi chú kỹ thuật: <ghi chú>» (cùng hàng, dài thì tự xuống dòng) / «Mã báo giá khuôn bế: <mã báo giá khuôn bế>» (R&D `die_code`, `die_quote_code`, `rnd_note`; dòng thiếu thì bỏ), ngay dưới «Bảng in» |
