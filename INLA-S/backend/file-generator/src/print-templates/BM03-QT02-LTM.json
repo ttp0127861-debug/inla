@@ -414,7 +414,10 @@
                             "as": "img",
                             "template": {
                               "image": "{{img.name}}",
-                              "width": 70,
+                              "fit": [
+                                105,
+                                48
+                              ],
                               "alignment": "right"
                             }
                           }

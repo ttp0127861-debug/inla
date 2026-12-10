@@ -247,3 +247,8 @@ test('PASX: cột ảnh pallet nằm sau (bên phải) cột chữ đóng gói',
   const tpl = fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8');
   assert.ok(tpl.indexOf('Cách bó cột:') < tpl.indexOf('line.palletImages'), 'chữ ở trái, ảnh ở phải');
 });
+
+test('PASX: ảnh pallet cao đúng 5 dòng chữ (48pt ở cỡ 7pt), cột 105pt', () => {
+  const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8'));
+  assert.ok(JSON.stringify(tpl).includes('"fit":[105,48]'));
+});
