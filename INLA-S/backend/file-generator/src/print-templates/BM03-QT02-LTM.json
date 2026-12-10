@@ -385,6 +385,7 @@
                     "text": "Gia công:"
                   },
                   {
+                    "colSpan": 2,
                     "text": [
                       {
                         "text": ""

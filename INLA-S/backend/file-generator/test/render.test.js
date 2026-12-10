@@ -256,6 +256,7 @@ test('PASX: ảnh pallet ở cột phải, bắt đầu từ dòng Đóng gói v
   assert.ok(found, 'có bảng 3 cột (nhãn, chữ, ảnh 105pt)');
   assert.equal(found.body[0][0].text, 'Gia công:');
   assert.deepEqual(found.body[0][2], {});
+  assert.equal(found.body[0][1].colSpan, 2, 'Gia công chiếm cả cột chữ và cột ảnh để không bị xuống dòng');
   assert.equal(found.body[1][2].rowSpan, 2);
   assert.equal(found.body[1][2].stack[0].template.alignment, 'center');
   assert.equal(found.body.length, 3);
