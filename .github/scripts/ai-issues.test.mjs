@@ -15,8 +15,6 @@ const item = (n, extra = {}) => ({
   verification: 'v',
   ...extra,
 });
-const rating = { severity: 'critical', likelihood: 'certain', effort: 'S', handoffReady: true };
-const accept = (number, extra = {}) => ({ number, verdict: 'accept', files: ['INLA-S/frontend/src/a.ts'], ...rating, ...extra });
 
 test('findings: a bare array or one in a fence among prose with brackets is parsed; errors throw', () => {
   assert.deepEqual(lib.parseFindings('[]'), []);
@@ -45,51 +43,11 @@ test('issue body has four sections and a marker; mentions are inert outside code
   assert.match(body, /`@media`/);
 });
 
-test('triage: the best 5 go to claude, the rest are ready, rejects are separate', () => {
-  const weak = [1, 2, 3].map((n) => accept(n, { severity: 'high', likelihood: 'likely' }));
-  const strong = [4, 5, 6, 7, 8].map((n) => accept(n));
-  const plan = lib.planTriage([...weak, ...strong, { number: 99, verdict: 'reject' }]);
-  assert.deepEqual(plan.claude.map((v) => v.number), [4, 5, 6, 7, 8]);
-  assert.deepEqual(plan.ready.map((v) => v.number), [1, 2, 3]);
-  assert.deepEqual(plan.rejected.map((v) => v.number), [99]);
-});
-
-test('triage: an issue that needs a forbidden path is never sent to claude', () => {
-  const plan = lib.planTriage([
-    accept(1, { needsForbiddenPaths: true }),
-    accept(2, { files: ['.github/workflows/sit.yml'] }),
-    accept(3, { effort: 'L' }),
-    accept(4, { files: ['INLA-S/backend/db/migrations/048.sql'] }),
-  ]);
-  assert.deepEqual(plan.claude.map((v) => v.number), [4, 3]);
-  assert.deepEqual(plan.ready.map((v) => v.number), [1, 2]);
-});
-
-test('fixed score: ordering, cap for unclear work, minor issues are never automatic', () => {
-  const s = (extra) => lib.scoreOf({ ...rating, ...extra });
-  assert.equal(s({}), 100);
-  assert.ok(s({ severity: 'high' }) > s({ severity: 'medium' }));
-  assert.ok(s({ effort: 'S' }) > s({ effort: 'L' }));
-  assert.ok(s({ handoffReady: false }) < lib.MIN_AUTO_SCORE);
-  const plan = lib.planTriage([accept(1, { severity: 'low' }), accept(2, { handoffReady: false }), accept(3, { severity: 'high', likelihood: 'rare' })]);
-  assert.deepEqual(plan.claude, []);
-  assert.equal(plan.ready.length, 3);
-});
-
 test('findings without a real file:line are dropped, not created', () => {
   const real = item(1, { files: ['.github/scripts/ai-issues.mjs:1'] });
   const { kept, dropped } = lib.withEvidence([real, item(2), item(3, { files: ['.github/scripts/ai-issues.mjs'] })], root);
   assert.deepEqual(kept, [real]);
   assert.equal(dropped.length, 2);
-});
-
-test('verdict parsing', () => {
-  const ok = { verdict: 'accept', reason: 'r', title: 't', body: 'b', ...rating };
-  assert.equal(lib.parseVerdict(JSON.stringify({ structured_output: ok }), 7).number, 7);
-  assert.equal(lib.parseVerdict(JSON.stringify({ result: JSON.stringify(ok) }), 7).title, 't');
-  assert.throws(() => lib.parseVerdict(JSON.stringify({ is_error: true, result: 'x' }), 1));
-  assert.throws(() => lib.parseVerdict(JSON.stringify({ structured_output: { ...ok, body: '' } }), 1));
-  assert.throws(() => lib.parseVerdict(JSON.stringify({ structured_output: { ...ok, severity: 'huge' } }), 1));
 });
 
 test('forbidden paths', () => {
@@ -129,9 +87,9 @@ test('selection: trusted authors only, no Claude Code PR yet, in order', () => {
   assert.deepEqual(lib.selectIssues(issues, ['claude/issue-4']), [2, 5]);
 });
 
-test('issue labels: manual input, claude by default', () => {
-  assert.deepEqual(lib.issueLabels(undefined), ['claude']);
-  assert.deepEqual(lib.issueLabels(' , '), ['claude']);
+test('issue labels: manual input, ready by default', () => {
+  assert.deepEqual(lib.issueLabels(undefined), ['ready']);
+  assert.deepEqual(lib.issueLabels(' , '), ['ready']);
   assert.deepEqual(lib.issueLabels('bug, enhancement,bug'), ['bug', 'enhancement']);
 });
 
@@ -191,7 +149,7 @@ test('claude state labels: exactly one kept', () => {
   const args = lib.claudeStateArgs('manual');
   assert.deepEqual(args.slice(-2), ['--add-label', 'manual']);
   assert.ok(!args.slice(0, -2).includes('manual'));
-  for (const l of ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'blocked', 'ready']) assert.ok(args.includes(l));
+  for (const l of ['claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'blocked', 'ready']) assert.ok(args.includes(l));
   assert.ok(lib.LABELS['claude-working'] && lib.LABELS['claude-pr'] && lib.LABELS['claude-answered']);
 });
 

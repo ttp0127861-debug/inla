@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       labels:
-        description: 'Làm issue có một trong các label này, cách nhau dấu phẩy (để trống = claude)'
+        description: 'Làm issue có một trong các label này, cách nhau dấu phẩy (để trống = ready)'
         required: false
         default: ''
       claude_token:
@@ -17,8 +17,8 @@ on:
 
 permissions: {}
 
-# Agent là Claude Code: label `claude`, nhánh `claude/issue-N`.
-# Chọn issue theo label, chỉ giữ issue có status Todo hoặc chưa có status (issue status của GitHub, như Claude Review).
+# Agent là Claude Code: nhánh `claude/issue-N`.
+# Chọn issue có label `ready` và status Todo (issue status của GitHub, như Claude Review). Issue do Claude Scan/UX Scan tạo ra có sẵn cả hai.
 # Bắt đầu làm: gỡ label dùng để tìm ra issue, gắn `claude-working`.
 # Xử lý xong, issue giữ đúng một label trạng thái:
 #   `claude-pr` (đã mở PR, Closes #N; mọi label khác bị gỡ; issue chuyển status In review và workflow chạy Claude Review PRs),
@@ -34,12 +34,12 @@ permissions: {}
 # Một lần chạy làm mọi issue được chọn chưa có PR, nên chỉ cần giữ một lần chạy chờ.
 # Label khác dùng group riêng để không đẩy mất lần chạy đang chờ.
 concurrency:
-  group: ${{ (github.event_name == 'issues' && github.event.label.name != 'claude') && format('skip-{0}', github.run_id) || 'claude' }}
+  group: ${{ (github.event_name == 'issues' && github.event.label.name != 'ready') && format('skip-{0}', github.run_id) || 'claude' }}
   cancel-in-progress: false
 
 jobs:
   select:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ready'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

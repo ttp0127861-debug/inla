@@ -1,16 +1,11 @@
-// Helpers for the AI issue pipeline (Claude scan -> Claude triage -> Claude Code implement).
+// Helpers for the AI issue pipeline (Claude scan -> Claude Code implement).
 import { createHash } from 'node:crypto';
 import { locationProblem } from './ai-context.mjs';
 
 export const MAX_NEW_ISSUES = 20;
-export const MAX_AUTO_CLAUDE = 5;
-/** Below this an issue is real but not worth doing automatically. */
-export const MIN_AUTO_SCORE = 40;
 export const BOT = 'github-actions[bot]';
 export const LABELS = {
-  triage: ['fbca04', 'AI quét báo, chờ Claude duyệt'],
-  ready: ['0e8a16', 'Claude đã duyệt và enrich; gắn claude thủ công khi muốn'],
-  rejected: ['b60205', 'Claude từ chối'],
+  ready: ['0e8a16', 'Sẵn sàng: Claude Code làm khi issue có status Todo'],
   ux: ['c5def5', 'Góp ý UX từ Claude UX scan (ảnh chụp màn hình)'],
   claude: ['d4a373', 'Giao Claude Code làm'],
   'claude-failed': ['d93f0b', 'Claude Code không làm được'],
@@ -84,7 +79,7 @@ export const terraformChecks = (roots) =>
   );
 
 /** Claude Code: labels that describe where an issue stands. Exactly one is kept after each step. */
-export const CLAUDE_STATE_LABELS = ['claude', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'manual', 'blocked', 'ready'];
+export const CLAUDE_STATE_LABELS = ['ready', 'claude-working', 'claude-failed', 'claude-pr', 'claude-answered', 'manual', 'blocked'];
 /** Gỡ mọi label trạng thái Claude (issue đóng vì đã đúng sẵn: không giữ label trạng thái nào). */
 export const claudeClearArgs = () => CLAUDE_STATE_LABELS.flatMap((l) => ['--remove-label', l]);
 
@@ -181,51 +176,10 @@ export function issueBody(item) {
   return `${neutralizeMentions(text)}\n${marker(fingerprint(item))}\n`;
 }
 
-const SEVERITY = { critical: 4, high: 3, medium: 2, low: 1 };
-const LIKELIHOOD = { certain: 3, likely: 2, rare: 1 };
-const EFFORT = { S: 4, M: 2, L: 0 };
-/** Fixed scale 0-100: severity x likelihood, small bonus for low effort; unclear work is capped. */
-export function scoreOf(v) {
-  const raw = SEVERITY[v.severity] * LIKELIHOOD[v.likelihood] * 8 + EFFORT[v.effort];
-  return v.handoffReady ? raw : Math.min(raw, MIN_AUTO_SCORE - 1);
-}
-
-/** Claude verdicts -> actions. Accepted issues are ranked; the best `max` allowed ones get `claude`. */
-export function planTriage(verdicts, max = MAX_AUTO_CLAUDE) {
-  const accepted = verdicts
-    .filter((v) => v.verdict === 'accept')
-    .map((v) => ({ ...v, score: scoreOf(v) }))
-    .sort((a, b) => b.score - a.score || a.number - b.number);
-  const claude = accepted
-    .filter((v) => v.score >= MIN_AUTO_SCORE && !v.needsForbiddenPaths && forbiddenPaths(v.files ?? []).length === 0)
-    .slice(0, max);
-  const picked = new Set(claude.map((v) => v.number));
-  return {
-    rejected: verdicts.filter((v) => v.verdict === 'reject'),
-    claude,
-    ready: accepted.filter((v) => !picked.has(v.number)),
-  };
-}
-
-/** `claude -p --output-format json --json-schema` envelope -> verdict. */
-export function parseVerdict(raw, number) {
-  const envelope = JSON.parse(raw);
-  if (envelope.is_error) throw new Error(`Claude error: ${String(envelope.result).slice(0, 300)}`);
-  const v = envelope.structured_output ?? JSON.parse(envelope.result);
-  const str = (s) => typeof s === 'string' && s.trim() !== '';
-  if (!['accept', 'reject'].includes(v?.verdict)) throw new Error('Missing verdict');
-  if (!str(v.reason)) throw new Error('Missing reason');
-  if (v.verdict === 'accept') {
-    if (!str(v.title) || !str(v.body)) throw new Error('Missing enriched title or body');
-    if (!(v.severity in SEVERITY && v.likelihood in LIKELIHOOD && v.effort in EFFORT) || typeof v.handoffReady !== 'boolean') {
-      throw new Error('Missing rating');
-    }
-  }
-  return { ...v, number };
-}
-
 /** The agent that implements issues: label `claude`, label `claude-failed`, branches `claude/issue-N`. */
 export const AGENT = 'claude';
+/** Label giao việc cho agent: issue có label này và status Todo thì được làm. */
+export const READY_LABEL = 'ready';
 export const AGENT_NAME = 'Claude Code';
 /** File agent ghi ở gốc repo khi issue cần làm thủ công; nội dung là lý do. */
 export const MANUAL_FILE = '.ai-manual.md';
@@ -244,7 +198,7 @@ export const MAX_RESOLVED = 3000;
 /** Comment khi đóng issue vì đã đúng sẵn. */
 export const resolvedComment = (agentName, reason) =>
   `**Đã đúng sẵn, đóng issue.** ${agentName} kiểm tra và không cần sửa code:\n\n${String(reason).trim().slice(0, MAX_RESOLVED)}\n\n` +
-  'Nếu kết luận sai, mở lại issue và ghi comment bổ sung rồi gắn lại label `claude`.';
+  'Nếu kết luận sai, mở lại issue và ghi comment bổ sung rồi gắn lại label `ready` và status Todo.';
 
 /** Secret values (and the password inside a connection URL) that occur in `text`; empty when none. */
 export function leakedSecrets(text, secrets) {
@@ -331,8 +285,8 @@ export const trustedAuthor = (issue) =>
 
 export const branchFor = (number) => `${AGENT}/issue-${number}`;
 
-/** Labels to work on: comma-separated input of a manual run, `claude` when empty. */
-export function issueLabels(text, fallback = AGENT) {
+/** Labels to work on: comma-separated input of a manual run, `ready` when empty. */
+export function issueLabels(text, fallback = READY_LABEL) {
   const labels = [...new Set(String(text ?? '').split(',').map((l) => l.trim()).filter(Boolean))];
   return labels.length ? labels : [fallback];
 }

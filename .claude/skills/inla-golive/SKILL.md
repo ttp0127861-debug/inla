@@ -61,7 +61,7 @@ Sửa tài liệu đặc tả gốc (`*_Quotation_Management_MVP.md`, `spec-delt
 - **Tên miền:** CloudFront dùng chứng chỉ mặc định (`cloudfront_default_certificate = true`), chưa có tên miền riêng.
 - **Database:** Neon Postgres; migration trong `backend/db/migrations/` (đến 063 tại ngày chụp), `npm run migrate`; seed chỉ có `seeds/dev`. `database_url` là input nhạy cảm của stack `api/`.
 - **Deploy:** thủ công, user chạy `backend/deploy-api.bat`, `frontend/deploy-frontend.bat`; tạo user thử bằng `frontend/create-test-users.bat`. CI không deploy.
-- **Kiểm thử tự động:** SIT (UI, `.github/workflows/sit.yml`, `INLA-S/sit`), IT (API, `it.yml`, `INLA-S/it`), unit test từng module. Workflow `claude-*` là review/triage, không phải deploy.
+- **Kiểm thử tự động:** SIT (UI, `.github/workflows/sit.yml`, `INLA-S/sit`), IT (API, `it.yml`, `INLA-S/it`), unit test từng module. Workflow `claude-*` là review/quét issue, không phải deploy.
 - **Module backend:** users, customer, quotation, configuration, s3; mỗi module có `openapi.yaml`.
 
 ## Quy trình một phiên bàn plan

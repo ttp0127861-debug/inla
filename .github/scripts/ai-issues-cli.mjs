@@ -17,8 +17,6 @@ const issuesOf = (query) => list(`issues?${query}&per_page=100`).filter((i) => !
 const output = (key, value) => appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const edit = (number, args, extra = {}) => gh(['issue', 'edit', String(number), ...args], extra);
-// Label Claude duyệt: `triage` (issue AI quét tạo) hoặc label nhập khi chạy tay workflow.
-const triageLabel = (process.env.TRIAGE_LABEL ?? '').trim() || 'triage';
 // Agent làm issue (lệnh implement-*): Claude Code. Quyết định label, nhánh và tên trong comment/PR.
 const agent = lib.AGENT;
 const agentName = lib.AGENT_NAME;
@@ -37,6 +35,24 @@ function ensureLabels() {
   for (const [name, [color, description]] of Object.entries(lib.LABELS)) {
     gh(['label', 'create', name, '--color', color, '--description', description, '--force']);
   }
+}
+
+// Chuyển issue sang status Todo (issue status của GitHub, như Claude Review).
+const graphql = (query, vars) =>
+  JSON.parse(gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(vars).flatMap(([k, val]) => ['-f', `${k}=${val}`])])).data;
+let todo;
+function setTodo(number) {
+  const [owner, name] = repo.split('/');
+  todo ??= todoStatus(
+    graphql('query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { planningStatuses(first: 20) { nodes { id name category { key } } } } }', { owner, name })
+      .repository.planningStatuses?.nodes ?? [],
+  );
+  if (!todo) throw new Error('Repo không có status Todo');
+  const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
+  graphql('mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }', {
+    issue: issue.node_id,
+    status: todo.id,
+  });
 }
 
 const commands = {
@@ -108,111 +124,25 @@ const commands = {
   },
 
   // ---------------------------------------------------------------- Issues
-  // Label thêm sau tên file (vd. `ux`) được gắn cùng `triage`; chỉ nhận label có trong lib.LABELS.
+  // Issue mới: status Todo rồi label `ready` (Claude Implement Issues làm ngay). Label thêm sau tên file (vd. `ux`) chỉ nhận khi có trong lib.LABELS.
+  // `ready` gắn bằng GH_PAT: label gắn bằng GITHUB_TOKEN không chạy workflow.
   'create-issues'(file, ...extraLabels) {
     ensureLabels();
     const items = lib.selectNew(json(file), issuesOf('state=all'));
     for (const item of items) {
       attempt(`Tạo issue "${item.title}"`, () => {
         const title = lib.neutralizeMentions(item.title).slice(0, 240);
-        const labels = ['triage', ...extraLabels.filter((l) => l in lib.LABELS)].flatMap((l) => ['--label', l]);
+        const labels = extraLabels.filter((l) => l in lib.LABELS).flatMap((l) => ['--label', l]);
         const args = ['issue', 'create', '--title', title, ...labels, '--body-file', '-'];
-        console.log(gh(args, { input: lib.issueBody(item) }).trim());
+        const url = gh(args, { input: lib.issueBody(item) }).trim();
+        console.log(url);
+        const number = url.split('/').pop();
+        // Status Todo trước, rồi mới gắn `ready`: Claude Implement chỉ chọn issue có status Todo.
+        setTodo(number);
+        edit(number, ['--add-label', lib.READY_LABEL], { env: { ...process.env, GH_TOKEN: process.env.GH_PAT || process.env.GH_TOKEN } });
       });
     }
     console.log(items.length ? `Đã tạo ${items.length - errors.length}/${items.length} issue.` : 'Không có issue mới.');
-  },
-
-  // ---------------------------------------------------------------- Claude
-  'export-triage'(dir) {
-    mkdirSync(dir, { recursive: true });
-    // `triage`: chỉ issue bot tạo. Label khác: issue của bot hoặc người có quyền ghi.
-    const fromAuthor = triageLabel === 'triage' ? (i) => i.user.login === lib.BOT : lib.trustedAuthor;
-    const issues = issuesOf(`state=open&labels=${encodeURIComponent(triageLabel)}`)
-      .filter(fromAuthor)
-      .sort((a, b) => a.number - b.number)
-      .slice(0, 20);
-    for (const { number, title, body } of issues) {
-      writeFileSync(join(dir, `${number}.json`), JSON.stringify({ number, title, body: body ?? '' }));
-    }
-    output('count', issues.length);
-    console.log(`${issues.length} issue chờ duyệt (label ${triageLabel}).`);
-  },
-
-  'run-claude'(dir, schemaFile, promptFile, outDir) {
-    mkdirSync(outDir, { recursive: true });
-    const schema = JSON.stringify(json(schemaFile));
-    const prompt = readFileSync(promptFile, 'utf8');
-    const args = [
-      '-p', '--model', 'sonnet', '--output-format', 'json', '--json-schema', schema,
-      '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep', '--strict-mcp-config', '--setting-sources', 'user',
-    ];
-    for (const file of readdirSync(dir)) {
-      const issue = json(join(dir, file));
-      console.log(`::group::Issue #${issue.number}`);
-      attempt(`Duyệt issue #${issue.number}`, () => {
-        const rules = ctx.contextText(ctx.areasForIssue(issue));
-        const input = `${prompt}\n${rules}\n<issue>\n${JSON.stringify(issue)}\n</issue>\n`;
-        const run = runClaude(args, { ...opts, input, timeout: 10 * 60 * 1000 });
-        if (run.error) throw run.error;
-        if (run.status !== 0) throw new Error(`claude exit ${run.status}: ${(run.stderr || run.stdout).slice(0, 300)}`);
-        const verdict = lib.parseVerdict(run.stdout, issue.number);
-        writeFileSync(join(outDir, file), JSON.stringify({ ...verdict, id: lib.readMarker(issue.body) }));
-        const rating = verdict.verdict === 'accept' ? `${lib.scoreOf(verdict)} điểm (${verdict.severity}, ${verdict.likelihood}, ${verdict.effort})` : '';
-        console.log(verdict.verdict, rating, verdict.reason);
-      });
-      console.log('::endgroup::');
-    }
-  },
-
-  'apply-triage'(dir) {
-    ensureLabels();
-    const verdicts = existsSync(dir) ? readdirSync(dir).map((f) => json(join(dir, f))) : [];
-    const plan = lib.planTriage(verdicts);
-
-    for (const v of plan.rejected) {
-      attempt(`Từ chối #${v.number}`, () => {
-        edit(v.number, ['--add-label', 'rejected', '--remove-label', triageLabel]);
-        const comment = lib.neutralizeMentions(`**Claude từ chối.** ${v.reason}`);
-        gh(['issue', 'close', String(v.number), '--reason', 'not planned', '--comment', comment]);
-      });
-    }
-
-    // Issue được duyệt chuyển sang status Todo (issue status của GitHub, như Claude Review).
-    const [owner, name] = repo.split('/');
-    const graphql = (query, vars) =>
-      JSON.parse(gh(['api', 'graphql', '-f', `query=${query}`, ...Object.entries(vars).flatMap(([k, val]) => ['-f', `${k}=${val}`])])).data;
-    let todo;
-    const setTodo = (number) => {
-      todo ??= todoStatus(
-        graphql('query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { planningStatuses(first: 20) { nodes { id name category { key } } } } }', { owner, name })
-          .repository.planningStatuses?.nodes ?? [],
-      );
-      if (!todo) throw new Error('Repo không có status Todo');
-      const issue = JSON.parse(gh(['api', `repos/${repo}/issues/${Number(number)}`]));
-      graphql('mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }', {
-        issue: issue.node_id,
-        status: todo.id,
-      });
-    };
-    const enrich = (v) => {
-      const body = `${lib.neutralizeMentions(v.body)}\n${v.id ? `\n${lib.marker(v.id)}\n` : ''}`;
-      const title = lib.neutralizeMentions(v.title).slice(0, 240);
-      edit(v.number, ['--title', title, '--body-file', '-', '--add-label', 'ready', '--remove-label', triageLabel], { input: body });
-      // Trước khi gắn `claude`: Claude Implement chỉ chọn issue có status Todo. Lỗi status vẫn báo đỏ nhưng không chặn gắn label.
-      attempt(`Status Todo #${v.number}`, () => setTodo(v.number));
-    };
-    for (const v of plan.ready) attempt(`Enrich #${v.number}`, () => enrich(v));
-    for (const v of plan.claude) {
-      attempt(`Giao Claude Code #${v.number}`, () => {
-        // `ready` first: if the PAT call fails, the issue still waits for a manual label.
-        enrich(v);
-        // A label added with GITHUB_TOKEN does not start workflows, so this one call uses the PAT.
-        edit(v.number, ['--add-label', 'claude'], { env: { ...process.env, GH_TOKEN: process.env.GH_PAT } });
-        edit(v.number, ['--remove-label', 'ready']);
-      });
-    }
-    console.log(`Từ chối ${plan.rejected.length}, claude ${plan.claude.length}, ready ${plan.ready.length}.`);
   },
 
   // ---------------------------------------------------------------- Claude Code implement
@@ -237,7 +167,7 @@ const commands = {
       }
       issues = issues.filter((i) => {
         const status = statuses.get(i.number) ?? null;
-        // Status trống (issue chưa xếp vào cột nào) cũng nhận: gắn `claude` là đủ để giao việc.
+        // Status trống (issue chưa xếp vào cột nào) cũng nhận: gắn `ready` là đủ để giao việc.
         if (status == null || lib.hasStatus(status, wanted)) return true;
         console.log(`Bỏ qua #${i.number}: status = ${status?.name ?? '(trống)'}`);
         return false;

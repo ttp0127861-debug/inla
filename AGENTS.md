@@ -21,7 +21,7 @@ Repo không còn rule/skill Cursor (xóa 2026-12-09). Đọc code lân cận và
 | `INLA-S/backend/db/` | `INLA-S/backend/db/SCHEMA.md` (cũng đọc khi viết SQL) |
 | `INLA-S/terraform/` | `INLA-S/terraform/api/README.md` và file `.tf` cùng thư mục |
 
-Review hoặc quét UX frontend (Claude Scan Issues, Claude UX Scan, triage issue `ux`): chỉ báo lỗi UX đọc ra được từ code (thiếu trạng thái tải/rỗng/lỗi, thao tác xóa/hủy/từ chối không xác nhận, lỗi API thô hiện cho người dùng, chữ tiếng Anh hoặc sai dấu, form không sửa được mà không giải thích); đặc tả màn trong `INLA-S/document/ui/` thắng tiêu chí chung. Không báo góp ý thẩm mỹ.
+Review hoặc quét UX frontend (Claude Scan Issues, Claude UX Scan, issue `ux`): chỉ báo lỗi UX đọc ra được từ code (thiếu trạng thái tải/rỗng/lỗi, thao tác xóa/hủy/từ chối không xác nhận, lỗi API thô hiện cho người dùng, chữ tiếng Anh hoặc sai dấu, form không sửa được mà không giải thích); đặc tả màn trong `INLA-S/document/ui/` thắng tiêu chí chung. Không báo góp ý thẩm mỹ.
 
 Lần chạy tự động không có bước chờ user duyệt plan vì không có người duyệt.
 

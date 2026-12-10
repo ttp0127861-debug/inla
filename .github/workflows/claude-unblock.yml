@@ -12,7 +12,7 @@ on:
 
 permissions: {}
 
-# Issue `blocked` có mọi phụ thuộc đã đóng thì gỡ `blocked`, chuyển status Todo, gắn `claude` rồi chạy Claude Implement Issues.
+# Issue `blocked` có mọi phụ thuộc đã đóng thì gỡ `blocked`, chuyển status Todo, gắn `ready` rồi chạy Claude Implement Issues.
 # Phụ thuộc = các #N ở dòng «Phụ thuộc» trong bảng của thân issue + marker `ai-depends-on` trong comment `blocked` của bot.
 # Chạy khi người đóng issue (đóng tay, hoặc merge PR có Closes #N). Issue do Claude Review đóng (GITHUB_TOKEN) không
 # phát event này; Claude Review tự mở khóa ngay trong job apply.

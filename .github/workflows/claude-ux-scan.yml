@@ -6,7 +6,7 @@ name: Claude UX Scan
 #            Chỉ mở trang và form, không lưu, không gửi: không tạo nháp (không tốn quota mã báo giá), không đổi dữ liệu.
 #   review:  Claude (chỉ công cụ đọc, không có token GitHub) xem từng ảnh, đối chiếu code INLA-S/frontend/src
 #            theo AGENTS.md và đặc tả document/ui, trả tối đa 20 mục có bằng chứng file:dòng thật.
-#   create:  mục chưa trùng issue cũ thành issue mới, label `triage` + `ux`; Claude Triage Issues duyệt như mọi issue khác.
+#   create:  mục chưa trùng issue cũ thành issue mới, status Todo + label `ready` + `ux`; Claude Implement Issues làm luôn.
 # Ảnh có dữ liệu trên dev (tên khách, mã báo giá): artifact chỉ giữ 3 ngày.
 # Model: vars.CLAUDE_UX_MODEL (trống = model mặc định của CLI).
 on:
@@ -136,4 +136,5 @@ jobs:
       - name: Create issues (at most 20)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: node .github/scripts/ai-issues-cli.mjs create-issues "$RUNNER_TEMP/findings/findings.json" ux

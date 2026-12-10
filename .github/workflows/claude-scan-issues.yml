@@ -3,7 +3,7 @@ name: Claude Scan Issues
 # Quét code mỗi ngày một vùng (xoay vòng theo .github/scripts/ai-context.mjs), tìm tối đa 20 vấn đề đáng sửa nhất,
 # gồm lỗi UX đọc ra được từ code frontend (không báo góp ý thẩm mỹ).
 #   scan:   Claude (chỉ Read, Glob, Grep; không có token GitHub) trả findings có bằng chứng file:dòng thật.
-#   create: mục chưa trùng issue cũ thành issue mới, label `triage`; Claude Triage Issues duyệt như mọi issue khác.
+#   create: mục chưa trùng issue cũ thành issue mới, status Todo và label `ready`; Claude Implement Issues làm luôn.
 # Model: vars.CLAUDE_SCAN_MODEL (trống = model mặc định của CLI).
 on:
   schedule:
@@ -86,4 +86,5 @@ jobs:
       - name: Create issues (at most 20)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: node .github/scripts/ai-issues-cli.mjs create-issues "$RUNNER_TEMP/findings/findings.json"

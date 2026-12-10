@@ -285,7 +285,7 @@ const commands = {
 
 /**
  * Issue `blocked` có mọi phụ thuộc đã đóng (dòng «Phụ thuộc» của thân issue + marker trong comment `blocked` của bot;
- * khi có `resolved` thì ít nhất một phụ thuộc nằm trong đó): gỡ `blocked`, chuyển Todo, gắn `claude`, rồi chạy
+ * khi có `resolved` thì ít nhất một phụ thuộc nằm trong đó): gỡ `blocked`, chuyển Todo, gắn `ready`, rồi chạy
  * Claude Implement Issues (label gắn bằng GITHUB_TOKEN không kích hoạt workflow; workflow_dispatch thì có).
  */
 function unblock(resolved, statusTodo, comment) {
@@ -302,7 +302,7 @@ function unblock(resolved, statusTodo, comment) {
     for (const i of blocked) console.log(`#${i.number} blocked, phụ thuộc: ${i.deps.map((d) => `#${d}`).join(', ') || '(không rõ)'}`);
     for (const { number, nodeId, deps } of review.unblockable(blocked, resolved, isClosed)) {
       attempt(`Mở khóa #${number}`, () => {
-        gh(['issue', 'edit', String(number), '--remove-label', 'blocked', '--add-label', 'claude']);
+        gh(['issue', 'edit', String(number), '--remove-label', 'blocked', '--add-label', 'ready']);
         graphql(`mutation($issue: ID!, $status: ID!) { setIssueStatus(input: { issueId: $issue, statusId: $status }) { issue { number } } }`, {
           issue: nodeId,
           status: statusTodo().id,
