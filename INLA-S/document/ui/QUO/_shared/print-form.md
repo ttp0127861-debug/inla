@@ -45,7 +45,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | KCG QA+SX ĐỀ XUẤT | Mọi kết cấu giấy QA đề xuất (1–5): mỗi kết cấu một dòng «n/ …», đánh số lại từ 1, bỏ kết cấu rỗng, không giới hạn số dòng; loại giấy + định lượng mỗi lớp nối «-» |
 | In ấn P1–P7 | Bảng đủ như form R&D, 6 cột: nhãn «Pn:», Mã mực, Thành phần công thức, Định mức (text như đã nhập), Trame, Anilox (R&D, 7 hàng P1–P7) |
 | Loại thùng | Bế, Dán, Ghim và Tạo bóng (UV) cùng một dòng (R&D) |
-| Tạo bóng (UV) | Cán màng (R&D), in cuối dòng «Loại thùng» (không còn dòng riêng) |
+| Tạo bóng (UV) | Cán màng (R&D), chỉ in giá trị (không in nhãn) ở cuối dòng «Loại thùng» |
 | Đóng gói/bảo quản | Cách bó cột (R&D); Đóng pallet (nếu có) = «Số thùng/lớp (thùng/lớp), Số lớp (lớp), Số vòng màng phim (vòng màng phim)» (R&D, mục chưa nhập bỏ qua, 0 vẫn in; `palletText`) |
 | Vận chuyển/giao hàng | Ghi chú pallet R&D (`pallet_notes`, `palletNotes`), in nguyên văn |
 | Khác | Khác (In ấn), Sóng khác, Ghi chú kỹ thuật (R&D) |

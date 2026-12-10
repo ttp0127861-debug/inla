@@ -344,7 +344,7 @@
                         "bold": true
                       },
                       {
-                        "text": "     Tạo bóng (UV): "
+                        "text": "     "
                       },
                       {
                         "text": "{{line.lamination}}",
