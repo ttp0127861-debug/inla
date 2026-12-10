@@ -262,10 +262,12 @@
                   {
                     "table": {
                       "widths": [
-                        22,
+                        20,
+                        66,
                         "*",
-                        50,
-                        50
+                        52,
+                        32,
+                        36
                       ],
                       "body": [
                         [
@@ -273,7 +275,15 @@
                             "text": ""
                           },
                           {
-                            "text": "Hệ màu",
+                            "text": "Mã mực",
+                            "bold": true
+                          },
+                          {
+                            "text": "Thành phần công thức",
+                            "bold": true
+                          },
+                          {
+                            "text": "Định mức",
                             "bold": true
                           },
                           {
@@ -294,6 +304,12 @@
                             },
                             {
                               "text": "{{plate.color}}"
+                            },
+                            {
+                              "text": "{{plate.formula}}"
+                            },
+                            {
+                              "text": "{{plate.quota}}"
                             },
                             {
                               "text": "{{plate.trame}}"

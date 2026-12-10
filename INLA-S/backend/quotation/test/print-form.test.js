@@ -139,7 +139,7 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
   assert.equal(l2.pageBreak, "before", "mỗi SKU từ thứ hai bắt đầu trang mới");
   assert.equal(l2.productText, "", "null → chuỗi rỗng");
   assert.equal(l1.plates.length, 7);
-  assert.deepEqual(l1.plates[0], { no: 1, color: "14BK001B", trame: "50", anilox: "" });
+  assert.deepEqual(l1.plates[0], { no: 1, color: "14BK001B", formula: "", quota: "", trame: "50", anilox: "" });
   assert.equal(l1.plates[6].color, "");
   assert.equal("putUrl" in gen, false, "không còn URL PUT: file-generator tự ghi S3");
 
@@ -264,4 +264,12 @@ test("palletText: xếp pallet R&D «giá trị (đơn vị)», bỏ mục chưa
   assert.equal(palletText({ pallet_cartons_per_layer: 12, pallet_layers: 5, pallet_wrap_rounds: 2 }), "12 (thùng/lớp), 5 (lớp), 2 (vòng màng phim)");
   assert.equal(palletText({ pallet_cartons_per_layer: 10, pallet_layers: null, pallet_wrap_rounds: 0 }), "10 (thùng/lớp), 0 (vòng màng phim)");
   assert.equal(palletText({}), "");
+});
+
+test("buildRndLine: bảng in ấn đủ Mã mực, Thành phần công thức, Định mức, Trame, Anilox cho P1–P7", () => {
+  const { buildRndLine } = require("../src/services/printForm");
+  const line = buildRndLine({ line_number: 1 }, [{ line_number: 1, plate_no: 2, color_system: "PMS 182C", formula_composition: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" }], 0);
+  assert.equal(line.plates.length, 7);
+  assert.deepEqual(line.plates[1], { no: 2, color: "PMS 182C", formula: "cyan/magenta", quota: "1.3 g/m²", trame: "60", anilox: "1000" });
+  assert.deepEqual(line.plates[0], { no: 1, color: "", formula: "", quota: "", trame: "", anilox: "" });
 });

@@ -56,7 +56,7 @@ test('nhiều SKU -> nhiều trang, mọi trang giữ hướng', async () => {
 });
 
 test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật', async () => {
-  const plates = [1, 2, 3, 4, 5, 6, 7].map((no) => ({ no, color: no === 1 ? '14BK001B' : '', trame: '', anilox: '' }));
+  const plates = [1, 2, 3, 4, 5, 6, 7].map((no) => ({ no, color: no === 1 ? '14BK001B' : '', formula: no === 1 ? 'Công thức P1 XYZ' : '', quota: no === 1 ? '1.25 g/m²' : '', trame: '', anilox: '' }));
   const line = (n) => ({
     lineNumber: n, productName: `SKU ${n}`, pageBreak: n > 1 ? 'before' : '', productText: `SKU ${n} (510x420x285)`, spec: '510x420x285 mm',
     flute: 'BE', design: 'Thùng RSC', burst: '7', compression: '200', weight: '1032', kcg: 'KT150-3M125-KT150',
@@ -66,6 +66,7 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', lines: [line(1), line(2)] });
   const json = JSON.stringify(def);
   assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
+  for (const h of ['Mã mực', 'Thành phần công thức', 'Định mức', 'Trame', 'Anilox', 'Công thức P1 XYZ', '1.25 g/m²']) assert.ok(json.includes(h), `bảng in ấn có ${h}`);
   assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, mỗi trang có chữ ký');
   assert.equal(json.split('Tây Ninh, ngày ……tháng…..năm……').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh, ngày … tháng … năm …');
 });

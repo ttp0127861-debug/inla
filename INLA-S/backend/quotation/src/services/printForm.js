@@ -214,7 +214,7 @@ function buildRndLine(row, plates, index) {
     other: other.join("\n"),
     plates: [1, 2, 3, 4, 5, 6, 7].map((no) => {
       const plate = plates.find((x) => Number(x.plate_no) === no) || {};
-      return { no, color: text(plate.color_system), trame: text(plate.trame), anilox: text(plate.anilox) };
+      return { no, color: text(plate.color_system), formula: text(plate.formula_composition), quota: text(plate.quota), trame: text(plate.trame), anilox: text(plate.anilox) };
     }),
   };
 }
@@ -257,7 +257,7 @@ async function loadPrintLines(quotationCode, form) {
     const [lines, plates] = await Promise.all([
       query(RND_LINES_SQL, [quotationCode]),
       query(
-        `SELECT line_number, plate_no, color_system, trame, anilox FROM quotation_line_items_rnd_print_plates WHERE quotation_code = $1`,
+        `SELECT line_number, plate_no, color_system, formula_composition, quota, trame, anilox FROM quotation_line_items_rnd_print_plates WHERE quotation_code = $1`,
         [quotationCode]
       ),
     ]);
