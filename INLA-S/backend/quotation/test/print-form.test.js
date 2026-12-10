@@ -236,7 +236,9 @@ test("buildSalesLine: chỉ dữ liệu Sales, ô đánh dấu theo cờ", () =>
   assert.equal(l.inner, "417×310×277\n(mm)", "đơn vị nằm dòng dưới giá trị, trong cùng ô");
   assert.equal(l.outer, "421×314\n(mm)", "cạnh trống bị bỏ");
   assert.deepEqual([l.burst, l.compression, l.weight], ["9.5\n(kgf/cm²)", "180\n(kgf/cm²)", "650\n(gam)"]);
-  assert.equal(l.kcg, "KT150-3M115-KT135-3M115-KT135", "chỉ layer_count lớp đầu");
+  assert.equal(l.kcg, "KT150-3M115-KT135-\n3M115-KT135", "chỉ layer_count lớp đầu; mỗi dòng 3 lớp, dòng chưa hết kết thúc bằng «-»");
+  assert.equal(buildSalesLine({ ...base, layer_count: 3 }).kcg, "KT150-3M115-KT135", "3 lớp một dòng");
+  assert.equal(buildSalesLine({ ...base, layer_count: 7, paper_structure_6: "A6", paper_structure_7: "B7" }).kcg, "KT150-3M115-KT135-\n3M115-KT135-A6-\nB7", "7 lớp = 3 dòng 3-3-1");
   assert.equal(l.quantity, "5.900\n(/đơn hàng)", "đơn vị số lượng xuống dòng dưới, trong ngoặc");
   assert.equal(buildSalesLine({ ...base, quantity_unit: "" }).quantity, "5.900", "không có đơn vị thì chỉ số lượng");
   assert.equal(l.transport, "40 (bó/pallet)\nChất pallet, có cột đai");

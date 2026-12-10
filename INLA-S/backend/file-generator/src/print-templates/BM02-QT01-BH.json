@@ -135,7 +135,7 @@
           "auto",
           "auto",
           "auto",
-          150,
+          "auto",
           "auto",
           "auto",
           "auto",
@@ -148,119 +148,119 @@
             {
               "text": "STT",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "TÊN SẢN PHẨM",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "QUY CÁCH\nLỌT LÒNG",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "QUY CÁCH PHỦ BÌ DÀI\n×RỘNG×CAO",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "LỚP",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "SÓNG",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "ĐỘ\nBỤC",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "ĐỘ\nNÉN",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "TRỌNG\nLƯỢNG",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "SỐ\nMÀU\nMỰC",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "KẾT CẤU GIẤY",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "SỐ LƯỢNG\n(dự kiến)",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "ĐỊA ĐIỂM GIAO HÀNG",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "QUY CÁCH\nBAO GÓI",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "QUY CÁCH\nVẬN CHUYỂN",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "CUỐN\nMÀNG\nCO",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             },
             {
               "text": "DIỆN TÍCH\nPHỦ MỰC\nIN/THÙNG",
               "bold": true,
-              "fontSize": 5.5,
+              "fontSize": 5.75,
               "alignment": "center",
               "fillColor": "#f3e6dc"
             }

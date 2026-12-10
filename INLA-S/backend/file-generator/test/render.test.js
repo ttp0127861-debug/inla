@@ -150,7 +150,7 @@ const BM02_LINE = (n, kcg) => ({
   quantity: "5.900\n(/đơn hàng)", delivery: "Kho Bình Dương, KCN VSIP 1", perBundle: "25\n(thùng/bó)",
   transport: "40 (bó/pallet)\nChất pallet, có cột đai", shrink: [{ text: "Có", bold: true }], inkCoverage: "≤50%", note: "",
 });
-const LONG_KCG = "Mặt Kraft 150 gsm-Sóng C 115 gsm-Giữa Test 135 gsm-Sóng B 115 gsm-Giữa Test 135 gsm-Sóng E 115 gsm-Lót Test 135 gsm";
+const LONG_KCG = "Mặt Kraft 150 gsm-Sóng C 115 gsm-Giữa Test 135 gsm-\nSóng B 115 gsm-Giữa Test 135 gsm-Sóng E 115 gsm-\nLót Test 135 gsm";
 
 test("BM02: một bảng SKU 17 cột gộp thông tin SP + đóng gói/vận chuyển/phủ mực, hàng dữ liệu zebra, dữ liệu Sales điền đủ", async () => {
   const { def, pdf } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [BM02_LINE(1), BM02_LINE(2), BM02_LINE(3)] });
@@ -171,7 +171,7 @@ test("BM02: một bảng SKU 17 cột gộp thông tin SP + đóng gói/vận ch
   assert.equal(mediaBoxes(pdf).length, 1, "3 SKU + chữ ký vừa một trang");
 });
 
-test("BM02: bảng tự vừa bề rộng vùng in (lề 14pt), cột Kết cấu giấy ép xuống dòng, ô canh giữa dọc", async () => {
+test("BM02: bảng tự vừa bề rộng vùng in (lề 14pt), Kết cấu giấy 3 lớp/dòng, ô canh giữa dọc", async () => {
   const { prepareDocDefinition } = require("../src/render");
   const { def } = await build("BM02-QT01-BH", { ...SAMPLE_DATA, lines: [BM02_LINE(1), BM02_LINE(2, LONG_KCG)] });
   const t = prepareDocDefinition(def).content.find((n) => n.table);
@@ -181,10 +181,9 @@ test("BM02: bảng tự vừa bề rộng vùng in (lề 14pt), cột Kết cấ
   assert.ok(total <= 841.89 - 2 * def.pageMargins[0] + 0.01, "bề rộng thực " + total + " vừa vùng in");
   assert.ok(total > 841.89 - 2 * def.pageMargins[0] - 5, "bảng căng đủ bề rộng như bảng Excel autofit");
   assert.equal(t.autoFit, undefined);
-  const kcgWidth = t.table.widths[10];
   const { textWidth } = require("../src/tableFit");
-  assert.ok(kcgWidth < textWidth(LONG_KCG, 6, false, FONTS) / 2, "kết cấu 7 lớp bị ép xuống nhiều dòng, không nới cột");
-  assert.ok(kcgWidth > textWidth("Mặt Kraft 150 gsm-Sóng A 115 gsm-Lót Test 135 gsm", 6, false, FONTS), "kết cấu 3 lớp nằm gọn một dòng");
+  const longest = Math.max(...LONG_KCG.split("\n").map((l) => textWidth(l, 6, false, FONTS)));
+  assert.ok(t.table.widths[10] >= longest, "cột Kết cấu giấy đủ rộng cho dòng 3 lớp dài nhất, không tự xuống dòng thêm");
   const row2 = t.table.body[2]; // SKU có KCG 7 lớp: ô 2 dòng được đẩy xuống để canh giữa
   assert.ok(row2[0].margin && row2[0].margin[1] > 5, "STT canh giữa dọc");
   assert.equal(row2[10].margin, undefined, "ô cao nhất không cần đệm");

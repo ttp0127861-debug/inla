@@ -98,6 +98,13 @@ function groupThousands(v) {
 
 const MARK = "X";
 
+/** Kết cấu giấy trên form BM02: mỗi dòng tối đa 3 lớp nối «-», dòng chưa hết kết cấu kết thúc bằng «-» rồi xuống dòng. */
+function paperStructureLines(layers) {
+  const lines = [];
+  for (let i = 0; i < layers.length; i += 3) lines.push(layers.slice(i, i + 3).join("-"));
+  return lines.join("-\n");
+}
+
 /**
  * Cột Quy cách vận chuyển (một cột, 2 dòng): dòng trên «36 (bó/pallet)» (chỉ khi chất pallet và có số bó/pallet);
  * dòng dưới «Chất pallet, có cột đai» / «Chất pallet, không cột đai» / «Chất xá». Chưa có bản ghi Sales → "".
@@ -124,7 +131,7 @@ function withUnit(value, unit) {
  */
 function buildSalesLine(row) {
   const layers = Number(row.layer_count) || 7;
-  const kcg = [1, 2, 3, 4, 5, 6, 7].slice(0, layers).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean).join("-");
+  const kcg = paperStructureLines([1, 2, 3, 4, 5, 6, 7].slice(0, layers).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean));
   const hasSales = row.pallet_stack_strapped !== null && row.pallet_stack_strapped !== undefined;
   const pallet = hasSales && row.pallet_stack_strapped === true;
   const strap = pallet && row.pallet_column_strap === true;
