@@ -29,6 +29,9 @@ Object.assign(db, {
         ],
       };
     }
+    if (/FROM quotation_tasks/.test(text)) {
+      return { rows: [{ completed_at: new Date("2026-12-08T17:30:00Z") }] };
+    }
     if (/FROM quotation_line_items_rnd_print_plates/.test(text)) {
       return { rows: [{ line_number: 1, plate_no: 1, color_system: "14BK001B", trame: "50", anilox: null }] };
     }
@@ -42,7 +45,7 @@ Object.assign(db, {
   },
 });
 
-const { requestPrintForm, parsePrintBody, canPrint, PRINT_FORMS, printedAtText, buildSalesLine } = require("../src/services/printForm");
+const { requestPrintForm, parsePrintBody, canPrint, PRINT_FORMS, printedAtText, buildSalesLine, placeDateText } = require("../src/services/printForm");
 const { handler } = require("../src/index");
 
 const saved = { ...process.env };
@@ -104,6 +107,10 @@ test("template theo form: BM02-QT01-BH / FORM-QA / BM03-QT02-LTM", () => {
 
 test("giờ in theo UTC+7, dd/MM/yyyy HH:mm", () => {
   assert.equal(printedAtText(NOW), "09/12/2026 10:15");
+  // Ngày ký form R&D = ngày R&D hoàn thành theo giờ VN (UTC+7); chưa hoàn thành → để trống như form giấy.
+  assert.equal(placeDateText("2026-12-09T18:30:00Z"), "Tây Ninh, ngày 10 tháng 12 năm 2026");
+  assert.equal(placeDateText(new Date("2026-03-05T03:00:00Z")), "Tây Ninh, ngày 05 tháng 03 năm 2026");
+  assert.equal(placeDateText(null), "Tây Ninh, ngày ……tháng…..năm……");
 });
 
 test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho đúng objectKey, trả URL", async () => {
@@ -125,6 +132,7 @@ test("thành công: file-generator đồng bộ trước, rồi s3 ký GET cho �
     printedAt: "09/12/2026 10:15",
     lines: gen.data.lines,
     notes: [],
+    placeDate: "Tây Ninh, ngày 09 tháng 12 năm 2026",
   });
   assert.equal(gen.data.lines.length, 2);
   const [l1, l2] = gen.data.lines;

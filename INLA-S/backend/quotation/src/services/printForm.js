@@ -51,6 +51,27 @@ function printedAtText(date) {
   return `${pad(vn.getUTCDate())}/${pad(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()} ${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}`;
 }
 
+const PLACE_DATE_BLANK = "Tây Ninh, ngày ……tháng…..năm……";
+
+/** «Tây Ninh, ngày dd tháng MM năm yyyy» theo giờ Việt Nam; chưa có ngày (R&D chưa hoàn thành) → dòng để trống như form giấy. */
+function placeDateText(date) {
+  if (!date) return PLACE_DATE_BLANK;
+  const vn = new Date(new Date(date).getTime() + 7 * 3600 * 1000);
+  if (Number.isNaN(vn.getTime())) return PLACE_DATE_BLANK;
+  return `Tây Ninh, ngày ${pad(vn.getUTCDate())} tháng ${pad(vn.getUTCMonth() + 1)} năm ${vn.getUTCFullYear()}`;
+}
+
+/** Ngày R&D bấm hoàn thành task chung qa_rnd_review (lần hoàn thành mới nhất); chưa hoàn thành → null. */
+async function loadRndCompletedAt(quotationCode) {
+  const r = await query(
+    `SELECT completed_at FROM quotation_tasks
+     WHERE quotation_code = $1 AND task_type = 'qa_rnd_review' AND completed_at IS NOT NULL
+     ORDER BY completed_at DESC LIMIT 1`,
+    [quotationCode]
+  );
+  return r.rows[0]?.completed_at ?? null;
+}
+
 const text = (v) => (v === null || v === undefined ? "" : String(v).trim());
 
 /** Số mm bỏ phần thập phân thừa: "510.00" → "510". */
@@ -290,8 +311,8 @@ function buildNotes(lines) {
     .filter((n) => n.text !== "");
 }
 
-function buildPrintData(quotationCode, lines, now, customerName) {
-  return { quotationCode, customerName: customerName ?? "", printedAt: printedAtText(now), lines, notes: buildNotes(lines) };
+function buildPrintData(quotationCode, lines, now, customerName, extra = {}) {
+  return { quotationCode, customerName: customerName ?? "", printedAt: printedAtText(now), lines, notes: buildNotes(lines), ...extra };
 }
 
 function parsePayload(output) {
@@ -343,6 +364,8 @@ async function requestPrintForm(row, form, deps = {}) {
   }
 
   const lines = await loadLines(quotationCode, form);
+  // Form R&D: ngày ký = ngày R&D hoàn thành (không phải ngày in).
+  const extra = form === "rnd" ? { placeDate: placeDateText(await (deps.loadRndCompletedAt || loadRndCompletedAt)(quotationCode)) } : {};
   const fileName = `${config.filePrefix}-${quotationCode}.pdf`;
 
   let generated;
@@ -351,7 +374,7 @@ async function requestPrintForm(row, form, deps = {}) {
       requestId,
       templateName: config.templateName,
       quotationCode,
-      data: buildPrintData(quotationCode, lines, now, row.customer_name),
+      data: buildPrintData(quotationCode, lines, now, row.customer_name, extra),
     });
   } catch (error) {
     return infraFailure("file-generator invoke failed", { requestId, quotationCode, error: error.message });
@@ -394,6 +417,7 @@ module.exports = {
   parsePrintBody,
   canPrint,
   buildPrintData,
+  placeDateText,
   printedAtText,
   requestPrintForm,
 };

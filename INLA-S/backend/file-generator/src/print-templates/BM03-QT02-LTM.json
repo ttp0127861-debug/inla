@@ -81,7 +81,7 @@
             ]
           },
           {
-            "text": "Tây Ninh, ngày ……tháng…..năm……",
+            "text": "{{placeDate}}",
             "italics": true,
             "alignment": "right",
             "margin": [

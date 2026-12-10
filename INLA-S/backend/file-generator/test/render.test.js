@@ -63,14 +63,14 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
     proposals: '1/ A\n2/ B\n3/ C\n4/ D\n5/ E', dieCut: '', glue: 'X', staple: '', lamination: 'Không',
     bundling: 'Có', pallet: 'Tùy', other: 'a\nb', plates,
   });
-  const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', lines: [line(1), line(2)] });
+  const { def, pdf } = await build('BM03-QT02-LTM', { quotationCode: 'QUO-1', customerName: 'NAM DƯƠNG', printedAt: '10/12/2026 00:10', placeDate: 'Tây Ninh, ngày 09 tháng 12 năm 2026', lines: [line(1), line(2)] });
   const json = JSON.stringify(def);
   assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
   for (const h of ['Mã mực', 'Thành phần công thức', 'Định mức', 'Trame', 'Anilox', 'Công thức P1 XYZ', '1.25 g/m²']) assert.ok(json.includes(h), `bảng in ấn có ${h}`);
   assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, mỗi trang có chữ ký');
   assert.ok(!json.includes('Tạo bóng'), 'form R&D không in nhãn «Tạo bóng (UV)», chỉ in giá trị cuối dòng Loại thùng');
   assert.ok(!json.includes('Ngày in'), 'form R&D không in «Ngày in»');
-  assert.equal(json.split('Tây Ninh, ngày ……tháng…..năm……').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh, ngày … tháng … năm …');
+  assert.equal(json.split('Tây Ninh, ngày 09 tháng 12 năm 2026').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh + ngày R&D hoàn thành (placeDate)');
 });
 
 test('ký hiệu ≥ ≤ dùng font NotoSansMath (Noto Sans không có glyph), chữ thường giữ nguyên', async () => {
