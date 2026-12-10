@@ -44,7 +44,7 @@ Form R&D (PASX): **mỗi SKU một trang** (SKU thứ hai trở đi bắt đầu
 | Tiêu chuẩn kĩ thuật | Bục, Nén, TL = Trọng lượng (QA); KCG = kết cấu giấy Sales nối bằng «-» |
 | KCG QA+SX ĐỀ XUẤT | Mọi kết cấu giấy QA đề xuất (1–5): mỗi kết cấu một dòng «n/ …», đánh số lại từ 1, bỏ kết cấu rỗng, không giới hạn số dòng; loại giấy + định lượng mỗi lớp nối «-» |
 | In ấn P1–P7 | Bảng đủ như form R&D, 6 cột: nhãn «Pn:», Mã mực, Thành phần công thức, Định mức (text như đã nhập), Trame, Anilox (R&D, 7 hàng P1–P7) |
-| Loại thùng | Bế, Dán, Ghim và Tạo bóng (UV) cùng một dòng (R&D) |
+| Gia công (trước là «Loại thùng») | Bế, Dán, Ghim, Tạo bóng (UV) cùng một dòng (R&D), chỉ in giá trị, không in nhãn «Bế:»/«Dán:»/«Ghim:» |
 | Tạo bóng (UV) | Cán màng (R&D), chỉ in giá trị (không in nhãn) ở cuối dòng «Loại thùng» |
 | Đóng gói/bảo quản | Cách bó cột (R&D); dòng pallet không còn nhãn «Đóng pallet (nếu có)», in «<Chất pallet, có cột đai | Chất pallet, không cột đai | Chất xá>, Số thùng/lớp (thùng/lớp), Số lớp (lớp), Số vòng màng phim (vòng màng phim)»: loại chất theo dữ liệu Sales của SKU (`pallet_stack_strapped`, `pallet_column_strap`, cùng luật form Sales), phần xếp pallet từ R&D (mục chưa nhập bỏ qua, 0 vẫn in; chưa có bản ghi Sales thì chỉ in phần xếp pallet; `palletText`) |
 | Vận chuyển/giao hàng | Ghi chú pallet R&D (`pallet_notes`, `palletNotes`), in nguyên văn |

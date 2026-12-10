@@ -68,7 +68,10 @@ test('PASX: mỗi SKU một trang, có khách hàng và thông tin kỹ thuật'
   assert.ok(json.includes('NAM DƯƠNG') && json.includes('KT150-3M125-KT150') && json.includes('14BK001B'));
   for (const h of ['Mã mực', 'Thành phần công thức', 'Định mức', 'Trame', 'Anilox', 'Công thức P1 XYZ', '1.25 g/m²']) assert.ok(json.includes(h), `bảng in ấn có ${h}`);
   assert.equal(mediaBoxes(pdf).length, 2, 'hai SKU = hai trang, mỗi trang có chữ ký');
-  assert.ok(!json.includes('Tạo bóng'), 'form R&D không in nhãn «Tạo bóng (UV)», chỉ in giá trị cuối dòng Loại thùng');
+  assert.ok(!json.includes('Tạo bóng'), 'form R&D không in nhãn «Tạo bóng (UV)», chỉ in giá trị cuối dòng Gia công');
+  const flat = JSON.stringify(def);
+  assert.ok(flat.includes('"Gia công:"') && !flat.includes('Loại thùng:'), 'nhãn «Loại thùng» đổi thành «Gia công»');
+  assert.ok(!flat.includes('Bế: ') && !flat.includes('Dán: ') && !flat.includes('Ghim: '), 'dòng Gia công chỉ in giá trị, không nhãn Bế/Dán/Ghim');
   assert.ok(!json.includes('Ngày in'), 'form R&D không in «Ngày in»');
   assert.equal(json.split('Tây Ninh, ngày 09 tháng 12 năm 2026').length - 1, 2, 'mỗi trang SKU có dòng Tây Ninh + ngày R&D hoàn thành (placeDate)');
 });

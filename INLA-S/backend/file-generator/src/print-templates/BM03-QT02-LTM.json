@@ -318,26 +318,26 @@
                 ],
                 [
                   {
-                    "text": "Loại thùng:"
+                    "text": "Gia công:"
                   },
                   {
                     "text": [
                       {
-                        "text": "Bế: "
+                        "text": ""
                       },
                       {
                         "text": "{{line.dieCut}}",
                         "bold": true
                       },
                       {
-                        "text": "     Dán: "
+                        "text": "     "
                       },
                       {
                         "text": "{{line.glue}}",
                         "bold": true
                       },
                       {
-                        "text": "     Ghim: "
+                        "text": "     "
                       },
                       {
                         "text": "{{line.staple}}",
