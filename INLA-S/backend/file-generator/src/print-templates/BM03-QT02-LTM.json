@@ -84,16 +84,14 @@
             "columnGap": 16
           },
           {
-            "canvas": [
-              {
-                "type": "line",
-                "x1": 0,
-                "y1": 4,
-                "x2": 523,
-                "y2": 4,
-                "lineWidth": 1.5,
-                "lineColor": "#a9501a"
-              }
+            "text": "****************************************",
+            "alignment": "center",
+            "color": "#a9501a",
+            "margin": [
+              0,
+              2,
+              0,
+              0
             ]
           },
           {
