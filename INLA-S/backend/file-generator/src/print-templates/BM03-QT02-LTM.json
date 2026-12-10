@@ -403,7 +403,7 @@
                   {
                     "columns": [
                       {
-                        "width": 157,
+                        "width": 105,
                         "stack": [
                           {
                             "$each": "line.palletImages",
