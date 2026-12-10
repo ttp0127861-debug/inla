@@ -200,11 +200,12 @@ function palletImages(row) {
   return ok ? [{ name: `pallet_${c}_${l}` }] : [];
 }
 
-/** Mã bảng in / khuôn bế kèm mã báo giá: «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
-function codeWithQuote(code, quote, quoteLabel) {
+/** Mã bảng in / khuôn bế kèm mã báo giá (và dòng thứ ba: «Phương án sản xuất» ở bảng in, «Ghi chú kỹ thuật» ở khuôn bế): «LYT-BG-001» xuống dòng «Mã báo giá bảng in: BGIN-7781»; thiếu mã báo giá chỉ in mã, thiếu mã thì chỉ in mã báo giá. */
+function codeWithQuote(code, quote, quoteLabel, extra, extraLabel) {
   const c = text(code);
   const q = text(quote);
-  return [c, q ? `${quoteLabel}: ${q}` : ""].filter(Boolean).join("\n");
+  const x = text(extra);
+  return [c, q ? `${quoteLabel}: ${q}` : "", x ? `${extraLabel}: ${x}` : ""].filter(Boolean).join("\n");
 }
 
 /**
@@ -242,7 +243,7 @@ function buildRndLine(row, plates, index) {
   const salesPaper = [1, 2, 3, 4, 5, 6, 7].slice(0, Number(layers) || 7).map((n) => text(row[`paper_structure_${n}`])).filter(Boolean);
   const outerDims = dimsText(row.outer_length_mm, row.outer_width_mm, row.outer_height_mm);
   const innerDims = dimsText(row.inner_length_mm, row.inner_width_mm, row.inner_height_mm);
-  // Không in «Ghi chú kỹ thuật» (rnd_note) trên form R&D (user 2026-12-10).
+  // «Ghi chú kỹ thuật» (rnd_note) không in ở «Khác» mà ở dòng Khuôn bế; «Phương án sản xuất» ở dòng Bảng in (user 2026-12-10).
   const other = [text(row.print_other_notes), text(row.flute_other)].filter(Boolean);
   return {
     lineNumber: Number(row.line_number),
@@ -252,8 +253,8 @@ function buildRndLine(row, plates, index) {
     spec: outerDims ? `${outerDims} (phủ bì)` : innerDims ? `${innerDims} (lọt lòng)` : "",
     flute: layerFluteText(row.layer_count, row.flute_type, row.creasing, row.sheet_size),
     palletImages: palletImages(row),
-    layoutCode: codeWithQuote(row.layout_code, row.layout_quote_code, "Mã báo giá bảng in"),
-    dieCode: codeWithQuote(row.die_code, row.die_quote_code, "Mã báo giá khuôn bế"),
+    layoutCode: codeWithQuote(row.layout_code, row.layout_quote_code, "Mã báo giá bảng in", row.production_plan, "Phương án sản xuất"),
+    dieCode: codeWithQuote(row.die_code, row.die_quote_code, "Mã báo giá khuôn bế", row.rnd_note, "Ghi chú kỹ thuật"),
     design: [text(row.box_category), text(row.box_style)].filter(Boolean).join(" — "),
     burst: text(row.run_burst_standard),
     compression: text(row.run_compression_standard),
@@ -283,7 +284,7 @@ const RND_LINES_SQL = `
          s.paper_structure_1, s.paper_structure_2, s.paper_structure_3, s.paper_structure_4,
          s.paper_structure_5, s.paper_structure_6, s.paper_structure_7,
          qa.run_burst_standard, qa.run_compression_standard, qa.run_weight_limit_standard, qa.run_paper_structures,
-         r.layout_code, r.die_code, r.layout_quote_code, r.die_quote_code, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.finish_glue, r.finish_staple,
+         r.layout_code, r.die_code, r.layout_quote_code, r.die_quote_code, r.production_plan, r.rnd_note, r.flute_kind, r.creasing, r.sheet_size, r.flute_other, r.print_other_notes, r.finish_glue, r.finish_staple,
          r.finish_die_cut, r.film_lamination, r.bundling_method, r.pallet_notes, r.pallet_cartons_per_layer, r.pallet_layers, r.pallet_wrap_rounds,
          s.pallet_stack_strapped, s.pallet_column_strap
   FROM quotation_line_items li

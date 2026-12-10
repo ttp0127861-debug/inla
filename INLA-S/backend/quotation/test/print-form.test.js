@@ -308,6 +308,9 @@ test("buildRndLine: Số lớp/sóng = «<số lớp> lớp — sóng <sóng>» 
   const q = buildRndLine({ line_number: 1, layout_code: "LYT-BG-001", layout_quote_code: "BGIN-7781", die_code: "KB-2026-001", die_quote_code: " BGKB-4420 " }, [], 0);
   assert.equal(q.layoutCode, "LYT-BG-001\nMã báo giá bảng in: BGIN-7781");
   assert.equal(q.dieCode, "KB-2026-001\nMã báo giá khuôn bế: BGKB-4420");
+  const x = buildRndLine({ line_number: 1, layout_code: "L", die_code: "D", production_plan: "in > sóng", rnd_note: "ghi chú" }, [], 0);
+  assert.equal(x.layoutCode, "L\nPhương án sản xuất: in > sóng");
+  assert.equal(x.dieCode, "D\nGhi chú kỹ thuật: ghi chú");
   assert.equal(buildRndLine({ line_number: 1, layout_code: "LYT", layout_quote_code: null }, [], 0).layoutCode, "LYT");
   assert.equal(layerFluteText(3, "A", "Cán lằn 1", "800x600"), "3 lớp — sóng A — Cán lằn 1 — Tấm: 800x600");
   assert.equal(layerFluteText(3, "A", "", "800x600"), "3 lớp — sóng A — Tấm: 800x600");
