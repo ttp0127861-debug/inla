@@ -1564,8 +1564,10 @@ function QuoteQaPageBody() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
+  // Màn xem (không sửa được QA): hiện trung thực dữ liệu QA đã nhập, ô trống = «—», không prefill Sales.
+  const qaPrefill = qaLineFormEditable(detail, canEditQaRndForm(detail, user, "QA"));
   const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() =>
-    buildQaFormLineState(detail, (n) => peekQuotationLineQa(code, n)),
+    buildQaFormLineState(detail, (n) => peekQuotationLineQa(code, n), qaPrefill),
   );
   // Chữ ký dữ liệu QA đã lưu theo dòng (chỉ dòng đã biết dữ liệu server). Dirty = form khác bản đã lưu.
   const [qaSavedSignatures, setQaSavedSignatures] = useState<Record<number, string>>(() =>
@@ -1631,11 +1633,11 @@ function QuoteQaPageBody() {
       }
       const api = await fetchQuotationLineQaCached(code, lineNumber);
       return {
-        row: composeQaLinePayload(lineForQa, api),
+        row: qaPrefill ? composeQaLinePayload(lineForQa, api) : qaSavedLinePayload(lineForQa, api),
         saved: qaLineSignature(qaSavedLinePayload(lineForQa, api)),
       };
     },
-    [code, detail],
+    [code, detail, qaPrefill],
   );
 
   /**
@@ -1794,7 +1796,7 @@ function QuoteQaPageBody() {
   const [lineRowsForDetail, setLineRowsForDetail] = useState(detail);
   if (lineRowsForDetail !== detail) {
     setLineRowsForDetail(detail);
-    setQaLineRows(buildQaFormLineState(detail, (n) => peekQuotationLineQa(code, n)));
+    setQaLineRows(buildQaFormLineState(detail, (n) => peekQuotationLineQa(code, n), qaPrefill));
     setQaSavedSignatures(buildQaSavedSignatures(detail, (n) => peekQuotationLineQa(code, n)));
     setRndLineRows(buildRndLineState(detail, (n) => peekQuotationLineRnd(code, n)));
     setRndSavedSignatures(buildRndSavedSignatures(detail, (n) => peekQuotationLineRnd(code, n)));
@@ -1980,6 +1982,8 @@ function QuoteQaPageBody() {
       if (preparedRnd && !preparedRnd.errors) changed = (await persistRnd(preparedRnd)) || changed;
       // Detail mới → form dựng lại từ cache vừa ghi, hết dirty (không GET lại từng dòng).
       if (changed) applyDetail(await getQuotation(code));
+      // Lưu xong về menu công việc.
+      navigate("/tasks");
     } catch (saveError: unknown) {
       setError(quotationsErrorMessage(saveError));
     } finally {

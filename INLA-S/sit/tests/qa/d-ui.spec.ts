@@ -96,7 +96,7 @@ test.describe("QA-D. Form QA trên UI", () => {
         [2, false],
       ]);
       expect(sent.lineItems[1]).toEqual({ lineNumber: 2, includesQaDetail: false });
-      await expect(qa.page.getByTestId("qa-save"), "Lưu xong hết dirty").toBeDisabled();
+      await expect(qa.page, "Lưu xong về menu công việc").toHaveURL(/\/tasks/);
 
       const api = await readQa(qa.page, code, 1);
       expect(api.runBurstStandard).toBe("D3 bục");
@@ -105,7 +105,7 @@ test.describe("QA-D. Form QA trên UI", () => {
       expect(Number(api.runMoistureResistanceTc)).toBe(140);
       expect(api.runPaperStructures?.[0].paperTypes?.slice(0, 3)).toEqual(["D3-1", "D3-2", "D3-3"]);
 
-      await qa.page.reload();
+      await openQaPage(qa.page, code);
       await expect(qa.page.getByTestId("qa-line-1")).toBeVisible({ timeout: 15_000 });
       await openLine(qa.page, 1);
       await expect(input(qa.page, "runBurstStandard", 1)).toHaveValue("D3 bục");

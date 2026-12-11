@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QaLineDataRow, QaSaveRequest, QuotationDetailResponse } from "../../api/quotations";
 import { clearQuotationLineQaCache, peekQuotationLineQa } from "../../lib/quotationLineQaCache";
@@ -406,6 +406,98 @@ async function expandLine(n = 1) {
   });
   fireEvent.click(within(screen.getByTestId(`qa-line-body-${n}`)).getByRole("button", { name: /Phân tích QA/ }));
 }
+
+describe("màn xem QA và chuyển trang sau Lưu", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    clearQuotationLineQaCache();
+    clearQuotationLineSalesCache();
+    clearQuotationLineRndCache();
+    state.groups = ["QA"];
+    state.detail = detail();
+    state.qaRow = savedQa();
+    state.getQa.mockReset();
+    state.qaByLine = {};
+    state.getQa.mockImplementation(async (_code: string, n: number) => state.qaByLine[n] ?? state.qaRow);
+    state.getSales.mockReset();
+    state.getSales.mockImplementation(async (_code: string, n: number) => salesOf(n));
+    state.saveQa.mockReset();
+    state.saveQa.mockImplementation(async (_code: string, body: QaSaveRequest) => ({
+      lineItems: body.lineItems.filter((l) => l.includesQaDetail).map(({ includesQaDetail: _flag, ...row }) => row),
+    }));
+    state.getQuotation.mockReset();
+    state.getQuotation.mockResolvedValue(detail());
+  });
+
+  it("QA bấm Lưu thành công → về menu công việc (/tasks)", async () => {
+    render(
+      <MemoryRouter initialEntries={["/qa"]}>
+        <Routes>
+          <Route path="/qa" element={<QuoteQaPage />} />
+          <Route path="/tasks" element={<div data-testid="tasks-page" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Phân tích QA/ }));
+    await waitFor(() => expect(screen.getByLabelText("Bục")).toHaveValue("8"));
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByTestId("tasks-page")).toBeInTheDocument());
+    expect(state.saveQa).toHaveBeenCalledTimes(1);
+  });
+
+  it("QA lưu bị lỗi kiểm tra → ở lại form, không chuyển trang", async () => {
+    render(
+      <MemoryRouter initialEntries={["/qa"]}>
+        <Routes>
+          <Route path="/qa" element={<QuoteQaPage />} />
+          <Route path="/tasks" element={<div data-testid="tasks-page" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Phân tích QA/ }));
+    await waitFor(() => expect(screen.getByLabelText("Bục")).toHaveValue("8"));
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: " " } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(screen.getByText(/Dòng 1 — Nhập Bục/)).toBeInTheDocument());
+    expect(screen.queryByTestId("tasks-page")).toBeNull();
+  });
+
+  it("màn xem: QA chưa nhập gì → ô trống hiện «—», không lấy giá trị Sales", async () => {
+    state.groups = ["R&D"];
+    state.qaRow = { lineNumber: 1 };
+    const d = detail();
+    (d.lineItems as unknown as Array<Record<string, unknown>>)[0].burstWithDriverNote = "Sales bục";
+    (d.lineItems as unknown as Array<Record<string, unknown>>)[0].compressionStrengthNote = "Sales nén";
+    state.detail = d;
+    state.getSales.mockImplementation(async (_code: string, n: number) => ({
+      ...salesOf(n),
+      burstWithDriverNote: "Sales bục",
+      compressionStrengthNote: "Sales nén",
+      productWeightG: 999,
+    }));
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    await act(async () => {
+      fireEvent.click(within(screen.getByTestId("tech-form-block")).getByRole("button", { name: "Mở rộng dòng 1" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Phân tích QA/ }));
+    await waitFor(() => expect(within(screen.getByTestId("qa-field-runBurstStandard-1")).getByText("—")).toBeInTheDocument());
+    for (const key of ["runCompressionStandard", "runWeightLimitStandard", "runMoistureResistance", "runMoistureResistanceTc", "runQaNote"]) {
+      expect(within(screen.getByTestId(`qa-field-${key}-1`)).getByText("—")).toBeInTheDocument();
+    }
+    expect(within(screen.getByTestId("qa-paper-type-1-1-1")).queryByText("Kraft 150")).toBeNull();
+    expect(screen.getByTestId("qa-paper-type-1-1-1")).toHaveTextContent("—");
+    expect(screen.queryByText("Sales bục")).toBeNull();
+    expect(screen.queryByText("999")).toBeNull();
+  });
+});
 
 describe("tải dòng QA khi mở dòng: shimmer, không mất chữ đã gõ", () => {
   afterEach(cleanup);

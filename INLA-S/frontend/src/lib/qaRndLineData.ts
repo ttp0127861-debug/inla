@@ -311,10 +311,12 @@ export function buildQaLineState(
 export function buildQaFormLineState(
   detail: QuotationDetailResponse,
   qaApiByLine?: (lineNumber: number) => QaLineDataRow | undefined,
+  /** `false` (màn xem): luôn hiện đúng dữ liệu QA đã lưu, không prefill Sales. */
+  prefill = true,
 ): QaLinePayload[] {
   return resolvedLineItems(detail).map((li) => {
     const api = qaApiByLine?.(li.lineNumber) ?? savedQaApiRow(detail, li.lineNumber);
-    return api ? composeQaLinePayload(li, api) : qaSavedLinePayload(li, undefined);
+    return api && prefill ? composeQaLinePayload(li, api) : qaSavedLinePayload(li, api);
   });
 }
 
