@@ -282,6 +282,7 @@ async function listTaskInbox(event, { slaAlertState }, pagination) {
 
 module.exports = {
   listTaskInbox,
+  slaStateSql,
   inboxScope,
   inboxTaskTypes,
   mapInboxRow,

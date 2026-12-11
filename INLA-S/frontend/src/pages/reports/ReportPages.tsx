@@ -40,7 +40,7 @@ export function ReportOpsPage() {
   const role = user?.role ?? "SALES";
   const [filters, setFilters] = useState(defaultReportFilters);
   const fetcher = useCallback(
-    async (applied: typeof filters) => mapOperationsReport(await fetchOperationsReport(applied), applied),
+    async (applied: typeof filters) => mapOperationsReport(await fetchOperationsReport(applied)),
     [],
   );
   const { data, loading, error, apply, empty } = useReportQuery(filters, fetcher, isOperationsEmpty);
@@ -67,7 +67,11 @@ export function ReportOpsPage() {
           </ReportSection>
           <ReportSection
             title="Chi tiết vận hành báo giá"
-            subtitle={`Hiển thị ${data.detailRows.length} trong tổng số ${data.total} báo giá`}
+            subtitle={
+              data.detailRows.length < data.total
+                ? `Hiển thị ${data.detailRows.length} trong tổng số ${data.total} báo giá (${data.detailRows.length} báo giá mới nhất)`
+                : `Hiển thị ${data.detailRows.length} trong tổng số ${data.total} báo giá`
+            }
           >
             <OperationsDetailTable rows={data.detailRows} loading={false} />
           </ReportSection>

@@ -25,6 +25,51 @@ test("RPT-01 giữ mốc ngày tạo báo giá", async () => {
   assert.match(calls[0].sql, /q\.created_at >= \$1::date/);
 });
 
+test("RPT-01 details: cùng kỳ, phòng ban, phạm vi với tổng; tối đa 50 dòng; map field", async () => {
+  calls.length = 0;
+  replies = [
+    { rows: [{ workflow_status: "approved", count: 120 }] },
+    {
+      rows: [
+        {
+          quotation_code: "QUO-261101-ABC-001",
+          customer_name: "Công ty A",
+          cycle_type: "initial",
+          workflow_status: "approved",
+          sales_owner_username: "sales.a@example.com",
+          sla_alert_state: "warning",
+        },
+      ],
+    },
+  ];
+  const report = await getOperationsReport(eventFor("SALES"), { ...FILTERS, department: "qa_rnd_review" });
+  assert.equal(report.total, 120);
+  assert.deepEqual(report.details, [
+    {
+      code: "QUO-261101-ABC-001",
+      customerName: "Công ty A",
+      cycleType: "initial",
+      workflowStatus: "approved",
+      salesOwnerUsername: "sales.a@example.com",
+      slaAlertState: "warning",
+    },
+  ]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].params, calls[0].params);
+  assert.match(calls[1].sql, /q\.created_at >= \$1::date/);
+  assert.match(calls[1].sql, /lower\(q\.sales_owner_username\) = lower\(\$3\)/);
+  assert.match(calls[1].sql, /t\.task_type = \$4::task_type_enum/);
+  assert.match(calls[1].sql, /LIMIT 50/);
+});
+
+test("RPT-01 details: total = 0 thì không truy vấn chi tiết", async () => {
+  calls.length = 0;
+  replies = [{ rows: [] }];
+  const report = await getOperationsReport(eventFor("DIRECTOR"), FILTERS);
+  assert.deepEqual(report.details, []);
+  assert.equal(calls.length, 1);
+});
+
 test("RPT-02 lọc theo ngày Sales chốt (sự kiện close mới nhất), không theo ngày tạo", async () => {
   calls.length = 0;
   replies = [{ rows: [] }, { rows: [{ sku_won: 0, sku_lost: 0 }] }];

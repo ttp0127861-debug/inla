@@ -1,4 +1,4 @@
-import type { TaskType, WorkflowStatus } from "./quotations";
+import type { CycleType, TaskType, WorkflowStatus } from "./quotations";
 import { apiJsonRequest, HttpRequestError } from "./http";
 
 export type ReportDepartment = TaskType;
@@ -10,8 +10,19 @@ export type ReportPeriodMeta = {
   periodAnchor: "quotationCreatedAt" | "quotationClosedAt" | "taskCompletedAt" | "cycleSubmittedAt";
 };
 
+export type OperationsReportDetail = {
+  code: string;
+  customerName: string;
+  cycleType?: CycleType | null;
+  workflowStatus: WorkflowStatus;
+  salesOwnerUsername: string;
+  slaAlertState: "normal" | "warning" | "overdue";
+};
+
 export type OperationsReportResponse = ReportPeriodMeta & {
   total: number;
+  /** Tối đa 50 báo giá mới nhất trong kỳ (cùng bộ lọc với `total`). */
+  details: OperationsReportDetail[];
   byWorkflowStatus: { workflowStatus: WorkflowStatus; count: number }[];
 };
 
