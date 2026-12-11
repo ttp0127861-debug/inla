@@ -195,7 +195,7 @@ describe("DashSalesPage quotation list", () => {
     await screen.findByRole("link", { name: "QUO-261201-963-01" });
     await intersectSentinel();
     const more = screen.getByTestId("sales-quote-list-more");
-    expect(await within(more).findByRole("alert")).toHaveTextContent("Không thể load dữ liệu do lỗi data.");
+    expect(await within(more).findByRole("alert")).toHaveTextContent("Không tải được dữ liệu. Vui lòng thử lại sau.");
     expect(screen.getByRole("link", { name: "QUO-261201-963-01" })).toBeInTheDocument();
 
     failPage2 = false;

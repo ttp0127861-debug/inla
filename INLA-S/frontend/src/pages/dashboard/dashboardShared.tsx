@@ -20,7 +20,7 @@ export type TaskInboxCounts = {
   overdue: number;
 };
 
-export const DASHBOARD_DATA_LOAD_ERROR = "Không thể load dữ liệu do lỗi data.";
+export const DASHBOARD_DATA_LOAD_ERROR = "Không tải được dữ liệu. Vui lòng thử lại sau.";
 
 export function DashboardSectionError({ message = DASHBOARD_DATA_LOAD_ERROR }: { message?: string }) {
   return (
