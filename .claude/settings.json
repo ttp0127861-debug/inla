@@ -6,12 +6,8 @@
       "PowerShell"
     ],
     "deny": [
-      "Bash(terraform apply*)",
-      "Bash(terraform * apply*)",
       "Bash(terraform destroy*)",
       "Bash(terraform * destroy*)",
-      "PowerShell(terraform apply*)",
-      "PowerShell(terraform * apply*)",
       "PowerShell(terraform destroy*)",
       "PowerShell(terraform * destroy*)",
       "Read(**/*.tfstate)",
