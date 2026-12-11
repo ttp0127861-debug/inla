@@ -129,11 +129,11 @@ Validation đầy đủ (catalog ở trên và trigger DB) chỉ áp khi submit 
 | Việc | Điều kiện trên form |
 |------|---------------------|
 | **Lưu nháp** bật | được sửa, có khách, có liên hệ, form dirty. Dirty tính cả file chờ upload và file chờ xóa |
-| **Lưu & xử lý** bật | được sửa, có khách, có liên hệ, ≥ 1 dòng, `lineErrors` rỗng **và** không có file chờ upload/xóa |
+| **Lưu & xử lý** bật | được sửa, có khách, có liên hệ, ≥ 1 dòng, `lineErrors` rỗng. File chờ upload/xóa **không còn khóa** nút (đổi 2026-12-11): bấm thì lưu DB, rồi tải file lên S3 / xóa file đã bỏ, rồi mới submit; tải lỗi → báo tên tệp, không submit, bấm lại tải lại |
 
 **Lưu nháp** không nhìn `lineErrors` (catalog submit) và không kiểm giá trị nào khi bấm.
 
-**Lưu & xử lý** khi chưa đủ thì disabled. Tooltip *"Bạn không thể submit báo giá khi chưa đủ thông tin!"*; nếu lý do là còn file chờ thì tooltip *"Lưu nháp trước khi gửi xử lý."* Submit không đòi form dirty: bản chưa sửa vẫn gửi được nếu dữ liệu đã đủ.
+**Lưu & xử lý** khi chưa đủ thì disabled. Tooltip *"Bạn không thể submit báo giá khi chưa đủ thông tin!"*; (tooltip *"Lưu nháp trước khi gửi xử lý."* khi còn file chờ đã bỏ). Submit không đòi form dirty: bản chưa sửa vẫn gửi được nếu dữ liệu đã đủ.
 
 Không còn ngưỡng «Upload ảnh»: chọn file chỉ thêm vào danh sách chờ, không phụ thuộc `lineErrors`.
 
@@ -154,7 +154,7 @@ Trong lúc đang hydrate: cả hai nút và **Hủy** khóa. Hydrate chỉ xảy
 
 1. Không được sửa → dừng im lặng.
 2. Không có dòng, hoặc chưa có liên hệ → banner tương ứng.
-3. Còn lỗi dòng (catalog submit) hoặc còn file chờ → dừng im lặng (nút đã disabled).
+3. Còn lỗi dòng (catalog submit) → dừng im lặng (nút đã disabled). File chờ không chặn: sau khi lưu DB (POST/PUT) tải file chờ lên S3 và xóa file đã bỏ (best-effort), rồi mới gọi submit.
 4. **Chỉ create:** `createQuotation` rồi `submitQuotation`. Edit: `updateQuotationDraft` rồi `submitQuotation`.
    - Create: POST gửi `clientRequestId` (UUID sinh một lần, giữ đến khi POST thành công) nên mất phản hồi rồi bấm lại không tạo nháp trùng. POST xong thì giữ mã; submit lỗi rồi bấm lại thì `updateQuotationDraft(mã đó)` rồi `submitQuotation`, không POST lại (SS-H1).
 5. Xong thì sang `/quotations/{code}` (màn xem, không còn `/edit`).

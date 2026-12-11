@@ -98,7 +98,7 @@ Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (F1 ki�
 | 10. Xóa dòng chưa mở: line/attachment không còn (object còn, GAP) | B7 | unit test `SaleQuoteForm.draftSave.integration.test.tsx` (7); kiểm «object S3 còn lại» bỏ (GAP đã chấp nhận, nháp bị xóa thì Lambda s3 dọn cả prefix) |
 | 11. «Đang lưu bản nháp…», sau đó form có dữ liệu mới | B8 | unit test `SaleQuoteForm.test.tsx`, `SaleQuoteForm.draftSave.integration.test.tsx` (13) |
 | 12. Đóng tab khi upload: hỏi rời trang | B9, B9b | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («B9 …», gồm B9b không job thì không hỏi) |
-| 13. Có file chờ: khóa «Lưu & xử lý» + tooltip | A9, B10 | unit test `SaleQuoteForm.validation.integration.test.tsx` |
+| 13. Có file chờ: «Lưu & xử lý» vẫn mở, tự tải file lên rồi submit | A9, B10, B11 | unit test `SaleQuoteForm.validation.integration.test.tsx` |
 | 14. Tải file ở màn xem và màn sửa | C1 | **SIT C1** (trong `b-edit.spec.ts`, presign get → S3 GET 200 thật) |
 | 15. Offline: toast «Thử lại», bật mạng thì lưu được | C5, C9, C9b | unit test `SaleQuoteForm.draftSave.integration.test.tsx` («C9 …», «C9b …»), `api/http.test.ts` (mất mạng) |
 | 16. 403 không sang `/shared/forbidden` | C6, C6b | unit test `SaleQuoteForm.draftSave.integration.test.tsx` (12); 403 thật: IT G-api |

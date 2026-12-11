@@ -509,12 +509,12 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     expect(screen.queryByRole("button", { name: "Lưu nháp" })).not.toBeInTheDocument();
   });
 
-  it("14. có file chờ: Lưu & xử lý bị khóa kèm tooltip yêu cầu lưu nháp trước", async () => {
+  it("14. có file chờ: không còn tooltip yêu cầu lưu nháp trước (mở nút xem validation.integration B10)", async () => {
     await renderCreate();
     expect(screen.queryByText("Lưu nháp trước khi gửi xử lý.")).not.toBeInTheDocument();
     await expandLine(0);
     await attach("anh.pdf");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeDisabled());
-    expect(screen.getByText("Lưu nháp trước khi gửi xử lý.")).toBeInTheDocument();
+    // Form trống nên nút vẫn khóa vì thiếu dữ liệu, nhưng không còn vì file chờ (tooltip «Lưu nháp trước…» đã bỏ).
+    expect(screen.queryByText("Lưu nháp trước khi gửi xử lý.")).not.toBeInTheDocument();
   });
 });

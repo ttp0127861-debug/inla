@@ -14,6 +14,9 @@ import { SaleQuoteForm } from "./SaleQuoteForm";
 const m = vi.hoisted(() => ({
   createQuotation: vi.fn(),
   updateQuotationDraft: vi.fn(),
+  submitQuotation: vi.fn(),
+  putObjectToS3: vi.fn(),
+  deleteObjectFromS3: vi.fn(),
   getQuotation: vi.fn(),
   getQuotationLineItemSales: vi.fn(),
   getCustomer: vi.fn(),
@@ -25,13 +28,14 @@ vi.mock("../../../api/quotations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../api/quotations")>()),
   createQuotation: m.createQuotation,
   updateQuotationDraft: m.updateQuotationDraft,
+  submitQuotation: m.submitQuotation,
   getQuotation: m.getQuotation,
   getQuotationLineItemSales: m.getQuotationLineItemSales,
 }));
 
 vi.mock("../../../api/storage", () => ({
-  putObjectToS3: vi.fn(),
-  deleteObjectFromS3: vi.fn(),
+  putObjectToS3: m.putObjectToS3,
+  deleteObjectFromS3: m.deleteObjectFromS3,
   presignedDownloadUrl: vi.fn(),
 }));
 
@@ -244,33 +248,19 @@ describe("Validation form BM02 (form thật + editor thật)", () => {
     await waitFor(() => expect(submitBtn()).toBeEnabled());
   });
 
-  it("A9 / SS-A6b có tệp chờ: «Lưu & xử lý» khóa kèm tooltip «Lưu nháp trước…», Lưu nháp vẫn dùng được; bỏ tệp thì mở lại; không gọi API", async () => {
+  it("A9 / SS-A6b có tệp chờ: «Lưu & xử lý» vẫn mở, không tooltip «Lưu nháp trước…»; Lưu nháp dùng được; không gọi API khi chưa bấm", async () => {
     await renderCreate();
     await fillValidLine();
     await waitFor(() => expect(submitBtn()).toBeEnabled());
     await attachPdf("v-a9.pdf");
-    await waitFor(() => expect(submitBtn()).toBeDisabled());
-    expect(screen.getByText(SAVE_FIRST)).toBeInTheDocument();
+    expect(submitBtn()).toBeEnabled();
+    expect(screen.queryByText(SAVE_FIRST)).not.toBeInTheDocument();
     expect(draftBtn()).toBeEnabled();
-    const card = screen.getByText("v-a9.pdf").closest("li") as HTMLElement;
-    fireEvent.click(within(card).getByRole("button", { name: "Xóa" }));
-    await waitFor(() => expect(screen.queryByText("v-a9.pdf")).not.toBeInTheDocument());
-    await waitFor(() => expect(submitBtn()).toBeEnabled());
     expect(m.createQuotation).not.toHaveBeenCalled();
     expect(m.updateQuotationDraft).not.toHaveBeenCalled();
   });
 
-  it("B2 / SS-B3 sửa nháp: chưa đổi gì khóa Lưu nháp; nháp thiếu dữ liệu khóa «Lưu & xử lý» kèm tooltip; điền đủ thì mở (không đòi Lưu nháp trước)", async () => {
-    await renderEditIncomplete();
-    expect(draftBtn()).toBeDisabled();
-    expect(submitBtn()).toBeDisabled();
-    expect(screen.getByText(TOOLTIP)).toBeInTheDocument();
-    await fillValidLine();
-    await waitFor(() => expect(submitBtn()).toBeEnabled());
-    expect(draftBtn(), "đã đổi thì Lưu nháp mở").toBeEnabled();
-  });
-
-  it("SS-B5 sửa nháp: xóa tệp đã lưu (chờ xóa) thì «Lưu & xử lý» khóa kèm tooltip «Lưu nháp trước…»", async () => {
+  it("SS-B5 sửa nháp: xóa tệp đã lưu (chờ xóa) thì «Lưu & xử lý» vẫn mở; bấm thì PUT, xóa tệp trên S3 rồi submit", async () => {
     m.getQuotationLineItemSales.mockResolvedValue({
       lineNumber: 1,
       attachments: [
@@ -296,22 +286,46 @@ describe("Validation form BM02 (form thật + editor thật)", () => {
     await waitFor(() => expect(submitBtn()).toBeEnabled());
     const card = screen.getByText("b5.pdf").closest("li") as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Xóa" }));
-    await waitFor(() => expect(submitBtn()).toBeDisabled());
-    expect(screen.getByText(SAVE_FIRST)).toBeInTheDocument();
-    expect(m.updateQuotationDraft).not.toHaveBeenCalled();
+    expect(submitBtn()).toBeEnabled();
+    expect(screen.queryByText(SAVE_FIRST)).not.toBeInTheDocument();
+    m.updateQuotationDraft.mockResolvedValue({});
+    m.submitQuotation.mockResolvedValue({ quotation: { code: CODE } });
+    fireEvent.click(submitBtn());
+    await waitFor(() => expect(m.submitQuotation).toHaveBeenCalledWith(CODE));
+    expect(m.deleteObjectFromS3).toHaveBeenCalledWith(`quotations/${CODE}/1/sales/b5.pdf`);
+    expect(m.updateQuotationDraft.mock.invocationCallOrder[0]).toBeLessThan(m.deleteObjectFromS3.mock.invocationCallOrder[0]!);
+    expect(m.deleteObjectFromS3.mock.invocationCallOrder[0]).toBeLessThan(m.submitQuotation.mock.invocationCallOrder[0]!);
   });
 
-  it("B10 sửa nháp có tệp chờ: khóa «Lưu & xử lý» kèm tooltip «Lưu nháp trước…», bỏ tệp thì hết; không PUT", async () => {
+  it("B10 sửa nháp có tệp chờ: «Lưu & xử lý» mở; bấm thì PUT, tải tệp lên S3 (key theo mã + dòng), rồi mới submit", async () => {
     await renderEditIncomplete();
     await fillValidLine();
     await waitFor(() => expect(submitBtn()).toBeEnabled());
     await attachPdf("v-b10.pdf");
-    await waitFor(() => expect(submitBtn()).toBeDisabled());
-    expect(screen.getByText(SAVE_FIRST)).toBeInTheDocument();
-    const card = screen.getByText("v-b10.pdf").closest("li") as HTMLElement;
-    fireEvent.click(within(card).getByRole("button", { name: "Xóa" }));
-    await waitFor(() => expect(screen.queryByText(SAVE_FIRST)).not.toBeInTheDocument());
-    await waitFor(() => expect(submitBtn()).toBeEnabled());
-    expect(m.updateQuotationDraft).not.toHaveBeenCalled();
+    expect(submitBtn()).toBeEnabled();
+    expect(screen.queryByText(SAVE_FIRST)).not.toBeInTheDocument();
+    m.updateQuotationDraft.mockResolvedValue({});
+    m.submitQuotation.mockResolvedValue({ quotation: { code: CODE } });
+    fireEvent.click(submitBtn());
+    await waitFor(() => expect(m.submitQuotation).toHaveBeenCalledWith(CODE));
+    expect(m.putObjectToS3).toHaveBeenCalledTimes(1);
+    expect(m.putObjectToS3.mock.calls[0]![0]).toBe(`quotations/${CODE}/1/sales/v-b10.pdf`);
+    expect(m.updateQuotationDraft.mock.invocationCallOrder[0]).toBeLessThan(m.putObjectToS3.mock.invocationCallOrder[0]!);
+    expect(m.putObjectToS3.mock.invocationCallOrder[0]).toBeLessThan(m.submitQuotation.mock.invocationCallOrder[0]!);
+  });
+
+  it("B11 sửa nháp: tải tệp lên S3 lỗi thì báo tên tệp, KHÔNG submit; bấm lại tải lại rồi submit", async () => {
+    await renderEditIncomplete();
+    await fillValidLine();
+    await attachPdf("v-b11.pdf");
+    m.updateQuotationDraft.mockResolvedValue({});
+    m.submitQuotation.mockResolvedValue({ quotation: { code: CODE } });
+    m.putObjectToS3.mockRejectedValueOnce(new Error("s3 down"));
+    fireEvent.click(submitBtn());
+    expect(await screen.findByText(/Không tải lên được tệp: v-b11\.pdf/)).toBeInTheDocument();
+    expect(m.submitQuotation).not.toHaveBeenCalled();
+    fireEvent.click(submitBtn());
+    await waitFor(() => expect(m.submitQuotation).toHaveBeenCalledTimes(1));
+    expect(m.putObjectToS3).toHaveBeenCalledTimes(2);
   });
 });

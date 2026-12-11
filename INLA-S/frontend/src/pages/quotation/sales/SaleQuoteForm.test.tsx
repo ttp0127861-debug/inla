@@ -528,13 +528,13 @@ describe("SaleQuoteForm", () => {
       expect(updateQuotationDraft).not.toHaveBeenCalled();
     });
 
-    it("có file chờ: Lưu & xử lý disabled với tooltip yêu cầu lưu nháp trước", async () => {
+    it("có file chờ: Lưu & xử lý vẫn enabled, không tooltip yêu cầu lưu nháp trước", async () => {
       await renderCreate();
       fireEvent.click(screen.getByText("set-qty-ok"));
       await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeEnabled());
       fireEvent.click(screen.getByText("stage-file"));
-      await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeDisabled());
-      expect(screen.getByText("Lưu nháp trước khi gửi xử lý.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeEnabled();
+      expect(screen.queryByText("Lưu nháp trước khi gửi xử lý.")).not.toBeInTheDocument();
     });
 
     it("Lưu & xử lý ở màn sửa, dòng chưa mở: tải GET sales của dòng đó trước, PUT mang chi tiết đã tải, rồi submit", async () => {

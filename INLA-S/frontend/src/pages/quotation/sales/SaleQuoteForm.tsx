@@ -38,7 +38,10 @@ import {
   type LineItemDraft,
 } from "../../../lib/lineItems";
 import { fetchQuotationLineSalesCached } from "../../../lib/quotationLineSalesCache";
-import { draftAttachmentOps, hasPendingAttachments } from "../../../lib/quotationAttachmentUpload";
+import { deleteObjectFromS3, putObjectToS3 } from "../../../api/storage";
+import { clearQuotationLineSalesCache } from "../../../lib/quotationLineSalesCache";
+import { quotationAttachmentStorageKey } from "../../../lib/storageKey";
+import { draftAttachmentOps } from "../../../lib/quotationAttachmentUpload";
 import {
   canSalesEditDraft,
   quotationDetailLinkForViewer,
@@ -72,6 +75,9 @@ function SalesFormNotice({ tone, children }: { tone: "error" | "info" | "ok"; ch
     </p>
   );
 }
+
+/** Tải tệp lên S3 lỗi trong «Lưu & xử lý»: báo đúng tên tệp thay vì lỗi chung. */
+class AttachmentUploadError extends Error {}
 
 export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | "edit"; initialCustomerCode?: string }) {
   const navigate = useNavigate();
@@ -297,16 +303,13 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     ) : undefined;
   const lineErrors = useMemo(() => validateLineItemDrafts(form.lineItems), [form.lineItems]);
   const contactRuleOk = Boolean(form.contactId.trim());
-  const pendingAttachments = hasPendingAttachments(form.lineItems, removedSavedLines);
   const canSaveDraft = Boolean(
     canMutate && form.customerId && contactRuleOk && formDirty,
   );
   const canSubmitSales = Boolean(
-    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0 && !pendingAttachments,
+    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0,
   );
-  const salesSubmitBlockedTooltip = pendingAttachments
-    ? "Lưu nháp trước khi gửi xử lý."
-    : "Bạn không thể submit báo giá khi chưa đủ thông tin!";
+  const salesSubmitBlockedTooltip = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
   /** Đã enqueue Lưu nháp trong lần mở form này (form rời trang ngay sau đó). */
   const draftEnqueuedRef = useRef(false);
@@ -344,6 +347,20 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       deletes,
     });
     navigate(homeFor(user?.groups ?? []));
+  };
+
+  const syncAttachmentsBeforeSubmit = async (code: string, submitForm: typeof form) => {
+    const { uploads, deletes } = draftAttachmentOps(submitForm.lineItems, removedSavedLines);
+    if (uploads.length === 0 && deletes.length === 0) return;
+    const results = await Promise.allSettled(
+      uploads.map((u) =>
+        putObjectToS3(quotationAttachmentStorageKey(code, u.lineNumber, "sales", u.fileName), u.file, u.contentType),
+      ),
+    );
+    const failed = uploads.filter((_, i) => results[i]?.status === "rejected").map((u) => u.fileName);
+    if (failed.length > 0) throw new AttachmentUploadError(`Không tải lên được tệp: ${failed.join(", ")}. Bấm lại để thử lại.`);
+    await Promise.allSettled(deletes.map((d) => deleteObjectFromS3(d.storageKey)));
+    clearQuotationLineSalesCache(code);
   };
 
   const sendSubmit = async () => {
@@ -395,6 +412,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         await updateQuotationDraft(editCode, salesBodyFromForm(submitForm));
       }
       if (!code) return;
+      // File đang chờ: lưu DB xong thì tải lên S3 (và xóa file đã bỏ) trước khi gửi xử lý; lỗi thì dừng, bấm lại sẽ tải lại.
+      await syncAttachmentsBeforeSubmit(code, submitForm);
       submitSentRef.current = true;
       const submitted = await submitQuotation(code);
       navigate(quoteHref(submitted.quotation.code));
@@ -412,7 +431,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         showToast(customerNotAssignedToastMessage(selectedCustomer?.name), "error");
         return;
       }
-      setError(quotationsErrorMessage(submitError));
+      setError(submitError instanceof AttachmentUploadError ? submitError.message : quotationsErrorMessage(submitError));
     } finally {
       submitInFlightRef.current = false;
       setPending(false);
