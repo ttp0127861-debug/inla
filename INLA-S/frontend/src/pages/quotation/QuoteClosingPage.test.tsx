@@ -214,3 +214,26 @@ describe("QUO-13 tab Kết quả", () => {
     expect(byId("closing-not-ready")).toBeTruthy();
   });
 });
+
+describe("QUO-13 QA và R&D không xem đơn giá EXECUTOR", () => {
+  afterEach(cleanup);
+
+  it.each([["QA"], ["R&D"]])("%s: không có dòng «Đơn giá EXECUTOR»; SKU bị từ chối vẫn hiện «EXECUTOR từ chối»", (group) => {
+    state.groups = [group];
+    state.email = "x@b.vn";
+    state.detail = detail("approved");
+    renderPage();
+    expect(maybe("closing-unit-price-1")).toBeNull();
+    expect(maybe("closing-unit-price-3")).toBeNull();
+    expect(byId("closing-unit-price-2").textContent).toBe("EXECUTOR từ chối");
+    expect(screen.queryByText(/Đơn giá EXECUTOR/)).toBeNull();
+  });
+
+  it("SALES chủ vẫn thấy đơn giá EXECUTOR", () => {
+    state.groups = ["SALES"];
+    state.email = "s@b.vn";
+    state.detail = detail("approved");
+    renderPage();
+    expect(byId("closing-unit-price-1").textContent).toContain("5.200");
+  });
+});

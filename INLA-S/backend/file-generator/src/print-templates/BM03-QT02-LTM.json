@@ -578,16 +578,6 @@
                         "lineWidth": 0.7
                       }
                     ]
-                  },
-                  {
-                    "text": "Họ tên: ………………",
-                    "alignment": "center",
-                    "margin": [
-                      0,
-                      4,
-                      0,
-                      0
-                    ]
                   }
                 ]
               },

@@ -3,6 +3,7 @@ import { LAMINATION_NONE, MOISTURE_RESISTANCE_NONE } from "./bm02ProductionOptio
 import {
   bm02DraftSaveBlockedMessage,
   bm02HasDetailOnlyErrors,
+  dimLengthGreaterThanWidth,
   emptyBm02LineItemDraft,
   firstInvalidBm02DetailField,
   firstInvalidBm02SummaryStep,
@@ -36,7 +37,6 @@ const EMPTY_LINE_FIELDS = [
   "productWeightG",
   "burstWithDriverNote",
   "compressionStrengthNote",
-  "outerCoating",
   "unitsPerBundle",
   "deliveryLocation",
 ] as const;
@@ -59,7 +59,7 @@ describe("sales form BM02 validation — current behavior", () => {
     expect(firstInvalidBm02SummaryStep(draft)).toBe("itemName");
     expect(firstInvalidBm02DetailField(draft)).toBeNull();
     expect(bm02DraftSaveBlockedMessage(validateBm02LineItemDrafts([draft]))).toBe(
-      "SKU dòng 1: thiếu/sai Tên SP, SL, Sản lượng, Phủ bì (≥2 chiều), Phủ bì D, Phủ bì R, Phủ bì C, Kiểu dáng thùng, Kết cấu giấy, Trọng lượng, Bục, Nén, Lớp phủ ngoài, unitsPerBundle, Địa điểm giao.",
+      "SKU dòng 1: thiếu/sai Tên SP, SL, Sản lượng, Phủ bì (≥2 chiều, D > R), Phủ bì D, Phủ bì R, Phủ bì C, Kiểu dáng thùng, Kết cấu giấy, Trọng lượng, Bục, Nén, unitsPerBundle, Địa điểm giao.",
     );
   });
 
@@ -144,10 +144,11 @@ describe("sales form BM02 validation — current behavior", () => {
     expect(fields({ moistureResistance: "Chống thấm 2 mặt", moistureResistanceTc: "0" })).toEqual([]);
     expect(fields({ moistureResistance: "  " })).toEqual(["moistureResistance", "moistureResistanceTc"]);
     expect(fields({ lamination: "  " })).toEqual(["lamination", "laminationTc"]);
-    expect(fields({ outerCoating: "  ", outerCoatingTc: "" })).toEqual(["outerCoating"]);
+    expect(fields({ outerCoating: "  ", outerCoatingTc: "" })).toEqual([]);
     expect(fields({ lamination: LAMINATION_NONE, laminationTc: "" })).toEqual([]);
     expect(fields({ lamination: "Cán màng 2 mặt", laminationTc: " " })).toEqual(["laminationTc"]);
-    expect(fields({ outerCoating: "", outerCoatingTc: "" })).toEqual(["outerCoating"]);
+    // Lớp phủ ngoài không bắt buộc: để trống (kèm TC trống) vẫn hợp lệ.
+    expect(fields({ outerCoating: "", outerCoatingTc: "" })).toEqual([]);
     expect(fields({ outerCoating: "Phủ ngoài L2", outerCoatingTc: "" })).toEqual(["outerCoatingTc"]);
     expect(fields({ outerCoating: "Không phủ", outerCoatingTc: "—" })).toEqual([]);
   });
@@ -258,5 +259,63 @@ describe("sales form BM02 validation — current behavior", () => {
     }))).toEqual([]);
     expect(textDims.lengthMm).toBeNull();
     expect(textDims.outerLengthMm).toBeUndefined();
+  });
+});
+
+// Ràng buộc chiều dài > chiều rộng (nghiêm ngặt) cho phủ bì và lọt lòng. BE khóa cùng rule ở
+// backend/quotation/test/ss-e-submit-validation.test.js (SS-E outer-length-*, inner-length-*).
+describe("sales form BM02 validation — chiều dài phải lớn hơn chiều rộng", () => {
+  it("dimLengthGreaterThanWidth: chỉ sai khi cả hai là số > 0 và D ≤ R", () => {
+    expect(dimLengthGreaterThanWidth("300", "200")).toBe(true);
+    expect(dimLengthGreaterThanWidth("201", "200")).toBe(true);
+    expect(dimLengthGreaterThanWidth("200", "200")).toBe(false);
+    expect(dimLengthGreaterThanWidth("100", "200")).toBe(false);
+    expect(dimLengthGreaterThanWidth("", "200")).toBe(true);
+    expect(dimLengthGreaterThanWidth("100", " ")).toBe(true);
+    expect(dimLengthGreaterThanWidth("abc", "200")).toBe(true);
+  });
+
+  it("phủ bì D = R hoặc D < R: lỗi, nêu D và R (không nêu C), summary dừng ở phủ bì", () => {
+    for (const patch of [
+      { outerLengthMm: "200", outerWidthMm: "200" },
+      { outerLengthMm: "150", outerWidthMm: "200" },
+    ]) {
+      expect(fields(patch)).toEqual(["outerDimensions", "outerLengthMm", "outerWidthMm"]);
+      expect(firstInvalidBm02SummaryStep(row(patch))).toBe("outerDimensions");
+    }
+    expect(fields({ outerLengthMm: "201", outerWidthMm: "200" })).toEqual([]);
+  });
+
+  it("phủ bì chỉ có D và C (thiếu R) hoặc R và C (thiếu D): không có cặp D/R để so, hợp lệ", () => {
+    expect(fields({ outerWidthMm: "" })).toEqual([]);
+    expect(fields({ outerLengthMm: "" })).toEqual([]);
+  });
+
+  it("lọt lòng D = R hoặc D < R: lỗi; lọt lòng thiếu D hoặc R thì không lỗi", () => {
+    for (const patch of [
+      { innerLengthMm: "100", innerWidthMm: "100" },
+      { innerLengthMm: "80", innerWidthMm: "100" },
+    ]) {
+      expect(fields(patch)).toEqual(["innerDimensions", "innerLengthMm", "innerWidthMm"]);
+      expect(firstInvalidBm02SummaryStep(row(patch))).toBe("innerDimensions");
+    }
+    expect(fields({ innerLengthMm: "101", innerWidthMm: "100" })).toEqual([]);
+    expect(fields({ innerLengthMm: "", innerWidthMm: "100" })).toEqual([]);
+    expect(fields({ innerLengthMm: "100", innerWidthMm: "" })).toEqual([]);
+    expect(fields({ innerLengthMm: "", innerWidthMm: "", innerHeightMm: "" })).toEqual([]);
+  });
+
+  it("sai cả phủ bì lẫn lọt lòng: nêu cả hai nhóm; banner dùng nhãn có «D > R»", () => {
+    const patch = { outerLengthMm: "100", outerWidthMm: "200", innerLengthMm: "10", innerWidthMm: "20" };
+    expect(fields(patch)).toEqual(
+      expect.arrayContaining(["outerDimensions", "outerLengthMm", "outerWidthMm", "innerDimensions", "innerLengthMm", "innerWidthMm"]),
+    );
+    expect(bm02DraftSaveBlockedMessage(validateBm02LineItemDrafts([row(patch)]))).toContain("Phủ bì (≥2 chiều, D > R)");
+  });
+
+  it("Lớp phủ ngoài không bắt buộc; có phủ ngoài thì TC vẫn bắt buộc", () => {
+    expect(fields({ outerCoating: "", outerCoatingTc: "" })).toEqual([]);
+    expect(firstInvalidBm02DetailField(row({ outerCoating: "", outerCoatingTc: "" }))).toBeNull();
+    expect(fields({ outerCoating: "UV", outerCoatingTc: "" })).toEqual(["outerCoatingTc"]);
   });
 });

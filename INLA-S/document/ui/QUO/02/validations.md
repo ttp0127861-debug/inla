@@ -73,7 +73,9 @@ Nguồn: `invalidFieldsForBm02Row`, `firstInvalidBm02SummaryStep`, `firstInvalid
 | `quantity` | không `intPositive` | SL |
 | `productionVolume` | không `intPositive` | Sản lượng |
 | `productionVolumeUnit` | trim rỗng | Đơn vị sản lượng |
-| `outerDimensions` + `outerLengthMm` + `outerWidthMm` + `outerHeightMm` | ít hơn 2 trong 3 ô phủ bì có trim khác rỗng. Không đòi số. `aa` và `bb` và ô trống vẫn qua. Cả bốn tên được đẩy mỗi khi cụm lỗi, không chỉ ô đang trống | Phủ bì (≥2 chiều), Phủ bì D, Phủ bì R, Phủ bì C |
+| `outerDimensions` + `outerLengthMm` + `outerWidthMm` + `outerHeightMm` | ít hơn 2 trong 3 ô phủ bì có trim khác rỗng. Không đòi số. `aa` và `bb` và ô trống vẫn qua. Cả bốn tên được đẩy mỗi khi cụm lỗi, không chỉ ô đang trống | Phủ bì (≥2 chiều, D > R), Phủ bì D, Phủ bì R, Phủ bì C |
+| `outerDimensions` + `outerLengthMm` + `outerWidthMm` (ràng buộc D > R) | **Chiều dài phủ bì phải lớn hơn chiều rộng phủ bì** (nghiêm ngặt: D = R sai). Chỉ xét khi cả D và R đều là số > 0; thiếu một trong hai hoặc không phải số thì không xét. Tô đỏ ô D và R. BE kiểm cùng rule ở submit (`VALIDATION_ERROR`, «Outer length must be greater than outer width») | Phủ bì (≥2 chiều, D > R), Phủ bì D, Phủ bì R |
+| `innerDimensions` + `innerLengthMm` + `innerWidthMm` (ràng buộc D > R) | Như trên cho **lọt lòng**: lọt lòng vẫn không bắt buộc, nhưng nhập cả D và R (số > 0) thì D phải lớn hơn R. Tô đỏ ô D và R lọt lòng. BE kiểm ở submit («Inner length must be greater than inner width») | Lọt lòng (D > R), Lọt lòng D, Lọt lòng R |
 | `boxCategory` | trim rỗng. Mặc định `Khác` nên dòng mới không lỗi field này | Loại thùng |
 | `boxStyle` | trim rỗng | Kiểu dáng thùng |
 | `paperStructureNote` | `paperStructureLayersComplete` sai: số lớp không hợp lệ, hoặc một trong N dòng (tách bằng `\n`, thiếu thì thành ô trống) trim rỗng. Dòng thừa sau N bị bỏ. Khoảng trắng trong ô là lỗi | Kết cấu giấy |
@@ -86,7 +88,7 @@ Nguồn: `invalidFieldsForBm02Row`, `firstInvalidBm02SummaryStep`, `firstInvalid
 | `moistureResistanceTc` | chuỗi chống thấm **khác hẳn** `Không chống thấm` (không trim trước khi so) và TC trim rỗng. Khoảng trắng ở chống thấm vừa lỗi field chính vừa lỗi TC. Đúng “không” thì TC trống vẫn qua | TC chống thấm |
 | `lamination` | trim rỗng | Cán màng |
 | `laminationTc` | chuỗi cán màng **khác hẳn** `Không cán màng` (không trim trước khi so) và TC trim rỗng. Khoảng trắng ở cán màng vừa lỗi field chính vừa lỗi TC | TC cán màng |
-| `outerCoating` | trim rỗng. Không có giá trị “không phủ” đặc biệt: chữ `Không phủ` vẫn là có giá trị | Lớp phủ ngoài |
+| `outerCoating` | **Không bắt buộc** (bỏ ngày 2026-12-11): để trống vẫn hợp lệ, cột tiêu đề không còn dấu `*`. Có chữ thì phải có TC (dòng dưới) | — |
 | `outerCoatingTc` | lớp phủ ngoài **sau trim** khác rỗng và TC trim rỗng. Phủ trống hoặc chỉ khoảng trắng thì không thêm TC | TC lớp phủ ngoài |
 | `unitsPerBundle` | không `intPositive` | giữ nguyên key `unitsPerBundle` (chưa có nhãn) |
 | `bundlesPerPallet` | `palletStackStrapped` và số bó không `intPositive`. Không buộc pallet thì ô trống vẫn qua | giữ nguyên key `bundlesPerPallet` |
@@ -96,7 +98,7 @@ Sóng theo số lớp, chỉ mã: lớp `2` và `3` là `T E B C A`; lớp `5` l
 
 Thứ tự tên trong mảng lỗi là thứ tự `if` trong `invalidFieldsForBm02Row` (sóng và lớp trước số lượng). Banner nối đúng thứ tự đó.
 
-Dòng mới trống lỗi đúng các field: `itemName`, `quantity`, `productionVolume`, bốn tên phủ bì, `boxStyle`, `paperStructureNote`, `productWeightG`, `burstWithDriverNote`, `compressionStrengthNote`, `outerCoating`, `unitsPerBundle`, `deliveryLocation`. Sóng `T`, lớp `3`, màu `0`, loại thùng, chống thấm và cán màng mặc định không nằm trong danh sách.
+Dòng mới trống lỗi đúng các field: `itemName`, `quantity`, `productionVolume`, bốn tên phủ bì, `boxStyle`, `paperStructureNote`, `productWeightG`, `burstWithDriverNote`, `compressionStrengthNote`, `unitsPerBundle`, `deliveryLocation`. Sóng `T`, lớp `3`, màu `0`, loại thùng, chống thấm và cán màng mặc định không nằm trong danh sách.
 
 ### Field có trên dòng nhưng không vào danh sách lỗi
 
@@ -106,7 +108,7 @@ Dòng mới trống lỗi đúng các field: `itemName`, `quantity`, `production
 
 `invalidFieldsForBm02Row` liệt kê mọi field cùng lúc. Form nháp tô viền đỏ và nền hồng cho đúng tập đó.
 
-`firstInvalidBm02SummaryStep` chỉ trả bước summary đầu tiên, trái sang phải: tên SP, SL, sản lượng, đơn vị sản lượng, lọt lòng (không bao giờ), phủ bì, lớp, sóng. `firstInvalidBm02DetailField` trả `null` khi summary còn lỗi; summary sạch thì trả một field detail đầu tiên theo thứ tự bảng trên, từ loại thùng đến địa điểm giao. Chevron đỏ khi dòng thu gọn dùng `bm02HasDetailOnlyErrors`: summary sạch và còn lỗi detail. Panel đang mở tô theo danh sách đầy đủ, không theo field đầu tiên.
+`firstInvalidBm02SummaryStep` chỉ trả bước summary đầu tiên, trái sang phải: tên SP, SL, sản lượng, đơn vị sản lượng, lọt lòng (chỉ khi nhập cả D và R mà D ≤ R), phủ bì (thiếu chiều hoặc D ≤ R), lớp, sóng. `firstInvalidBm02DetailField` trả `null` khi summary còn lỗi; summary sạch thì trả một field detail đầu tiên theo thứ tự bảng trên, từ loại thùng đến địa điểm giao. Chevron đỏ khi dòng thu gọn dùng `bm02HasDetailOnlyErrors`: summary sạch và còn lỗi detail. Panel đang mở tô theo danh sách đầy đủ, không theo field đầu tiên.
 
 `pruneBm02LineValidation` chỉ giữ field đã lưu mà hiện vẫn lỗi. Không thêm field mới. Mọi field đã lưu đều hết lỗi thì bỏ cả dòng, kể cả khi dòng đang lỗi field khác. Mọi field đã lưu vẫn còn lỗi thì trả đúng mảng cũ.
 
@@ -220,4 +222,4 @@ Mock cắt `listCustomers`, `getQuotation`, `LineItemsEditor`.
 
 `salesDraftFormModel.test.ts` không render form. Khóa phần form đang gọi: `nullIfBlank`, canonical ổn định / đổi khi field trim khác nhau, body map chuỗi trống thành `null`, và ném lỗi khi thiếu khách hoặc liên hệ.
 
-`src/lib/bm02SalesFormValidation.test.ts` khóa catalog dòng BM02 ở trên (điều kiện submit): dòng hợp lệ, từng field, số `parseInt`, phủ bì không ép số, sóng theo lớp, kết cấu giấy, màu và band, chống thấm, cán màng, lớp phủ ngoài, pallet, dòng mới, field đầu tiên so với danh sách đầy đủ, prune, banner một dòng, và body bỏ `outerCoatingTc`.
+`src/lib/bm02SalesFormValidation.test.ts` khóa catalog dòng BM02 ở trên (điều kiện submit): dòng hợp lệ, từng field, số `parseInt`, phủ bì không ép số, sóng theo lớp, kết cấu giấy, màu và band, chống thấm, cán màng, lớp phủ ngoài (không bắt buộc), ràng buộc D > R của phủ bì và lọt lòng, pallet, dòng mới, field đầu tiên so với danh sách đầy đủ, prune, banner một dòng, và body bỏ `outerCoatingTc`.

@@ -165,6 +165,10 @@ paths:
       description: |
         Two-table read (`quotations`, `quotation_line_items`). No cycle payloads, tasks, or nested BM02 regions.
         FGCODE (`fgCode`) was removed from the product (migration 062).
+
+        **Executor price visibility (2026-12-11):** every successful JSON response of this API (landing, detail, line
+        `executor`, task start/complete, ...) has each `unitPrice` set to `null` for a caller who is in none of the groups
+        ADMIN, DIRECTOR, EXECUTOR, SALES, ACCOUNTING (i.e. QA and R&D alone). Rights are the union of the caller's groups.
       responses:
         "200":
           content:
@@ -1889,10 +1893,12 @@ components:
         **Submit** (server): per line — `itemName`, `fluteType`, `layerCount` > 0, `quantity` ≥ 1,
         `boxCategory`, `boxStyle`, `paperStructureNote`, `productWeightG` > 0,
         `burstWithDriverNote` / `compressionStrengthNote` (numeric kgf/cm² strings),
-        `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoating` + `outerCoatingSpec`,
+        `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoatingSpec` **only when** `outerCoating` is set (`outerCoating` itself is optional),
         `productionVolume` ≥ 1 + `productionVolumeUnit`, `unitsPerBundle` ≥ 1, `deliveryLocation`;
         `bundlesPerPallet` ≥ 1 when `palletStackStrapped` is true;
         dimensions — **outer ≥ 2 sides** > 0 (inner dimensions are optional);
+        **length > width** (strict) for outer and for inner, checked only when both `...LengthMm` and `...WidthMm` are set > 0
+        (violation → 400 `Outer length must be greater than outer width` / `Inner length must be greater than inner width`);
         when `moistureResistance` ≠ `Không chống thấm` → `moistureResistanceTc` > 0;
         when `laminationKind` ≠ `Không cán màng` → `laminationSpec` non-empty;
         when `printColorCount` > 0 → `inkCoverageBand` required; when 0 → must omit/null ink band.

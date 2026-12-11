@@ -26,6 +26,7 @@ import {
   type WorkflowEvent,
 } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
+import { canViewExecutorPrice } from "../../auth/routeAccess";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { CircleIconButton } from "../../components/ui/CollapsibleSection";
 import { Button } from "../../components/ui/Button";
@@ -100,6 +101,9 @@ import {
   type QaLinePayload,
   type RndLinePayload,
   type RndPlateField,
+  RND_PLATE_COUNT,
+  rndClearPlate,
+  rndInitialPlateCount,
   emptyRunPaperStructure,
   buildQaLineState,
   buildQaSavedSignatures,
@@ -873,6 +877,17 @@ function RndTechnicalFields({
   const [fluteOpen, setFluteOpen] = useState(false);
   const [finishedOpen, setFinishedOpen] = useState(false);
   const [platesOpen, setPlatesOpen] = useState(false);
+  /** Số bảng in R&D chỉnh tay bằng +/−; `null` = theo Số màu mực của Sales (và P có dữ liệu). Không lưu DB. */
+  const [plateCountOverride, setPlateCountOverride] = useState<number | null>(null);
+  const salesColorCount = sales?.printColorCount ?? line?.printColorCount ?? null;
+  const plateCount = plateCountOverride ?? rndInitialPlateCount(row.printPlates, salesColorCount);
+  const shownPlates = row.printPlates.filter((plate) => plate.plateNo <= plateCount);
+  const addPlate = () => setPlateCountOverride(Math.min(plateCount + 1, RND_PLATE_COUNT));
+  const removePlate = () => {
+    if (plateCount <= 0) return;
+    setPlateCountOverride(plateCount - 1);
+    onPatch({ printPlates: rndClearPlate(row.printPlates, plateCount) });
+  };
   const fluteShown = fluteOpen;
   const platesShown = platesOpen;
   const finishedShown = finishedOpen;
@@ -932,11 +947,39 @@ function RndTechnicalFields({
           onClick={() => setPlatesOpen((value) => !value)}
           aria-expanded={platesShown}
         >
-          In ấn P1–P7
+          In ấn
           <LineCollapseToggle open={platesShown} />
         </button>
         {platesShown ? (
           <div className="form-stack">
+            {!disabled && !loading ? (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-[var(--color-text-muted)]" data-testid={`rnd-plate-count-${n}`}>
+                  {plateCount === 0 ? "Không có bảng in" : `Bảng in P1–P${plateCount}`}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Bớt một bảng in"
+                  data-testid={`rnd-plate-remove-${n}`}
+                  className="h-8 w-8 rounded border border-[#d1d5db] text-base leading-none disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={plateCount <= 0}
+                  onClick={removePlate}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label="Thêm một bảng in"
+                  data-testid={`rnd-plate-add-${n}`}
+                  className="h-8 w-8 rounded border border-[#d1d5db] text-base leading-none disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={plateCount >= RND_PLATE_COUNT}
+                  onClick={addPlate}
+                >
+                  +
+                </button>
+              </div>
+            ) : null}
+            {shownPlates.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full table-fixed border-collapse text-sm">
                 <colgroup>
@@ -958,7 +1001,7 @@ function RndTechnicalFields({
                   </tr>
                 </thead>
                 <tbody>
-                  {row.printPlates.map((plate) => {
+                  {shownPlates.map((plate) => {
                     if (loading) {
                       return (
                         <tr key={plate.plateNo} data-testid={`rnd-plate-${n}-${plate.plateNo}`} aria-busy>
@@ -1056,6 +1099,7 @@ function RndTechnicalFields({
                 </tbody>
               </table>
             </div>
+            ) : null}
             <EditableOrViewField
               viewOnly={disabled} loading={loading}
               label="Khác"
@@ -2097,6 +2141,8 @@ function QuoteConsolidationPageBody() {
   );
   const customerName = detail.quotation.customerName ?? detail.customerSnapshot?.customerName ?? "—";
   const canEdit = canEditConsolidationForm(detail, user);
+  /** QA và R&D không xem đơn giá EXECUTOR: bỏ hẳn cột Price. */
+  const showPrice = canViewExecutorPrice(user?.groups);
   const task = detail.tasks.find((t) => t.taskType === "executor_consolidation");
 
   const [lines, setLines] = useState<ExecutorLineState[]>(() => executorLinesFromItems(items));
@@ -2231,7 +2277,7 @@ function QuoteConsolidationPageBody() {
   /** Chi phí R&D chỉ đọc, lấy từ landing (`lineItems[].printingPlateCost`, `dieCost`). */
   const lineCost = (line: LineItem, key: "printingPlateCost" | "dieCost") => line[key];
 
-  const summaryColumns: QaRndSummaryColumn[] = [
+  const allSummaryColumns: QaRndSummaryColumn[] = [
     { key: "name", header: CONSOLIDATION_COLUMN_HEADERS.name, cell: (line) => <span className="line-clamp-2">{line.itemName?.trim() || "—"}</span> },
     { key: "customer", header: CONSOLIDATION_COLUMN_HEADERS.customer, cell: () => <span className="text-[var(--color-text-muted)]">{customerName}</span> },
     { key: "flute", header: CONSOLIDATION_COLUMN_HEADERS.flute, cell: (line) => line.fluteType?.trim() || "—" },
@@ -2329,10 +2375,11 @@ function QuoteConsolidationPageBody() {
       },
     },
   ];
+  const summaryColumns = showPrice ? allSummaryColumns : allSummaryColumns.filter((column) => column.key !== "price");
 
   return (
     <Card>
-      <h2 className="mb-4 font-semibold">Tổng hợp Thông tin & Đơn giá</h2>
+      <h2 className="mb-4 font-semibold">{showPrice ? "Tổng hợp Thông tin & Đơn giá" : "Tổng hợp Thông tin"}</h2>
       {error ? (
         <Notice tone="error" testId="executor-error-banner">
           {error}

@@ -66,6 +66,7 @@ function detail(lines = 1): QuotationDetailResponse {
       fluteType: "B",
       quantity: 100,
       layerCount: 3,
+      printColorCount: 3,
     })),
     tasks: [],
   } as unknown as QuotationDetailResponse;
@@ -145,7 +146,9 @@ describe("form R&D (QUO-06/07)", () => {
     fireEvent.click(screen.getByTestId("rnd-plates-toggle-1"));
     expect(screen.getByTestId("rnd-plate-1-1-colorSystem")).toHaveValue("Đỏ");
     expect(screen.getByTestId("rnd-plate-1-1-trame")).toHaveValue("60");
-    expect(screen.getByTestId("rnd-plate-1-7-anilox")).toHaveValue("");
+    // Sales nhập 3 màu mực → chỉ hiện P1, P2, P3.
+    expect(screen.getByTestId("rnd-plate-1-3-anilox")).toHaveValue("");
+    expect(screen.queryByTestId("rnd-plate-1-4-anilox")).toBeNull();
     expect(screen.getByTestId("rnd-field-printOtherNotes-1")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("rnd-finish-toggle-1"));
     for (const key of ["finishGlue", "finishStaple", "finishDieCut", "filmLamination", "bundlingMethod", "palletNotes"]) {
@@ -154,6 +157,78 @@ describe("form R&D (QUO-06/07)", () => {
     expect(screen.getByTestId("rnd-attachments-1")).toBeInTheDocument();
     expect(screen.getByTestId("rnd-save")).toBeDisabled();
     expect(screen.getByTestId("rnd-complete")).toBeEnabled();
+  });
+
+  describe("số bảng in thừa hưởng Số màu mực của Sales, +/− chỉnh tay", () => {
+    const plateRows = () => [1, 2, 3, 4, 5, 6, 7].filter((p) => screen.queryByTestId(`rnd-plate-1-${p}`) !== null);
+    const openPlates = async () => {
+      await openRnd();
+      await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+      fireEvent.click(screen.getByTestId("rnd-plates-toggle-1"));
+    };
+    const withColors = (n: number | null) => {
+      state.detail = detail();
+      (state.detail.lineItems![0] as { printColorCount?: number | null }).printColorCount = n;
+    };
+
+    it("Sales 2 màu → P1, P2; Sales 3 màu → P1, P2, P3", async () => {
+      withColors(2);
+      await openPlates();
+      expect(plateRows()).toEqual([1, 2]);
+      expect(screen.getByTestId("rnd-plate-count-1")).toHaveTextContent("P1–P2");
+      cleanup();
+      withColors(3);
+      await openPlates();
+      expect(plateRows()).toEqual([1, 2, 3]);
+    });
+
+    it("Sales 0 màu và không có dữ liệu bảng in → không có bảng nào, vẫn thêm được bằng +", async () => {
+      withColors(0);
+      state.rndByLine = { 1: savedRnd(1, { printPlates: [] }) };
+      await openPlates();
+      expect(plateRows()).toEqual([]);
+      expect(screen.getByTestId("rnd-plate-remove-1")).toBeDisabled();
+      fireEvent.click(screen.getByTestId("rnd-plate-add-1"));
+      expect(plateRows()).toEqual([1]);
+    });
+
+    it("+ thêm P tiếp theo tới P7 thì khóa +; − bớt từ P cuối và xóa trắng dữ liệu của bảng bị bớt", async () => {
+      withColors(3);
+      await openPlates();
+      for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByTestId("rnd-plate-add-1"));
+      expect(plateRows()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(screen.getByTestId("rnd-plate-add-1")).toBeDisabled();
+      fireEvent.change(screen.getByTestId("rnd-plate-1-7-anilox"), { target: { value: "600" } });
+      fireEvent.click(screen.getByTestId("rnd-plate-remove-1"));
+      expect(plateRows()).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(screen.getByTestId("rnd-plate-add-1")).toBeEnabled();
+      // P7 bị bớt thì dữ liệu P7 bị xóa: lưu gửi P7 trống, thêm lại cũng trống.
+      fireEvent.click(screen.getByTestId("rnd-plate-add-1"));
+      expect(screen.getByTestId("rnd-plate-1-7-anilox")).toHaveValue("");
+      fireEvent.change(screen.getByTestId("rnd-field-dieCost-1"), { target: { value: "1" } });
+      fireEvent.click(screen.getByTestId("rnd-save"));
+      await waitFor(() => expect(state.saveRnd).toHaveBeenCalledTimes(1));
+      expect(sentBody().lineItems[0].printPlates?.[6]).toMatchObject({ plateNo: 7, anilox: null });
+    });
+
+    it("bảng đã có dữ liệu không bị giấu dù Sales ít màu hơn (P2 có dữ liệu, Sales 1 màu → vẫn P1, P2)", async () => {
+      withColors(1);
+      state.rndByLine = {
+        1: savedRnd(1, { printPlates: [{ plateNo: 1, colorSystem: "Đỏ" }, { plateNo: 2, colorSystem: "Xanh", trame: "60" }] }),
+      };
+      await openPlates();
+      expect(plateRows()).toEqual([1, 2]);
+    });
+
+    it("chế độ chỉ xem (không phải R&D): không có nút +/−", async () => {
+      state.groups = ["QA"];
+      withColors(2);
+      await openRnd();
+      fireEvent.click(await screen.findByTestId("rnd-plates-toggle-1"));
+      expect(plateRows()).toEqual([1, 2]);
+      expect(screen.queryByTestId("rnd-plate-add-1")).toBeNull();
+      expect(screen.queryByTestId("rnd-plate-remove-1")).toBeNull();
+    });
   });
 
   it("một lần PUT /rnd cho mọi dòng: dòng chưa mở được GET trước, dòng dirty true, dòng khác false", async () => {

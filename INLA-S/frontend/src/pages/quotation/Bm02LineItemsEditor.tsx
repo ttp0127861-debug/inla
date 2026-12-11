@@ -574,6 +574,7 @@ function DimTripleInput({
   showError,
   dimKind,
   freeInput,
+  errorKeys,
   onPatch,
   onFieldBlur,
 }: {
@@ -590,10 +591,12 @@ function DimTripleInput({
   dimKind: "inner" | "outer";
   /** Lọt lòng: không ép số, không báo lỗi cluster. */
   freeInput?: boolean;
+  /** Ô cụ thể bị tô đỏ (vd. ràng buộc D > R), kể cả lọt lòng. */
+  errorKeys?: ReadonlyArray<keyof Bm02LineItemDraft>;
   onPatch: (index: number, patch: Partial<Bm02LineItemDraft>) => void;
   onFieldBlur?: () => void;
 }) {
-  const errClass = showError && !freeInput ? errorClass : "";
+  const groupErrClass = showError && !freeInput ? errorClass : "";
   const tips =
     dimKind === "inner"
       ? (["Chiều dài lọt lòng", "Chiều rộng lọt lòng", "Chiều cao lọt lòng"] as const)
@@ -607,7 +610,9 @@ function DimTripleInput({
 
   return (
     <div className="flex items-center justify-center gap-0.5">
-      {fields.map(([field, value, placeholder, tip], fieldIndex) => (
+      {fields.map(([field, value, placeholder, tip], fieldIndex) => {
+        const errClass = groupErrClass || (errorKeys?.includes(field) ? errorClass : "");
+        return (
         <Fragment key={String(field)}>
           {fieldIndex > 0 ? <span className="text-[10px] text-[var(--color-text-muted)]">×</span> : null}
           <HoverTooltip title={tip}>
@@ -631,7 +636,8 @@ function DimTripleInput({
             />
           </HoverTooltip>
         </Fragment>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -1279,6 +1285,7 @@ function Bm02SummaryCells({
               disabled={disabled}
               showError={false}
               freeInput
+              errorKeys={fieldInvalid("innerDimensions") ? ["innerLengthMm", "innerWidthMm"] : undefined}
               dimKind="inner"
               onPatch={updateRow}
               onFieldBlur={() => onFieldBlur(lineNumber)}
@@ -1301,6 +1308,7 @@ function Bm02SummaryCells({
               disabled={disabled}
               showError={fieldInvalid("outerDimensions")}
               dimKind="outer"
+              errorKeys={fieldInvalid("outerDimensions") ? ["outerLengthMm", "outerWidthMm"] : undefined}
               onPatch={updateRow}
               onFieldBlur={() => onFieldBlur(lineNumber)}
             />
@@ -1530,7 +1538,6 @@ function ExpandedRowPanelValuesLoading({
                   TC cán màng
                 </ResizableProductionSubTh>
                 <ResizableProductionSubTh
-                  required={markRequired}
                   className={PRODUCTION_CELL_CLASS}
                   widthRem={productionColWidthsRem[6]!}
                   resizable
@@ -1886,7 +1893,6 @@ function ExpandedRowPanel({
                 TC cán màng
               </ResizableProductionSubTh>
               <ResizableProductionSubTh
-                required={markRequired}
                 className={PRODUCTION_CELL_CLASS}
                 widthRem={productionColWidthsRem[6]!}
                 resizable

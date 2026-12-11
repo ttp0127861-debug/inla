@@ -11,6 +11,7 @@ const reports = require("./handlers/reports");
 const lineItems = require("./handlers/lineItems");
 const internal = require("./handlers/internal");
 const print = require("./handlers/print");
+const { applyPriceVisibility } = require("./lib/priceVisibility");
 
 async function route(event) {
   {
@@ -77,7 +78,7 @@ exports.handler = async (event) => {
     return internal.handle(event);
   }
   try {
-    return await route(event);
+    return applyPriceVisibility(event, await route(event));
   } catch (error) {
     if (error.name === "ValidationError") return fail(400, "VALIDATION_ERROR", error.message);
     return mapError(error);

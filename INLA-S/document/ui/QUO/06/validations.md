@@ -43,11 +43,11 @@ Luật giống backend (`backend/quotation/src/services/qaLineRules.js`), fronte
 | Góc trượt (độ) | `runSlipAngleStandard` | | không prefill, không ⓘ |
 | Chống thấm | `runMoistureResistance` (control Sales `Bm02SubSelect`, 4 giá trị, không có lựa chọn trống) | ★ | prefill từ `moistureResistance`; ⓘ |
 | TC chống thấm | `runMoistureResistanceTc` (số; khi sửa: control Sales `InputWithInlineSuffix` đơn vị «s»; chỉ xem: như các field QA khác (`QaMetricSalesField`), giá trị rồi đơn vị «(s)» liền kề; đọc số như Sales: `isRequiredText` + `strictDecimal`, chỉ chữ số, dấu phẩy/chấm thập phân) | ★ > 0 khi khác «Không chống thấm»; null khi «Không chống thấm» (ô chỉ xem «—») | dùng chung ⓘ với Chống thấm: «Chống thấm 2 mặt — 140» |
-| Ghi chú | `runQaNote` (textarea) | | prefill từ `paperStructureNote`; ⓘ |
+| Ghi chú | `runQaNote` (textarea) | | **không prefill, luôn để trống** (đổi 2026-12-11; trước đây prefill từ `paperStructureNote`); ⓘ |
 | Kết cấu giấy 1..5 | `runPaperStructures` | ★ 1–5 kết cấu; lớp 1..N có loại giấy + định lượng; N+1..7 trống | ⓘ cạnh mỗi nhãn, cùng nội dung: `paperStructure1..N` kèm «Lớp n» |
 
 - Mọi ⓘ hiện cả chế độ sửa và xem.
-- Prefill chỉ áp vào ô trống khi dòng chưa có dữ liệu QA nào trên server; giá trị prefill là dữ liệu thật (được lưu, tính dirty).
+- Prefill (Bục, Nén, Trọng lượng, Chống thấm + TC; **không gồm Ghi chú**) chỉ áp vào ô trống khi dòng chưa có dữ liệu QA nào trên server; giá trị prefill là dữ liệu thật (được lưu, tính dirty).
 - Mỗi kết cấu hiện N cột; payload chỉ gửi lớp 1..N.
 - Message lỗi: «Dòng n — Nhập Bục», «Dòng n — Chọn Chống thấm», «Dòng n — Nhập TC chống thấm (lớn hơn 0)», «Dòng n — Kết cấu giấy s, lớp l: nhập loại giấy / nhập định lượng / phải để trống (dòng có N lớp)», «Dòng n — Tối đa 5 kết cấu giấy».
 - Đã bỏ khỏi form (`052`): nút Hoàn thành của QA, upload và danh sách file QA, Kết quả đánh giá chất lượng, Yêu cầu chất lượng, KCG.
@@ -67,7 +67,7 @@ Luật giống backend (`backend/quotation/src/services/rndLineRules.js`), front
 | | Ghi chú kỹ thuật | `rndNote` | |
 | Xếp pallet | Số thùng/lớp ★, Số lớp ★, Số vòng màng phim ★ | `palletCartonsPerLayer`, `palletLayers`, `palletWrapRounds` | 10–16; 4–7; 0–10 |
 | Sóng | Loại sóng (ⓘ Sales), Cán lằn, Kích thước tấm, Khác | `fluteKind`, `creasing`, `sheetSize`, `fluteOther` | |
-| In ấn P1–P7 | Mã mực, Thành phần công thức, Định mức, Trame, Anilox | `printPlates[]` (`plateNo` 1..7, `colorSystem`, `formulaComposition`, `quota`, `trame`, `anilox`) | Anilox: chỉ chữ số, tối đa 4 ký tự; Trame: trống hoặc 50, 55, …, 100 |
+| In ấn (P1–Pn) | Mã mực, Thành phần công thức, Định mức, Trame, Anilox | `printPlates[]` (`plateNo` 1..7, `colorSystem`, `formulaComposition`, `quota`, `trame`, `anilox`) | Anilox: chỉ chữ số, tối đa 4 ký tự; Trame: trống hoặc 50, 55, …, 100. **Số bảng hiện thừa hưởng «Số màu mực» của Sales** (2 màu → P1, P2; 3 màu → P1, P2, P3; 0 màu → không bảng); không bao giờ giấu bảng đã có dữ liệu (số hiện = lớn hơn giữa số màu Sales và P có dữ liệu cao nhất). R&D (đang sửa) có nút **+** thêm P kế tiếp (tối đa P7) và **−** bớt P cuối (tối thiểu 0); bớt thì **xóa trắng dữ liệu** bảng bị bớt. Số bảng đang hiện là trạng thái giao diện, không lưu DB (API vẫn gửi đủ 7 bảng, bảng không dùng rỗng); mở lại thì tính lại từ Sales và dữ liệu. QA / chỉ xem không có +/− |
 | | Khác | `printOtherNotes` | |
 | Thành phẩm | Dán, Ghim, Bế, Cán màng, Cách bó cột, Đóng pallet | `finishGlue`, `finishStaple`, `finishDieCut`, `filmLamination`, `bundlingMethod`, `palletNotes` | |
 | Tệp | Tệp đính kèm R&D (0/10) | `section = rnd`, theo dòng | Hoàn thành cần ≥ 1 tệp mỗi SKU |

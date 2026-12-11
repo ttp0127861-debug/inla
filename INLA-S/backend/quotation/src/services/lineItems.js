@@ -15,6 +15,7 @@ const {
 } = require("./bm02LineLiterals");
 const {
   outerAtLeastTwo,
+  lengthGreaterThanWidth,
 } = require("./bm02Dimensions");
 const { validateLineItemQuantityPairFromDb } = require("../lib/lineItemQuantity");
 
@@ -136,10 +137,8 @@ function validateSalesLineRow(row) {
     return fail(400, "VALIDATION_ERROR", "laminationSpec is required when lamination is enabled.");
   }
 
-  if (!nonEmptyText(row.outer_coating)) {
-    return fail(400, "VALIDATION_ERROR", "Each line item requires outerCoating.");
-  }
-  if (!nonEmptyText(row.outer_coating_spec)) {
+  // Lớp phủ ngoài không bắt buộc; có lớp phủ thì phải có thông số (TC).
+  if (nonEmptyText(row.outer_coating) && !nonEmptyText(row.outer_coating_spec)) {
     return fail(400, "VALIDATION_ERROR", "Each line item requires outerCoatingSpec when outerCoating is set.");
   }
   if (row.units_per_bundle == null || Number(row.units_per_bundle) < 1) {
@@ -199,6 +198,13 @@ function validateSalesLineRowValues(row) {
     if (setAndNotPositive(row[`outer_${side}_mm`])) {
       return fail(400, "VALIDATION_ERROR", "Outer dimensions must be > 0 when set (LIN-04o…06o).");
     }
+  }
+  // Chiều dài phải lớn hơn chiều rộng (phủ bì và lọt lòng).
+  if (!lengthGreaterThanWidth(row.outer_length_mm, row.outer_width_mm)) {
+    return fail(400, "VALIDATION_ERROR", "Outer length must be greater than outer width (LIN-04o, LIN-05o).");
+  }
+  if (!lengthGreaterThanWidth(row.inner_length_mm, row.inner_width_mm)) {
+    return fail(400, "VALIDATION_ERROR", "Inner length must be greater than inner width (LIN-04, LIN-05).");
   }
   if (row.bundles_per_pallet != null && Number(row.bundles_per_pallet) < 1) {
     return fail(400, "VALIDATION_ERROR", "bundlesPerPallet must be >= 1 when set.");

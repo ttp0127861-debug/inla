@@ -176,19 +176,12 @@ describe("Validation form BM02 (form thật + editor thật)", () => {
       "burst",
       "compression",
       "productWeightG",
-      "outerCoating",
       "deliveryLocation",
     ];
     for (const id of required) {
       setField(id, "");
       await waitFor(() => expect(submitBtn(), `xóa «${id}» phải khóa nút`).toBeDisabled());
       setField(id, VALID[id]!);
-      if (id === "outerCoating") {
-        // Xóa lớp phủ ngoài thì UI xóa luôn TC; điền lại lớp phủ thì TC trống và nút vẫn khóa tới khi điền TC.
-        expect(field("outerCoatingTc")).toHaveValue("");
-        expect(submitBtn(), "thiếu TC lớp phủ ngoài thì vẫn khóa").toBeDisabled();
-        setField("outerCoatingTc", VALID.outerCoatingTc!);
-      }
       await waitFor(() => expect(submitBtn(), `điền lại «${id}» phải mở nút`).toBeEnabled());
     }
   });
@@ -217,6 +210,26 @@ describe("Validation form BM02 (form thật + editor thật)", () => {
     setField("outerWidthMm", VALID.outerWidthMm!);
     setField("outerHeightMm", VALID.outerHeightMm!);
     await waitFor(() => expect(submitBtn(), "đủ phủ bì thì mở").toBeEnabled());
+  });
+
+  it("Chiều dài phải lớn hơn chiều rộng (phủ bì và lọt lòng): sai thì khóa nút và tô đỏ ô D và R", async () => {
+    await renderCreate();
+    await fillValidLine();
+    await waitFor(() => expect(submitBtn()).toBeEnabled());
+    for (const kind of ["outer", "inner"] as const) {
+      const L = `${kind}LengthMm`;
+      const W = `${kind}WidthMm`;
+      setField(kind === "inner" ? "innerHeightMm" : "outerHeightMm", "100");
+      setField(W, "300");
+      setField(L, "300");
+      await waitFor(() => expect(submitBtn(), `${kind} D = R`).toBeDisabled());
+      expect(field(L)).toHaveAttribute("aria-invalid", "true");
+      expect(field(W)).toHaveAttribute("aria-invalid", "true");
+      setField(L, "301");
+      await waitFor(() => expect(submitBtn(), `${kind} D > R`).toBeEnabled());
+      expect(field(L)).not.toHaveAttribute("aria-invalid", "true");
+      expect(field(W)).not.toHaveAttribute("aria-invalid", "true");
+    }
   });
 
   it("SS-A3c chất pallet: Bó/pallet bắt buộc", async () => {

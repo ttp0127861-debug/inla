@@ -103,7 +103,10 @@ const CASES = [
     { laminationKind: "Cán màng mặt ngoài", laminationSpec: BLANK },
     /laminationSpec/,
   ],
-  ["outerCoating", "thiếu lớp phủ ngoài", { outerCoating: BLANK }, /outerCoating\./],
+  ["outer-length-equal", "phủ bì D = R (D phải lớn hơn R)", { outerLengthMm: 220, outerWidthMm: 220 }, /Outer length must be greater/],
+  ["outer-length-less", "phủ bì D < R", { outerLengthMm: 200, outerWidthMm: 220 }, /Outer length must be greater/],
+  ["inner-length-equal", "lọt lòng D = R", { innerLengthMm: 200, innerWidthMm: 200 }, /Inner length must be greater/],
+  ["inner-length-less", "lọt lòng D < R", { innerLengthMm: 150, innerWidthMm: 200 }, /Inner length must be greater/],
   ["delivery", "thiếu địa điểm giao (LIN-14)", { deliveryLocation: BLANK }, /deliveryLocation/],
   [
     "pallet-both",
@@ -185,4 +188,18 @@ test("SS-E band-no-color: 0 màu in nhưng có band phủ mực → band bị b�
 // Lọt lòng không bắt buộc ở cả lưu nháp lẫn submit (QUO-02).
 test("SS-E inner-partial: lọt lòng thiếu 1 chiều vẫn lưu nháp và gửi được", () => {
   assert.equal(submitErr([submittableLine(1, { innerHeightMm: BLANK })]), null);
+});
+
+// Lớp phủ ngoài không bắt buộc: để trống cả phủ ngoài lẫn TC vẫn gửi được; có phủ ngoài thì TC bắt buộc (case outerCoatingSpec ở CASES).
+test("SS-E outer-coating-optional: không có lớp phủ ngoài (và không TC) vẫn gửi được", () => {
+  assert.equal(submitErr([submittableLine(1, { outerCoating: BLANK, outerCoatingSpec: BLANK })]), null);
+});
+
+// Ràng buộc D > R (phủ bì và lọt lòng): chỉ xét khi cả D và R cùng có giá trị; D > R hợp lệ thì qua.
+test("SS-E dim-length-greater-width: D > R hợp lệ; thiếu D hoặc R thì rule này không chặn", () => {
+  assert.equal(submitErr([submittableLine(1, { innerLengthMm: 201, innerWidthMm: 200 })]), null);
+  assert.equal(submitErr([submittableLine(1, { innerLengthMm: BLANK, innerWidthMm: 200 })]), null);
+  assert.equal(submitErr([submittableLine(1, { innerLengthMm: 100, innerWidthMm: BLANK })]), null);
+  // Phủ bì thiếu R nhưng còn D và C (≥ 2 chiều): không có cặp D/R để so.
+  assert.equal(submitErr([submittableLine(1, { outerWidthMm: BLANK })]), null);
 });

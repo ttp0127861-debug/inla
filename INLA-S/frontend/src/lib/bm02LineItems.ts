@@ -206,13 +206,28 @@ function dimClusterValid(l: string, w: string, h: string): boolean {
   return [l, w, h].filter((v) => v.trim() !== "").length >= 2;
 }
 
-/** Lọt lòng optional — không validate ở summary. */
-function innerSummaryStepInvalid(_row: Bm02LineItemDraft): boolean {
-  return false;
+/**
+ * Ràng buộc kích thước: khi cả D và R đều là số > 0 thì D phải lớn hơn R (nghiêm ngặt, D = R cũng sai).
+ * Thiếu một trong hai hoặc không phải số thì không xét ở đây. Giống BE `lengthGreaterThanWidth`.
+ */
+export function dimLengthGreaterThanWidth(length: string, width: string): boolean {
+  if (length.trim() === "" || width.trim() === "") return true;
+  const l = Number(length.trim());
+  const w = Number(width.trim());
+  if (!Number.isFinite(l) || !Number.isFinite(w) || l <= 0 || w <= 0) return true;
+  return l > w;
+}
+
+/** Lọt lòng optional — chỉ kiểm D > R khi nhập cả hai. */
+function innerSummaryStepInvalid(row: Bm02LineItemDraft): boolean {
+  return !dimLengthGreaterThanWidth(row.innerLengthMm, row.innerWidthMm);
 }
 
 function outerSummaryStepInvalid(row: Bm02LineItemDraft): boolean {
-  return !dimClusterValid(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm);
+  return (
+    !dimClusterValid(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm) ||
+    !dimLengthGreaterThanWidth(row.outerLengthMm, row.outerWidthMm)
+  );
 }
 
 export type Bm02DetailValidationField =
@@ -254,7 +269,6 @@ export function firstInvalidBm02DetailField(row: Bm02LineItemDraft): Bm02DetailV
   }
   if (!row.lamination.trim()) return "lamination";
   if (row.lamination !== LAMINATION_NONE && !row.laminationTc.trim()) return "laminationTc";
-  if (!row.outerCoating.trim()) return "outerCoating";
   if (row.outerCoating.trim() && !row.outerCoatingTc.trim()) return "outerCoatingTc";
   if (!intPositive(row.unitsPerBundle)) return "unitsPerBundle";
   if (row.palletStackStrapped && !intPositive(row.bundlesPerPallet)) return "bundlesPerPallet";
@@ -588,6 +602,12 @@ export function invalidFieldsForBm02Row(row: Bm02LineItemDraft): string[] {
   if (!dimClusterValid(row.outerLengthMm, row.outerWidthMm, row.outerHeightMm)) {
     fields.push("outerDimensions", "outerLengthMm", "outerWidthMm", "outerHeightMm");
   }
+  if (!dimLengthGreaterThanWidth(row.outerLengthMm, row.outerWidthMm)) {
+    fields.push("outerDimensions", "outerLengthMm", "outerWidthMm");
+  }
+  if (!dimLengthGreaterThanWidth(row.innerLengthMm, row.innerWidthMm)) {
+    fields.push("innerDimensions", "innerLengthMm", "innerWidthMm");
+  }
   if (!row.boxCategory.trim()) fields.push("boxCategory");
   if (!row.boxStyle.trim()) fields.push("boxStyle");
   if (!paperStructureLayersComplete(row.paperStructureNote, row.layerCount)) fields.push("paperStructureNote");
@@ -604,7 +624,6 @@ export function invalidFieldsForBm02Row(row: Bm02LineItemDraft): string[] {
   }
   if (!row.lamination.trim()) fields.push("lamination");
   if (row.lamination !== LAMINATION_NONE && !row.laminationTc.trim()) fields.push("laminationTc");
-  if (!row.outerCoating.trim()) fields.push("outerCoating");
   if (row.outerCoating.trim() && !row.outerCoatingTc.trim()) fields.push("outerCoatingTc");
   if (!intPositive(row.unitsPerBundle)) fields.push("unitsPerBundle");
   if (row.palletStackStrapped && !intPositive(row.bundlesPerPallet)) fields.push("bundlesPerPallet");
@@ -685,7 +704,8 @@ export function lineItemFieldLabel(field: string): string {
     outerLengthMm: "Phủ bì D",
     outerWidthMm: "Phủ bì R",
     outerHeightMm: "Phủ bì C",
-    outerDimensions: "Phủ bì (≥2 chiều)",
+    outerDimensions: "Phủ bì (≥2 chiều, D > R)",
+    innerDimensions: "Lọt lòng (D > R)",
     boxCategory: "Loại thùng",
     boxStyle: "Kiểu dáng thùng",
     paperStructureNote: "Kết cấu giấy",

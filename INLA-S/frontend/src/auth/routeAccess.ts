@@ -92,6 +92,16 @@ const formEditGroups: Record<QuotationForm, readonly string[]> = {
   consolidation: ["EXECUTOR"],
 };
 
+/**
+ * Đơn giá EXECUTOR: ADMIN, DIRECTOR, EXECUTOR, SALES, ACCOUNTING xem được; QA và R&D (đứng riêng) không. Quyền là hợp các
+ * nhóm. Backend cũng xóa `unitPrice` khỏi response của người không được xem; FE ẩn cột/dòng để không hiện «—» thừa.
+ */
+const EXECUTOR_PRICE_VIEW_GROUPS = ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "ACCOUNTING"] as const;
+
+export function canViewExecutorPrice(groups: readonly string[] | undefined): boolean {
+  return EXECUTOR_PRICE_VIEW_GROUPS.some((group) => groups?.includes(group));
+}
+
 export function canEditForm(groups: readonly string[], form: QuotationForm): boolean {
   return formEditGroups[form].some((group) => groups.includes(group));
 }

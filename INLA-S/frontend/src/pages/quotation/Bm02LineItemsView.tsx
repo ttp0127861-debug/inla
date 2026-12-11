@@ -1572,7 +1572,6 @@ function ExpandedRowPanelValuesLoading({
                   TC cán màng
                 </ResizableProductionSubTh>
                 <ResizableProductionSubTh
-                  required={markRequired}
                   className={PRODUCTION_CELL_CLASS}
                   widthRem={productionColWidthsRem[6]!}
                   resizable
@@ -1982,7 +1981,6 @@ function ExpandedRowPanel({
                 TC cán màng
               </ResizableProductionSubTh>
               <ResizableProductionSubTh
-                required={markRequired}
                 className={PRODUCTION_CELL_CLASS}
                 widthRem={productionColWidthsRem[6]!}
                 resizable

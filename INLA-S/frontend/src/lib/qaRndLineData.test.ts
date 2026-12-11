@@ -146,13 +146,13 @@ describe("prefill và dirty", () => {
     moistureResistanceTc: 120,
   };
 
-  it("dòng chưa có dữ liệu QA: prefill Bục, Nén, Trọng lượng, Chống thấm + TC, Ghi chú", () => {
+  it("dòng chưa có dữ liệu QA: prefill Bục, Nén, Trọng lượng, Chống thấm + TC; Ghi chú QA để trống dù Sales có kết cấu giấy", () => {
     const row = composeQaLinePayload(line(sales), undefined);
     expect(row).toMatchObject({
       runBurstStandard: "8 kgf",
       runCompressionStandard: "350",
       runWeightLimitStandard: "420",
-      runQaNote: "K/M/K",
+      runQaNote: "",
       runMoistureResistance: "Chống thấm mặt ngoài",
       runMoistureResistanceTc: "120",
       runSlipAngleStandard: "",

@@ -304,7 +304,7 @@ R&D nhập ngày đặt bản in và ngày đặt khuôn bế dự kiến; bắt
 MUST
 Ghi chú tùy chọn.
 QUO-027
-EXECUTOR tổng hợp nhập Đơn giá cho 1 thùng; bắt buộc.
+EXECUTOR tổng hợp nhập Đơn giá cho 1 thùng; bắt buộc. **QA và R&D (đứng riêng) không xem được Đơn giá EXECUTOR** (đổi 2026-12-11): backend xóa `unitPrice` khỏi mọi response JSON thành công trả cho người không thuộc ADMIN, DIRECTOR, EXECUTOR, SALES, ACCOUNTING (quyền là hợp các nhóm); frontend bỏ cột Price ở tab Tổng hợp và dòng «Đơn giá EXECUTOR» ở tab Kết quả.
 MUST
 Người dùng tự tính.
 QUO-028

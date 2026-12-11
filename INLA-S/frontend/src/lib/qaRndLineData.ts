@@ -76,20 +76,18 @@ function burstHintFromSales(line: LineItem): string {
 }
 
 /**
- * Prefill từ Sales vào ô QA còn trống: Bục, Nén, Trọng lượng, Chống thấm (+ TC), Ghi chú.
+ * Prefill từ Sales vào ô QA còn trống: Bục, Nén, Trọng lượng, Chống thấm (+ TC). Ghi chú QA luôn để trống.
  * Giá trị prefill là dữ liệu thật: được lưu và tính vào dirty.
  */
 function applySalesBm02QaPrefill(row: QaLinePayload, line: LineItem): QaLinePayload {
   const next = { ...row };
   const burst = burstHintFromSales(line);
   const compression = line.compressionStrengthNote?.trim() ?? "";
-  const note = line.paperStructureNote?.trim() ?? "";
   const weight =
     line.productWeightG != null && Number.isFinite(line.productWeightG) ? String(line.productWeightG) : "";
   if (burst && !next.runBurstStandard.trim()) next.runBurstStandard = burst;
   if (compression && !next.runCompressionStandard.trim()) next.runCompressionStandard = compression;
   if (weight && !next.runWeightLimitStandard.trim()) next.runWeightLimitStandard = weight;
-  if (note && !next.runQaNote.trim()) next.runQaNote = note;
   const moisture = line.moistureResistance?.trim() ?? "";
   if (moisture && (MOISTURE_RESISTANCE_OPTIONS as readonly string[]).includes(moisture) && !next.runMoistureResistance.trim()) {
     next.runMoistureResistance = moisture;
@@ -156,6 +154,27 @@ export type RndLinePayload = { lineNumber: number; printingPlateCost: string; di
     palletWrapRounds: number;
     printPlates: RndPlatePayload[];
   };
+
+const plateHasData = (plate: RndPlatePayload): boolean => RND_PLATE_FIELDS.some((field) => plate[field].trim() !== "");
+
+/**
+ * Số bảng in (P1..Pn) form R&D hiện lúc đầu: thừa hưởng «Số màu mực» của Sales, nhưng không bao giờ giấu bảng đã có dữ liệu
+ * (lấy số lớn hơn giữa số màu Sales và P có dữ liệu cao nhất). Sales chưa có số màu (hoặc chưa tải) thì chỉ theo dữ liệu.
+ */
+export function rndInitialPlateCount(printPlates: RndPlatePayload[], salesColorCount: number | null | undefined): number {
+  const fromSales =
+    salesColorCount != null && Number.isInteger(salesColorCount) ? Math.min(Math.max(salesColorCount, 0), RND_PLATE_COUNT) : 0;
+  let highestFilled = 0;
+  for (const plate of printPlates) if (plateHasData(plate)) highestFilled = Math.max(highestFilled, plate.plateNo);
+  return Math.max(fromSales, highestFilled);
+}
+
+/** Bớt bảng in từ P(visible) trở xuống còn (visible - 1): xóa trắng dữ liệu của bảng bị bớt để không giữ dữ liệu bị giấu. */
+export function rndClearPlate(printPlates: RndPlatePayload[], plateNo: number): RndPlatePayload[] {
+  return printPlates.map((plate) =>
+    plate.plateNo === plateNo ? { plateNo, colorSystem: "", formulaComposition: "", quota: "", trame: "", anilox: "" } : plate,
+  );
+}
 
 export function emptyRndPrintPlates(): RndPlatePayload[] {
   return Array.from({ length: RND_PLATE_COUNT }, (_, i) => ({

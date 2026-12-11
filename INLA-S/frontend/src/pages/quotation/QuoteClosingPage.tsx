@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { closeQuotation, quotationsErrorMessage, type WorkflowStatus } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
+import { canViewExecutorPrice } from "../../auth/routeAccess";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/DataTable";
@@ -43,6 +44,7 @@ function QuoteClosingPageBody() {
   const status = detail.quotation.workflowStatus;
   const lines = useMemo(() => closingLinesFromItems(resolvedLineItems(detail)), [detail]);
   const canClose = canCloseQuotation(detail, user);
+  const showExecutorPrice = canViewExecutorPrice(user?.groups);
 
   const [form, setForm] = useState<ClosingLineState[]>(() => initialClosingState(lines));
   const [formFor, setFormFor] = useState(detail);
@@ -116,6 +118,7 @@ function QuoteClosingPageBody() {
             status={status}
             editable={status === "approved" && canClose}
             state={form.find((f) => f.lineNumber === line.lineNumber)}
+            showExecutorPrice={showExecutorPrice}
             closingData={
               resolvedLineItems(detail).find((i) => i.lineNumber === line.lineNumber)?.closingData ?? null
             }
@@ -172,6 +175,7 @@ function ClosingLineCard({
   status,
   editable,
   state,
+  showExecutorPrice,
   closingData,
   onChange,
 }: {
@@ -179,6 +183,8 @@ function ClosingLineCard({
   status: WorkflowStatus;
   editable: boolean;
   state: ClosingLineState | undefined;
+  /** QA và R&D không xem đơn giá EXECUTOR. */
+  showExecutorPrice: boolean;
   closingData: { won: boolean | null; actualUnitPrice: number | null; lostReason: string | null } | null;
   onChange: (update: Partial<ClosingLineState>) => void;
 }) {
@@ -194,9 +200,11 @@ function ClosingLineCard({
           <p className="font-semibold">
             Dòng {n} — {line.itemName}
           </p>
-          <p className="text-sm text-[var(--color-text-muted)]" data-testid={`closing-unit-price-${n}`}>
-            {line.executorRejected ? "EXECUTOR từ chối" : `Đơn giá EXECUTOR: ${formatVnd(line.unitPrice)}`}
-          </p>
+          {showExecutorPrice || line.executorRejected ? (
+            <p className="text-sm text-[var(--color-text-muted)]" data-testid={`closing-unit-price-${n}`}>
+              {line.executorRejected ? "EXECUTOR từ chối" : `Đơn giá EXECUTOR: ${formatVnd(line.unitPrice)}`}
+            </p>
+          ) : null}
         </div>
         {line.executorRejected ? (
           <span className="font-medium text-[#b91c1c]" data-testid={`closing-rejected-${n}`}>

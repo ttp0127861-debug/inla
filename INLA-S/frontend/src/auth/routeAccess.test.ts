@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAccessPath, canEditForm, mapPermittedURLs, type QuotationForm } from "./routeAccess";
+import { canAccessPath, canEditForm, canViewExecutorPrice, mapPermittedURLs, type QuotationForm } from "./routeAccess";
 
 function opens(groups: string[], path: string): boolean {
   return canAccessPath(mapPermittedURLs(groups), path);
@@ -409,5 +409,21 @@ describe("route access by group", () => {
 
   it.each(cases)("%j %s → %s", (groups, path, allowed) => {
     expect(opens(groups, path)).toBe(allowed);
+  });
+});
+
+describe("canViewExecutorPrice", () => {
+  it("ADMIN, DIRECTOR, EXECUTOR, SALES, ACCOUNTING xem được; QA, R&D và không nhóm thì không", () => {
+    for (const g of ["ADMIN", "DIRECTOR", "EXECUTOR", "SALES", "ACCOUNTING"]) {
+      expect(canViewExecutorPrice([g]), g).toBe(true);
+    }
+    for (const groups of [["QA"], ["R&D"], ["QA", "R&D"], []]) {
+      expect(canViewExecutorPrice(groups), groups.join("+") || "(không nhóm)").toBe(false);
+    }
+    expect(canViewExecutorPrice(undefined)).toBe(false);
+  });
+
+  it("quyền là hợp các nhóm: QA + EXECUTOR vẫn xem được", () => {
+    expect(canViewExecutorPrice(["QA", "EXECUTOR"])).toBe(true);
   });
 });

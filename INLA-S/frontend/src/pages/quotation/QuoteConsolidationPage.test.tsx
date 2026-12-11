@@ -506,7 +506,7 @@ describe("QUO-08 ô Price nằm trên hàng SKU", () => {
     expect(state.getLine).not.toHaveBeenCalled();
   });
 
-  it.each(["SALES", "QA", "DIRECTOR"])("%s: Price trên hàng là chữ, không phải ô nhập", (group) => {
+  it.each(["SALES", "ACCOUNTING", "DIRECTOR"])("%s: Price trên hàng là chữ, không phải ô nhập", (group) => {
     state.groups = [group];
     renderPage();
     const price = screen.getByTestId("executor-unit-price-1");
@@ -557,7 +557,7 @@ describe("QUO-08 Từ chối là icon «−» trên hàng SKU", () => {
     expect(document.activeElement).not.toBe(screen.getByTestId("executor-rejection-reason-2"));
   });
 
-  it.each(["SALES", "QA", "DIRECTOR"])("%s: SKU đã từ chối hiện «Đã từ chối» kèm lý do dạng chữ", (group) => {
+  it.each(["SALES", "ACCOUNTING", "DIRECTOR"])("%s: SKU đã từ chối hiện «Đã từ chối» kèm lý do dạng chữ", (group) => {
     state.groups = [group];
     renderPage();
     expect(screen.getByTestId("executor-rejected-badge-2")).toHaveTextContent("Đã từ chối");
@@ -801,4 +801,31 @@ describe("QUO-08 thẻ tệp EXECUTOR giống form Sales (AttachmentItemCard)", 
     expect(within(card).getByRole("button", { name: "Tải xuống" })).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Xóa" })).toBeNull();
   });
+});
+
+describe("QA và R&D không xem đơn giá EXECUTOR", () => {
+  afterEach(cleanup);
+
+  it.each([["QA"], ["R&D"], ["QA", "R&D"]])("%s: không có cột Price, không có giá trên hàng SKU", (...groups) => {
+    state.groups = groups;
+    state.detail = landingDetail();
+    renderPage();
+    expect(screen.queryByTestId("executor-price-header")).toBeNull();
+    expect(screen.queryByTestId("executor-unit-price-1")).toBeNull();
+    expect(screen.queryByTestId("executor-unit-price-2")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Tổng hợp Thông tin" })).toBeInTheDocument();
+    // Phần còn lại của tab vẫn có (chi phí R&D, kích thước).
+    expect(screen.getByTestId("executor-plate-cost-1")).toBeInTheDocument();
+  });
+
+  it.each([["EXECUTOR"], ["SALES"], ["ADMIN"], ["DIRECTOR"], ["ACCOUNTING"], ["QA", "EXECUTOR"]])(
+    "%s: vẫn thấy cột Price và giá",
+    (...groups) => {
+      state.groups = groups;
+      state.detail = landingDetail();
+      renderPage();
+      expect(screen.getByTestId("executor-price-header")).toBeInTheDocument();
+      expect(screen.getByTestId("executor-unit-price-1")).toBeInTheDocument();
+    },
+  );
 });

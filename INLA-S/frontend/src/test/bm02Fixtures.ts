@@ -8,7 +8,7 @@ export const TEST_QUOTATION_CODE = "QUO-260101-963-01";
 export function validBm02Row(lineNumber = 1): Bm02LineItemDraft {
   return {
     ...summaryReadyBm02Row(lineNumber),
-    innerLengthMm: "100",
+    innerLengthMm: "120",
     innerWidthMm: "100",
     innerHeightMm: "100",
     boxStyle: "Hộp đáy bật",

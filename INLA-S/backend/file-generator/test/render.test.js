@@ -296,3 +296,19 @@ test('PASX: ảnh pallet cao đúng 5 dòng chữ (48pt ở cỡ 7pt), cột 105
   const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'print-templates', 'BM03-QT02-LTM.json'), 'utf8'));
   assert.ok(JSON.stringify(tpl).includes('"fit":[105,48]'));
 });
+
+// Form R&D (BM03-QT02-LTM): khối ký có 4 cột; cột PHÒNG R&D không in dòng «Họ tên: ……» (3 cột còn lại vẫn in).
+test('BM03-QT02-LTM: cột ký PHÒNG R&D không có dòng «Họ tên», các cột khác vẫn có', () => {
+  const tpl = JSON.parse(fs.readFileSync(path.join(TEMPLATES_DIR, 'BM03-QT02-LTM.json'), 'utf8'));
+  const columns = [];
+  (function walk(o) {
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (o && typeof o === 'object') {
+      if (Array.isArray(o.stack) && o.stack.some((x) => x && x.text === '(Ký, ghi rõ họ tên)')) columns.push(o.stack);
+      Object.values(o).forEach(walk);
+    }
+  })(tpl);
+  const hasName = (stack) => stack.some((x) => x && typeof x.text === 'string' && x.text.startsWith('Họ tên'));
+  const byTitle = Object.fromEntries(columns.map((stack) => [stack[0].text, hasName(stack)]));
+  assert.deepEqual(byTitle, { 'SẢN XUẤT': true, 'PHÒNG R&D': false, 'PHÒNG QA': true, 'BGĐ': true });
+});

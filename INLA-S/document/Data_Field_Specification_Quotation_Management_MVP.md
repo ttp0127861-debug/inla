@@ -409,7 +409,7 @@ Ghi chú
 runQaNote
 Textarea
 Không
-Prefill từ Sales (ghi chú kết cấu giấy)
+Không prefill: luôn để trống khi mở dòng chưa có dữ liệu QA (đổi 2026-12-11)
 QA
 Tùy chọn. ⓘ hiện yêu cầu Sales.
 QA-20

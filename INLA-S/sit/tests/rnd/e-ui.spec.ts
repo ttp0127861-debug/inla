@@ -70,13 +70,20 @@ async function openLine(page: Page, n: number): Promise<Locator> {
   return body;
 }
 
-/** Mở các mục con Sóng, In ấn P1–P7, Thành phẩm của dòng `n`. */
+/** Mở các mục con Sóng, In ấn, Thành phẩm của dòng `n`. */
 async function openSections(page: Page, n: number): Promise<void> {
   for (const key of ["flute", "plates", "finish"]) await page.getByTestId(`rnd-${key}-toggle-${n}`).click();
 }
 
 const f = (page: Page, key: string, n: number) => page.getByTestId(`rnd-field-${key}-${n}`);
 const plate = (page: Page, n: number, k: number, key: string) => page.getByTestId(`rnd-plate-${n}-${k}-${key}`);
+
+/** Số bảng in hiện theo Số màu mực của Sales; bấm «+» cho tới khi bảng `k` hiện (R&D thêm bảng in thủ công). */
+async function ensurePlate(page: Page, n: number, k: number): Promise<void> {
+  const add = page.getByTestId(`rnd-plate-add-${n}`);
+  for (let i = 0; i < 7 && (await page.getByTestId(`rnd-plate-${n}-${k}`).count()) === 0; i += 1) await add.click();
+  await expect(page.getByTestId(`rnd-plate-${n}-${k}`)).toBeVisible();
+}
 
 /** Bấm Lưu và chờ response PUT /rnd; trả body đã gửi. */
 async function saveAndWait(page: Page): Promise<{ lineItems: RndLineItemInput[] }> {
@@ -108,6 +115,7 @@ test.describe("RND-E. Form R&D trên UI", () => {
       await f(rnd.page, "palletWrapRounds", 1).selectOption("3");
       await f(rnd.page, "fluteKind", 1).fill("BC");
       await f(rnd.page, "finishGlue", 1).fill("Dán E3");
+      await ensurePlate(rnd.page, 1, 2);
       await plate(rnd.page, 1, 2, "colorSystem").fill("PMS 186C");
       await plate(rnd.page, 1, 2, "trame").selectOption("75");
       await plate(rnd.page, 1, 2, "anilox").fill("800");

@@ -57,7 +57,7 @@ API naming: **camelCase**. DB: **snake_case** trên `quotation_line_items` trừ
 | TC chống thấm | `moistureResistanceTc` | `moisture_resistance_tc` | int | Có khi có chống thấm |
 | Cán màng | `laminationKind` (`lamination` alias) | `lamination_kind` | text (4 literal UI) | Có |
 | TC cán màng | `laminationSpec` (`laminationTc` alias) | `lamination_spec` | text | Có khi có cán |
-| Phủ ngoài | `outerCoating` | `outer_coating` | text | Có |
+| Phủ ngoài | `outerCoating` | `outer_coating` | text | Không (bỏ bắt buộc 2026-12-11; có phủ ngoài thì TC `outerCoatingSpec` bắt buộc) |
 
 `lamination_kind` — **not** RND `film_lamination`; Sales UI only.
 
