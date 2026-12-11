@@ -41,5 +41,5 @@ API: `GET /reports/operations` (`backend/quotation/openapi.yaml`, schema `Operat
 
 ## Đã biết, chưa xử lý
 
-- Bảng chi tiết lấy dữ liệu ở trình duyệt (`loadOperationsDetailRows`): 100 báo giá mới nhất, lọc theo ngày, tối đa 50 dòng. Khi kỳ có hơn 50 báo giá, bảng không đủ so với tổng.
+- Bảng chi tiết lấy từ `details` của `GET /reports/operations` (cùng kỳ, phòng ban, phạm vi quyền với tổng), tối đa 50 báo giá mới nhất, chưa phân trang. Khi kỳ có hơn 50 báo giá, phụ đề ghi «Hiển thị N trong tổng số M».
 - Cột «Thời gian đã xử lý» luôn hiện «—».

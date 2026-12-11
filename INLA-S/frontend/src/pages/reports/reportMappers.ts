@@ -1,14 +1,11 @@
 import type { CycleType, TaskType, WorkflowStatus } from "../../api/quotations";
-import { getQuotation, listQuotations } from "../../api/quotations";
-import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
 import type {
   BusinessReportResponse,
   DepartmentsReportResponse,
   OperationsReportResponse,
   ResubmitReportResponse,
 } from "../../api/reports";
-import { activeSlaTask, taskTypeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
-import type { ReportFilterState } from "./reportConstants";
+import { taskTypeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
 import type { DonutSegment } from "./donutGeometry";
 
 export type OpsDetailRow = {
@@ -133,48 +130,7 @@ function monthShortLabel(yyyyMm: string): string {
   return Number.isFinite(month) ? `T${month}` : yyyyMm;
 }
 
-function inReportRange(iso: string, fromDate: string, toDate: string): boolean {
-  const day = iso.slice(0, 10);
-  return day >= fromDate && day <= toDate;
-}
-
-async function mapInChunks<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += size) {
-    const chunk = items.slice(i, i + size);
-    out.push(...(await Promise.all(chunk.map(fn))));
-  }
-  return out;
-}
-
-async function loadOperationsDetailRows(filters: ReportFilterState): Promise<OpsDetailRow[]> {
-  const listed = await listQuotations({ pageSize: 100 });
-  const scoped = listed.quotations
-    .filter((row) => inReportRange(row.createdAt, filters.fromDate, filters.toDate))
-    .slice(0, 50);
-  const details = await mapInChunks(scoped, 6, (row) => getQuotation(row.code));
-  return details.map((detail, index) => {
-    const slaTask = activeSlaTask(detail.tasks);
-    const listRow = scoped[index];
-    return {
-      code: detail.quotation.code,
-      customerName: quotationDisplayCustomerName({
-        customerName: listRow?.customerName ?? detail.quotation.customerName,
-        customerSnapshot: detail.customerSnapshot,
-      }),
-      cycleType: detail.quotation.currentCycleType,
-      workflowStatus: detail.quotation.workflowStatus,
-      salesOwnerUsername: detail.quotation.salesOwnerUsername,
-      slaState: slaTask?.slaAlertState ?? "normal",
-      processedLabel: "—",
-    };
-  });
-}
-
-export async function mapOperationsReport(
-  response: OperationsReportResponse,
-  filters: ReportFilterState,
-): Promise<OpsReportView> {
+export function mapOperationsReport(response: OperationsReportResponse): OpsReportView {
   const statusBars = response.byWorkflowStatus
     .filter((row) => row.count > 0)
     .map((row) => ({
@@ -182,14 +138,15 @@ export async function mapOperationsReport(
       label: workflowStatusLabel(row.workflowStatus),
       value: row.count,
     }));
-  let detailRows: OpsDetailRow[] = [];
-  if (response.total > 0) {
-    try {
-      detailRows = await loadOperationsDetailRows(filters);
-    } catch {
-      detailRows = [];
-    }
-  }
+  const detailRows: OpsDetailRow[] = (response.details ?? []).map((row) => ({
+    code: row.code,
+    customerName: row.customerName,
+    cycleType: row.cycleType ?? undefined,
+    workflowStatus: row.workflowStatus,
+    salesOwnerUsername: row.salesOwnerUsername,
+    slaState: row.slaAlertState,
+    processedLabel: "—",
+  }));
   return { total: response.total, statusBars, detailRows };
 }
 

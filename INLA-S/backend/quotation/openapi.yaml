@@ -1234,10 +1234,36 @@ components:
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"
         - type: object
-          required: [total, byWorkflowStatus]
+          required: [total, byWorkflowStatus, details]
           properties:
             total:
               type: integer
+            details:
+              type: array
+              description: >-
+                Chi tiết báo giá trong kỳ (cùng phạm vi quyền, kỳ và `department` với `total`), mới tạo trước,
+                tối đa 50 dòng. Số dòng nhỏ hơn `total` nghĩa là còn báo giá chưa liệt kê.
+              maxItems: 50
+              items:
+                type: object
+                required: [code, customerName, workflowStatus, salesOwnerUsername, slaAlertState]
+                properties:
+                  code:
+                    type: string
+                  customerName:
+                    type: string
+                  cycleType:
+                    type: string
+                    nullable: true
+                    description: Loại vòng hiện tại (`workflow_cycles.cycle_type`).
+                  workflowStatus:
+                    $ref: "#/components/schemas/WorkflowStatus"
+                  salesOwnerUsername:
+                    type: string
+                  slaAlertState:
+                    type: string
+                    enum: [normal, warning, overdue]
+                    description: Trạng thái SLA của task đang xử lý (báo giá đã kết thúc hoặc không có task → normal).
             byWorkflowStatus:
               type: array
               items:
