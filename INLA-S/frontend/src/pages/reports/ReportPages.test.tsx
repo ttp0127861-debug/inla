@@ -121,4 +121,20 @@ describe("Báo cáo: số lần gọi API và mốc kỳ", () => {
     expect(api.listQuotations).not.toHaveBeenCalled();
     expect(api.getQuotation).not.toHaveBeenCalled();
   });
+
+  it("RPT-02: thẻ lý do thất bại rỗng chỉ hiện câu tiếng Việt, không lộ TODO/tên field", async () => {
+    api.business.mockResolvedValue({
+      ...meta("quotationClosedAt"),
+      sent: 1, won: 1, lost: 0, winRate: 1, skuSent: 1, skuWon: 1, skuLost: 0, skuWinRate: 1,
+      recentLostOutcomes: [],
+    });
+    render(
+      <MemoryRouter>
+        <ReportBusinessPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText("Chưa có lý do thất bại để hiển thị trong kỳ này.")).toBeTruthy());
+    expect(document.body.textContent).not.toContain("TODO");
+    expect(document.body.textContent).not.toContain("recentLostOutcomes");
+  });
 });
