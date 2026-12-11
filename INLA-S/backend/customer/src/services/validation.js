@@ -412,9 +412,9 @@ const escapeLike = (s) => String(s).replace(/[\\%_]/g, "\\$&");
 
 function phoneSearchPatterns(q) {
   const trimmed = String(q).trim();
-  const digits = trimmed.replace(/\D/g, "");
   const patterns = [`%${escapeLike(trimmed)}%`];
-  if (digits) patterns.push(`%${digits}%`);
+  const compact = trimmed.replace(/[\s.\-+()]/g, "");
+  if (/^\d+$/.test(compact)) patterns.push(`%${compact}%`);
   return [...new Set(patterns)];
 }
 

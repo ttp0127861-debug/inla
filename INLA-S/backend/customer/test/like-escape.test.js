@@ -8,5 +8,7 @@ test("escapeLike escapes wildcards and backslash", () => {
 
 test("phoneSearchPatterns escapes trimmed pattern", () => {
   assert.deepStrictEqual(phoneSearchPatterns("_"), ["%\\_%"]);
-  assert.deepStrictEqual(phoneSearchPatterns("09_1 2"), ["%09\\_1 2%", "%0912%"]);
+  assert.deepStrictEqual(phoneSearchPatterns("09_1 2"), ["%09\\_1 2%"]);
+  assert.deepStrictEqual(phoneSearchPatterns("ABC 2"), ["%ABC 2%"]);
+  assert.deepStrictEqual(phoneSearchPatterns("0901 234 567"), ["%0901 234 567%", "%0901234567%"]);
 });
