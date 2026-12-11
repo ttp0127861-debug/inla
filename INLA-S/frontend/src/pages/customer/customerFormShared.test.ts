@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { emptyCustomerForm, validateCustomerForm } from "./customerFormShared";
+import { buildCustomerPayload, emptyCustomerForm, validateCustomerForm } from "./customerFormShared";
+
+describe("buildCustomerPayload email", () => {
+  it("email toàn dấu cách thành null", () => {
+    expect(buildCustomerPayload({ ...emptyCustomerForm, email: "   " }).email).toBeNull();
+  });
+  it("email có khoảng trắng đầu/cuối được trim", () => {
+    expect(buildCustomerPayload({ ...emptyCustomerForm, email: " a@b.com " }).email).toBe("a@b.com");
+  });
+});
 
 describe("validateCustomerForm website", () => {
   const withSite = (website: string) => validateCustomerForm({ ...emptyCustomerForm, website }).website;
