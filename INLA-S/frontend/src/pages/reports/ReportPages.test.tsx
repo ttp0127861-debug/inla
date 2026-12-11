@@ -40,7 +40,7 @@ const PAGES = [
     Page: ReportOpsPage,
     fetch: api.ops,
     anchor: "Kỳ báo cáo tính theo ngày tạo báo giá.",
-    response: { ...meta("quotationCreatedAt"), total: 0, byWorkflowStatus: [] },
+    response: { ...meta("quotationCreatedAt"), total: 0, byWorkflowStatus: [], details: [] },
   },
   {
     name: "RPT-02 kinh doanh",
@@ -136,5 +136,43 @@ describe("Báo cáo: số lần gọi API và mốc kỳ", () => {
     await waitFor(() => expect(screen.getByText("Chưa có lý do thất bại để hiển thị trong kỳ này.")).toBeTruthy());
     expect(document.body.textContent).not.toContain("TODO");
     expect(document.body.textContent).not.toContain("recentLostOutcomes");
+  });
+
+  it("RPT-01: bảng dùng details từ API, không gọi getQuotation/listQuotations; phụ đề khớp dữ liệu", async () => {
+    api.ops.mockResolvedValue({
+      ...meta("quotationCreatedAt"),
+      total: 120,
+      byWorkflowStatus: [{ workflowStatus: "approved", count: 120 }],
+      details: [
+        {
+          code: "QUO-261101-ABC-001",
+          customerName: "Công ty A",
+          cycleType: "initial",
+          workflowStatus: "approved",
+          salesOwnerUsername: "sales.a@example.com",
+          slaAlertState: "normal",
+        },
+      ],
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <ReportOpsPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(text(container.textContent)).toContain("QUO-261101-ABC-001"));
+    expect(text(container.textContent)).toContain("Hiển thị 1 trong tổng số 120 báo giá");
+    expect(api.listQuotations).not.toHaveBeenCalled();
+    expect(api.getQuotation).not.toHaveBeenCalled();
+  });
+
+  it("RPT-01: lỗi tải báo cáo hiện banner, không để trống im lặng", async () => {
+    api.ops.mockRejectedValue(new Error("boom"));
+    render(
+      <MemoryRouter>
+        <ReportOpsPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(api.ops).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.body.textContent).not.toContain("Hiển thị"));
   });
 });

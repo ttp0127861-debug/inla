@@ -1,6 +1,11 @@
 const { query } = require("inla-s-db");
 const { isSales } = require("../middleware/auth");
 const { appendReadScopeWhere } = require("./access");
+const { slaStateSql } = require("./taskInbox");
+const { QUOTATION_LIST_CUSTOMER_NAME_JOINS } = require("./headerSnapshots");
+
+/** Số dòng tối đa của `details` (RPT-01); `total` luôn là số báo giá cả kỳ. */
+const OPERATIONS_DETAILS_LIMIT = 50;
 /**
  * Reporting period anchor, inclusive calendar days, UTC (user decisions 2026-12-08):
  * - RPT-01 operations: `quotations.created_at` (`quotationCreatedAt`).
@@ -101,7 +106,43 @@ async function getOperationsReport(event, filters) {
   }
 
   const total = byWorkflowStatus.reduce((sum, row) => sum + row.count, 0);
-  return { ...meta(filters), total, byWorkflowStatus };
+  const details = total > 0 ? await getOperationsDetails(whereSql, params) : [];
+  return { ...meta(filters), total, byWorkflowStatus, details };
+}
+
+/** Bảng chi tiết RPT-01: cùng phạm vi quyền, kỳ và phòng ban với tổng; báo giá mới nhất trước. */
+async function getOperationsDetails(whereSql, params) {
+  const result = await query(
+    `SELECT q.quotation_code, COALESCE(c.name, qci.name) AS customer_name,
+            wc.cycle_type::text AS cycle_type, q.workflow_status::text AS workflow_status,
+            q.sales_owner_username,
+            CASE WHEN q.workflow_status IN ('closed'::workflow_status_enum, 'cancelled'::workflow_status_enum)
+                   OR lt.sla_state IS NULL THEN 'normal' ELSE lt.sla_state END AS sla_alert_state
+     FROM quotations q
+     ${QUOTATION_LIST_CUSTOMER_NAME_JOINS}
+     LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
+     LEFT JOIN LATERAL (
+       SELECT ${slaStateSql("t")} AS sla_state
+       FROM quotation_tasks t
+       WHERE t.cycle_id = q.current_cycle_id
+         AND t.task_status = 'in_progress'::task_status_enum
+         AND t.task_type <> 'sales_draft'::task_type_enum
+       ORDER BY CASE ${slaStateSql("t")} WHEN 'overdue' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END
+       LIMIT 1
+     ) lt ON true
+     WHERE ${whereSql}
+     ORDER BY q.created_at DESC, q.quotation_code DESC
+     LIMIT ${OPERATIONS_DETAILS_LIMIT}`,
+    params
+  );
+  return result.rows.map((row) => ({
+    code: row.quotation_code,
+    customerName: row.customer_name || "",
+    cycleType: row.cycle_type || null,
+    workflowStatus: row.workflow_status,
+    salesOwnerUsername: row.sales_owner_username,
+    slaAlertState: row.sla_alert_state,
+  }));
 }
 
 async function getBusinessReport(event, filters) {
