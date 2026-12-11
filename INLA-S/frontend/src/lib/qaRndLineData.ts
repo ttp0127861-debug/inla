@@ -304,6 +304,20 @@ export function buildQaLineState(
   );
 }
 
+/**
+ * State ban đầu / dựng lại của form QA (chỉ màn sửa). Chưa biết dữ liệu server của dòng (chưa GET) → để trống, KHÔNG prefill Sales
+ * (prefill chỉ áp sau khi GET xác nhận dòng chưa có dữ liệu QA, xem `composeQaLinePayload`). Đã biết → `composeQaLinePayload`.
+ */
+export function buildQaFormLineState(
+  detail: QuotationDetailResponse,
+  qaApiByLine?: (lineNumber: number) => QaLineDataRow | undefined,
+): QaLinePayload[] {
+  return resolvedLineItems(detail).map((li) => {
+    const api = qaApiByLine?.(li.lineNumber) ?? savedQaApiRow(detail, li.lineNumber);
+    return api ? composeQaLinePayload(li, api) : qaSavedLinePayload(li, undefined);
+  });
+}
+
 export function buildQaLinePayloadForLine(
   detail: QuotationDetailResponse,
   lineNumber: number,

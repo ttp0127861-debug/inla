@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LineItem, QaLineDataRow } from "../api/quotations";
 import type { QuotationDetailResponse } from "../api/quotations";
 import {
+  buildQaFormLineState,
   buildQaLineState,
   composeQaLinePayload,
   emptyRunPaperStructure,
@@ -223,6 +224,33 @@ describe("TC chống thấm đọc số như Sales BM02 (strictDecimal)", () => 
     const row = validRow({ runMoistureResistanceTc: "1,5" });
     expect(qaLineError(row)).toBeNull();
     expect(qaLinePayloadToApiRow(row).runMoistureResistanceTc).toBe(1.5);
+  });
+});
+
+describe("buildQaFormLineState (form sửa QA: không prefill khi chưa biết/đã có dữ liệu QA)", () => {
+  const detail = {
+    quotation: { code: "Q" },
+    lineItems: [{ lineNumber: 1, layerCount: 3, burstWithDriverNote: "Sales bục", compressionStrengthNote: "Sales nén" }],
+    tasks: [],
+  } as unknown as QuotationDetailResponse;
+
+  it("chưa có dữ liệu server của dòng (chưa GET): để trống, không lấy Sales", () => {
+    const [row] = buildQaFormLineState(detail);
+    expect(row.runBurstStandard).toBe("");
+    expect(row.runCompressionStandard).toBe("");
+  });
+
+  it("đã có dữ liệu QA: hiện đúng dữ liệu QA, không đè bằng Sales", () => {
+    const api = { lineNumber: 1, runBurstStandard: "QA bục", runCompressionStandard: null } as QaLineDataRow;
+    const [row] = buildQaFormLineState(detail, () => api);
+    expect(row.runBurstStandard).toBe("QA bục");
+    expect(row.runCompressionStandard).toBe("");
+  });
+
+  it("server trả dòng QA rỗng (chưa từng lưu): prefill từ Sales", () => {
+    const api = { lineNumber: 1 } as QaLineDataRow;
+    const [row] = buildQaFormLineState(detail, () => api);
+    expect(row.runBurstStandard).toBe("Sales bục");
   });
 });
 

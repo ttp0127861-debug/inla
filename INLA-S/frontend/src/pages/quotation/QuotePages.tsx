@@ -105,7 +105,7 @@ import {
   rndClearPlate,
   rndInitialPlateCount,
   emptyRunPaperStructure,
-  buildQaLineState,
+  buildQaFormLineState,
   buildQaSavedSignatures,
   composeQaLinePayload,
   qaSavedLinePayload,
@@ -1565,7 +1565,7 @@ function QuoteQaPageBody() {
   const navigate = useNavigate();
   const lines = useMemo(() => resolvedLineItems(detail), [detail]);
   const [qaLineRows, setQaLineRows] = useState<QaLinePayload[]>(() =>
-    buildQaLineState(detail, (n) => peekQuotationLineQa(code, n)),
+    buildQaFormLineState(detail, (n) => peekQuotationLineQa(code, n)),
   );
   // Chữ ký dữ liệu QA đã lưu theo dòng (chỉ dòng đã biết dữ liệu server). Dirty = form khác bản đã lưu.
   const [qaSavedSignatures, setQaSavedSignatures] = useState<Record<number, string>>(() =>
@@ -1794,7 +1794,7 @@ function QuoteQaPageBody() {
   const [lineRowsForDetail, setLineRowsForDetail] = useState(detail);
   if (lineRowsForDetail !== detail) {
     setLineRowsForDetail(detail);
-    setQaLineRows(buildQaLineState(detail, (n) => peekQuotationLineQa(code, n)));
+    setQaLineRows(buildQaFormLineState(detail, (n) => peekQuotationLineQa(code, n)));
     setQaSavedSignatures(buildQaSavedSignatures(detail, (n) => peekQuotationLineQa(code, n)));
     setRndLineRows(buildRndLineState(detail, (n) => peekQuotationLineRnd(code, n)));
     setRndSavedSignatures(buildRndSavedSignatures(detail, (n) => peekQuotationLineRnd(code, n)));
