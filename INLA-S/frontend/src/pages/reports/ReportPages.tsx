@@ -142,8 +142,7 @@ export function ReportBusinessPage() {
             <ReportSection title="5 lý do thất bại gần nhất">
               {data.recentLostOutcomes.length === 0 ? (
                 <p className="text-sm text-[var(--color-text-muted)]">
-                  Chưa có dữ liệu từ máy chủ (hoặc báo giá Lost chưa gắn lý do). TODO: bổ sung{" "}
-                  <code className="text-xs">recentLostOutcomes</code> trong GET /reports/business.
+                  Chưa có lý do thất bại để hiển thị trong kỳ này.
                 </p>
               ) : (
                 <ul className="divide-y divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white text-sm">

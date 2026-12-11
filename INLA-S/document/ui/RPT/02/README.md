@@ -59,5 +59,5 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 
 ## Đã biết, chưa xử lý
 
-- «5 lý do thất bại gần nhất» luôn rỗng và hiện chữ TODO: frontend đọc `recentLostOutcomes` nhưng API chưa trả field này. Lý do lost có sẵn theo SKU (`quotation_line_execution.sales_lost_reason`).
+- «5 lý do thất bại gần nhất» luôn rỗng vì API chưa trả field; UI hiện câu trung tính «Chưa có lý do thất bại để hiển thị trong kỳ này.», không còn chữ TODO. Backend còn phải làm: frontend đọc `recentLostOutcomes` nhưng API chưa trả field này. Lý do lost có sẵn theo SKU (`quotation_line_execution.sales_lost_reason`).
 - Chỉ donut dùng tông cam; thẻ KPI «thành công / thất bại» giữ xanh lá / đỏ theo badge (user chốt 2026-12-09: các báo cáo khác giữ kiểu badge).
