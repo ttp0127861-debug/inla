@@ -160,7 +160,7 @@ export function buildCustomerPayload(form: CustomerFormState): CustomerInput {
     taxId: form.taxId.trim(),
     province: form.province.trim(),
     phone: customerOptionalEmptyToNull(form.phone),
-    email: customerOptionalEmptyToNull(form.email),
+    email: customerOptionalEmptyToNull(form.email.trim()),
     addressLine: customerOptionalEmptyToNull(form.addressLine),
     shortName: customerOptionalEmptyToNull(form.shortName),
     website: customerOptionalEmptyToNull(form.website.trim()),
