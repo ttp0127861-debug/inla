@@ -256,6 +256,7 @@ paths:
       description: |
         Updates `name`, `phone_number`, and `custom:level` with `AdminUpdateUserAttributes`.
         When `role` is present, other role groups are removed and the user is added to the new group.
+        An admin cannot change their own role to anything other than `ADMIN`; the API returns 403.
         Email cannot be changed. Sending `email` returns 400 even if other fields are valid.
         At least one of `name`, `phoneNumber`, `role`, and `level` is required.
         Assigning `EXECUTOR` to a user who is currently enabled is rejected when another enabled `EXECUTOR` exists.

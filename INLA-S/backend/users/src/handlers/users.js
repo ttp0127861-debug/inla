@@ -73,7 +73,11 @@ async function create(event) {
 
 async function update(event) {
   const username = usernameFrom(event);
-  return json(200, { user: await users.updateUser(username, parseUpdate(readBody(event))) });
+  const input = parseUpdate(readBody(event));
+  if (input.role && input.role !== "ADMIN" && isSelf(event, username)) {
+    return fail(403, "FORBIDDEN", "You cannot change your own role away from ADMIN.");
+  }
+  return json(200, { user: await users.updateUser(username, input) });
 }
 
 async function disable(event) {

@@ -305,4 +305,26 @@ describe("route auth regressions", () => {
     });
     assert.equal(calls.updateUser, 0);
   });
+
+  test("ADMIN cannot change their own role away from ADMIN", async () => {
+    const request = event("PUT /users/{username}", {
+      username: SELF,
+      claims: identityClaims(["ADMIN"], { username: SELF }),
+    });
+    request.body = JSON.stringify({ role: "SALES" });
+    const response = await invoke(request);
+    assert.equal(response.status, 403);
+    assert.equal(calls.updateUser, 0);
+  });
+
+  test("ADMIN can change another user's role", async () => {
+    const request = event("PUT /users/{username}", {
+      username: OTHER,
+      claims: identityClaims(["ADMIN"], { username: SELF }),
+    });
+    request.body = JSON.stringify({ role: "SALES" });
+    const response = await invoke(request);
+    assert.equal(response.status, 200);
+    assert.equal(calls.updateUser, 1);
+  });
 });
