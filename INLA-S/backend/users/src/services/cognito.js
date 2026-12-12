@@ -206,19 +206,25 @@ async function setSingleRole(username, role, enabled) {
   if (role === "EXECUTOR" && enabled) await assertExecutorAvailable(username);
   const current = await groupNamesFor(username);
   const removable = current.filter((group) => ROLES.includes(group) && group !== role);
-  for (const group of removable) {
-    await client.send(new AdminRemoveUserFromGroupCommand({
-      UserPoolId: USER_POOL_ID,
-      Username: username,
-      GroupName: group,
-    }));
-  }
+  // Thêm nhóm mới trước, gỡ nhóm cũ sau: lỗi giữa chừng không để user mất hết vai trò.
   if (!current.includes(role)) {
     await client.send(new AdminAddUserToGroupCommand({
       UserPoolId: USER_POOL_ID,
       Username: username,
       GroupName: role,
     }));
+  }
+  for (const group of removable) {
+    try {
+      await client.send(new AdminRemoveUserFromGroupCommand({
+        UserPoolId: USER_POOL_ID,
+        Username: username,
+        GroupName: group,
+      }));
+    } catch (error) {
+      console.error("Remove old role failed; user may temporarily hold multiple roles", username, group, error.name, error.message);
+      throw error;
+    }
   }
 }
 
