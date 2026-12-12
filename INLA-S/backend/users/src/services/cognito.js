@@ -108,13 +108,26 @@ async function groupNamesFor(username) {
   return groups;
 }
 
-async function mapInChunks(items, size, mapper) {
-  const output = [];
-  for (let index = 0; index < items.length; index += size) {
-    const chunk = items.slice(index, index + size);
-    output.push(...await Promise.all(chunk.map(mapper)));
-  }
-  return output;
+async function groupsByUsername() {
+  const map = new Map();
+  await Promise.all(ROLES.map(async (role) => {
+    let nextToken;
+    do {
+      const page = await client.send(new ListUsersInGroupCommand({
+        UserPoolId: USER_POOL_ID,
+        GroupName: role,
+        NextToken: nextToken,
+        Limit: 60,
+      }));
+      for (const user of page.Users || []) {
+        const names = map.get(user.Username) || [];
+        names.push(role);
+        map.set(user.Username, names);
+      }
+      nextToken = page.NextToken;
+    } while (nextToken);
+  }));
+  return map;
 }
 
 async function listUsers() {
@@ -130,7 +143,8 @@ async function listUsers() {
     paginationToken = page.PaginationToken;
   } while (paginationToken && users.length < 1000);
 
-  return mapInChunks(users, 8, async (user) => present(user, await groupNamesFor(user.Username)));
+  const groups = await groupsByUsername();
+  return users.map((user) => present(user, groups.get(user.Username) || []));
 }
 
 async function getUser(username) {
