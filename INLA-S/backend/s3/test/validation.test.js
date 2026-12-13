@@ -154,3 +154,17 @@ test("H8 presign sai → ValidationError: action, bucket, key ngoài prefix, tra
     }
   });
 });
+
+test("put: giới hạn dung lượng, MIME và đuôi tệp", () => {
+  const key = "quotations/QUO-000101-000-01/1/sales/a.pdf";
+  const put = (extra) => ({ action: "put", bucket: "bucket-a", objectKey: key, contentType: "application/pdf", contentLength: 1024 * 1024, ...extra });
+  withPolicy(() => {
+    assert.equal(parsePresignRequest(put({})).contentLength, 1024 * 1024);
+    assert.equal(parsePresignRequest(put({ contentLength: 50 * 1024 * 1024 })).contentLength, 50 * 1024 * 1024);
+    const bad = (body) => assert.throws(() => parsePresignRequest(body), (e) => e.name === "ValidationError");
+    bad(put({ contentLength: 50 * 1024 * 1024 + 1 }));
+    bad(put({ contentType: "text/html" }));
+    bad(put({ objectKey: "quotations/QUO-000101-000-01/1/sales/a.exe" }));
+    bad(put({ objectKey: "quotations/QUO-000101-000-01/1/sales/a.png" }));
+  });
+});

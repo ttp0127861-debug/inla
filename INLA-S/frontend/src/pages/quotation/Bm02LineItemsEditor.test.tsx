@@ -6,6 +6,7 @@ import { Bm02LineItemsEditor } from "./Bm02LineItemsEditor";
 import { Bm02LineItemsView } from "./Bm02LineItemsView";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import type { Bm02LineItemDraft } from "../../lib/bm02LineItems";
+import { MOISTURE_RESISTANCE_OPTIONS } from "../../lib/bm02ProductionOptions";
 import { TEST_QUOTATION_CODE, mockLineItemSales, summaryReadyBm02Row, validBm02Row } from "../../test/bm02Fixtures";
 
 const { getQuotationLineItemSales } = vi.hoisted(() => ({
@@ -118,6 +119,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
     expect(openBefore).toBe(1);
 
     await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[1]!);
+    await user.click(screen.getByRole("button", { name: "Xóa" }));
     let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
     expect(last.map((r) => r.lineNumber)).toEqual([1, 3]);
     expect(lineExpandButtons(false).length).toBe(openBefore);
@@ -125,6 +127,31 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
     last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
     expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 4]);
+  });
+
+  it("draft: Xóa SKU hỏi xác nhận; Giữ lại không đổi, Xóa mới loại dòng", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2)]}
+      />,
+    );
+    await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[0]!);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Giữ lại" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: "Xóa SKU" })).toHaveLength(2);
+
+    await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Xóa" }));
+    const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([2]);
   });
 
   it("draft: thêm dòng 3 rồi xóa, thêm lại ra 4 dù maxSavedLineNumber thấp", async () => {
@@ -142,6 +169,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
       await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
       let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
       expect(last.map((r) => r.lineNumber)).toEqual([1, 2, 3]);
+      // Dòng mới thêm còn trống hoàn toàn nên xóa không cần xác nhận.
       await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[2]!);
       await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
       last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
@@ -164,6 +192,51 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
     const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
     expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 6]);
+  });
+
+  it("draft: ô Trọng lượng chỉ nhận chữ số; TC, Bục, Nén chỉ nhận số và dấu chấm", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[
+          {
+            ...validBm02Row(1),
+            productWeightG: "",
+            burstWithDriverNote: "",
+            compressionStrengthNote: "",
+            moistureResistance: MOISTURE_RESISTANCE_OPTIONS[1],
+            moistureResistanceTc: "",
+          },
+        ]}
+      />,
+    );
+    await toggleLineExpand(user, true);
+    const last = () => (onChange.mock.calls.at(-1)![0] as Bm02LineItemDraft[])[0]!;
+
+    const weight = screen.getByRole("textbox", { name: "Trọng lượng" });
+    await user.type(weight, "250g");
+    expect(weight).toHaveValue("250");
+    expect(last().productWeightG).toBe("250");
+    await user.clear(weight);
+    await user.type(weight, "12,5");
+    expect(weight).toHaveValue("125");
+    await user.clear(weight);
+    await user.type(weight, "abc");
+    expect(weight).toHaveValue("");
+
+    for (const [name, key] of [
+      ["TC chống thấm", "moistureResistanceTc"],
+      ["Bục", "burstWithDriverNote"],
+      ["Nén", "compressionStrengthNote"],
+    ] as const) {
+      const input = screen.getByRole("textbox", { name });
+      await user.type(input, "ab1.5s");
+      expect(input).toHaveValue("1.5");
+      expect(last()[key]).toBe("1.5");
+    }
   });
 
   it("draft/create surface: sửa field gọi onChange", async () => {
