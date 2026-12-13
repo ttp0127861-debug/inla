@@ -159,6 +159,19 @@ describe("draft paper structure and flute", () => {
 });
 
 describe("bm02 validation", () => {
+  it("cân nặng/TC/bục/nén sai kiểu bị đánh dấu lỗi", () => {
+    const base = emptyBm02LineItemDraft(1);
+    for (const bad of ["0", "12,5", "abc", "250g"]) {
+      expect(invalidFieldsForBm02Row({ ...base, productWeightG: bad })).toContain("productWeightG");
+    }
+    expect(invalidFieldsForBm02Row({ ...base, productWeightG: "250" })).not.toContain("productWeightG");
+    expect(invalidFieldsForBm02Row({ ...base, burstWithDriverNote: "abc" })).toContain("burstWithDriverNote");
+    expect(invalidFieldsForBm02Row({ ...base, compressionStrengthNote: "1,5" })).toContain("compressionStrengthNote");
+    expect(invalidFieldsForBm02Row({ ...base, burstWithDriverNote: "12.5" })).not.toContain("burstWithDriverNote");
+    const wet = { ...base, moistureResistance: "x", moistureResistanceTc: "30s" };
+    expect(invalidFieldsForBm02Row(wet)).toContain("moistureResistanceTc");
+  });
+
   it("flags missing required summary fields", () => {
     const row = emptyBm02LineItemDraft(1);
     expect(firstInvalidBm02SummaryStep(row)).toBe("itemName");

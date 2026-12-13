@@ -77,7 +77,7 @@ describe("sales form BM02 validation — current behavior", () => {
     ["loại thùng khoảng trắng", { boxCategory: "  " }, ["boxCategory"]],
     ["kiểu dáng khoảng trắng", { boxStyle: "  " }, ["boxStyle"]],
     ["trọng lượng khoảng trắng", { productWeightG: "   " }, ["productWeightG"]],
-    ["trọng lượng chữ vẫn qua", { productWeightG: "abc" }, []],
+    ["trọng lượng chữ", { productWeightG: "abc" }, ["productWeightG"]],
     ["bục 0 vẫn qua", { burstWithDriverNote: "0" }, []],
     ["nén khoảng trắng", { compressionStrengthNote: " " }, ["compressionStrengthNote"]],
     ["địa điểm giao khoảng trắng", { deliveryLocation: "  " }, ["deliveryLocation"]],
@@ -141,7 +141,7 @@ describe("sales form BM02 validation — current behavior", () => {
     expect(fields({ moistureResistance: "Chống thấm 2 mặt", moistureResistanceTc: "  " })).toEqual([
       "moistureResistanceTc",
     ]);
-    expect(fields({ moistureResistance: "Chống thấm 2 mặt", moistureResistanceTc: "0" })).toEqual([]);
+    expect(fields({ moistureResistance: "Chống thấm 2 mặt", moistureResistanceTc: "0" })).toEqual(["moistureResistanceTc"]);
     expect(fields({ moistureResistance: "  " })).toEqual(["moistureResistance", "moistureResistanceTc"]);
     expect(fields({ lamination: "  " })).toEqual(["lamination", "laminationTc"]);
     expect(fields({ outerCoating: "  ", outerCoatingTc: "" })).toEqual([]);

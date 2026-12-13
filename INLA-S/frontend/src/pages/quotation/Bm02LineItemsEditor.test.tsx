@@ -6,6 +6,7 @@ import { Bm02LineItemsEditor } from "./Bm02LineItemsEditor";
 import { Bm02LineItemsView } from "./Bm02LineItemsView";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import type { Bm02LineItemDraft } from "../../lib/bm02LineItems";
+import { MOISTURE_RESISTANCE_OPTIONS } from "../../lib/bm02ProductionOptions";
 import { TEST_QUOTATION_CODE, mockLineItemSales, summaryReadyBm02Row, validBm02Row } from "../../test/bm02Fixtures";
 
 const { getQuotationLineItemSales } = vi.hoisted(() => ({
@@ -191,6 +192,51 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
     const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
     expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 6]);
+  });
+
+  it("draft: ô Trọng lượng chỉ nhận chữ số; TC, Bục, Nén chỉ nhận số và dấu chấm", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[
+          {
+            ...validBm02Row(1),
+            productWeightG: "",
+            burstWithDriverNote: "",
+            compressionStrengthNote: "",
+            moistureResistance: MOISTURE_RESISTANCE_OPTIONS[1],
+            moistureResistanceTc: "",
+          },
+        ]}
+      />,
+    );
+    await toggleLineExpand(user, true);
+    const last = () => (onChange.mock.calls.at(-1)![0] as Bm02LineItemDraft[])[0]!;
+
+    const weight = screen.getByRole("textbox", { name: "Trọng lượng" });
+    await user.type(weight, "250g");
+    expect(weight).toHaveValue("250");
+    expect(last().productWeightG).toBe("250");
+    await user.clear(weight);
+    await user.type(weight, "12,5");
+    expect(weight).toHaveValue("125");
+    await user.clear(weight);
+    await user.type(weight, "abc");
+    expect(weight).toHaveValue("");
+
+    for (const [name, key] of [
+      ["TC chống thấm", "moistureResistanceTc"],
+      ["Bục", "burstWithDriverNote"],
+      ["Nén", "compressionStrengthNote"],
+    ] as const) {
+      const input = screen.getByRole("textbox", { name });
+      await user.type(input, "ab1.5s");
+      expect(input).toHaveValue("1.5");
+      expect(last()[key]).toBe("1.5");
+    }
   });
 
   it("draft/create surface: sửa field gọi onChange", async () => {

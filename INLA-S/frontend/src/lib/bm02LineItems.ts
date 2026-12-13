@@ -256,15 +256,15 @@ export function firstInvalidBm02DetailField(row: Bm02LineItemDraft): Bm02DetailV
   if (!row.boxCategory.trim()) return "boxCategory";
   if (!row.boxStyle.trim()) return "boxStyle";
   if (!paperStructureLayersComplete(row.paperStructureNote, row.layerCount)) return "paperStructureNote";
-  if (!isRequiredText(row.burstWithDriverNote)) return "burstWithDriverNote";
-  if (!isRequiredText(row.compressionStrengthNote)) return "compressionStrengthNote";
-  if (!isRequiredText(row.productWeightG)) return "productWeightG";
+  if (!NOTE_NUMBER_RE.test(row.burstWithDriverNote.trim())) return "burstWithDriverNote";
+  if (!NOTE_NUMBER_RE.test(row.compressionStrengthNote.trim())) return "compressionStrengthNote";
+  if (!((strictInt(row.productWeightG) ?? 0) > 0)) return "productWeightG";
   const printColors = row.printColorCount.trim();
   if (!/^[0-7]$/.test(printColors)) return "printColorCount";
   const colorCount = Number.parseInt(printColors, 10);
   if (colorCount > 0 && !row.inkCoverageBand) return "inkCoverageBand";
   if (!row.moistureResistance.trim()) return "moistureResistance";
-  if (row.moistureResistance !== MOISTURE_RESISTANCE_NONE && !isRequiredText(row.moistureResistanceTc)) {
+  if (row.moistureResistance !== MOISTURE_RESISTANCE_NONE && !((strictDecimal(row.moistureResistanceTc) ?? 0) > 0)) {
     return "moistureResistanceTc";
   }
   if (!row.lamination.trim()) return "lamination";
@@ -611,15 +611,15 @@ export function invalidFieldsForBm02Row(row: Bm02LineItemDraft): string[] {
   if (!row.boxCategory.trim()) fields.push("boxCategory");
   if (!row.boxStyle.trim()) fields.push("boxStyle");
   if (!paperStructureLayersComplete(row.paperStructureNote, row.layerCount)) fields.push("paperStructureNote");
-  if (!isRequiredText(row.productWeightG)) fields.push("productWeightG");
-  if (!isRequiredText(row.burstWithDriverNote)) fields.push("burstWithDriverNote");
-  if (!isRequiredText(row.compressionStrengthNote)) fields.push("compressionStrengthNote");
+  if (!((strictInt(row.productWeightG) ?? 0) > 0)) fields.push("productWeightG");
+  if (!NOTE_NUMBER_RE.test(row.burstWithDriverNote.trim())) fields.push("burstWithDriverNote");
+  if (!NOTE_NUMBER_RE.test(row.compressionStrengthNote.trim())) fields.push("compressionStrengthNote");
   const printColors = row.printColorCount.trim();
   if (!/^[0-7]$/.test(printColors)) fields.push("printColorCount");
   const colorCount = Number.parseInt(printColors, 10);
   if (colorCount > 0 && !row.inkCoverageBand) fields.push("inkCoverageBand");
   if (!row.moistureResistance.trim()) fields.push("moistureResistance");
-  if (row.moistureResistance !== MOISTURE_RESISTANCE_NONE && !isRequiredText(row.moistureResistanceTc)) {
+  if (row.moistureResistance !== MOISTURE_RESISTANCE_NONE && !((strictDecimal(row.moistureResistanceTc) ?? 0) > 0)) {
     fields.push("moistureResistanceTc");
   }
   if (!row.lamination.trim()) fields.push("lamination");
@@ -742,6 +742,9 @@ function nullIfBlankText(raw: string): string | null {
   const t = raw.trim();
   return t === "" ? null : t;
 }
+
+/** Burst/nén: số không dấu như openapi. */
+const NOTE_NUMBER_RE = /^\d+(\.\d+)?$/;
 
 /** Số nguyên không dấu, chặt (`"12abc"` → null). */
 function strictInt(raw: string): number | null {
