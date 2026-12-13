@@ -814,7 +814,7 @@ function TechNumericInput(props: {
   hasError?: boolean;
   onBlur?: () => void;
 }) {
-  return <InputWithInlineSuffix {...props} suffix="(kgf/cm²)" mode="text" />;
+  return <InputWithInlineSuffix {...props} suffix="(kgf/cm²)" mode="decimal" />;
 }
 
 function Bm02SubSelect({
@@ -1799,7 +1799,7 @@ function ExpandedRowPanel({
                     value={row.compressionStrengthNote}
                     disabled={disabled}
                     hasError={detailFieldErr("compressionStrengthNote")}
-                    mode="text"
+                    mode="decimal"
                     onChange={(next) => updateRow(index, { compressionStrengthNote: next })}
                     onBlur={blur}
                   />
@@ -1814,7 +1814,7 @@ function ExpandedRowPanel({
                     value={row.productWeightG}
                     disabled={disabled}
                     hasError={detailFieldErr("productWeightG")}
-                    mode="text"
+                    mode="integer"
                     onChange={(next) => updateRow(index, { productWeightG: next })}
                     onBlur={blur}
                   />
@@ -1979,7 +1979,7 @@ function ExpandedRowPanel({
                       value={row.moistureResistanceTc}
                       disabled={disabled}
                       hasError={detailFieldErr("moistureResistanceTc")}
-                      mode="text"
+                      mode="decimal"
                       onChange={(next) => updateRow(index, { moistureResistanceTc: next })}
                       onBlur={blur}
                     />
