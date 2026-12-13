@@ -14,6 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CircleIconButton, CollapseChevron } from "../../components/ui/CollapsibleSection";
+import { Button } from "../../components/ui/Button";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { LoadingFieldGrid, SkeletonBar, StaticIconValueSkeleton } from "../../components/ui/Skeleton";
 import {
@@ -2659,6 +2660,16 @@ export function Bm02LineItemsEditor({
     onChange([...rows, emptyBm02LineItemDraft(next)]);
   };
 
+  const [removeTarget, setRemoveTarget] = useState<number | null>(null);
+
+  const requestRemoveRow = (index: number) => {
+    const row = rows[index];
+    if (!row) return;
+    const blank = emptyBm02LineItemDraft(row.lineNumber);
+    if (JSON.stringify(row) === JSON.stringify(blank)) removeRow(index);
+    else setRemoveTarget(index);
+  };
+
   const removeRow = (index: number) => {
     if (rows.length <= 1) return;
     const removedLine = rows[index]?.lineNumber;
@@ -2814,7 +2825,7 @@ export function Bm02LineItemsEditor({
                         rowsCount={rows.length}
                         disabled={disabled}
                         onToggle={() => toggleExpanded(row.lineNumber)}
-                        onRemove={() => removeRow(index)}
+                        onRemove={() => requestRemoveRow(index)}
                         cellInput={cellInput}
                         updateRow={updateRow}
                         onFieldBlur={emitFieldBlur}
@@ -2870,6 +2881,36 @@ export function Bm02LineItemsEditor({
       {!disabled ? (
         <div className="flex w-full min-w-0 max-w-full shrink-0 justify-end">
           <CircleIconButton label="Thêm dòng SKU" variant="add" onClick={addRow} />
+        </div>
+      ) : null}
+
+      {removeTarget != null && rows[removeTarget] ? (
+        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận xóa SKU"
+            className="w-full max-w-[480px] rounded-[var(--radius-lg)] bg-white p-6 shadow-[var(--shadow-lg)]"
+          >
+            <p className="text-sm">
+              Xóa SKU dòng {removeTarget + 1}? Chi tiết và tệp đính kèm của SKU này sẽ bị bỏ khi bạn lưu.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button variant="text" onClick={() => setRemoveTarget(null)}>
+                Giữ lại
+              </Button>
+              <Button
+                variant="error"
+                onClick={() => {
+                  const index = removeTarget;
+                  setRemoveTarget(null);
+                  removeRow(index);
+                }}
+              >
+                Xóa
+              </Button>
+            </div>
+          </section>
         </div>
       ) : null}
 
