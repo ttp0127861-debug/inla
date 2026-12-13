@@ -6,6 +6,22 @@ const {
 
 const ACTIONS = new Set(["put", "get", "delete"]);
 
+/** Giữ đồng bộ với `ATTACHMENT_MAX_BYTES`, `ATT_MIME`, `ATT_EXT` trong quotation/src/services/validation.js. */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const MIME_EXTENSIONS = {
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/webp": ["webp"],
+  "video/mp4": ["mp4"],
+  "video/quicktime": ["mov"],
+  "video/webm": ["webm"],
+  "application/pdf": ["pdf"],
+  "application/msword": ["doc"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ["docx"],
+  "application/vnd.ms-excel": ["xls"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
+};
+
 function validationError(message) {
   const error = new Error(message);
   error.name = "ValidationError";
@@ -48,10 +64,18 @@ function parsePresignRequest(body) {
     if (!Number.isFinite(length) || !Number.isInteger(length) || length < 1) {
       throw validationError("contentLength must be a positive integer.");
     }
+    if (length > MAX_UPLOAD_BYTES) {
+      throw validationError(`contentLength must not exceed ${MAX_UPLOAD_BYTES} bytes.`);
+    }
+    const exts = MIME_EXTENSIONS[contentType.toLowerCase()];
+    if (!exts) throw validationError("contentType is not allowed.");
+    const fileName = objectKey.split("/").pop();
+    const ext = fileName.includes(".") ? fileName.split(".").pop().toLowerCase() : "";
+    if (!exts.includes(ext)) throw validationError("File extension does not match contentType.");
     return { action, bucket, objectKey, contentType, contentLength: length };
   }
 
   return { action, bucket, objectKey };
 }
 
-module.exports = { parsePresignRequest, ACTIONS };
+module.exports = { parsePresignRequest, ACTIONS, MAX_UPLOAD_BYTES };
