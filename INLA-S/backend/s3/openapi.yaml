@@ -116,7 +116,11 @@ components:
         contentLength:
           type: integer
           minimum: 1
-          description: Required when `action` is `put` (signed content length).
+          maximum: 52428800
+          description: >-
+            Required when `action` is `put` (signed content length). Max 50MB; larger → 400.
+            `contentType` must be an allowed image/video/pdf/doc/xls MIME and the file extension
+            of `objectKey` must match it, otherwise 400.
     PresignStorageResponse:
       type: object
       required: [url, expiresInSeconds]
