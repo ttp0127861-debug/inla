@@ -118,6 +118,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
     expect(openBefore).toBe(1);
 
     await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[1]!);
+    await user.click(screen.getByRole("button", { name: "Xóa" }));
     let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
     expect(last.map((r) => r.lineNumber)).toEqual([1, 3]);
     expect(lineExpandButtons(false).length).toBe(openBefore);
@@ -125,6 +126,31 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
     last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
     expect(last.map((r) => r.lineNumber)).toEqual([1, 3, 4]);
+  });
+
+  it("draft: Xóa SKU hỏi xác nhận; Giữ lại không đổi, Xóa mới loại dòng", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <EditorHarness
+        surface="draft"
+        onChangeSpy={onChange}
+        initialRows={[summaryReadyBm02Row(1), summaryReadyBm02Row(2)]}
+      />,
+    );
+    await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[0]!);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Giữ lại" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: "Xóa SKU" })).toHaveLength(2);
+
+    await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Xóa" }));
+    const last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
+    expect(last.map((r) => r.lineNumber)).toEqual([2]);
   });
 
   it("draft: thêm dòng 3 rồi xóa, thêm lại ra 4 dù maxSavedLineNumber thấp", async () => {
@@ -142,6 +168,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
       await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
       let last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
       expect(last.map((r) => r.lineNumber)).toEqual([1, 2, 3]);
+      // Dòng mới thêm còn trống hoàn toàn nên xóa không cần xác nhận.
       await user.click(screen.getAllByRole("button", { name: "Xóa SKU" })[2]!);
       await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
       last = onChange.mock.calls.at(-1)?.[0] as Bm02LineItemDraft[];
