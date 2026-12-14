@@ -15,7 +15,6 @@ import { Badge } from "../../components/ui/Badge";
 import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/DataTable";
-import { Dropzone } from "../../components/ui/Dropzone";
 import { Field } from "../../components/ui/Field";
 import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { Modal } from "../../components/ui/Modal";
@@ -158,7 +157,7 @@ export function QuoteResubmitPage() {
   return (
     <>
       <h1 className="mb-4 font-[family-name:var(--font-serif)] text-2xl font-bold text-[var(--color-brand-primary)]">
-        Chuẩn bị gửi lại báo giá (Re-submit) {detailCode ? `— ${detailCode}` : ""}
+        Chuẩn bị gửi lại báo giá {detailCode ? `— ${detailCode}` : ""}
       </h1>
       <Card className="mb-4">
         <CycleTypeBadge cycleType="re_submit" />
@@ -170,7 +169,6 @@ export function QuoteResubmitPage() {
           <Field label="Lý do gửi lại" required as="textarea" value={reason} onChange={setReason} />
           <ViewOnlyField label="Khách hàng" iconKind="customer" value={customerName} />
           <ViewOnlyField label="Quy cách thùng" iconKind="dimension" value={spec} />
-          <Dropzone />
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <Button to={detailCode ? quoteHref(detailCode) : "/quotations"} variant="text">
