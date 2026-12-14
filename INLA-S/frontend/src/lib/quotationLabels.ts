@@ -2,6 +2,22 @@ import type { BusinessOutcome, QuotationTask, TaskStatus, TaskType, WorkflowStat
 
 type BadgeTone = "neutral" | "brand" | "info" | "ok" | "warning" | "danger" | "draft";
 
+export function workflowActionLabel(actionType: string): string {
+  const map: Record<string, string> = {
+    submit: "Gửi duyệt",
+    cancel: "Hủy",
+    task_start: "Bắt đầu xử lý",
+    task_complete: "Hoàn thành xử lý",
+    approve: "Phê duyệt",
+    reject: "Từ chối",
+    outcome_update: "Cập nhật kết quả",
+    resubmit_open: "Mở lại để gửi duyệt",
+    clone: "Sao chép",
+    close: "Kết thúc",
+  };
+  return map[actionType] ?? actionType;
+}
+
 export function workflowStatusLabel(status: WorkflowStatus): string {
   const map: Record<WorkflowStatus, string> = {
     draft: "Bản nháp",
