@@ -91,7 +91,7 @@ import { quotationAttachmentMaxFiles } from "../../lib/quotationAttachmentUpload
 import { EditableOrViewField, ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { fieldIcons, qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
-import { businessOutcomeLabel, cycleTypeDisplayLabel, workflowStatusLabel } from "../../lib/quotationLabels";
+import { businessOutcomeLabel, cycleTypeDisplayLabel, workflowActionLabel, workflowStatusLabel } from "../../lib/quotationLabels";
 import {
   resolvedLineItems,
   isNestedQuotationLineItem,
@@ -2691,9 +2691,9 @@ export function QuoteHistoryPage() {
         <ol className="space-y-4 border-l-2 border-[var(--color-nav-active)] pl-6">
           {events.map((item) => (
             <li key={item.id}>
-              <p className="font-semibold">{item.actionType}</p>
+              <p className="font-semibold">{workflowActionLabel(item.actionType)}</p>
               <p className="text-sm text-[var(--color-text-muted)]">
-                {formatDateTime(item.actionAt)} · {item.actorUsername} · {item.toStatus ?? item.fromStatus ?? ""}
+                {formatDateTime(item.actionAt)} · {item.actorUsername} · {workflowStatusLabel((item.toStatus ?? item.fromStatus) as WorkflowStatus)}
               </p>
               {item.actionNote ? <p className="text-sm">{item.actionNote}</p> : null}
             </li>
