@@ -91,7 +91,7 @@ import { quotationAttachmentMaxFiles } from "../../lib/quotationAttachmentUpload
 import { EditableOrViewField, ViewOnlyFieldValueLoading } from "../../components/ui/ViewOnlyField";
 import { fieldIcons, qaIcons } from "../../components/ui/fieldIcons";
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
-import { businessOutcomeLabel, workflowStatusLabel } from "../../lib/quotationLabels";
+import { businessOutcomeLabel, cycleTypeDisplayLabel, workflowStatusLabel } from "../../lib/quotationLabels";
 import {
   resolvedLineItems,
   isNestedQuotationLineItem,
@@ -300,8 +300,8 @@ export function QuoteListPage() {
             onChange={(e) => setDraft((d) => ({ ...d, cycleType: e.target.value }))}
           >
             <option value="">Loại vòng</option>
-            <option value="new">NEW</option>
-            <option value="re_submit">RE_SUBMIT</option>
+            <option value="new">{cycleTypeDisplayLabel("new")}</option>
+            <option value="re_submit">{cycleTypeDisplayLabel("re_submit")}</option>
           </select>
           <Button onClick={() => setApplied({ ...draft })}>Lọc</Button>
           <Button variant="text" onClick={() => { setDraft(emptyFilters); setApplied(emptyFilters); }}>

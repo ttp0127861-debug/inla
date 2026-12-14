@@ -45,7 +45,7 @@ export function cycleTypeLabel(cycleType: string | undefined): string {
   return cycleType ?? "—";
 }
 
-/** Figma cycle badge labels. */
+/** Nhãn tiếng Việt cho loại vòng (badge và bộ lọc). */
 export function cycleTypeDisplayLabel(cycleType: string | undefined): string {
   if (cycleType === "re_submit") return "GỬI LẠI";
   if (cycleType === "new") return "TẠO MỚI";
