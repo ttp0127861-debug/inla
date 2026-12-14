@@ -17,6 +17,7 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/DataTable";
 import { Field } from "../../components/ui/Field";
 import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
+import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import { Modal } from "../../components/ui/Modal";
 import { resolvedLineItems } from "../../lib/lineItems";
 import { isQuotationCode } from "../../lib/quotationCode";
@@ -198,12 +199,27 @@ function SimilarList({ title, load }: { title: string; load: (code: string) => P
   const { user } = useAuth();
   const [items, setItems] = useState<Quotation[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!source) return;
+    let active = true;
+    setItems([]);
+    setError(null);
+    setLoading(true);
     load(source)
-      .then((result) => setItems(result.quotations))
-      .catch((loadError: unknown) => setError(quotationsErrorMessage(loadError)));
+      .then((result) => {
+        if (active) setItems(result.quotations);
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(quotationsErrorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [source, load]);
 
   if (!source) {
@@ -214,6 +230,8 @@ function SimilarList({ title, load }: { title: string; load: (code: string) => P
     <>
       <h2 className="mb-4 font-semibold">{title}</h2>
       {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
+      {loading ? <ListSkeleton rows={3} title="Báo giá tương tự" /> : null}
+      {!loading && !error && items.length === 0 ? <ListEmptyState message="Không có báo giá tương tự" /> : null}
       <div className="form-grid form-grid--tight md:grid-cols-3">
         {items.map((row) => (
           <Link key={row.id} to={quotationListLinkTo(row.code, row, user)} className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white p-4">
