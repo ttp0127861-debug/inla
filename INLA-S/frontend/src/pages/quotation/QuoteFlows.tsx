@@ -43,9 +43,13 @@ export function QuoteClonePage() {
   const [sourceIsDraft, setSourceIsDraft] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(source));
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!source) return;
+    setLoading(true);
+    setLoadFailed(false);
     getQuotation(source)
       .then((detail) => {
         const draft = detail.quotation.workflowStatus === "draft";
@@ -61,7 +65,12 @@ export function QuoteClonePage() {
           customerName: snap?.customerName ?? detail.quotation.customerName ?? "—",
         });
       })
-      .catch(() => setSourceDetail(null));
+      .catch((loadError: unknown) => {
+        setSourceDetail(null);
+        setLoadFailed(true);
+        setError(quotationsErrorMessage(loadError));
+      })
+      .finally(() => setLoading(false));
   }, [source]);
 
   const runClone = async () => {
@@ -89,7 +98,7 @@ export function QuoteClonePage() {
       <QuoteListPage />
       <Modal title="Sao chép báo giá" closeTo="/quotations">
         <p className="mb-4 text-sm text-[var(--color-text-body)]">
-          Tạo bản nháp mới từ báo giá nguồn. Thông tin khách hàng và quy cách được sao chép; tệp đính kèm không được sao chép trừ khi chọn riêng (API hỗ trợ copyAttachmentIds).
+          Tạo bản nháp mới từ báo giá nguồn. Thông tin khách hàng và quy cách được sao chép; tệp đính kèm không được sao chép.
         </p>
         {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
         <ViewOnlyField label="Mã báo giá nguồn" iconKind="product" value={source ?? ""} />
@@ -100,7 +109,7 @@ export function QuoteClonePage() {
           <Button to="/quotations" variant="text">
             Hủy
           </Button>
-          <Button disabled={pending || !source || sourceIsDraft} onClick={() => void runClone()}>
+          <Button disabled={pending || loading || loadFailed || !source || sourceIsDraft} onClick={() => void runClone()}>
             Sao chép
           </Button>
         </div>
