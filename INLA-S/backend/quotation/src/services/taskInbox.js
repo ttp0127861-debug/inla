@@ -40,11 +40,35 @@ const QUOTATION_READER_ROLES = new Set(["ACCOUNTING", "DIRECTOR", "ADMIN"]);
 /** Trạng thái báo giá đã kết thúc: SLA không còn ý nghĩa, luôn `normal`. */
 const ENDED_WORKFLOW = ["closed", "cancelled"];
 
+/**
+ * Quyền là HỢP các nhóm (AGENTS.md, 2026-12-09). Có ít nhất một nhóm có việc → `mode: "tasks"`;
+ * một nhóm → giữ nguyên dạng cũ; nhiều nhóm → thêm `branches` (mỗi nhóm một bộ điều kiện, nối bằng OR).
+ * Không nhóm nào có việc: nhóm đọc (ACCOUNTING, DIRECTOR, ADMIN) → `quotations`.
+ */
 function inboxScope(event) {
   const { role, groups } = getPrincipal(event);
-  if (groups.includes("ADMIN") || role === "ADMIN") return { mode: "quotations" };
-  if (TASK_SCOPES[role]) return { mode: "tasks", ...TASK_SCOPES[role] };
-  if (QUOTATION_READER_ROLES.has(role)) return { mode: "quotations" };
+  const names = [...new Set([...(groups || []), role].filter(Boolean))];
+  const branches = [];
+  const seen = new Set();
+  for (const name of names) {
+    if (!Object.prototype.hasOwnProperty.call(TASK_SCOPES, name)) continue;
+    const s = TASK_SCOPES[name];
+    const key = JSON.stringify([s.taskTypes, s.workflowStatuses, s.ownerOnly]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    branches.push(s);
+  }
+  if (branches.length === 1) return { mode: "tasks", ...branches[0] };
+  if (branches.length > 1) {
+    return {
+      mode: "tasks",
+      taskTypes: [...new Set(branches.flatMap((s) => s.taskTypes))],
+      workflowStatuses: [...new Set(branches.flatMap((s) => s.workflowStatuses))],
+      ownerOnly: branches.every((s) => s.ownerOnly),
+      branches: branches.map((s) => ({ ...s })),
+    };
+  }
+  if (names.some((n) => QUOTATION_READER_ROLES.has(n))) return { mode: "quotations" };
   return { mode: "none" };
 }
 
@@ -177,16 +201,20 @@ function mapInboxRow(row) {
 
 /** Role có việc: task đang mở của vòng hiện tại. */
 function taskModeCte(event, scope, params) {
-  params.push(scope.taskTypes);
-  const taskTypesIdx = params.length;
-  params.push(scope.workflowStatuses);
-  const workflowIdx = params.length;
-
-  let ownerSql = "";
-  if (scope.ownerOnly) {
-    params.push(getPrincipal(event).username);
-    ownerSql = `AND lower(q.sales_owner_username) = lower($${params.length})`;
-  }
+  const username = getPrincipal(event).username;
+  const conds = (scope.branches || [scope]).map((branch) => {
+    params.push(branch.taskTypes);
+    const taskTypesIdx = params.length;
+    params.push(branch.workflowStatuses);
+    const workflowIdx = params.length;
+    let ownerSql = "";
+    if (branch.ownerOnly) {
+      params.push(username);
+      ownerSql = ` AND lower(q.sales_owner_username) = lower($${params.length})`;
+    }
+    return `(t.task_type = ANY($${taskTypesIdx}::task_type_enum[]) AND q.workflow_status = ANY($${workflowIdx}::workflow_status_enum[])${ownerSql})`;
+  });
+  const scopeSql = conds.length === 1 ? conds[0] : `(${conds.join(" OR ")})`;
 
   return `
     WITH scoped AS (
@@ -198,11 +226,9 @@ function taskModeCte(event, scope, params) {
       ${QUOTATION_HEADER_JOINS}
       LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
       WHERE t.cycle_id = q.current_cycle_id
-        AND t.task_type = ANY($${taskTypesIdx}::task_type_enum[])
         AND t.task_status IN ('pending'::task_status_enum, 'in_progress'::task_status_enum)
-        AND q.workflow_status = ANY($${workflowIdx}::workflow_status_enum[])
+        AND ${scopeSql}
         AND ${STAGE_MATCH_SQL}
-        ${ownerSql}
     )`;
 }
 
