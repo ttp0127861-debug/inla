@@ -5,6 +5,7 @@ const { mapAttachment } = require("./mappers");
 const { quotationCode } = require("../lib/quotationKey");
 const { salesOwnerMismatch } = require("./access");
 const { CLOSED_STATUSES, FILE_SECTIONS } = require("./storageAccess");
+const { DRAFT_GUARD_SQL } = require("./lineItemBm02");
 
 const MAX_FILES_PER_SCOPE = 5;
 /** Thứ tự section trong danh sách tệp của báo giá (chỉ các section có tệp). */
@@ -233,7 +234,7 @@ function salesAttachmentSyncStatements(txn, { code, lineNumber, desired, existin
   if (desired === undefined) return [];
   const byName = new Map((existingRows || []).map((r) => [r.attachment, r]));
   const wanted = new Set(desired.map((d) => d.fileName));
-  const pk = `quotation_code = $1 AND line_number = $2 AND section = 'sales'::attachment_section_enum AND attachment = $3`;
+  const pk = `quotation_code = $1 AND line_number = $2 AND section = 'sales'::attachment_section_enum AND attachment = $3 AND ${DRAFT_GUARD_SQL}`;
   const stmts = [];
   for (const d of desired) {
     const objectKey = expectedStorageKey(code, lineNumber, "sales", d.fileName);
@@ -243,7 +244,9 @@ function salesAttachmentSyncStatements(txn, { code, lineNumber, desired, existin
         txn.query(
           `INSERT INTO quotation_attachments (
              quotation_code, line_number, section, attachment, object_key, mime_type, file_size_bytes, uploaded_by
-           ) VALUES ($1,$2,'sales'::attachment_section_enum,$3,$4,$5,$6,$7)`,
+           )
+           SELECT $1,$2,'sales'::attachment_section_enum,$3,$4,$5,$6,$7
+           WHERE ${DRAFT_GUARD_SQL}`,
           [code, lineNumber, d.fileName, objectKey, d.mimeType, d.size, username]
         )
       );

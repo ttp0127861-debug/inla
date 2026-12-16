@@ -30,6 +30,7 @@ const {
   lineSalesUpsertSql,
   lineSalesUpsertParams,
   lineDeleteStatements,
+  DRAFT_GUARD_SQL,
 } = require("./lineItemBm02");
 const { quotationCode } = require("../lib/quotationKey");
 const { salesAttachmentSyncStatements } = require("./attachments");
@@ -182,7 +183,10 @@ async function updateDraftQuotation(event, row, data) {
 
     for (const n of toDelete) {
       stmts.push(
-        txn.query(`DELETE FROM quotation_attachments WHERE quotation_code = $1 AND line_number = $2`, [code, n]),
+        txn.query(
+          `DELETE FROM quotation_attachments WHERE quotation_code = $1 AND line_number = $2 AND ${DRAFT_GUARD_SQL}`,
+          [code, n]
+        ),
         ...lineDeleteStatements(txn, code, n)
       );
     }
