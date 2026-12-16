@@ -76,3 +76,21 @@ test("redactUnitPrice không đổi object gốc", () => {
   redactUnitPrice(src);
   assert.equal(src.lineItems[0].unitPrice, 1200);
 });
+
+test("QA/R&D: audit old_data/new_data (snake_case unit_price) bị xóa; EXECUTOR vẫn thấy", () => {
+  const body = {
+    auditEvents: [
+      { tableName: "quotation_line_execution", oldData: { unit_price: 1, sales_actual_unit_price: 7 }, newData: { unit_price: 52000, line: 1 } },
+    ],
+  };
+  for (const g of ["QA", "R&D"]) {
+    const res = applyPriceVisibility(eventFor([g]), json(200, body));
+    const ev = JSON.parse(res.body).auditEvents[0];
+    assert.equal(ev.newData.unit_price, null);
+    assert.equal(ev.oldData.unit_price, null);
+    assert.equal(ev.newData.line, 1);
+    assert.doesNotMatch(res.body, /52000/);
+  }
+  const res = json(200, body);
+  assert.equal(applyPriceVisibility(eventFor(["EXECUTOR"]), res), res);
+});

@@ -11,13 +11,16 @@ function canViewExecutorPrice(event) {
   return EXECUTOR_PRICE_VIEW_GROUPS.some((group) => groups.includes(group));
 }
 
+/** Khóa camelCase (API) và snake_case (jsonb audit/snapshot do trigger DB chụp). */
+const PRICE_KEYS = new Set(["unitPrice", "unit_price"]);
+
 /** Bản sao sâu của `value` với mọi khóa `unitPrice` thành null (landing, closingData, line item, vòng trước). */
 function redactUnitPrice(value) {
   if (Array.isArray(value)) return value.map(redactUnitPrice);
   if (value && typeof value === "object") {
     const out = {};
     for (const [key, child] of Object.entries(value)) {
-      out[key] = key === "unitPrice" ? null : redactUnitPrice(child);
+      out[key] = PRICE_KEYS.has(key) ? null : redactUnitPrice(child);
     }
     return out;
   }
@@ -30,7 +33,7 @@ function redactUnitPrice(value) {
  */
 function applyPriceVisibility(event, response) {
   if (!response || response.statusCode < 200 || response.statusCode >= 300) return response;
-  if (typeof response.body !== "string" || !response.body.includes("unitPrice")) return response;
+  if (typeof response.body !== "string" || !(response.body.includes("unitPrice") || response.body.includes("unit_price"))) return response;
   if (canViewExecutorPrice(event)) return response;
   let parsed;
   try {
