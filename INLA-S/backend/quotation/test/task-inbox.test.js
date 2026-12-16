@@ -125,8 +125,49 @@ test("SALES, QA, R&D, EXECUTOR: chế độ task; ACCOUNTING, DIRECTOR, ADMIN: c
   assert.deepEqual(inboxScope(eventFor("NOBODY")), { mode: "none" });
 });
 
-test("nhóm ADMIN thắng role chính khác: chế độ báo giá", () => {
-  assert.deepEqual(inboxScope(eventFor("SALES", "x@example.com", ["SALES", "ADMIN"])), { mode: "quotations" });
+test("nhiều nhóm: hợp các nhóm có việc; chỉ nhóm đọc thì chế độ báo giá", () => {
+  const ae = inboxScope(eventFor("ADMIN", "x@example.com", ["ADMIN", "EXECUTOR"]));
+  assert.equal(ae.mode, "tasks");
+  assert.deepEqual(ae.taskTypes, ["executor_consolidation"]);
+  assert.equal(ae.ownerOnly, false);
+  assert.deepEqual(inboxScope(eventFor("DIRECTOR", "x@example.com", ["DIRECTOR", "SALES"])), {
+    mode: "tasks",
+    taskTypes: ["sales_draft", "sales_closing"],
+    workflowStatuses: ["draft", "approved", "rejected"],
+    ownerOnly: true,
+  });
+  const sr = inboxScope(eventFor("SALES", "x@example.com", ["SALES", "R&D"]));
+  assert.equal(sr.mode, "tasks");
+  assert.deepEqual(sr.taskTypes, ["sales_draft", "sales_closing", "qa_rnd_review"]);
+  assert.equal(sr.ownerOnly, false);
+  assert.equal(sr.branches.length, 2);
+  assert.deepEqual(inboxScope(eventFor("ADMIN", "x@example.com", ["ADMIN", "DIRECTOR"])), { mode: "quotations" });
+});
+
+test("SALES + R&D: OR giữa hai nhóm, owner chỉ áp cho nhánh SALES", async () => {
+  reset();
+  await listTaskInbox(eventFor("SALES", "S@x.com", ["SALES", "R&D"]), {}, PAGE);
+  const q = pageQuery();
+  assert.deepEqual(q.params.slice(0, 5), [
+    ["sales_draft", "sales_closing"],
+    ["draft", "approved", "rejected"],
+    "S@x.com",
+    ["qa_rnd_review"],
+    ["qa_rnd_review"],
+  ]);
+  assert.ok(
+    q.text.includes(
+      "(t.task_type = ANY($1::task_type_enum[]) AND q.workflow_status = ANY($2::workflow_status_enum[]) AND lower(q.sales_owner_username) = lower($3)) OR (t.task_type = ANY($4::task_type_enum[]) AND q.workflow_status = ANY($5::workflow_status_enum[]))"
+    )
+  );
+});
+
+test("ADMIN + EXECUTOR: task executor_consolidation toàn công ty", async () => {
+  reset();
+  await listTaskInbox(eventFor("ADMIN", "a@x.com", ["ADMIN", "EXECUTOR"]), {}, PAGE);
+  const q = pageQuery();
+  assert.deepEqual(q.params.slice(0, 2), [["executor_consolidation"], ["executor_consolidation"]]);
+  assert.match(q.text, /FROM quotation_tasks t/);
 });
 
 test("role lạ: trả rỗng, không chạy SQL", async () => {

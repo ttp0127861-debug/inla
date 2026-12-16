@@ -118,3 +118,18 @@ test("attachments: INSERT sync đứng sau INSERT dòng; dòng bị xóa không 
   assert.ok(lineIns >= 0 && attIns > lineIns);
   assert.equal(sqls.filter((c) => /quotation_attachments/.test(c.text) && c.params[1] !== 5 && !/DELETE/.test(c.text)).length, 0);
 });
+
+test("mọi câu ghi trong batch lưu nháp đều chặn theo workflow_status = draft", async () => {
+  setup([1, 2]);
+  const data = parse({}, [
+    { lineNumber: 1, itemName: "A", includesSalesDetail: true, attachments: [{ fileName: "a.png", mimeType: "image/png", size: 1 }] },
+    { lineNumber: 3, itemName: "C", includesSalesDetail: true },
+  ]);
+  await updateDraftQuotation({}, row, data);
+  const writes = rwrCalls[0].filter((c) => /^\s*(INSERT|UPDATE|DELETE)/.test(c.text));
+  assert.ok(writes.length > 5);
+  for (const c of writes) {
+    if (/UPDATE quotations SET|UPDATE workflow_cycles/.test(c.text)) continue;
+    assert.match(c.text, /workflow_status = 'draft'::workflow_status_enum/, c.text);
+  }
+});
