@@ -211,3 +211,17 @@ test("RND-D7/D8 thiếu tệp R&D: một SKU → một câu; nhiều SKU → g�
     state.linesWithoutRnd = [];
   }
 });
+
+// Bấm lặp / race: sự kiện lịch sử phải gắn vào kết quả UPDATE (0 dòng → không ghi sự kiện).
+test("task_complete: sự kiện chỉ ghi từ CTE `done` của UPDATE task, không INSERT độc lập", async () => {
+  state.taskStatus = "in_progress";
+  await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+  const upd = state.statements.find((s) => /UPDATE quotation_tasks/.test(s.sql));
+  assert.match(upd.sql, /WITH done AS \(\s*UPDATE quotation_tasks/);
+  assert.match(upd.sql, /'task_complete'::workflow_action_type_enum[\s\S]*FROM done/);
+  assert.match(upd.sql, /SELECT id FROM done/);
+  const loose = state.statements.filter(
+    (s) => /^\s*INSERT INTO quotation_workflow_events/.test(s.sql)
+  );
+  assert.equal(loose.length, 0);
+});

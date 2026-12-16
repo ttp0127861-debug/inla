@@ -330,17 +330,19 @@ async function cancelQuotation(event, row) {
 
   await runWithRequestContext(event, (txn) => [
     txn.query(
-      `UPDATE quotations SET workflow_status = 'cancelled'::workflow_status_enum,
-         cancelled_at = now(), cancelled_by = $1
-       WHERE quotation_code = $2 AND workflow_status <> 'cancelled'::workflow_status_enum RETURNING quotation_code`,
-      [cancelledBy, quotationCode(row)]
-    ),
-    txn.query(
-      `INSERT INTO quotation_workflow_events (
+      `WITH upd AS (
+         UPDATE quotations SET workflow_status = 'cancelled'::workflow_status_enum,
+           cancelled_at = now(), cancelled_by = $1
+         WHERE quotation_code = $2 AND workflow_status <> 'cancelled'::workflow_status_enum
+         RETURNING quotation_code
+       )
+       INSERT INTO quotation_workflow_events (
          quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
-       ) VALUES ($1, $2, $3::workflow_status_enum, 'cancelled'::workflow_status_enum,
-         'cancel'::workflow_action_type_enum, $4, $5)`,
-      [quotationCode(row), row.current_cycle_id, fromStatus, cancelledBy, role]
+       )
+       SELECT $2, $3, $4::workflow_status_enum, 'cancelled'::workflow_status_enum,
+         'cancel'::workflow_action_type_enum, $1, $5
+       FROM upd`,
+      [cancelledBy, quotationCode(row), row.current_cycle_id, fromStatus, role]
     ),
   ]);
 
