@@ -91,22 +91,26 @@ async function startTask(event, row, taskType) {
   const { username, role } = getPrincipal(event);
   const hours = task.sla_duration_hours;
 
+  // Sự kiện chỉ ghi khi UPDATE thật sự đổi task (pending → in_progress hoặc đặt started_at lần đầu).
   await runWithRequestContext(event, (txn) => [
     txn.query(
-      `UPDATE quotation_tasks
-       SET task_status = CASE WHEN task_status = 'pending' THEN 'in_progress'::task_status_enum ELSE task_status END,
-           started_at = COALESCE(started_at, now()),
-           sla_started_at = COALESCE(sla_started_at, now()),
-           sla_deadline_at = COALESCE(sla_deadline_at, now() + ($3::numeric * interval '1 hour'))
-       WHERE id = $1 AND cycle_id = $2`,
-      [task.id, row.current_cycle_id, String(hours)]
-    ),
-    txn.query(
-      `INSERT INTO quotation_workflow_events (
+      `WITH started AS (
+         UPDATE quotation_tasks
+         SET task_status = CASE WHEN task_status = 'pending' THEN 'in_progress'::task_status_enum ELSE task_status END,
+             started_at = COALESCE(started_at, now()),
+             sla_started_at = COALESCE(sla_started_at, now()),
+             sla_deadline_at = COALESCE(sla_deadline_at, now() + ($3::numeric * interval '1 hour'))
+         WHERE id = $1 AND cycle_id = $2
+           AND (task_status = 'pending' OR started_at IS NULL)
+         RETURNING id
+       )
+       INSERT INTO quotation_workflow_events (
          quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
-       ) VALUES ($1, $2, $3::workflow_status_enum, $3::workflow_status_enum,
-         'task_start'::workflow_action_type_enum, $4, $5)`,
-      [quotationCode(row), row.current_cycle_id, row.workflow_status, username, role]
+       )
+       SELECT $4, $2, $5::workflow_status_enum, $5::workflow_status_enum,
+         'task_start'::workflow_action_type_enum, $6, $7
+       FROM started`,
+      [task.id, row.current_cycle_id, String(hours), quotationCode(row), row.workflow_status, username, role]
     ),
   ]);
 
@@ -216,22 +220,28 @@ async function completeTask(event, row, taskType) {
         `SELECT workflow_status FROM quotations WHERE quotation_code = $1 FOR UPDATE`,
         [quotationCode(row)]
       ),
+      // Sự kiện gắn vào kết quả UPDATE: gọi lặp (task đã completed) trả 0 dòng và không ghi thêm sự kiện.
       txn.query(
-        `UPDATE quotation_tasks
-         SET task_status = 'completed'::task_status_enum,
-             completed_at = now(),
-             sla_completed_at = now(),
-             sla_alert_state = $3::sla_alert_state_enum
-         WHERE id = $1 AND cycle_id = $2 AND task_status != 'completed'::task_status_enum
-         RETURNING id`,
-        [task.id, row.current_cycle_id, alert]
-      ),
-      txn.query(
-        `INSERT INTO quotation_workflow_events (
-           quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
-         ) VALUES ($1, $2, $3::workflow_status_enum, $3::workflow_status_enum,
-           'task_complete'::workflow_action_type_enum, $4, $5)`,
-        [quotationCode(row), row.current_cycle_id, fromStatus, username, role]
+        `WITH done AS (
+           UPDATE quotation_tasks
+           SET task_status = 'completed'::task_status_enum,
+               completed_at = now(),
+               sla_completed_at = now(),
+               sla_alert_state = $3::sla_alert_state_enum
+           WHERE id = $1 AND cycle_id = $2 AND task_status != 'completed'::task_status_enum
+           RETURNING id
+         ),
+         ev AS (
+           INSERT INTO quotation_workflow_events (
+             quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
+           )
+           SELECT $4, $2, $5::workflow_status_enum, $5::workflow_status_enum,
+             'task_complete'::workflow_action_type_enum, $6, $7
+           FROM done
+           RETURNING 1
+         )
+         SELECT id FROM done`,
+        [task.id, row.current_cycle_id, alert, quotationCode(row), fromStatus, username, role]
       ),
     ];
 

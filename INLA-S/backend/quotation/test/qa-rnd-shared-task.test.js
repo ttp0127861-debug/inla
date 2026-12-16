@@ -10,6 +10,7 @@ const state = {
   rndErr: null,
   calls: [],
   linesWithoutRnd: [],
+  emptyRun: false,
 };
 const inlaDb = {
   async query(sql) {
@@ -24,7 +25,7 @@ const inlaDb = {
   async runWithRequestContext(_event, build) {
     const stmts = build({ query: (sql, params) => ({ sql, params }) });
     state.statements = stmts;
-    return stmts.map(() => ({ rows: [{ id: "t1" }] }));
+    return stmts.map(() => ({ rows: state.emptyRun ? [] : [{ id: "t1" }] }));
   },
   isDatabaseConfigured: () => true,
 };
@@ -59,7 +60,8 @@ Module.prototype.require = function patched(id) {
 };
 
 const { SUBMIT_TASK_TYPES, TASK_TYPES: SLA_TASK_TYPES } = require("../src/services/sla");
-const { completeTask } = require("../src/services/tasks");
+const { completeTask, startTask } = require("../src/services/tasks");
+const { cancelQuotation } = require("../src/services/quotations");
 const { assertRolePayloadEditable } = require("../src/services/rolePayloadGate");
 const { inboxTaskTypes } = require("../src/services/taskInbox");
 const { TASK_ROLE } = require("../src/middleware/auth");
@@ -210,4 +212,52 @@ test("RND-D7/D8 thiếu tệp R&D: một SKU → một câu; nhiều SKU → g�
   } finally {
     state.linesWithoutRnd = [];
   }
+});
+
+// Bấm lặp / race: sự kiện lịch sử phải gắn vào kết quả UPDATE (0 dòng → không ghi sự kiện).
+test("task_complete: sự kiện chỉ ghi từ CTE `done` của UPDATE task, không INSERT độc lập", async () => {
+  state.taskStatus = "in_progress";
+  await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+  const upd = state.statements.find((s) => /UPDATE quotation_tasks/.test(s.sql));
+  assert.match(upd.sql, /WITH done AS \(\s*UPDATE quotation_tasks/);
+  assert.match(upd.sql, /'task_complete'::workflow_action_type_enum[\s\S]*FROM done/);
+  assert.match(upd.sql, /SELECT id FROM done/);
+  const loose = state.statements.filter(
+    (s) => /^\s*INSERT INTO quotation_workflow_events/.test(s.sql)
+  );
+  assert.equal(loose.length, 0);
+});
+
+test("task_complete lặp (UPDATE trả 0 dòng): 409, không coi là thành công", async () => {
+  state.taskStatus = "in_progress";
+  state.emptyRun = true;
+  try {
+    const res = await completeTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+    assert.equal(res.statusCode, 409);
+  } finally {
+    state.emptyRun = false;
+  }
+});
+
+test("task_start: sự kiện chỉ lấy từ CTE `started`, UPDATE có điều kiện, không INSERT độc lập", async () => {
+  state.taskStatus = "pending";
+  state.statements = [];
+  await startTask(eventFor("R&D"), row("qa_rnd_review"), "qa_rnd_review");
+  assert.equal(state.statements.length, 1);
+  const { sql } = state.statements[0];
+  assert.match(sql, /WITH started AS \(\s*UPDATE quotation_tasks/);
+  assert.match(sql, /task_status = 'pending' OR started_at IS NULL/);
+  assert.match(sql, /'task_start'::workflow_action_type_enum[\s\S]*FROM started/);
+  assert.doesNotMatch(sql, /^\s*INSERT INTO quotation_workflow_events/);
+});
+
+test("cancel: sự kiện chỉ lấy từ CTE `upd`, UPDATE chỉ khi chưa cancelled", async () => {
+  state.statements = [];
+  await cancelQuotation(eventFor("ADMIN"), row("qa_rnd_review"));
+  assert.equal(state.statements.length, 1);
+  const { sql } = state.statements[0];
+  assert.match(sql, /WITH upd AS \(\s*UPDATE quotations/);
+  assert.match(sql, /workflow_status <> 'cancelled'::workflow_status_enum/);
+  assert.match(sql, /'cancel'::workflow_action_type_enum[\s\S]*FROM upd/);
+  assert.doesNotMatch(sql, /^\s*INSERT INTO quotation_workflow_events/);
 });
