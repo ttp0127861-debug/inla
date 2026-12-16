@@ -116,6 +116,12 @@ function lineSalesBindParams(line) {
   });
 }
 
+/**
+ * Điều kiện «báo giá còn nháp» cho mọi câu ghi trong batch lưu nháp (`$1` = quotation_code).
+ * Batch của Neon không rollback khi một câu trả 0 dòng, nên mỗi câu tự chặn nếu báo giá đã rời nháp.
+ */
+const DRAFT_GUARD_SQL = `EXISTS (SELECT 1 FROM quotations WHERE quotation_code = $1 AND workflow_status = 'draft'::workflow_status_enum)`;
+
 /** INSERT header + empty child rows (SCHEMA §4.13.2.5). Params: code, lineNumber, ...header. */
 function lineHeaderInsertSql() {
   const ph = LINE_HEADER_COLUMNS.map((_, i) => `$${i + 3}`).join(", ");
@@ -123,7 +129,8 @@ function lineHeaderInsertSql() {
     WITH inserted AS (
       INSERT INTO quotation_line_items (
         quotation_code, line_number, ${LINE_HEADER_DB_LIST}
-      ) VALUES ($1, $2, ${ph})
+      ) SELECT $1, $2, ${ph}
+      WHERE ${DRAFT_GUARD_SQL}
       RETURNING quotation_code, line_number
     ),
     sales AS (
@@ -159,7 +166,7 @@ function lineHeaderInsertParams(quotationCode, line) {
 function lineHeaderUpdateSql() {
   const sets = LINE_HEADER_COLUMNS.map(([, c], i) => `${c} = $${i + 3}`).join(", ");
   return `UPDATE quotation_line_items SET ${sets}
-    WHERE quotation_code = $1 AND line_number = $2`;
+    WHERE quotation_code = $1 AND line_number = $2 AND ${DRAFT_GUARD_SQL}`;
 }
 
 const lineHeaderUpdateParams = lineHeaderInsertParams;
@@ -169,7 +176,8 @@ function lineSalesUpsertSql() {
   const ph = placeholdersFromIndex(LINE_SALES_COLUMNS, 3, INK_ENUM);
   const sets = LINE_SALES_COLUMNS.map(([, c]) => `${c} = EXCLUDED.${c}`).join(", ");
   return `INSERT INTO quotation_line_items_sales (quotation_code, line_number, ${LINE_SALES_DB_LIST})
-    VALUES ($1, $2, ${ph})
+    SELECT $1, $2, ${ph}
+    WHERE ${DRAFT_GUARD_SQL}
     ON CONFLICT (quotation_code, line_number) DO UPDATE SET ${sets}`;
 }
 
@@ -189,7 +197,7 @@ const LINE_DELETE_TABLES = [
 /** Delete one line; children first, header last. Attachments are removed by the caller beforehand. */
 function lineDeleteStatements(txn, quotationCode, lineNumber) {
   return LINE_DELETE_TABLES.map((table) =>
-    txn.query(`DELETE FROM ${table} WHERE quotation_code = $1 AND line_number = $2`, [
+    txn.query(`DELETE FROM ${table} WHERE quotation_code = $1 AND line_number = $2 AND ${DRAFT_GUARD_SQL}`, [
       quotationCode,
       lineNumber,
     ])
@@ -526,6 +534,7 @@ function mapLineItemFromDb(row) {
 }
 
 module.exports = {
+  DRAFT_GUARD_SQL,
   INK_COVERAGE_BANDS,
   LINE_HEADER_COLUMNS,
   LINE_SALES_COLUMNS,
