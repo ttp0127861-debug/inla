@@ -27,7 +27,7 @@ const bodyFor = (section) => ({
   mimeType: "image/png",
   size: 5,
 });
-const rowFor = (status) => ({ quotation_code: CODE, workflow_status: status, current_cycle_id: "c" });
+const rowFor = (status) => ({ quotation_code: CODE, workflow_status: status, current_cycle_id: "c", sales_owner_username: "u@x.vn" });
 
 test.beforeEach(() => {
   state.queries = 0;

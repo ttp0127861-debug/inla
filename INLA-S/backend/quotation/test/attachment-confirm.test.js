@@ -21,7 +21,7 @@ db.runWithRequestContext = async (_e, fn) => {
 const { confirmUpload } = require("../src/services/attachments");
 
 const event = { __principal: { username: "s@x.vn", role: "SALES", groups: ["SALES"] } };
-const row = { quotation_code: "QUO-1", current_cycle_id: "c" };
+const row = { quotation_code: "QUO-1", current_cycle_id: "c", workflow_status: "draft", sales_owner_username: "s@x.vn" };
 const body = {
   storageKey: "quotations/QUO-1/1/sales/a.png",
   lineNumber: 1,
@@ -192,4 +192,17 @@ test("RND-D4 dòng không có trên báo giá → 400; storageKey lệch dòng �
   assert.equal(wrongKey.statusCode, 400);
   assert.match(wrongKey.body, /storageKey does not match/);
   assert.equal(calls.upsert, null);
+});
+
+test("sales confirm: báo giá không còn nháp → 409, không ghi đè", async () => {
+  const r = await confirmUpload(event, { ...row, workflow_status: "qa_rnd_review" }, body);
+  assert.equal(r.statusCode, 409);
+});
+
+test("sales confirm: user SALES+QA không phải chủ → 404", async () => {
+  const other = { __principal: { username: "b@x.vn", role: "SALES", groups: ["SALES", "QA"] } };
+  const r = await confirmUpload(other, row, body);
+  assert.equal(r.statusCode, 404);
+  const late = await confirmUpload(other, { ...row, workflow_status: "qa_rnd_review" }, body);
+  assert.notEqual(late.statusCode, undefined);
 });

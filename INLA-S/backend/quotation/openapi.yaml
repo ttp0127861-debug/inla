@@ -828,7 +828,8 @@ paths:
         upload; section must match the caller role (403). Section `qa` (old rows only): 403 for
         every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is
         in `qa_rnd_review` (409 otherwise). Section `executor_consolidation` (QUO-08): only EXECUTOR, only
-        while the quotation is in `executor_consolidation` (409 otherwise). The same rules apply to deleting.
+        while the quotation is in `executor_consolidation` (409 otherwise). Section `sales`: only while the quotation is `draft`
+        (409 otherwise), and only the owning SALES user (404 if the caller is not the owner). The same rules apply to deleting.
       requestBody:
         required: true
         content:
@@ -865,7 +866,7 @@ paths:
       tags: [Attachments]
       summary: Soft-delete own attachment
       description: >
-        Own file only (403). Section `sales`: SALES while the quotation is draft (409 otherwise).
+        Own file only (403). Section `sales`: owning SALES while the quotation is draft (409 otherwise; 404 if not the owner).
         Section `rnd`: R&D while `qa_rnd_review` (409 otherwise). Section `executor_consolidation`: EXECUTOR while
         `executor_consolidation` (409 otherwise). Other sections: 403 for every role.
         Closed quotation (`approved`, `rejected`, `cancelled`): 409.

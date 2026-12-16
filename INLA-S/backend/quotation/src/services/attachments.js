@@ -3,6 +3,7 @@ const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { mapAttachment } = require("./mappers");
 const { quotationCode } = require("../lib/quotationKey");
+const { salesOwnerMismatch } = require("./access");
 const { CLOSED_STATUSES, FILE_SECTIONS } = require("./storageAccess");
 
 const MAX_FILES_PER_SCOPE = 5;
@@ -96,6 +97,14 @@ async function confirmUpload(event, row, body) {
   const { username, groups } = getPrincipal(event);
   const roleDenied = assertSectionRole(body.section, groups);
   if (roleDenied) return roleDenied;
+  if (body.section === "sales") {
+    if (row.workflow_status !== "draft") {
+      return fail(409, "CONFLICT", "Sales attachments can only change while the quotation is a draft.");
+    }
+    if (salesOwnerMismatch(row, username)) {
+      return fail(404, "NOT_FOUND", "Quotation not found.");
+    }
+  }
   const rndClosed = assertRndSectionOpen(body.section, row);
   if (rndClosed) return rndClosed;
   const executorClosed = assertExecutorSectionOpen(body.section, row);
