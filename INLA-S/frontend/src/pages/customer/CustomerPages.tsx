@@ -576,7 +576,7 @@ export function CustomerListPage() {
   );
 }
 
-function CustomerFormBody({ code }: { code: string }) {
+export function CustomerFormBody({ code }: { code: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
@@ -584,6 +584,7 @@ function CustomerFormBody({ code }: { code: string }) {
   const isSalesStatusEditor = Boolean(user?.groups.includes("SALES") || isAdmin);
   const [form, setForm] = useState<CustomerFormState>(emptyCustomerForm);
   const [inlineContacts, setInlineContacts] = useState<InlineContactRow[]>([newInlineContactRow(true)]);
+  const [stashedBusinessContacts, setStashedBusinessContacts] = useState<InlineContactRow[] | null>(null);
   const [inlineContactErrors, setInlineContactErrors] = useState<
     Record<string, Partial<Record<ContactFormFieldKey, string>>>
   >({});
@@ -850,6 +851,11 @@ function CustomerFormBody({ code }: { code: string }) {
                 checked={form.customerType === "business"}
                 onChange={() => {
                   setField("customerType", "business");
+                  if (stashedBusinessContacts) {
+                    setInlineContacts(stashedBusinessContacts);
+                    setStashedBusinessContacts(null);
+                    setInlineContactErrors({});
+                  }
                 }}
               />{" "}
               Doanh nghiệp
@@ -861,6 +867,7 @@ function CustomerFormBody({ code }: { code: string }) {
                 checked={form.customerType === "individual"}
                 onChange={() => {
                   setField("customerType", "individual");
+                  if (form.customerType === "business") setStashedBusinessContacts(inlineContacts);
                   setInlineContacts([newInlineContactRow(true)]);
                   setInlineContactErrors({});
                 }}
