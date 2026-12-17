@@ -271,3 +271,34 @@ describe("QuoteClonePage — ADMIN", () => {
     expect(cloneBtn().disabled).toBe(false);
   });
 });
+
+describe("QuoteClonePage — vừa ADMIN vừa SALES (chế độ theo trạng thái nguồn, không theo vai)", () => {
+  it("F-019 nguồn nháp: chạy đường Sales — không gọi clone-options, không có radio, clone không copyThroughStep, vào /edit", async () => {
+    state.groups = ["ADMIN", "SALES"];
+    state.getDetail.mockResolvedValue(detail({ workflowStatus: "draft" }));
+    state.clone.mockResolvedValue({ quotation: { code: NEW_CODE, workflowStatus: "draft" } });
+    const user = userEvent.setup();
+    renderAt(`/quotations/clone?source=${SRC}`);
+    await waitFor(() => expect(cloneBtn().disabled).toBe(false));
+    expect(state.options).not.toHaveBeenCalled();
+    expect(screen.queryByRole("radio")).toBeNull();
+    await user.click(cloneBtn());
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(`/quotations/${NEW_CODE}/edit`));
+    expect(state.clone).toHaveBeenCalledWith(SRC, undefined);
+  });
+
+  it("F-020 nguồn không phải nháp: chạy đường ADMIN — chọn bước, gửi copyThroughStep, vào chi tiết", async () => {
+    state.groups = ["ADMIN", "SALES"];
+    state.getDetail.mockResolvedValue(detail({ workflowStatus: "approved" }));
+    state.options.mockResolvedValue({ steps: STEPS });
+    state.clone.mockResolvedValue({ quotation: { code: NEW_CODE, workflowStatus: "qa_rnd_review" } });
+    const user = userEvent.setup();
+    renderAt(`/quotations/clone?source=${SRC}`);
+    const radios = await screen.findAllByRole("radio");
+    expect(cloneBtn().disabled).toBe(true);
+    await user.click(radios[1]);
+    await user.click(cloneBtn());
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(`/quotations/${NEW_CODE}`));
+    expect(state.clone).toHaveBeenCalledWith(SRC, { copyThroughStep: "sales_submitted" });
+  });
+});
