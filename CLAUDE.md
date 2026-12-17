@@ -57,8 +57,8 @@ Ba tầng, phạm vi tăng dần: **SIT > IT > UT**. Mỗi hành vi kiểm ở *
 | IT | `INLA-S/it` (gọi API dev, không trình duyệt) | **Bảo mật: role, quyền, phạm vi dữ liệu, token** (role × endpoint × trạng thái) kiểm trực tiếp trên API; hợp đồng và dữ liệu sau thao tác qua nhiều bước |
 | SIT | `INLA-S/sit` (Playwright, UI thật trên dev) | UI/UX mà UT không kiểm được (điều hướng thật, upload S3, layout, phiên) và **happy case / main flow của mọi chức năng** (danh sách ở `INLA-S/sit/MAIN-FLOWS.md`) |
 
-- **Validation không làm ở IT hay SIT.** Case validation đang nằm ở IT/SIT thì chuyển thành UT: viết UT trước, chạy pass, rồi mới xóa case IT/SIT tương ứng.
-- **Ngoại lệ validation cần DB thật** (trigger, ràng buộc unique/check, race): giữ ở IT; IT không làm được thì SIT. Ghi lý do ngắn trong test hoặc README của bộ đó.
+- **Validation làm ở UT.** Case validation đang nằm ở IT/SIT thì chuyển thành UT: viết UT trước, chạy pass, rồi mới xóa case IT/SIT tương ứng.
+- **Ngoại lệ:** case validation mà UT làm không được, hoặc quá tốn kém hay flaky (cần DB thật như trigger, ràng buộc unique/check, race; trình duyệt thật; upload thật…) thì đề xuất chuyển lên IT, IT không làm được thì SIT. Claude được tự thêm chú thích và đánh dấu loại khỏi coverage mà không cần user duyệt trước, nhưng chỉ cho đúng loại case nêu trên (không dùng để che nhánh UT làm được), và phải liệt kê từng case (vị trí, tầng, test dự kiến, lý do) trong báo cáo cuối để user rà soát; user có quyền yêu cầu gỡ. Ghi lý do và test dự kiến bằng chú thích `// @covered-by <IT|SIT>: <test dự kiến> — <lý do>` tại method hoặc component đang test (kèm đánh dấu loại khỏi coverage), hoặc ghi lý do ngắn trong test/README của bộ đó nếu case đã nằm ở IT/SIT.
 - **Role/quyền không làm ở SIT** (route guard UI đã có UT): kiểm ở IT bằng API; SIT chỉ giữ tối đa một case nối dây thật nếu UT không phủ được.
 - **Mọi chức năng** có ít nhất một happy case hoặc main flow ở SIT. Thêm chức năng mới thì cập nhật `MAIN-FLOWS.md`.
 - Thêm hoặc đổi test: xác định tầng theo bảng trên trước, không thêm vào SIT chỉ vì «tiện». Case tạo dữ liệu thật ở SIT tốn quota mã báo giá, nên gộp nhiều kiểm tra vào một lần gửi khi được.
