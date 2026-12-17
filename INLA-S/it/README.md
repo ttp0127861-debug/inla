@@ -42,19 +42,7 @@ Không truy vấn DB và không dùng credential AWS. Trạng thái đã lưu đ
 3. Biến `IT_COGNITO_CLIENT_ID` là client id của Cognito app client `frontend`, lấy từ output terraform hoặc AWS Console → Cognito → `inla-s-dev-users` → App clients. App client này bật `USER_PASSWORD_AUTH` và không có client secret.
 4. **Quota:** mỗi nháp tốn một số NNN trong giới hạn 999 mã/Sales/ngày. Báo giá đã gửi được ADMIN cancel khi dọn. Báo giá đã approved hoặc rejected thì giữ lại.
 
-## Chạy trên máy
-
-```bash
-cd INLA-S/it
-npm ci
-export IT_USER_PWD='<mật khẩu dùng chung>'        # PowerShell: $env:IT_USER_PWD = '...'
-export IT_COGNITO_CLIENT_ID='<client id>'
-npx playwright test                       # cả sáu bộ
-npx playwright test --project rnd         # một bộ: draft, sale-submit, qa, rnd, executor, sla
-npx playwright test --grep "RND-A16"      # một số case
-npx playwright test --grep @role          # ma trận quyền theo role
-npx playwright show-report                # báo cáo HTML
-```
+## Biến môi trường
 
 Biến môi trường:
 
