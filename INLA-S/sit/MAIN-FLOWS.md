@@ -68,7 +68,7 @@
 | F-28 | Gửi lại: chuẩn bị (prepare) có lý do (QUO-13 theo screen-map, `/quotations/resubmit?source=`) | SALES chủ | 1. Từ báo giá `rejected`, mở màn gửi lại, nhập lý do. 2. Tạo chu kỳ `re_submit` ở `draft`, giữ SKU. | Không (API ở `it/tests/resubmit/a-flow.spec.ts` RES-A) | Thiếu | Cần xác nhận lối vào UI: nút «Báo giá lại» ở tab Kết quả đang `disabled`, title «Sắp có» (`QuoteClosingPage.tsx`, spec-delta 2026-12-08), trong khi API đã làm (commit 07dd791); `QuoteResubmitPage` gọi `prepareResubmit` khi mở, chưa rõ ô lý do. Cần xác nhận trước khi viết case. Cần báo giá `rejected` (1 mã). |
 | F-29 | Nháp gửi lại → Lưu & xử lý (`POST /resubmit/submit`) | SALES chủ | 1. Mở nháp re-submit, sửa dữ liệu. 2. Lưu & xử lý → vòng mới, `qa_rnd_review`, revision mới. | Không | Thiếu | Chuỗi cùng F-28 (cùng 1 báo giá, không tốn thêm mã). Cần xác nhận như F-28. |
 | F-30 | Hủy nháp gửi lại (Sales chủ) | SALES chủ | 1. Mở nháp gửi lại, bấm Hủy + xác nhận. 2. Trạng thái `cancelled`. | Không | Thiếu | Cần báo giá `rejected` + prepare riêng (1 mã). Nháp NEW không có nút Hủy (409 ở API). Cần xác nhận vị trí nút Hủy trên UI. |
-| F-31 | Clone báo giá (QUO-14, `/quotations/clone`, nút Clone ở danh sách) | SALES, ADMIN | 1. Chọn báo giá nguồn → Clone. 2. Tạo nháp mới có dữ liệu sao chép, mở `/edit`. | Không | Thiếu | Tốn 1 mã (Sales). ADMIN clone: cần xác nhận vì ADMIN không tạo báo giá (CLAUDE/openapi: ADMIN không mutate) nhưng route clone cho ADMIN. Nguồn dùng báo giá đã gửi từ fixture. |
+| F-31 | Clone báo giá (QUO-14, icon «Sao chép» ở danh sách; đặc tả làm lại 2026-12-17) | SALES (nháp của mình), ADMIN (báo giá không phải nháp) | 1. Sales: icon ở hàng nháp của mình → xác nhận → `/quotations/<mới>/edit`, nhãn «Sao chép từ» hiện mã nguồn. 2. ADMIN: icon ở hàng không phải nháp → popup chọn bước → Sao chép → chi tiết bản sao. | Đã viết, chưa chạy trên dev: `sale-submit/clone-ui.spec.ts` CLN-S1 (Sales), CLN-S2 (ADMIN, bước `sales_submitted` → `qa_rnd_review`) | Có | Tốn 3 mã (nguồn nháp dựng bằng API, bản sao Sales, bản sao ADMIN); nguồn được gửi ở đầu CLN-S2 để thành non-draft (serial). Các bước `qa_rnd`/`executor` chỉ ở IT. Cần deploy backend + frontend clone làm lại; locator popup (radio theo bước) chưa đối chiếu UI thật. |
 | F-32 | Báo giá tương tự theo sản phẩm / theo khách (QUO-15/16) | SALES | 1. Từ màn xem (nút «Báo giá tương tự»), mở danh sách. 2. Thấy báo giá khớp, bấm mở được. | Không | Thiếu | Không tốn mã; dùng báo giá fixture có cùng khách/sản phẩm. Cần dữ liệu có ≥ 1 báo giá tương tự. |
 
 ### Nhóm G. Công việc và báo cáo
@@ -114,9 +114,9 @@
 
 | Trạng thái | Số chức năng | Mã |
 |---|---|---|
-| Có | 15 | F-10, F-11, F-12, F-13, F-14, F-15, F-20, F-21, F-22, F-23, F-24, F-25, F-49, F-50, F-52 |
+| Có | 16 | F-10, F-11, F-12, F-13, F-14, F-15, F-20, F-21, F-22, F-23, F-24, F-25, F-31, F-49, F-50, F-52 |
 | Một phần | 5 | F-01, F-03, F-05, F-16, F-35 |
-| Thiếu | 32 | F-02, F-04, F-06, F-07, F-08, F-09, F-17, F-18, F-19, F-26, F-27, F-28, F-29, F-30, F-31, F-32, F-33, F-34, F-36, F-37, F-38, F-39, F-40, F-41, F-42, F-43, F-44, F-45, F-46, F-47, F-48, F-51 |
+| Thiếu | 31 | F-02, F-04, F-06, F-07, F-08, F-09, F-17, F-18, F-19, F-26, F-27, F-28, F-29, F-30, F-32, F-33, F-34, F-36, F-37, F-38, F-39, F-40, F-41, F-42, F-43, F-44, F-45, F-46, F-47, F-48, F-51 |
 | **Tổng** | **52** | |
 
 Nhận xét: phần Sales tạo/sửa/nháp/gửi và QA/R&D/EXECUTOR xử lý đã phủ tốt (nhiều case thuộc validation hoặc quyền, nên chuyển UT/IT theo rule mới). Khoảng trống lớn: **chốt kết quả và gửi lại** (nghiệp vụ lõi sau EXECUTOR), **báo cáo**, **khách hàng**, **quản trị người dùng**, **dashboard theo role/hộp công việc**.
@@ -142,14 +142,14 @@ Mức: **P1** = lỗi làm sai kết quả kinh doanh hoặc chặn luồng chí
 | P2 | F-44, F-45, F-46, F-47 | Quản trị người dùng | Mất khả năng cấp tài khoản = chặn vận hành; có tác dụng phụ trên Cognito. | Tạo user rác | Cách dọn Cognito |
 | P3 | F-05 (phần thiếu), F-16 | Dashboard Sales đầy đủ, tab `/files` | Bổ sung nhánh còn thiếu của chức năng đã Một phần. | Không tốn | Phạm vi tab `/files` |
 | P3 | F-07, F-08 | Dashboard Giám đốc/Kế toán, Admin | Chỉ đọc. | Không tốn | `/dashboard/accounting` dùng chung màn EXECUTOR? |
-| P3 | F-31, F-32 | Clone, báo giá tương tự | Tiện ích tạo nhanh. | Clone: 1 mã | ADMIN clone |
+| P3 | F-32 | Báo giá tương tự | Tiện ích tạo nhanh. | Không tốn | Không |
 | P3 | F-04, F-02, F-48 | Hồ sơ, quên mật khẩu, thay account | Ít dùng / khó tự động hóa. | Không tốn | F-02 (mã Cognito), F-48 (hành vi) |
 
 ### Gợi ý gộp để tiết kiệm quota mã báo giá
 
 Mỗi báo giá dựng bằng API (`lib/executor.ts`) rồi đi qua UI:
 
-1. **Báo giá A** (`approved`, sales chủ): F-26 chốt → đọc lại F-17, F-18, F-19, F-16, F-32 trên cùng báo giá; làm nguồn clone cho F-31.
+1. **Báo giá A** (`approved`, sales chủ): F-26 chốt → đọc lại F-17, F-18, F-19, F-16, F-32 trên cùng báo giá; có thể làm nguồn clone (F-31 hiện dùng nguồn riêng, 3 mã).
 2. **Báo giá B** (`rejected`): F-28 → F-29 (nhánh gửi lại, cần lối vào UI).
 3. **Báo giá C** (`rejected`): F-27 (kết thúc).
 4. **Báo giá D** (`rejected` rồi prepare): F-30 (hủy nháp gửi lại).

@@ -103,6 +103,10 @@ export interface paths {
          * Landing tab (Sales request) — header + line summary only
          * @description Two-table read (`quotations`, `quotation_line_items`). No cycle payloads, tasks, or nested BM02 regions.
          *     FGCODE (`fgCode`) was removed from the product (migration 062).
+         *
+         *     **Executor price visibility (2026-12-11):** every successful JSON response of this API (landing, detail, line
+         *     `executor`, task start/complete, ...) has each `unitPrice` set to `null` for a caller who is in none of the groups
+         *     ADMIN, DIRECTOR, EXECUTOR, SALES, ACCOUNTING (i.e. QA and R&D alone). Rights are the union of the caller's groups.
          */
         get: operations["getQuotation"];
         /**
@@ -362,13 +366,56 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Clone to new draft quotation (SALES owner)
-         * @description Rejects source in `draft`. Creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` on the new draft.
-         *     New draft uses living `customerId` / `contactId` resolved from the source header snapshots; fails if either living row is gone.
-         *     Copies sales data and line items only (not department payloads, tasks, SLA, outcome, or workflow history).
-         *     `copyAttachmentIds` is temporarily rejected until attachment clone redesign (per-line storage keys).
+         * Clone a quotation (SALES owner clones own draft; ADMIN clones a non-draft up to a chosen step)
+         * @description User decision 2026-12-17 (replaces the earlier rule «source must not be draft»). Who may clone is decided by the
+         *     **status of the source** (read scope first: anything the caller cannot read → **404**):
+         *
+         *     - **Source `draft`:** only the SALES user who owns it (another SALES, or ADMIN, cannot read a draft → **404**).
+         *       The body must not carry `copyThroughStep` (→ **403**). Result: a new `draft` owned by the caller, with the
+         *       Sales form data only (header, Sales data, every line's Sales data). QA / R&D / EXECUTOR data is **not** copied:
+         *       each line gets the usual empty QA / R&D / execution / print-plate rows. No tasks other than `sales_draft`
+         *       (no SLA), no history, outcome `not_updated`.
+         *     - **Source not `draft`:** only ADMIN (every other role, including a SALES owner → **403**). `copyThroughStep` is
+         *       **required** (missing / unknown value → **400**) and must be one of the steps returned by
+         *       `GET /quotations/{code}/clone-options` (a step the source has not completed → **409**). The new quotation is owned
+         *       by the **SALES owner of the source** (`salesOwnerUsername`); `createdBy` / the `clone` event actor is the ADMIN.
+         *       Data and resulting `workflowStatus` per step:
+         *       `sales_draft` → `draft`, Sales data only;
+         *       `sales_submitted` → `qa_rnd_review`, Sales data, task `qa_rnd_review` opened with SLA from now;
+         *       `qa_rnd` → `executor_consolidation`, + QA and R&D line data (print plates included), task `executor_consolidation` opened with SLA from now;
+         *       `executor` → `approved` (at least one SKU with an EXECUTOR unit price) or `rejected` (every SKU rejected by EXECUTOR),
+         *       + EXECUTOR data, task `sales_closing` opened (24 h when approved, 2 h when rejected).
+         *       `businessOutcome` stays `not_updated`. Exactly one workflow event `clone` (from `null`) is written.
+         *     - Always: creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` / `clonedFromCode` on the new quotation;
+         *       living customer / contact must still exist and the Sales owner must still have an active relation with the customer
+         *       (otherwise **409**). The source is never modified. Attachments are not copied.
+         *     `copyAttachmentIds` is temporarily rejected (**400** when non-empty) until attachment clone redesign (per-line storage keys).
          */
         post: operations["cloneQuotation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quotations/{code}/clone-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["QuotationCode"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Steps an ADMIN can clone a non-draft quotation through
+         * @description **ADMIN only** (other roles 403). Quotation outside the caller's read scope, or a `draft` → 404.
+         *     Returns the steps the source has completed, in workflow order, each with the status the clone would get.
+         *     Used by the clone popup.
+         */
+        get: operations["getCloneOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -402,6 +449,43 @@ export interface paths {
          *     Results are read back in `GET /quotations/{code}` (`lineItems[].closingData`).
          */
         post: operations["closeQuotation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quotations/{code}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["QuotationCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print a form (Sales / QA / R&D) of the quotation as a PDF
+         * @description Any role that can read the quotation (SALES: own quotations only, another SALES → 404; every other role: any non-draft
+         *     quotation; a draft → 404). Not a printer feature: the PDF is generated by the `file-generator` Lambda and uploaded to S3.
+         *
+         *     The call is **synchronous** and returns only when the file exists: quotation invokes `file-generator` (template + data),
+         *     which hashes template name + template ETag + data (not the print time), checks `quotations/{code}/print/{hash}.pdf` on S3
+         *     and generates it only if the key is missing (pressing print again for the same content reuses the file and its print
+         *     time), then quotation asks the `backend/s3` Lambda for a presigned GET and returns it as `url`. The browser downloads
+         *     the `url` (the response carries `Content-Disposition: attachment`). No polling or retry is needed.
+         *
+         *     Templates (S3 `templates/`): `sales` → `BM02-QT01-BH` (landscape, "YÊU CẦU BÁO GIÁ"), `qa` → `FORM-QA`
+         *     (landscape, "QUY ĐỊNH TIÊU CHUẨN KỸ THUẬT"), `rnd` → `BM03-QT02-LTM` (portrait, "QUY ĐỊNH PHƯƠNG ÁN SẢN XUẤT CHUẨN").
+         *     The form covers every SKU of the quotation (v1 data: quotation code, print time, SKU number + product name).
+         *
+         *     Allowed `workflow_status` (409 otherwise): `sales` → `qa_rnd_review`, `executor_consolidation`, `approved`,
+         *     `rejected`, `closed`; `qa` and `rnd` → `executor_consolidation`, `approved`, `rejected`, `closed` (after R&D completes).
+         *     `draft` and `cancelled` never print. Infra failure (Lambda missing / invoke error) → 500.
+         */
+        post: operations["printQuotationForm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -625,7 +709,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 3 for `executor_consolidation`, 5 for `sales`. Only SALES (section `sales`), R&D (section `rnd`) and EXECUTOR (section `executor_consolidation`) upload; section must match the caller role (403). Section `qa` (old rows only): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise). Section `executor_consolidation` (QUO-08): only EXECUTOR, only while the quotation is in `executor_consolidation` (409 otherwise). The same rules apply to deleting. */
+        /** @description Same file name on the same line and section overwrites the existing row (a soft-deleted row is restored); returns 201. 409 when a new file name would exceed the per-line limit: 10 files for `rnd`, 3 for `executor_consolidation`, 5 for `sales`. Only SALES (section `sales`), R&D (section `rnd`) and EXECUTOR (section `executor_consolidation`) upload; section must match the caller role (403). Section `qa` (old rows only): 403 for every role; old rows stay in the DB. Section `rnd` (QUO-07): only R&D, only while the quotation is in `qa_rnd_review` (409 otherwise). Section `executor_consolidation` (QUO-08): only EXECUTOR, only while the quotation is in `executor_consolidation` (409 otherwise). Section `sales`: only while the quotation is `draft` (409 otherwise), and only the owning SALES user (404 if the caller is not the owner). The same rules apply to deleting. */
         post: operations["confirmAttachment"];
         delete?: never;
         options?: never;
@@ -652,7 +736,7 @@ export interface paths {
         post?: never;
         /**
          * Soft-delete own attachment
-         * @description Own file only (403). Section `sales`: SALES while the quotation is draft (409 otherwise). Section `rnd`: R&D while `qa_rnd_review` (409 otherwise). Section `executor_consolidation`: EXECUTOR while `executor_consolidation` (409 otherwise). Other sections: 403 for every role. Closed quotation (`approved`, `rejected`, `cancelled`): 409.
+         * @description Own file only (403). Section `sales`: owning SALES while the quotation is draft (409 otherwise; 404 if not the owner). Section `rnd`: R&D while `qa_rnd_review` (409 otherwise). Section `executor_consolidation`: EXECUTOR while `executor_consolidation` (409 otherwise). Other sections: 403 for every role. Closed quotation (`approved`, `rejected`, `cancelled`): 409.
          */
         delete: operations["deleteAttachment"];
         options?: never;
@@ -887,6 +971,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Workflow step an ADMIN clones through (cumulative: data from the start through that step).
+         *     Resulting status: sales_draft → draft; sales_submitted → qa_rnd_review; qa_rnd → executor_consolidation;
+         *     executor → approved or rejected.
+         * @enum {string}
+         */
+        CloneStep: "sales_draft" | "sales_submitted" | "qa_rnd" | "executor";
+        CloneOptionsResponse: {
+            /** @description Steps the source has completed, in workflow order. */
+            steps: {
+                step: components["schemas"]["CloneStep"];
+                resultStatus: components["schemas"]["WorkflowStatus"];
+            }[];
+        };
         ReportPeriodMeta: {
             /** Format: date */
             fromDate: string;
@@ -900,6 +998,20 @@ export interface components {
         };
         OperationsReportResponse: components["schemas"]["ReportPeriodMeta"] & {
             total: number;
+            /** @description Chi tiết báo giá trong kỳ (cùng phạm vi quyền, kỳ và `department` với `total`), mới tạo trước, tối đa 50 dòng. Số dòng nhỏ hơn `total` nghĩa là còn báo giá chưa liệt kê. */
+            details: {
+                code: string;
+                customerName: string;
+                /** @description Loại vòng hiện tại (`workflow_cycles.cycle_type`). */
+                cycleType?: string | null;
+                workflowStatus: components["schemas"]["WorkflowStatus"];
+                salesOwnerUsername: string;
+                /**
+                 * @description Trạng thái SLA của task đang xử lý (báo giá đã kết thúc hoặc không có task → normal).
+                 * @enum {string}
+                 */
+                slaAlertState: "normal" | "warning" | "overdue";
+            }[];
             byWorkflowStatus: {
                 workflowStatus: components["schemas"]["WorkflowStatus"];
                 count: number;
@@ -980,6 +1092,8 @@ export interface components {
             contactSnapshotId?: string | null;
             /** Format: uuid */
             clonedFromSnapshotId?: string | null;
+            /** @description Quotation code of the clone source (from `quotation_source_snapshot.source_code`); the UI shows this, never the UUID. */
+            clonedFromCode?: string | null;
             workflowStatus?: components["schemas"]["WorkflowStatus"];
             businessOutcome?: components["schemas"]["BusinessOutcome"];
             /** Format: uuid */
@@ -1209,10 +1323,12 @@ export interface components {
          *     **Submit** (server): per line — `itemName`, `fluteType`, `layerCount` > 0, `quantity` ≥ 1,
          *     `boxCategory`, `boxStyle`, `paperStructureNote`, `productWeightG` > 0,
          *     `burstWithDriverNote` / `compressionStrengthNote` (numeric kgf/cm² strings),
-         *     `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoating` + `outerCoatingSpec`,
+         *     `printColorCount` 0–7, `moistureResistance`, `laminationKind`, `outerCoatingSpec` **only when** `outerCoating` is set (`outerCoating` itself is optional),
          *     `productionVolume` ≥ 1 + `productionVolumeUnit`, `unitsPerBundle` ≥ 1, `deliveryLocation`;
          *     `bundlesPerPallet` ≥ 1 when `palletStackStrapped` is true;
          *     dimensions — **outer ≥ 2 sides** > 0 (inner dimensions are optional);
+         *     **length > width** (strict) for outer and for inner, checked only when both `...LengthMm` and `...WidthMm` are set > 0
+         *     (violation → 400 `Outer length must be greater than outer width` / `Inner length must be greater than inner width`);
          *     when `moistureResistance` ≠ `Không chống thấm` → `moistureResistanceTc` > 0;
          *     when `laminationKind` ≠ `Không cán màng` → `laminationSpec` non-empty;
          *     when `printColorCount` > 0 → `inkCoverageBand` required; when 0 → must omit/null ink band.
@@ -1517,6 +1633,19 @@ export interface components {
             /** @description Actual selling price (VNĐ per box) when won. */
             actualUnitPrice?: number | null;
             lostReason?: string | null;
+        };
+        PrintQuotationFormRequest: {
+            /** @enum {string} */
+            form: "sales" | "qa" | "rnd";
+        };
+        PrintQuotationFormResponse: {
+            /**
+             * Format: uri
+             * @description Presigned S3 GET URL (about 15 minutes). The file may appear a few seconds after the response.
+             */
+            url: string;
+            /** @example YCBG-QUO-261204-123-01.pdf */
+            fileName: string;
         };
         /**
          * @description `approved`: `lineItems` with every SKU EXECUTOR priced. `rejected`: empty body (or `lineItems` empty).
@@ -2672,7 +2801,15 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    copyThroughStep?: components["schemas"]["CloneStep"];
+                    /** @description Temporarily unsupported; any non-empty list → 400. */
+                    copyAttachmentIds?: string[];
+                };
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -2687,6 +2824,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCloneOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["QuotationCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloneOptionsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -2711,6 +2873,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuotationLandingResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    printQuotationForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["QuotationCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrintQuotationFormRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintQuotationFormResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

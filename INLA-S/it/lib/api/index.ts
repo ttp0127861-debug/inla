@@ -14,6 +14,7 @@ type GS = G["schemas"];
 export type Quotation = QS["Quotation"];
 /** `GET /quotations/{code}`: header + dòng tóm tắt (không có currentCycle, tasks, customerSnapshot). */
 export type QuotationLanding = QS["QuotationLandingResponse"];
+export type CloneOptionsResponse = QS["CloneOptionsResponse"];
 /** Dòng `GET /quotations` (có `currentCycleType`). */
 export type QuotationTableRow = QS["QuotationTableRow"];
 export type QuotationTableListResponse = QS["QuotationTableListResponse"];
