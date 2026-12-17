@@ -732,14 +732,31 @@ function CustomerFormBody({ code }: { code: string }) {
         } else {
           await deactivateCustomer(code);
         }
+        setInitialCustomerStatus(customerStatus);
       }
       if (isAdmin) {
         const toAdd = [...selectedSales].filter((username) => !initialSales.has(username));
         const toRemove = [...initialSales].filter((username) => !selectedSales.has(username));
-        await Promise.all([
-          ...toAdd.map((username) => addSalesRelation(customer.code, username)),
-          ...toRemove.map((username) => removeSalesRelation(customer.code, username)),
+        const doneAdd = new Set<string>();
+        const doneRemove = new Set<string>();
+        const syncSales = () =>
+          setInitialSales((prev) => {
+            const next = new Set(prev);
+            doneAdd.forEach((u) => next.add(u));
+            doneRemove.forEach((u) => next.delete(u));
+            return next;
+          });
+        const results = await Promise.allSettled([
+          ...toAdd.map((username) =>
+            addSalesRelation(customer.code, username).then(() => void doneAdd.add(username)),
+          ),
+          ...toRemove.map((username) =>
+            removeSalesRelation(customer.code, username).then(() => void doneRemove.add(username)),
+          ),
         ]);
+        syncSales();
+        const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+        if (failed) throw failed.reason;
       }
       if (form.customerType === "business") {
         const remainingIds = new Set(
@@ -749,13 +766,18 @@ function CustomerFormBody({ code }: { code: string }) {
         try {
           for (const contactId of toDeactivate) {
             await deactivateContact(code, contactId);
+            setInitialContactIds((prev) => prev.filter((id) => id !== contactId));
           }
           for (const row of inlineContacts) {
             const contactPayload = contactPayloadFromRow(row);
             if (row.contactId) {
               await updateContact(code, row.contactId, contactPayload);
             } else {
-              await createContact(code, contactPayload);
+              const { contact } = await createContact(code, contactPayload);
+              setInlineContacts((prev) =>
+                prev.map((r) => (r.id === row.id ? { ...r, contactId: contact.id } : r)),
+              );
+              setInitialContactIds((prev) => [...prev, contact.id]);
             }
           }
         } catch (contactError: unknown) {
