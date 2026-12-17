@@ -29,6 +29,7 @@ export type QuotationTableRow = {
   customerSnapshotId: string | null;
   contactSnapshotId: string | null;
   clonedFromSnapshotId: string | null;
+  clonedFromCode?: string | null;
   workflowStatus: WorkflowStatus;
   businessOutcome: BusinessOutcome;
   currentCycleId: string | null;
@@ -148,6 +149,7 @@ export function mapQuotationTableRowFromApi(raw: unknown): QuotationTableRow {
     customerSnapshotId: pickUuidOrNull(r, "customerSnapshotId", "customer_snapshot_id"),
     contactSnapshotId: pickUuidOrNull(r, "contactSnapshotId", "contact_snapshot_id"),
     clonedFromSnapshotId: pickUuidOrNull(r, "clonedFromSnapshotId", "cloned_from_snapshot_id"),
+    clonedFromCode: pickString(r, "clonedFromCode", "cloned_from_code") ?? null,
     workflowStatus: (pickString(r, "workflowStatus", "workflow_status") ?? "draft") as WorkflowStatus,
     businessOutcome: (pickString(r, "businessOutcome", "business_outcome") ?? "not_updated") as BusinessOutcome,
     currentCycleId: pickUuidOrNull(r, "currentCycleId", "current_cycle_id"),
@@ -187,6 +189,7 @@ export function mapQuotationFromApi(raw: unknown): Quotation {
     customerSnapshotId: table.customerSnapshotId,
     contactSnapshotId: table.contactSnapshotId,
     clonedFromSnapshotId: table.clonedFromSnapshotId,
+    clonedFromCode: table.clonedFromCode ?? null,
     workflowStatus: table.workflowStatus,
     businessOutcome: table.businessOutcome,
     currentCycleId: table.currentCycleId,

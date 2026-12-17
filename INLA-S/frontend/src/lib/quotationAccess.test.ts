@@ -91,24 +91,43 @@ describe("viewerIsAdmin", () => {
 describe("canCloneQuotationFromList", () => {
   const submitted = quote("approved", "other@example.com");
 
-  it("hides clone on a draft for SALES and ADMIN", () => {
-    expect(canCloneQuotationFromList(ownDraft, userWith(["SALES"]))).toBe(false);
-    expect(canCloneQuotationFromList(ownDraft, userWith(["ADMIN"]))).toBe(false);
-    expect(canCloneQuotationFromList(ownDraft, userWith(["ADMIN", "SALES"]))).toBe(false);
+  const otherDraft = quote("draft", "other@example.com");
+
+  it("shows clone on the SALES owner's own draft, also when the user has other groups", () => {
+    expect(canCloneQuotationFromList(ownDraft, userWith(["SALES"]))).toBe(true);
+    expect(canCloneQuotationFromList(ownDraft, userWith(["ADMIN", "SALES"]))).toBe(true);
+    expect(canCloneQuotationFromList(ownDraft, userWith(["QA", "SALES"]))).toBe(true);
   });
 
-  it("shows clone on a non-draft when the user has SALES or ADMIN", () => {
-    expect(canCloneQuotationFromList(submitted, userWith(["SALES"]))).toBe(true);
+  it("hides clone on a draft that is not the user's own", () => {
+    expect(canCloneQuotationFromList(otherDraft, userWith(["SALES"]))).toBe(false);
+    expect(canCloneQuotationFromList(otherDraft, userWith(["ADMIN", "SALES"]))).toBe(false);
+  });
+
+  it("hides clone on a draft for ADMIN without SALES and for other groups", () => {
+    expect(canCloneQuotationFromList(ownDraft, userWith(["ADMIN"]))).toBe(false);
+    expect(canCloneQuotationFromList(otherDraft, userWith(["ADMIN"]))).toBe(false);
+    expect(canCloneQuotationFromList(ownDraft, userWith(["QA"]))).toBe(false);
+    expect(canCloneQuotationFromList(ownDraft, userWith(["sales"]))).toBe(false);
+  });
+
+  it("shows clone on a non-draft for ADMIN only", () => {
     expect(canCloneQuotationFromList(submitted, userWith(["ADMIN"]))).toBe(true);
-    expect(canCloneQuotationFromList(submitted, userWith(["QA", "SALES"]))).toBe(true);
+    expect(canCloneQuotationFromList(submitted, userWith(["ADMIN", "SALES"]))).toBe(true);
     expect(canCloneQuotationFromList(quote("cancelled", "other@example.com"), userWith(["ADMIN"]))).toBe(true);
   });
 
-  it("hides clone when the user is missing or has neither SALES nor ADMIN", () => {
-    expect(canCloneQuotationFromList(submitted, null)).toBe(false);
+  it("hides clone on a non-draft for SALES, even the owner, and for other groups", () => {
+    expect(canCloneQuotationFromList(submitted, userWith(["SALES"]))).toBe(false);
+    expect(canCloneQuotationFromList(quote("approved", "sales@example.com"), userWith(["SALES"]))).toBe(false);
+    expect(canCloneQuotationFromList(submitted, userWith(["QA", "SALES"]))).toBe(false);
     expect(canCloneQuotationFromList(submitted, userWith(["QA"]))).toBe(false);
-    expect(canCloneQuotationFromList(submitted, userWith(["sales"]))).toBe(false);
     expect(canCloneQuotationFromList(submitted, userWith(["admin"]))).toBe(false);
+  });
+
+  it("hides clone when the user is missing", () => {
+    expect(canCloneQuotationFromList(submitted, null)).toBe(false);
+    expect(canCloneQuotationFromList(ownDraft, undefined)).toBe(false);
   });
 });
 

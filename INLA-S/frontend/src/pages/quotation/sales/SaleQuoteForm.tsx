@@ -89,7 +89,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [customerDrawerFormKey, setCustomerDrawerFormKey] = useState(0);
   const [contactDrawerOpen, setContactDrawerOpen] = useState(false);
   const [contactDrawerFormKey, setContactDrawerFormKey] = useState(0);
-  const [clonedFromSnapshotId, setClonedFromSnapshotId] = useState<string | null>(null);
+  const [clonedFromCode, setClonedFromCode] = useState<string | null>(null);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [contacts, setContacts] = useState<ApiContact[]>([]);
   const [customerQuery, setCustomerQuery] = useState("");
@@ -176,7 +176,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         setForm(loadedForm);
         setMaxSavedLineNumber(Math.max(0, ...loadedForm.lineItems.map((r) => r.lineNumber)));
         setBaselineSignature(salesFormCanonical(loadedForm));
-        setClonedFromSnapshotId(detail.quotation.clonedFromSnapshotId);
+        setClonedFromCode(detail.quotation.clonedFromCode ?? null);
         setRemovedSavedLines([]);
         const customerCode = detail.quotation.customerCode?.trim();
         if (customerCode) {
@@ -466,8 +466,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
             onToggle={() => setCustomerSectionOpen((v) => !v)}
           >
             <div className="form-grid form-grid--2 items-center">
-              {clonedFromSnapshotId ? (
-                <ViewOnlyField label="Sao chép từ" iconKind="note" value={clonedFromSnapshotId} alignWithControl />
+              {clonedFromCode ? (
+                <ViewOnlyField label="Sao chép từ" iconKind="note" value={clonedFromCode} alignWithControl />
               ) : null}
               {formHydrating ? (
                 <>

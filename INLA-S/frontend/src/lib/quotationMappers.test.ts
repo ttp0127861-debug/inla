@@ -65,3 +65,16 @@ describe("mapQuotationDetailResponse: chi phí R&D trên dòng tóm tắt (QUO-0
     });
   });
 });
+
+describe("mapQuotationDetailResponse: clonedFromCode", () => {
+  const wrap = (q: Record<string, unknown>) => ({ quotation: { code: "QUO-261217-111-002", workflowStatus: "draft", ...q }, lineItems: [] });
+
+  it("giữ mã nguồn (camelCase hoặc snake_case)", () => {
+    expect(mapQuotationDetailResponse(wrap({ clonedFromCode: "QUO-261201-963-001" })).quotation.clonedFromCode).toBe("QUO-261201-963-001");
+    expect(mapQuotationDetailResponse(wrap({ cloned_from_code: "QUO-261201-963-001" })).quotation.clonedFromCode).toBe("QUO-261201-963-001");
+  });
+
+  it("không có thì null", () => {
+    expect(mapQuotationDetailResponse(wrap({})).quotation.clonedFromCode).toBeNull();
+  });
+});

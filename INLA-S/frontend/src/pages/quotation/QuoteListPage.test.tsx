@@ -110,21 +110,21 @@ describe("QuoteListPage header actions", () => {
     listState.quotations = [];
   });
 
-  it("shows Clone for ADMIN and hides Create", () => {
+  it("hides the header Clone link and Create for ADMIN", () => {
     renderList(["ADMIN"]);
-    expect(screen.getByRole("link", { name: "Sao chép (Clone)" })).toHaveAttribute("href", "/quotations/clone");
+    expect(screen.queryByRole("link", { name: "Sao chép (Clone)" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "+ Tạo báo giá mới" })).not.toBeInTheDocument();
   });
 
-  it("shows Create for SALES and hides Clone", () => {
+  it("shows Create for SALES and no header Clone link", () => {
     renderList(["SALES"]);
     expect(screen.getByRole("link", { name: "+ Tạo báo giá mới" })).toHaveAttribute("href", "/quotations/new");
     expect(screen.queryByRole("link", { name: "Sao chép (Clone)" })).not.toBeInTheDocument();
   });
 
-  it("shows both buttons when the user has ADMIN and SALES", () => {
+  it("shows only Create (no header Clone link) when the user has ADMIN and SALES", () => {
     renderList(["SALES", "ADMIN"]);
-    expect(screen.getByRole("link", { name: "Sao chép (Clone)" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sao chép (Clone)" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "+ Tạo báo giá mới" })).toBeInTheDocument();
   });
 
@@ -169,17 +169,17 @@ describe("QuoteListPage row icons", () => {
     };
   }
 
-  it("shows delete only on the SALES owner's draft and clone only on a non-draft", async () => {
+  it("shows clone and delete only on the SALES owner's draft, nothing on a non-draft", async () => {
     await renderRows(["SALES"], [ownDraft, otherDraft, live]);
-    expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").clone).toHaveAttribute("href", "/quotations/clone?source=QUO-261201-963-01");
     expect(icons("QUO-261201-963-01").delete).toBeInTheDocument();
     expect(icons("QUO-261201-963-02").clone).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-02").delete).not.toBeInTheDocument();
-    expect(icons("QUO-261201-963-03").clone).toHaveAttribute("href", "/quotations/clone?source=QUO-261201-963-03");
+    expect(icons("QUO-261201-963-03").clone).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
   });
 
-  it("shows clone on a non-draft for ADMIN and no delete on a draft", async () => {
+  it("shows clone on a non-draft for ADMIN and nothing on a draft", async () => {
     await renderRows(["ADMIN"], [ownDraft, live]);
     expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-01").delete).not.toBeInTheDocument();
@@ -187,10 +187,10 @@ describe("QuoteListPage row icons", () => {
     expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
   });
 
-  it("shows delete on an owned draft and clone on a non-draft when the user has both ADMIN and SALES", async () => {
+  it("applies each rule per row when the user has both ADMIN and SALES", async () => {
     await renderRows(["ADMIN", "SALES"], [ownDraft, otherDraft, live]);
     expect(icons("QUO-261201-963-01").delete).toBeInTheDocument();
-    expect(icons("QUO-261201-963-01").clone).not.toBeInTheDocument();
+    expect(icons("QUO-261201-963-01").clone).toBeInTheDocument();
     expect(icons("QUO-261201-963-02").delete).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-02").clone).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-03").clone).toBeInTheDocument();

@@ -200,6 +200,47 @@ describe("SaleQuoteForm", () => {
     expect(screen.getByText("QUO-261201-963-01 · Bản nháp")).toBeInTheDocument();
   });
 
+  describe("nhãn «Sao chép từ» (CLN)", () => {
+    const CLONED_FROM = "QUO-261201-963-001";
+    const SNAPSHOT_UUID = "11111111-2222-3333-4444-555555555555";
+    const renderEdit = (clonedFromCode: string | null) => {
+      getQuotation.mockResolvedValue({
+        quotation: {
+          workflowStatus: "draft",
+          customerId: "c1",
+          contactId: "p1",
+          customerCode: "",
+          clonedFromSnapshotId: SNAPSHOT_UUID,
+          clonedFromCode,
+          currentCycleId: "cy",
+          salesOwnerUsername: "sales.user@x.vn",
+        },
+        lineItems: [{ lineNumber: 1, itemName: "Thùng A", quantity: 1000, layerCount: 3, fluteType: "B" }],
+      });
+      render(
+        <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01/edit"]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    };
+
+    it("bản nháp là bản sao: hiện nhãn «Sao chép từ» kèm mã báo giá nguồn, không hiện UUID", async () => {
+      renderEdit(CLONED_FROM);
+      await screen.findByTestId("line-items-editor");
+      expect(await screen.findByText("Sao chép từ")).toBeInTheDocument();
+      expect(screen.getByText(CLONED_FROM)).toBeInTheDocument();
+      expect(screen.queryByText(SNAPSHOT_UUID)).not.toBeInTheDocument();
+    });
+
+    it("bản nháp thường (không có clonedFromCode): không hiện nhãn «Sao chép từ»", async () => {
+      renderEdit(null);
+      await screen.findByTestId("line-items-editor");
+      expect(screen.queryByText("Sao chép từ")).not.toBeInTheDocument();
+    });
+  });
+
   it("edit chờ job Lưu nháp của mã xong rồi mới nạp báo giá", async () => {
     let finish: () => void = () => {};
     pendingDraftSaveFor.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));

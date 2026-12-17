@@ -49,6 +49,8 @@ export type Quotation = {
   customerSnapshotId: string | null;
   contactSnapshotId: string | null;
   clonedFromSnapshotId: string | null;
+  /** Mã báo giá nguồn của bản sao (UI hiện mã này, không hiện UUID). */
+  clonedFromCode?: string | null;
   workflowStatus: WorkflowStatus;
   businessOutcome: BusinessOutcome;
   currentCycleId: string | null;
@@ -889,11 +891,22 @@ export function resubmitSubmit(code: string, body: ResubmitSubmitBody): Promise<
   return request(`${quotationPath(code)}/resubmit/submit`, { method: "POST", body: JSON.stringify(body) });
 }
 
+/** Bước ADMIN sao chép đến (cộng dồn); khớp schema CloneStep trong openapi. */
+export type CloneStep = "sales_draft" | "sales_submitted" | "qa_rnd" | "executor";
+
+export type CloneOption = { step: CloneStep; resultStatus: WorkflowStatus };
+
+/** Sales: không truyền copyThroughStep. ADMIN: bắt buộc copyThroughStep. */
 export function cloneQuotation(
   code: string,
-  body?: { copyAttachmentIds?: string[] },
+  body?: { copyThroughStep?: CloneStep; copyAttachmentIds?: string[] },
 ): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/clone`, { method: "POST", body: JSON.stringify(body ?? {}) });
+}
+
+/** ADMIN: các bước nguồn đã qua (theo thứ tự) kèm trạng thái bản sao sẽ có. */
+export function getCloneOptions(code: string): Promise<{ steps: CloneOption[] }> {
+  return request(`${quotationPath(code)}/clone-options`);
 }
 
 /** Một SKU khi Sales chốt báo giá approved (QUO-13): won kèm giá bán thực tế > 0, hoặc lost kèm lý do. */

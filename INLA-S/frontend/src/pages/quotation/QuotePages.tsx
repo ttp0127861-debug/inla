@@ -151,7 +151,6 @@ import {
   canEditConsolidationForm,
   canEditQaRndForm,
   canAddQaPaperStructure,
-  viewerIsAdmin,
   viewerIsSales,
 } from "../../lib/quotationAccess";
 import { SaleQuoteForm } from "./sales/SaleQuoteForm";
@@ -191,7 +190,6 @@ const emptyFilters: ListFilters = { q: "", workflowStatus: "", businessOutcome: 
 
 export function QuoteListPage() {
   const { user } = useAuth();
-  const showClone = viewerIsAdmin(user);
   const showCreate = viewerIsSales(user);
   const [rows, setRows] = useState<QuotationTableRow[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -240,14 +238,9 @@ export function QuoteListPage() {
       <PageTitle
         title="Danh sách báo giá"
         aside={
-          showClone || showCreate ? (
+          showCreate ? (
             <div className="flex gap-2">
-              {showClone ? (
-                <Button to="/quotations/clone" variant="secondary">
-                  Sao chép (Clone)
-                </Button>
-              ) : null}
-              {showCreate ? <Button to="/quotations/new">+ Tạo báo giá mới</Button> : null}
+              <Button to="/quotations/new">+ Tạo báo giá mới</Button>
             </div>
           ) : undefined
         }

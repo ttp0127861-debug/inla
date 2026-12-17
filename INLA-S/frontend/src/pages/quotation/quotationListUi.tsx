@@ -54,7 +54,7 @@ export function QuotationCloneCell({
   quotation,
   user,
 }: {
-  quotation: Pick<Quotation, "code" | "workflowStatus">;
+  quotation: Pick<Quotation, "code" | "workflowStatus" | "salesOwnerUsername">;
   user: AuthUser | null | undefined;
 }) {
   if (!canCloneQuotationFromList(quotation, user)) {

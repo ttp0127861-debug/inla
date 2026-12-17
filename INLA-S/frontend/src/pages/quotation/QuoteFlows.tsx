@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   cloneQuotation,
+  getCloneOptions,
   getQuotation,
   getRevision,
   prepareResubmit,
@@ -9,6 +10,8 @@ import {
   similarByCustomer,
   similarByProduct,
   quotationsErrorMessage,
+  type CloneOption,
+  type CloneStep,
   type Quotation,
 } from "../../api/quotations";
 import { Badge } from "../../components/ui/Badge";
@@ -21,10 +24,10 @@ import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState
 import { Modal } from "../../components/ui/Modal";
 import { resolvedLineItems } from "../../lib/lineItems";
 import { isQuotationCode } from "../../lib/quotationCode";
-import { businessOutcomeLabel, businessOutcomeTone } from "../../lib/quotationLabels";
+import { businessOutcomeLabel, businessOutcomeTone, workflowStatusLabel } from "../../lib/quotationLabels";
 import { quoteHref, useQuotationCode } from "./quotationContext";
 import { useAuth } from "../../auth/AuthContext";
-import { quotationListLinkTo } from "../../lib/quotationAccess";
+import { quotationListLinkTo, viewerIsAdmin, viewerIsSales } from "../../lib/quotationAccess";
 import { QuotationLayout } from "./QuotationLayout";
 import { QuoteListPage, QuoteRequestPage } from "./QuotePages";
 
@@ -35,12 +38,25 @@ function sourceFromQuery(search: URLSearchParams): string | null {
   return isQuotationCode(decoded) ? decoded : null;
 }
 
+const CLONE_STEP_LABEL: Record<CloneStep, string> = {
+  sales_draft: "Sales soạn nháp",
+  sales_submitted: "Sales đã gửi (chờ QA/R&D)",
+  qa_rnd: "QA và R&D đã xử lý",
+  executor: "Executor đã báo giá",
+};
+
 export function QuoteClonePage() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = viewerIsAdmin(user);
+  const isSales = viewerIsSales(user);
+  // Chế độ theo trạng thái nguồn (không theo vai): nháp → Sales chủ; không phải nháp → ADMIN chọn bước.
+  const [adminMode, setAdminMode] = useState(false);
   const source = sourceFromQuery(search);
   const [sourceDetail, setSourceDetail] = useState<{ code: string; customerName: string } | null>(null);
-  const [sourceIsDraft, setSourceIsDraft] = useState(false);
+  const [options, setOptions] = useState<CloneOption[]>([]);
+  const [step, setStep] = useState<CloneStep | "">("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(source));
@@ -48,68 +64,90 @@ export function QuoteClonePage() {
 
   useEffect(() => {
     if (!source) return;
+    let active = true;
     setLoading(true);
     setLoadFailed(false);
+    setError(null);
+    setStep("");
+    setOptions([]);
+    setAdminMode(false);
     getQuotation(source)
-      .then((detail) => {
+      .then(async (detail) => {
         const draft = detail.quotation.workflowStatus === "draft";
-        setSourceIsDraft(draft);
-        if (draft) {
-          setSourceDetail(null);
-          setError("Không thể sao chép báo giá đang ở trạng thái nháp.");
-          return;
+        if (draft && !isSales) {
+          throw new CloneRuleError("Admin không sao chép được báo giá nháp.");
         }
+        if (!draft && !isAdmin) {
+          throw new CloneRuleError("Sales chỉ sao chép được báo giá nháp của chính mình.");
+        }
+        const loaded = draft ? null : await getCloneOptions(source);
+        if (!active) return;
+        setAdminMode(!draft);
         const snap = detail.customerSnapshot;
         setSourceDetail({
           code: detail.quotation.code,
           customerName: snap?.customerName ?? detail.quotation.customerName ?? "—",
         });
+        setOptions(loaded?.steps ?? []);
       })
       .catch((loadError: unknown) => {
+        if (!active) return;
         setSourceDetail(null);
         setLoadFailed(true);
-        setError(quotationsErrorMessage(loadError));
+        setError(loadError instanceof CloneRuleError ? loadError.message : quotationsErrorMessage(loadError));
       })
-      .finally(() => setLoading(false));
-  }, [source]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [source, isAdmin, isSales]);
 
   const runClone = async () => {
-    if (!source) {
-      setError("Thiếu hoặc sai mã báo giá nguồn.");
-      return;
-    }
-    if (sourceIsDraft) {
-      setError("Không thể sao chép báo giá đang ở trạng thái nháp.");
-      return;
-    }
+    if (!source) return;
     setPending(true);
     setError(null);
     try {
-      const created = await cloneQuotation(source);
-      navigate(quoteHref(created.quotation.code, "edit"));
+      const created = await cloneQuotation(source, adminMode ? { copyThroughStep: step as CloneStep } : undefined);
+      navigate(quoteHref(created.quotation.code, !adminMode && created.quotation.workflowStatus === "draft" ? "edit" : undefined));
     } catch (cloneError: unknown) {
       setError(quotationsErrorMessage(cloneError));
       setPending(false);
     }
   };
 
+  const needsStep = adminMode && !step;
   return (
     <>
       <QuoteListPage />
       <Modal title="Sao chép báo giá" closeTo="/quotations">
         <p className="mb-4 text-sm text-[var(--color-text-body)]">
-          Tạo bản nháp mới từ báo giá nguồn. Thông tin khách hàng và quy cách được sao chép; tệp đính kèm không được sao chép.
+          {adminMode
+            ? "Tạo bản sao thuộc Sales chủ báo giá nguồn, với dữ liệu từ đầu đến hết bước bạn chọn. Tệp đính kèm không được sao chép."
+            : "Tạo bản nháp mới từ báo giá nháp của bạn. Thông tin khách hàng và quy cách được sao chép; tệp đính kèm không được sao chép."}
         </p>
         {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
         <ViewOnlyField label="Mã báo giá nguồn" iconKind="product" value={source ?? ""} />
         <div className="mt-4">
           <ViewOnlyField label="Khách hàng" iconKind="customer" value={sourceDetail?.customerName ?? "—"} />
         </div>
+        {adminMode && options.length > 0 ? (
+          <fieldset className="mt-4">
+            <legend className="mb-2 text-sm font-semibold">Sao chép đến bước</legend>
+            {options.map((o) => (
+              <label key={o.step} className="mb-1 flex items-center gap-2 text-sm">
+                <input type="radio" name="copyThroughStep" value={o.step} checked={step === o.step} onChange={() => setStep(o.step)} />
+                {CLONE_STEP_LABEL[o.step]} (bản sao: {workflowStatusLabel(o.resultStatus)})
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
         <div className="mt-6 flex justify-end gap-3">
           <Button to="/quotations" variant="text">
             Hủy
           </Button>
-          <Button disabled={pending || loading || loadFailed || !source || sourceIsDraft} onClick={() => void runClone()}>
+          <Button disabled={pending || loading || loadFailed || !source || needsStep} onClick={() => void runClone()}>
             Sao chép
           </Button>
         </div>
@@ -117,6 +155,8 @@ export function QuoteClonePage() {
     </>
   );
 }
+
+class CloneRuleError extends Error {}
 
 export function QuoteResubmitPage() {
   const [search] = useSearchParams();

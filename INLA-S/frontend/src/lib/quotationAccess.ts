@@ -123,13 +123,20 @@ export function canDeleteQuotationDraft(
   return viewerIsSales(user) && quotation.workflowStatus === "draft" && quotationOwnerMatches(quotation, user);
 }
 
-/** List row clone icon: SALES or ADMIN, and the quotation is no longer a draft. */
+/**
+ * List row clone icon (CLN-001, 2026-12-17).
+ * Draft: only the SALES owner (clone into a new draft). Non-draft: ADMIN only (picks a step in a popup).
+ * SALES on a non-draft, ADMIN on a draft, and every other group: no icon.
+ */
 export function canCloneQuotationFromList(
-  quotation: Pick<Quotation, "workflowStatus">,
+  quotation: Pick<Quotation, "workflowStatus" | "salesOwnerUsername">,
   user: AuthUser | null | undefined,
 ): boolean {
-  if (!user || quotation.workflowStatus === "draft") return false;
-  return viewerIsSales(user) || viewerIsAdmin(user);
+  if (!user) return false;
+  if (quotation.workflowStatus === "draft") {
+    return viewerIsSales(user) && quotationOwnerMatches(quotation, user);
+  }
+  return viewerIsAdmin(user);
 }
 
 /** Có nhóm SALES — tạo, sửa, lưu nháp, submit draft của mình. */

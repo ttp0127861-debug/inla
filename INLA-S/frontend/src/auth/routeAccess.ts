@@ -71,7 +71,7 @@ const adminPatterns = [
 /** Every tab of one quotation. Who may edit a form on a tab is `formEditGroups`. */
 const quotationViewPattern = "/quotations/:code/*";
 
-/** Create flows. Clone is also listed on ADMIN; new and resubmit stay on SALES only. */
+/** Create flows. SALES clones their own draft; ADMIN also gets clone (non-draft, picks a step). New and resubmit stay on SALES only. */
 const quotationCreatePattern = [
   "/quotations/new",
   "/quotations/clone",
