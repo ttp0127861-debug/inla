@@ -190,8 +190,14 @@ async function adminCloneAndCheck(opts: {
   expect.soft(q.createdBy ?? null, "createdBy = ADMIN").not.toBe(snap.owner);
   expect.soft(q.clonedFromCode, "clonedFromCode là mã nguồn").toBe(src);
   expect.soft(q.clonedFromSnapshotId, "có snapshot nguồn").toBeTruthy();
-  expect.soft(q.customerId).toBe(snap.customerId);
-  expect.soft(q.contactId).toBe(snap.contactId);
+  // Nháp giữ id khách/liên hệ sống; bản sao đã rời nháp chỉ giữ snapshot (id sống rỗng, CHECK quotations_draft_live_pair_chk).
+  if (expectedStatus === "draft") {
+    expect.soft(q.customerId, "nháp có khách sống").toBeTruthy();
+    expect.soft(q.contactId, "nháp có liên hệ sống").toBeTruthy();
+  } else {
+    expect.soft(q.customerId ?? null, "đã rời nháp: không id khách sống").toBeNull();
+    expect.soft(q.contactId ?? null, "đã rời nháp: không id liên hệ sống").toBeNull();
+  }
   expect.soft(body.lineItems.map((l) => l.lineNumber)).toEqual(Array.from({ length: snap.count }, (_, i) => i + 1));
 
   // Bản nháp chỉ Sales chủ đọc được; còn lại ADMIN đọc.
@@ -238,10 +244,15 @@ async function adminCloneAndCheck(opts: {
     }
   }
 
-  // Đúng một sự kiện `clone` (NULL → status), do ADMIN thực hiện; chưa có revision.
+  // Bản sao rời nháp: đúng một sự kiện `clone` (NULL → status), do ADMIN thực hiện. Bản sao còn là nháp: không có sự kiện
+  // nào (bảng sự kiện append-only, nháp có sự kiện thì không xóa được); chưa có revision.
   const events = await eventsOf(reader, cloned);
-  expect.soft(events.map((e) => [e.actionType, e.fromStatus ?? null, e.toStatus])).toEqual([["clone", null, expectedStatus]]);
-  expect.soft(events[0]?.actorRole, "actor event = ADMIN").toBe("ADMIN");
+  if (expectedStatus === "draft") {
+    expect.soft(events, "nháp không có sự kiện").toEqual([]);
+  } else {
+    expect.soft(events.map((e) => [e.actionType, e.fromStatus ?? null, e.toStatus])).toEqual([["clone", null, expectedStatus]]);
+    expect.soft(events[0]?.actorRole, "actor event = ADMIN").toBe("ADMIN");
+  }
   expect.soft((await revisionsOf(reader, cloned)).length, "chưa có revision").toBe(0);
 
   // Task theo bước (đọc qua hộp việc đúng vai).
@@ -268,7 +279,7 @@ test.describe("CLN-I1. Sales clone nháp của mình", () => {
   test.describe.configure({ mode: "serial" });
   let cloned = "";
 
-  test("CLN-I1 Sales chủ clone nháp: 201, nháp mới của người gọi chỉ có dữ liệu Sales, QA/R&D/EXECUTOR rỗng, 1 sự kiện clone", async () => {
+  test("CLN-I1 Sales chủ clone nháp: 201, nháp mới của người gọi chỉ có dữ liệu Sales, QA/R&D/EXECUTOR rỗng, không có sự kiện", async () => {
     const { draft, before } = data();
     const sales = session("sales");
     const res = await callClone(sales, draft);
@@ -300,7 +311,7 @@ test.describe("CLN-I1. Sales clone nháp của mình", () => {
       expect.soft(exec.unitPrice ?? null, `dòng ${n} EXECUTOR rỗng`).toBeNull();
     }
     const events = await eventsOf(sales, cloned);
-    expect.soft(events.map((e) => [e.actionType, e.fromStatus ?? null, e.toStatus])).toEqual([["clone", null, "draft"]]);
+    expect.soft(events, "bản sao nháp chưa có sự kiện (xóa nháp được)").toEqual([]);
     expect.soft((await openTasksOf(sales, cloned)).map((t) => `${t.taskType}:${t.taskStatus}`)).toEqual(["sales_draft:in_progress"]);
     expect.soft((await revisionsOf(sales, cloned)).length, "chưa có revision").toBe(0);
   });
