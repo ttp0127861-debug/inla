@@ -23,9 +23,8 @@ User có thể bấm Lọc với tổ hợp bất kỳ; lỗi hiển thị qua `
 | Hành vi | Rule (frontend + delta 2026-11-16) |
 |---------|--------------------------------------|
 | Rows returned | API scope theo role (404 ngoài scope, không 403 leak) |
-| Nút Sao chép (Clone) | `viewerIsAdmin`: group chứa `ADMIN` (một hoặc nhiều group) |
 | Nút Tạo báo giá mới | `viewerIsSales`: group chứa `SALES` (một hoặc nhiều group) |
-| Icon Sao chép trên dòng | `canCloneQuotationFromList`: group có `SALES` hoặc `ADMIN`, và không phải `draft` |
+| Icon Sao chép trên dòng | `canCloneQuotationFromList`: hàng `draft` → chỉ SALES chủ báo giá; hàng không phải `draft` → chỉ ADMIN |
 | Xóa nháp | `canDeleteQuotationDraft`: có nhóm SALES, owner, `workflowStatus === "draft"` |
 | Link edit draft | SALES owner + draft trong `quotationListLinkTo` |
 | Mở `/quotations` | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |

@@ -517,51 +517,55 @@ Quy tắc
 Mức độ
 Ghi chú/Validation
 CLN-001
-Clone tạo một quotation mới độc lập ở trạng thái DRAFT.
+Clone tạo một quotation mới độc lập, không phải revision hay re-submit. Sales chỉ clone nháp (DRAFT) của chính mình, bản sao ở DRAFT. ADMIN chỉ clone báo giá không phải DRAFT, theo bước chọn (CLN-012); trạng thái bản sao theo bảng 7.2.
 MUST
-Không phải revision hay re-submit. Nguồn đang `draft` thì database từ chối, kể cả lúc re-submit.
+Quyết định user 2026-12-17 (thay quy tắc cũ «nguồn không được là draft»). Sales clone báo giá không phải draft: 403. Nguồn là draft mà người gọi không phải Sales chủ (kể cả ADMIN): 404. Vai khác trên báo giá không phải draft: 403.
 CLN-002
-Sales thực hiện clone trở thành Sales Owner của quotation mới.
+Bản sao thuộc Sales chủ của quotation nguồn. Sales clone nháp của mình thì chính Sales đó là Sales Owner; khi ADMIN clone thì Sales chủ nguồn là Sales Owner, ADMIN chỉ là người tạo (`createdBy`, actor event `clone`).
 MUST
-Source phải trong data scope.
+Source phải trong data scope của người gọi.
 CLN-003
 Clone copy Customer và Người liên hệ từ quotation nguồn.
 MUST
-Chỉ khi dữ liệu vẫn hợp lệ/được xem.
+Chỉ khi dữ liệu vẫn hợp lệ/được xem. Khách hoặc liên hệ sống đã mất, hoặc Sales chủ không còn quan hệ với khách: 409.
 CLN-004
-Clone copy toàn bộ thông tin yêu cầu carton của Sales.
+Clone copy thông tin yêu cầu của Sales (header, dữ liệu Sales, dòng hàng phần Sales). Dữ liệu các bộ phận khác chỉ copy theo bước ADMIN chọn (CLN-012).
 MUST
-Cho phép chỉnh ở Draft mới.
+Sales clone nháp: chỉ dữ liệu form Sales. Bản sao ở DRAFT cho phép chỉnh.
 CLN-005
-Clone không copy kết quả QA, R&D hoặc EXECUTOR.
+Clone không copy kết quả QA, R&D hoặc EXECUTOR, trừ khi ADMIN chọn bước đã qua tương ứng (CLN-012).
 MUST
-Không copy workflow output.
+Sales clone nháp: QA/R&D/EXECUTOR để trống; mỗi dòng vẫn có hàng QA, R&D, execution và 7 bản in rỗng; `line_remark` của EXECUTOR không được chép.
 CLN-006
-Clone không copy task, SLA, history, approval/rejection hoặc Business Outcome.
+Clone không copy task, SLA, history, approval/rejection hoặc Business Outcome của nguồn. Business Outcome bản sao luôn NOT_UPDATED. Chỉ ghi một event workflow `clone` (from rỗng); bản sao chỉ có task do bước chọn mở (CLN-012).
 MUST
-Quotation mới sạch.
+Sales clone nháp: chỉ có task `sales_draft`, không SLA, không history nguồn.
 CLN-007
-Clone không copy attachment mặc định.
+Clone không copy attachment.
 MUST
-Sales chọn từng file muốn dùng lại.
+Tạm thời chưa hỗ trợ chọn file: `copyAttachmentIds` không rỗng bị từ chối 400 (chờ thiết kế lại clone attachment).
 CLN-008
 File được Sales chọn khi clone trở thành attachment mới trong phần Sales của quotation đích.
 MUST
-Lưu source reference nếu cần audit.
+Tạm hoãn, xem CLN-007: hiện chưa copy attachment. Lưu source reference nếu cần audit.
 CLN-009
-Quotation đích lưu tham chiếu “Sao chép từ báo giá”.
+Quotation đích lưu tham chiếu “Sao chép từ báo giá”; UI hiển thị **mã báo giá** nguồn (`clonedFromCode`), không hiển thị UUID.
 MUST
-`cloned_from_snapshot_id` trỏ `quotation_source_snapshot`. Xóa báo giá nguồn không xóa snapshot này. Spec delta 2026-11-16-quotation-header.
+`cloned_from_snapshot_id` trỏ `quotation_source_snapshot`; luôn tạo snapshot khi clone. Xóa báo giá nguồn không xóa snapshot này. Spec delta 2026-11-16-quotation-header.
 CLN-010
 Clone không làm thay đổi quotation nguồn.
 MUST
 Không ghi event workflow nguồn ngoài audit truy cập nếu có.
 CLN-011
-Không cho clone quotation ngoài data scope của Sales.
+Không cho clone quotation ngoài data scope: Sales chỉ thấy và clone nháp của chính mình; ADMIN clone báo giá không phải draft của mọi Sales.
 MUST
-Sales không thấy source của Sales khác.
+Sales không thấy source của Sales khác (404). Chưa đăng nhập: 401.
+CLN-012
+ADMIN chọn bước clone (`copyThroughStep`, bắt buộc, cộng dồn từ đầu đến bước chọn); bản sao có trạng thái và task theo bảng 7.2.
+MUST
+Thiếu hoặc sai giá trị bước: 400. Bước nguồn chưa qua: 409. Sales gửi `copyThroughStep`: 403. Danh sách bước lấy từ `GET /quotations/{code}/clone-options` (chỉ ADMIN).
 
-7.1 Bảng dữ liệu copy khi Clone
+7.1 Bảng dữ liệu copy khi Clone (Sales clone nháp của mình)
 Nhóm dữ liệu
 Copy
 Quy tắc
@@ -576,13 +580,13 @@ Có
 Sales được sửa trong Draft mới.
 Ghi chú Sales (theo dòng; không có ghi chú mức báo giá)
 Có, nếu thuộc dữ liệu đầu vào
-Không copy ghi chú phòng ban.
-Attachment Sales
-Tùy chọn
-Không copy mặc định; chọn từng file.
+Không copy ghi chú phòng ban (kể cả `line_remark` của EXECUTOR).
+Attachment
+Không
+Tạm thời không copy (CLN-007).
 Kết quả QA/R&D
 Không
-Luôn trống.
+Luôn trống (mỗi dòng vẫn có hàng QA, R&D và bản in rỗng).
 Đơn giá EXECUTOR
 Không
 Luôn trống.
@@ -591,10 +595,33 @@ Không
 Không có workflow cycle.
 Outcome
 Không
-NOT_UPDATED khi phù hợp sau approve.
+Luôn NOT_UPDATED.
 History/SLA/Task
 Không
-Quotation mới độc lập.
+Quotation mới độc lập; chỉ có task `sales_draft` (không SLA) và một event `clone`.
+
+7.2 Bảng bước → trạng thái khi ADMIN clone báo giá không phải draft
+Bước (`copyThroughStep`)
+Dữ liệu copy (cộng dồn)
+Trạng thái bản sao
+Task mở sau clone
+sales_draft
+Dữ liệu Sales
+draft
+sales_draft
+sales_submitted
+Dữ liệu Sales
+qa_rnd_review
+qa_rnd_review, SLA tính từ lúc clone
+qa_rnd
++ dữ liệu QA và R&D (gồm bản in)
+executor_consolidation
+executor_consolidation, SLA tính từ lúc clone
+executor
++ dữ liệu EXECUTOR
+approved (có ít nhất 1 SKU có đơn giá EXECUTOR) hoặc rejected (mọi SKU bị EXECUTOR từ chối)
+sales_closing (24 giờ khi approved, 2 giờ khi rejected)
+Chung: bản sao thuộc Sales chủ nguồn; `createdBy` và actor event `clone` là ADMIN; `businessOutcome` luôn NOT_UPDATED; luôn có snapshot nguồn, `clonedFromSnapshotId` và `clonedFromCode`.
 
 8. Re-submit Business Rules
 8.1 Điều kiện
@@ -681,13 +708,13 @@ Quotation identity
 Tạo quotation mới.
 Giữ quotation hiện tại.
 Điều kiện
-Source thuộc data scope.
+Sales: nháp của chính mình. ADMIN: báo giá không phải draft, theo bước chọn.
 Chỉ REJECTED hoặc LOST.
 Mục đích
 Tạo yêu cầu tương tự độc lập.
 Chạy lại cùng báo giá sau thất bại/từ chối.
 Customer/Carton input
-Copy sang Draft mới.
+Sales clone: copy dữ liệu Sales sang Draft mới. ADMIN clone: copy theo bước chọn (CLN-012).
 Dùng dữ liệu hiện tại và cho Sales chỉnh.
 Workflow cycle
 Chưa có cho tới Submit New.
@@ -828,7 +855,7 @@ History & Versioning
 Envers API, timeline, read-only revision.
 CLN-*
 Clone
-Tạo Draft độc lập và chọn attachment.
+Tạo quotation độc lập (Sales clone nháp của mình; ADMIN clone theo bước). Chưa hỗ trợ chọn attachment.
 RES-*
 Re-submit
 Cycle mới, SLA mới, giữ identity/history.
@@ -875,10 +902,10 @@ BR-T09
 —
 BR-T10
 Clone quotation
-Tạo Draft mới, không copy output/history/outcome.
+Sales clone nháp của mình: tạo Draft mới, không copy output/history/outcome. ADMIN clone báo giá không phải draft theo bước: bản sao ở trạng thái theo bước (bảng 7.2).
 BR-T11
 Clone chọn 2 attachment
-Chỉ 2 file được tạo ở phần Sales của quotation đích.
+Tạm hoãn: clone chưa copy attachment; chọn file (`copyAttachmentIds`) bị từ chối 400.
 BR-T12
 Re-submit từ Rejected
 Giữ quotation ID, tạo cycle RE_SUBMIT và lý do bắt buộc.

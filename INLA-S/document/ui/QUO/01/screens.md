@@ -27,7 +27,7 @@ Bố cục trong `main` (QUO-01): [layout.md](layout.md).
 ## Phần riêng màn (trong `main`)
 
 - **Tiêu đề:** `PageTitle` — «Danh sách báo giá».
-- **Aside:** nút tạo/clone — xem [buttons.md](buttons.md).
+- **Aside:** nút tạo báo giá mới (clone chỉ qua icon ở hàng bảng) — xem [buttons.md](buttons.md).
 
 ## Bộ lọc
 

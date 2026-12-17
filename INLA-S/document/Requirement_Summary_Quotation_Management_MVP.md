@@ -62,7 +62,7 @@ Label nghiệp vụ
 Trách nhiệm chính
 SALES
 Nhân viên Sales
-Quản lý Customer liên quan; tạo, clone, re-submit quotation; cập nhật outcome.
+Quản lý Customer liên quan; tạo, clone nháp của mình, re-submit quotation; cập nhật outcome.
 EXECUTOR
 Trưởng phòng Kế hoạch
 Tổng hợp báo giá. Không còn tiếp nhận.
@@ -326,11 +326,13 @@ Validation thực hiện cả frontend và backend; backend là lớp kiểm so�
 Lưu quotation, workflow cycle, task, role/user upload, tên, MIME type, dung lượng và thời điểm.
 Label UI: Định dạng hỗ trợ: JPG, JPEG, PNG, WEBP, MP4, MOV, WEBM, PDF, DOC, DOCX, XLS, XLSX. Tối đa 10 tệp.
 15. Clone quotation
-Tạo quotation độc lập ở DRAFT; Sales thực hiện clone là Sales Owner.
-Copy Customer, Contact và thông tin carton.
-Không copy kết quả phòng ban, approval, outcome, workflow/SLA history.
-Không copy attachment mặc định; Sales chọn từng tệp muốn dùng lại.
-Lưu tham chiếu “Sao chép từ báo giá” bằng `clonedFromSnapshotId`. Nguồn đang draft thì không clone được.
+Sales chỉ clone nháp (DRAFT) của chính mình, bản sao ở DRAFT, chỉ chứa dữ liệu form Sales.
+ADMIN clone báo giá không phải draft của mọi Sales, chọn bước qua popup (sales_draft, sales_submitted, qa_rnd, executor; cộng dồn); trạng thái bản sao theo bước (draft, qa_rnd_review, executor_consolidation, approved/rejected). Chi tiết: Business Rules mục 7.
+Bản sao thuộc Sales chủ của nguồn.
+Copy Customer, Contact và thông tin carton Sales; dữ liệu phòng ban chỉ copy theo bước ADMIN chọn.
+Không copy approval, outcome, history của nguồn; Business Outcome luôn NOT_UPDATED.
+Chưa copy attachment (tạm hoãn).
+Lưu tham chiếu “Sao chép từ báo giá” bằng `clonedFromSnapshotId`; UI hiển thị mã nguồn (`clonedFromCode`).
 Clone không phải revision của quotation nguồn.
 16. Versioning và lịch sử
 Header báo giá không có cột `version` hay `updatedAt`. Lịch sử header là `quotations_snapshot`. Chi tiết: spec delta 2026-11-16-quotation-header.
@@ -419,7 +421,7 @@ EXECUTOR hoàn thành: APPROVED hoặc REJECTED.
 Sales cập nhật Sent/Won/Lost và re-submit Rejected/Lost.
 Áp dụng đúng SLA New/Re-submit và cảnh báo cam/đỏ.
 Sales không xem quotation Sales khác; phòng ban xem toàn bộ.
-Truy xuất lịch sử/revision; clone tạo Draft độc lập đúng quy tắc.
+Truy xuất lịch sử/revision; clone tạo quotation độc lập đúng quy tắc (Sales: nháp; ADMIN: theo bước).
 24. Chi tiết còn mở nhưng không chặn thiết kế
 Trọng số và ngưỡng thuật toán báo giá tương tự.
 Danh mục chuẩn loại thùng, chất liệu và kiểu sóng.

@@ -6,10 +6,9 @@ Code: `QuotePages.tsx` (`QuoteListPage`), `quotationListUi.tsx`, `lib/quotationA
 
 | Nút | Variant | Điều kiện hiển thị | Đích |
 |-----|---------|---------------------|------|
-| Sao chép (Clone) | secondary `Button` + `to` | `viewerIsAdmin(user)` — group chứa `ADMIN` | `/quotations/clone` |
 | + Tạo báo giá mới | primary `Button` + `to` | `viewerIsSales(user)` — group chứa `SALES` | `/quotations/new` |
 
-Hai nút độc lập. User có cả ADMIN và SALES thì thấy cả hai. Không có ADMIN và không có SALES thì không có aside.
+Không còn nút «Sao chép (Clone)» ở header (2026-12-17): clone chỉ qua icon ở hàng bảng. Không có group SALES thì không có aside.
 
 ## Filter bar
 
@@ -25,7 +24,7 @@ Không submit khi Enter trong ô tìm kiếm.
 | Control | Label a11y / UI | Điều kiện | Đích / API |
 |---------|-----------------|-----------|------------|
 | `QuotationCodeLink` | Mã BG | Luôn | `quotationListLinkTo(code, row, user)` |
-| `IconAction` copy | Sao chép | `canCloneQuotationFromList`: group có `SALES` hoặc `ADMIN`, và `workflowStatus !== "draft"`. Cùng cột cuối | `/quotations/clone?source={code}` — modal sao chép hiện có |
+| `IconAction` copy | Sao chép | `canCloneQuotationFromList`: hàng `draft` thì chỉ SALES chủ báo giá; hàng không phải `draft` thì chỉ ADMIN. SALES ở hàng non-draft, ADMIN ở hàng draft và các group khác: không có icon. Cùng cột cuối | `/quotations/clone?source={code}` — popup sao chép (bên dưới) |
 | `IconAction` thùng rác | Xóa nháp | `canDeleteQuotationDraft` (SALES owner + `draft`). Cột header rỗng, ngoài cùng bên phải | Mở modal |
 
 ### `quotationListLinkTo` (tóm tắt)
@@ -43,3 +42,16 @@ Không submit khi Enter trong ô tìm kiếm.
 | Xóa | `error`, loading khi pending | `DELETE /quotations/{code}`; success → remove row local |
 
 Tiêu đề modal: «Xác nhận xóa nháp» — copy cảnh báo không hoàn tác.
+
+## Popup sao chép (`/quotations/clone?source={code}`)
+
+Quy tắc nghiệp vụ: Business Rules mục 7 (CLN-001…012). Popup mở trên nền danh sách (`QuoteClonePage` trong `QuoteFlows.tsx`).
+
+| Người dùng | Nguồn | Nội dung popup | Sau khi bấm «Sao chép» |
+|------------|-------|----------------|------------------------|
+| SALES | Nháp của chính mình | Xác nhận: mã nguồn + khách hàng; không chọn bước | `POST /quotations/{code}/clone` không body → tạo nháp → `/quotations/{mới}/edit` |
+| ADMIN | Báo giá không phải `draft` | Mã nguồn + khách hàng + nhóm radio «Sao chép đến bước» lấy từ `GET /quotations/{code}/clone-options` (mỗi bước kèm trạng thái bản sao); phải chọn một bước mới bấm được | `POST` với `copyThroughStep` → chuyển tới bản sao (nháp thì mở `/edit`, ngược lại mở chi tiết) |
+
+- Nút «Sao chép» khóa khi đang gọi API, đang tải nguồn, tải nguồn lỗi, hoặc ADMIN chưa chọn bước.
+- Sales mở nguồn không phải draft, hoặc ADMIN mở nguồn draft: popup báo lỗi quy tắc, không cho sao chép.
+- Bản sao thuộc Sales chủ nguồn; tệp đính kèm không được sao chép.

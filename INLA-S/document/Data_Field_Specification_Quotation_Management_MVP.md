@@ -126,7 +126,7 @@ Link/RO
 Không
 Trống
 System
-Chỉ có khi clone. `clonedFromSnapshotId` trỏ `quotation_source_snapshot` (snapshot header nguồn), không trỏ id báo giá sống. Nguồn đang draft thì database từ chối clone.
+Chỉ có khi clone. `clonedFromSnapshotId` trỏ `quotation_source_snapshot` (snapshot header nguồn), không trỏ id báo giá sống. API trả thêm `clonedFromCode` (mã báo giá nguồn, lấy từ `quotation_source_snapshot.source_code`); UI nhãn «Sao chép từ» hiển thị mã này, không hiển thị UUID. Nguồn clone: nháp của chính Sales (Sales clone) hoặc báo giá không phải draft (ADMIN clone theo bước, `copyThroughStep`).
 SYS-11
 Mã revision
 revisionId
@@ -1077,7 +1077,7 @@ Reference/RO
 Không
 Trống
 System
-Có khi Sales chọn copy file lúc Clone.
+Có khi Sales chọn copy file lúc Clone. Tạm hoãn: clone hiện không copy attachment (`copyAttachmentIds` không rỗng bị từ chối 400).
 
 Loại file
 Định dạng

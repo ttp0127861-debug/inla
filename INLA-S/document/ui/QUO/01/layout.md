@@ -18,7 +18,7 @@ Không tab con shell, không breadcrumb phụ trong `main`.
 
 Thứ tự **trên → dưới**, full width trong padding main của shell (`QuoteListPage`):
 
-1. **PageTitle** — H1 «Danh sách báo giá»; aside bên phải: **Sao chép (Clone)** khi group có `ADMIN`, **+ Tạo báo giá mới** khi group có `SALES` — xem [buttons.md](buttons.md).
+1. **PageTitle** — H1 «Danh sách báo giá»; aside bên phải: **+ Tạo báo giá mới** khi group có `SALES` (không còn nút Sao chép ở header) — xem [buttons.md](buttons.md).
 2. **Card filter** — một hàng: ô tìm + 3 select + **Lọc** / **Đặt lại** (`mb-4`).
 3. **Notice lỗi** (nếu có) — trên bảng.
 4. **DataTable** — bảng list (`min-w` scroll ngang trong main).

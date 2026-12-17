@@ -187,32 +187,49 @@ Xác nhận Hủy.
 Backend kiểm tra Admin và trạng thái chưa hủy, chuyển CANCELLED và audit.
 Chi tiết read-only.
 
-5.4 Clone báo giá
+5.4 Clone báo giá (Sales clone nháp của mình)
 Bước
 Màn hình/Điểm vào
 Thao tác người dùng
 Phản hồi hệ thống
 Điểm kết thúc/tiếp theo
 1
-Chi tiết báo giá của tôi
-Chọn “Sao chép báo giá”.
-Mở bước chọn dữ liệu/attachment.
-Clone dialog/page.
+Danh sách báo giá
+Bấm icon «Sao chép» ở hàng báo giá nháp của mình (Sales chỉ thấy icon ở nháp của mình).
+Mở popup xác nhận (mã nguồn, khách hàng).
+Popup sao chép.
 2
-Chọn attachment
-Chọn từng file Sales muốn dùng lại; mặc định không chọn.
-Hiển thị chỉ file được phép copy.
-Xác nhận clone.
+Popup xác nhận
+Chọn “Sao chép”.
+Tạo quotation mới DRAFT thuộc chính Sales; copy Customer/Contact và dữ liệu form Sales; QA/R&D/EXECUTOR để trống; không copy history/outcome; không copy attachment.
+Form Draft mới (`/quotations/{mới}/edit`).
 3
-Xác nhận
-Chọn “Tạo bản sao”.
-Tạo quotation mới DRAFT; copy Customer/Contact/carton; không copy output/history/outcome.
-Form Draft mới.
-4
 Form Draft mới
 Chỉnh dữ liệu và tiếp tục Lưu/Submit.
-Hiển thị “Sao chép từ báo giá …”.
+Hiển thị nhãn «Sao chép từ» kèm mã báo giá nguồn.
 Workflow New khi Submit.
+
+5.4b Clone báo giá không phải draft (ADMIN)
+Bước
+Màn hình/Điểm vào
+Thao tác người dùng
+Phản hồi hệ thống
+Điểm kết thúc/tiếp theo
+1
+Danh sách báo giá
+ADMIN bấm icon «Sao chép» ở hàng báo giá không phải draft (ADMIN không thấy icon ở hàng draft).
+Mở popup, tải các bước nguồn đã qua từ `GET /quotations/{code}/clone-options`.
+Popup chọn bước.
+2
+Popup chọn bước
+Chọn «Sao chép đến bước» (sales_draft, sales_submitted, qa_rnd, executor — chỉ các bước nguồn đã qua; mỗi bước hiện trạng thái bản sao) rồi bấm “Sao chép”.
+Tạo bản sao thuộc Sales chủ nguồn (ADMIN là người tạo); dữ liệu cộng dồn đến bước chọn; trạng thái và task theo bảng 7.2 Business Rules.
+Chi tiết bản sao (`/quotations/{mới}`; ADMIN không sửa nháp nên không mở form sửa).
+3
+Chi tiết bản sao
+Xem bản sao.
+Hiển thị nhãn «Sao chép từ» kèm mã báo giá nguồn.
+Quy trình tiếp tục theo trạng thái bản sao.
 
 5.5 Cập nhật outcome sau APPROVED
 Bước
@@ -536,8 +553,8 @@ Hủy báo giá
 DRAFT.
 Sales Owner
 Sao chép báo giá
-Quotation trong data scope.
-Sales Owner
+Sales: báo giá nháp của chính mình. ADMIN: báo giá không phải draft (chọn bước trong popup).
+Sales Owner, ADMIN
 Bắt đầu xử lý
 Task active PENDING.
 EXECUTOR/QA/R&D

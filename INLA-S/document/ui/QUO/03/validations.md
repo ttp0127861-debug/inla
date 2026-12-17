@@ -47,7 +47,7 @@ Effect load hủy khi unmount (`active = false`).
 ## Hiển thị riêng edit
 
 - Tiêu đề trang để trống. Kicker: `{mã} · Bản nháp`. Không có ô **Mã báo giá** và không có ô **Mã số yêu cầu báo giá**.
-- Có `clonedFromSnapshotId` thì hiện **Sao chép từ**.
+- Có `clonedFromCode` (bản sao từ clone) thì hiện **Sao chép từ** kèm **mã báo giá nguồn**, không hiện UUID.
 - Section khách hàng và BM02 hiện ngay (`showSalesSections` vì mode edit), kể cả khi chưa hydrate xong (lúc đó là skeleton).
 
 ## Lưu nháp trên edit

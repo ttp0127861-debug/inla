@@ -18,7 +18,7 @@ Nguồn: `App.tsx` (`RequireAuth`, `RequirePath`), `src/auth/routeAccess.ts` (`m
 | Xem `/quotations/:code/*` (gồm `/quotations/:code`, `qa`, `consolidation`, `closing`, `files`, `history`, `revisions`, `sla`, `snapshot`) | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | List `/quotations` | ADMIN, DIRECTOR, EXECUTOR, SALES, QA, R&D, ACCOUNTING |
 | `/quotations/new`, `/resubmit`, `similar-product`, `similar-customer` | SALES |
-| `/quotations/clone` | SALES, ADMIN |
+| `/quotations/clone` | SALES (clone nháp của mình), ADMIN (clone báo giá không phải draft, chọn bước) |
 | `/quotations/:code/edit` | SALES |
 
 Sidebar mục **Báo giá** (trỏ `/quotations`) chỉ role ADMIN. Các group khác mở list bằng URL, không thấy mục menu.

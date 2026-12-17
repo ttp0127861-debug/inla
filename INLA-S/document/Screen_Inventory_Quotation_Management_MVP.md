@@ -186,7 +186,7 @@ Danh sách báo giá
 Page
 Theo scope
 Tìm kiếm, lọc, phân trang và mở quotation.
-Tạo; mở chi tiết; clone theo quyền.
+Tạo; mở chi tiết; icon clone ở hàng: Sales với nháp của mình, ADMIN với báo giá không phải draft.
 MUST
 QUO-02
 Tạo báo giá mới
@@ -282,9 +282,9 @@ MUST
 QUO-14
 Clone báo giá
 Page/Modal
-Sales Owner
-Xác nhận dữ liệu copy và chọn attachment.
-Tạo bản sao.
+Sales Owner (nháp của mình), ADMIN (báo giá không phải draft)
+Sales: xác nhận clone nháp của mình. ADMIN: chọn bước «Sao chép đến bước» (từ clone-options) trong popup. Chưa chọn attachment (tạm hoãn).
+Tạo bản sao (Sales: DRAFT; ADMIN: trạng thái theo bước), thuộc Sales chủ nguồn.
 MUST
 QUO-15
 Báo giá tương tự theo sản phẩm

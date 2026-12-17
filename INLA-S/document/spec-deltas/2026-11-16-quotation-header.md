@@ -108,9 +108,9 @@ Xóa báo giá thì xóa các version của chính nó. Bản sao không trỏ v
 
 ## 4. Clone
 
-Báo giá nguồn đang `draft` thì không được clone, kể cả khi đang mở re-submit. Database từ chối lệnh tạo bản sao.
+> **Cập nhật 2026-12-17 (user chốt, thay quy tắc cũ «nguồn draft không được clone»):** Sales chỉ clone nháp của chính mình (kết quả là nháp, chỉ dữ liệu Sales); ADMIN clone báo giá không phải nháp theo bước chọn (`copyThroughStep`), bản sao thuộc Sales chủ nguồn. Xem Business_Rules mục 7 (CLN-001…012) và `openapi.yaml`. Các đoạn dưới giữ nguyên phần snapshot nguồn.
 
-Dòng mới là một nháp. Dòng mới được có `cloned_from_snapshot_id`. Quy tắc cấm áp vào báo giá nguồn.
+Bản sao có `cloned_from_snapshot_id`; bản sao ở bước `sales_draft` là nháp.
 
 `quotation_source_snapshot` giữ snapshot header của nguồn tại lúc sao. Không khóa ngoại về `quotations`, nên xóa báo giá nguồn không xóa snapshot này và không bị bản sao chặn. `cloned_from_snapshot_id` trỏ tới `id` của snapshot đó. Không phải clone thì cột này là `NULL`.
 
@@ -118,7 +118,7 @@ Dòng mới là một nháp. Dòng mới được có `cloned_from_snapshot_id`.
 
 Nháp mới cần `customer_id` và `contact_id` sống. Lấy từ dòng sống mà snapshot nguồn đang chỉ tới. Một trong hai dòng sống không còn, hoặc contact không còn thuộc khách, thì clone lỗi.
 
-Clone vẫn không copy kết quả phòng ban, task, SLA, approval, outcome, lịch sử workflow, và không copy attachment trừ tệp Sales chọn. Những quy tắc đó không đổi.
+Clone không copy attachment (tạm khóa, `copyAttachmentIds` không rỗng → 400), approval, outcome (`not_updated`) và lịch sử workflow nguồn. Dữ liệu phòng ban và task chỉ có khi ADMIN clone đến bước tương ứng (xem 2026-12-17 ở trên).
 
 ## 5. API đọc và ghi header
 

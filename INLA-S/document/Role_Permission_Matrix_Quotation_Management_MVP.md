@@ -482,8 +482,8 @@ A Owner
 -
 -
 -
--
-Tạo Draft độc lập.
+A
+Sales chỉ clone nháp (DRAFT) của chính mình (bản sao DRAFT); Sales clone báo giá không phải draft: 403. ADMIN chỉ clone báo giá không phải draft, chọn bước `copyThroughStep` (bắt buộc) qua popup; bản sao thuộc Sales chủ nguồn. Vai khác: 403.
 Xem quotation
 V Owner
 V
@@ -758,7 +758,7 @@ A Owner
 -
 -
 -
-Không copy mặc định.
+Tạm hoãn: clone chưa copy attachment (`copyAttachmentIds` không rỗng bị từ chối 400).
 
 R&D (task chung QA_RND_REVIEW) bắt buộc có ít nhất một tệp R&D mỗi SKU trước Complete. Chỉ SALES, R&D và EXECUTOR tải tệp; QA không upload (section qa: presign get → 404, put/delete và confirm/xóa → 403). Không còn section executor_intake (migration 060). EXECUTOR tải tối đa 3 tệp mỗi SKU khi EXECUTOR_CONSOLIDATION, không bắt buộc.
 Sales attachment tùy chọn. Kế toán, Giám đốc và Admin không upload, không xóa tệp. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.
@@ -869,7 +869,7 @@ User có quyền xem object?
 Sales chỉ quotation Owner; Customer phải có quan hệ.
 Ownership
 Action có yêu cầu Sales Owner?
-Submit, clone, outcome, re-submit.
+Submit, clone nháp của mình (ADMIN clone non-draft: xem CloneQuotation), outcome, re-submit.
 Workflow status
 Action có hợp lệ ở trạng thái hiện tại?
 Hủy chỉ Admin và mọi trạng thái trừ cancelled. Chốt kết quả (close) chỉ APPROVED / REJECTED, task SALES_CLOSING đang mở và đúng Sales Owner; role khác chỉ xem tab Kết quả. Xóa chỉ Sales Owner và chỉ draft.
@@ -950,8 +950,11 @@ DeleteDraftQuotation
 SALES
 Owner + DRAFT. Xóa hẳn dòng.
 CloneQuotation
-SALES
-Source quotation thuộc Owner.
+SALES, ADMIN
+SALES: nháp của chính Owner. ADMIN: báo giá không phải draft, kèm `copyThroughStep`.
+GetCloneOptions
+ADMIN
+Báo giá không phải draft trong scope; vai khác 403, nguồn draft 404.
 StartTask
 EXECUTOR/QA/RND
 Active task của đúng role.

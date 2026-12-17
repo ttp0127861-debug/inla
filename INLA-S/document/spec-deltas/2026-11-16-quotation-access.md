@@ -26,7 +26,7 @@ Dashboard, công việc, báo cáo và lịch sử chỉ gồm báo giá thuộc
 
 | Role | Được ghi | Không được |
 |---|---|---|
-| SALES | Sửa nháp mình sở hữu. Tạo, lưu nháp, gửi xử lý, clone, mở re-submit, cập nhật business outcome khi `approved`. | Sửa khi trạng thái khác `draft`. Xóa báo giá không phải nháp của mình. Hủy. |
+| SALES | Sửa nháp mình sở hữu. Tạo, lưu nháp, gửi xử lý, clone nháp của chính mình, mở re-submit, cập nhật business outcome khi `approved`. | Sửa khi trạng thái khác `draft`. Xóa báo giá không phải nháp của mình. Hủy. |
 | QA | Form QA khi `workflow_status = qa_rnd_review`, không xét trạng thái task chung `qa_rnd_review`. Không có task riêng, không hoàn thành task. | Mọi form khác. Xóa. |
 | R&D | Form R&D khi `workflow_status = qa_rnd_review`, không xét trạng thái task. Hoàn thành task chung `qa_rnd_review` để báo giá sang `executor_consolidation`. | Mọi form khác. Xóa. |
 | ACCOUNTING | Form Kế toán khi `workflow_status = accounting_review` và task kế toán còn mở. | Mọi form khác. Xóa. |

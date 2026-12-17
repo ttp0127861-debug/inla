@@ -306,17 +306,17 @@ ADMIN
 MUST
 QUO-09
 Clone quotation
-Tạo quotation mới DRAFT, copy Customer/Contact/dữ liệu carton; không copy kết quả, history, SLA, approval/outcome.
-Sales
+Sales clone nháp của mình → quotation mới DRAFT, copy Customer/Contact/dữ liệu Sales; ADMIN clone báo giá không phải draft theo bước chọn (bản sao thuộc Sales chủ nguồn, trạng thái theo bước). Không copy history, approval/outcome của nguồn.
+Sales, ADMIN
 MUST
 QUO-10
 Chọn attachment khi clone
-Không copy mặc định; Sales chọn từng file muốn dùng lại.
+Tạm hoãn: clone chưa copy attachment; chọn file bị từ chối 400.
 Sales
 SHOULD
 QUO-11
 Tham chiếu quotation nguồn
-Lưu và hiển thị “Sao chép từ báo giá”.
+Lưu và hiển thị “Sao chép từ báo giá” (nhãn «Sao chép từ» hiện mã báo giá nguồn).
 Hệ thống
 SHOULD
 QUO-12
@@ -895,7 +895,7 @@ Role
 Nhóm chức năng chính
 Data scope
 Sales
-Customer liên quan; tạo/sửa Draft của mình; submit; clone; xóa nháp của mình; Sent/Won/Lost; re-submit; xem history của mình.
+Customer liên quan; tạo/sửa Draft của mình; submit; clone nháp của mình; xóa nháp của mình; Sent/Won/Lost; re-submit; xem history của mình.
 Quotation của chính mình, mọi trạng thái; Customer có quan hệ.
 EXECUTOR
 Tổng hợp khi executor_consolidation; không upload; xem báo giá tương tự; xem history trừ draft.
@@ -955,7 +955,7 @@ Báo giá approved; Sales cập nhật trực tiếp Won hoặc đi qua Sent to 
 EXECUTOR từ chối mọi SKU của một quotation khác (rejected); Sales nhập lý do và re-submit.
 Hiển thị task màu cam/đỏ theo SLA; dashboard áp dụng đúng data scope.
 Sales A không xem quotation Sales B; hai Sales có thể cùng xem Customer khi cùng được liên kết.
-Clone quotation tạo Draft mới đúng quy tắc; xem timeline và revision cũ.
+Clone quotation tạo bản sao đúng quy tắc (Sales: nháp của mình; ADMIN: theo bước); xem timeline và revision cũ.
 20. Chi tiết còn mở, không bổ sung phạm vi
 Trọng số/ngưỡng similarity; danh mục loại thùng, chất liệu, kiểu sóng.
 Quy tắc uniqueness mã số thuế và format mã quotation/revision.
