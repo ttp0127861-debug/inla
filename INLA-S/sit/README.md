@@ -24,28 +24,7 @@ Test chỉ kiểm qua **UI và network** (request tới API Gateway và S3). Kh�
    - Chưa có Sales thứ hai nên **chưa kiểm được «Sales khác không thấy nháp» (404 theo chủ sở hữu)**. Tạo thêm `test.sales2@inla.vn` (nhóm SALES) nếu cần phủ case này.
 3. **Quota:** mỗi nháp tốn một số NNN trong giới hạn 999 mã/Sales/ngày. Xóa nháp không trả lại số. Một lần chạy bộ draft tạo khoảng 3 nháp (A2, b-edit, F1).
 
-## Chạy trên máy
-
-```bash
-cd INLA-S/sit
-npm ci
-npx playwright install chromium
-export SIT_USER_PWD='<mật khẩu dùng chung>'   # PowerShell: $env:SIT_USER_PWD = '...'
-npx playwright test                 # tất cả các bộ (draft, sale-submit, qa, rnd, executor, sla, ux)
-npx playwright test --project draft        # chỉ Lưu nháp
-npx playwright test --project sale-submit  # chỉ sale-submit
-npx playwright test --project qa           # chỉ QA lưu tiêu chuẩn kỹ thuật
-npx playwright test --project rnd          # chỉ R&D (dữ liệu theo SKU, tệp R&D, Hoàn thành)
-npx playwright test --project executor     # chỉ EXECUTOR (đơn giá theo SKU, từ chối SKU, Hoàn thành)
-npx playwright test --project sla          # chỉ cấu hình SLA của Admin (đổi rồi khôi phục cấu hình SLA của dev)
-npx playwright test --grep "A2|F1"  # một số case
-npx playwright test --grep @role    # ma trận quyền theo role
-npx playwright test --grep-invert @gap  # bỏ case đang chờ sửa lệch rule/đặc tả
-npx playwright show-report          # xem báo cáo HTML
-npm run ux                          # chụp màn hình cho Claude UX Scan, ra ux-shots/
-```
-
-`npm test` chạy sáu bộ SIT (draft, sale-submit, qa, rnd, executor, sla). `npx playwright test` không kèm `--project` chạy cả project `ux` (chụp màn hình, xem mục dưới).
+## Biến môi trường
 
 Biến môi trường (đều tùy chọn):
 
