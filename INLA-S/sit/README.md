@@ -1,5 +1,7 @@
 # INLA-S SIT (Playwright)
 
+> **SIT luôn chạy trên dev, không chạy local.** Chạy bằng workflow **SIT** (`.github/workflows/sit.yml`, mục «Chạy trên GitHub Actions» bên dưới): mật khẩu tài khoản test nằm ở secret `SIT_USER_PWD` của GitHub, không có trên máy cá nhân.
+
 > **Tách SIT / IT (2026-12-09):** từ ngày này SIT chỉ gồm case có thao tác giao diện: mở trang, bấm, điền form, đọc DOM, chặn request của app.
 > - Case chỉ gọi API đã chuyển sang [`../it`](../it/README.md) (workflow `it.yml`), giữ nguyên mã case.
 > - Các mục dưới đây vẫn liệt kê đủ case của từng bộ, kể cả case đã sang IT. Muốn biết case đang nằm bên nào thì tìm mã case trong `sit/tests` hoặc `it/tests`.
