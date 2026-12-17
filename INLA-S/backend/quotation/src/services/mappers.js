@@ -176,6 +176,7 @@ function mapQuotation(row) {
     customerSnapshotId: row.customer_snapshot_id ?? undefined,
     contactSnapshotId: row.contact_snapshot_id ?? undefined,
     clonedFromSnapshotId: row.cloned_from_snapshot_id ?? undefined,
+    clonedFromCode: row.cloned_from_code ?? undefined,
     workflowStatus: row.workflow_status,
     businessOutcome: row.business_outcome,
     currentCycleId: row.current_cycle_id,

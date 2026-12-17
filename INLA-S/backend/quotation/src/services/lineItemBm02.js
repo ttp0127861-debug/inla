@@ -9,8 +9,6 @@ const {
   LAMINATION_KIND_NONE,
   DEFAULT_QUANTITY_UNIT,
 } = require("./bm02LineLiterals");
-const { QA_DB_COPY_LIST, qaFlatSelectList } = require("./qaLineColumns");
-const { RND_DB_LIST, rndFlatSelectList } = require("./rndLineColumns");
 
 const EXECUTION_COLUMNS = [
   ["unitPrice", "unit_price"],
@@ -268,8 +266,10 @@ const LINE_ITEMS_FLAT_SELECT = `
     ON ex.quotation_code = li.quotation_code AND ex.line_number = li.line_number`;
 
 /**
- * Clone: CTE list (no leading WITH) copying every line table from the source quotation
- * into the dest row of CTE `destCte`. Sales come from `quotation_line_items_sales` (041).
+ * Clone Sales → draft (user decision 2026-12-17): CTE list (no leading WITH) copying ONLY the Sales form data of every
+ * line (`quotation_line_items` header + `quotation_line_items_sales`) from the source quotation into the dest row of
+ * CTE `destCte`. Each line still gets its empty child rows (execution, QA, R&D, 7 print plates) because QA / R&D /
+ * EXECUTOR saves are UPDATEs; nothing of those roles is copied (EXECUTOR `line_remark` included).
  * @param {number} sourceQuotationCodeParamIndex bind index of source `quotation_code`
  */
 function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeCol }) {
@@ -294,36 +294,22 @@ function copyLineItemsCteSql({ sourceQuotationCodeParamIndex, destCte, destCodeC
       JOIN quotation_line_items_sales s ON s.quotation_code = ${src}
     ),
     ins_line_execution AS (
-      INSERT INTO quotation_line_execution (quotation_code, line_number, unit_price, line_remark)
-      SELECT ${destCode}, ex.line_number, NULL::numeric, ex.line_remark
-      FROM ${destCte}
-      JOIN quotation_line_execution ex ON ex.quotation_code = ${src}
+      INSERT INTO quotation_line_execution (quotation_code, line_number, unit_price)
+      SELECT quotation_code, line_number, NULL::numeric FROM ins_line_headers
     ),
     ins_line_qa AS (
-      INSERT INTO quotation_line_items_qa (
-        quotation_code, line_number, ${QA_DB_COPY_LIST}
-      )
-      SELECT ${destCode}, qa.line_number, ${qaFlatSelectList("qa")}
-      FROM ${destCte}
-      JOIN quotation_line_items_qa qa ON qa.quotation_code = ${src}
+      INSERT INTO quotation_line_items_qa (quotation_code, line_number)
+      SELECT quotation_code, line_number FROM ins_line_headers
     ),
     ins_line_rnd AS (
-      INSERT INTO quotation_line_items_rnd (
-        quotation_code, line_number, ${RND_DB_LIST}
-      )
-      SELECT ${destCode}, rnd.line_number, ${rndFlatSelectList("rnd")}
-      FROM ${destCte}
-      JOIN quotation_line_items_rnd rnd ON rnd.quotation_code = ${src}
+      INSERT INTO quotation_line_items_rnd (quotation_code, line_number)
+      SELECT quotation_code, line_number FROM ins_line_headers
     ),
     ins_line_plates AS (
-      INSERT INTO quotation_line_items_rnd_print_plates (
-        quotation_code, line_number, plate_no,
-        color_system, formula_composition, quota, trame, anilox
-      )
-      SELECT ${destCode}, p.line_number, p.plate_no,
-        p.color_system, p.formula_composition, p.quota, p.trame, p.anilox
-      FROM ${destCte}
-      JOIN quotation_line_items_rnd_print_plates p ON p.quotation_code = ${src}
+      INSERT INTO quotation_line_items_rnd_print_plates (quotation_code, line_number, plate_no)
+      SELECT h.quotation_code, h.line_number, gs.n
+      FROM ins_line_headers h
+      CROSS JOIN generate_series(1, 7) AS gs(n)
     ),
     ins_line_copy_done AS (SELECT 1 AS n)`;
 }

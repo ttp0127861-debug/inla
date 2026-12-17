@@ -1,5 +1,6 @@
 const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
+const { hasActiveSalesRelation } = require("./references");
 
 const QUOTATION_LIST_CUSTOMER_NAME_JOINS = `
   LEFT JOIN customers c ON c.id = q.customer_id
@@ -122,10 +123,17 @@ async function resolveLivingIdsForResubmit(row) {
   return { customerId, contactId };
 }
 
+/**
+ * Clone (2026-12-17): the living customer / contact must still exist AND the Sales owner of the source must still have an
+ * active relation with the customer; either failure is 409 (unlike re-submit, which answers 400).
+ */
 async function resolveLivingIdsForClone(row) {
   const { customerId, contactId } = await loadSnapshotSourceIds(row);
   const err = await assertLivingCustomerAndContact(customerId, contactId);
-  if (err) return err;
+  if (err) return fail(409, "CONFLICT", "Customer or contact no longer exists.");
+  if (!(await hasActiveSalesRelation(customerId, row.sales_owner_username))) {
+    return fail(409, "CONFLICT", "The Sales owner is no longer assigned to this customer.");
+  }
   return { customerId, contactId };
 }
 

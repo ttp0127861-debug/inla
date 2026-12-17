@@ -56,6 +56,13 @@ async function loadQuotationLanding(quotationRow) {
     loadCycleRow(quotationRow.current_cycle_id),
   ]);
   const quotation = mapQuotation(quotationRow);
+  // Hàng landing chỉ đọc bảng `quotations`: mã nguồn clone lấy từ bản chụp nguồn khi có.
+  if (quotationRow.cloned_from_snapshot_id && quotation.clonedFromCode === undefined) {
+    const source = await query(`SELECT source_code FROM quotation_source_snapshot WHERE id = $1`, [
+      quotationRow.cloned_from_snapshot_id,
+    ]);
+    quotation.clonedFromCode = source.rows[0]?.source_code ?? undefined;
+  }
   if (cycle) quotation.currentCycleType = cycle.cycle_type;
   return {
     quotation,

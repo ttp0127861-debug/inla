@@ -50,6 +50,7 @@ locals {
     resubmit_prepare           = "POST /quotations/{code}/resubmit/prepare"
     resubmit_submit            = "POST /quotations/{code}/resubmit/submit"
     clone_quotation            = "POST /quotations/{code}/clone"
+    get_clone_options          = "GET /quotations/{code}/clone-options"
     post_close_quotation       = "POST /quotations/{code}/close"
     post_print_quotation_form  = "POST /quotations/{code}/print"
     task_start                 = "POST /quotations/{code}/tasks/{taskType}/start"

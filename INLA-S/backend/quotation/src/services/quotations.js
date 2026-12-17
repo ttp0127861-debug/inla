@@ -541,19 +541,12 @@ async function prepareResubmit(event, row, { resubmitReason }) {
   return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
 }
 
-async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
-  if (sourceRow.workflow_status === "draft") {
-    return fail(409, "CONFLICT", "Cannot clone a draft quotation.");
-  }
-
-  const living = await resolveLivingIdsForClone(sourceRow);
-  if (living.statusCode) return living;
-  const { customerId, contactId } = living;
-
-  const { username, role } = getPrincipal(event);
-  const createdBy = captureUsername(username);
-  const sourceCycleId = sourceRow.current_cycle_id;
-
+/**
+ * Clone dispatcher (user decision 2026-12-17). Quyền do handler quyết định trước khi gọi vào đây:
+ * nguồn `draft` → Sales chủ (nháp → nháp, chỉ dữ liệu Sales); nguồn khác → ADMIN, `copyThroughStep` bắt buộc,
+ * việc sao chép theo bước do `cloneThroughStep` làm (require lười: file đó có thể được thay/stub độc lập).
+ */
+async function cloneQuotation(event, sourceRow, { copyAttachmentIds, copyThroughStep }) {
   // TODO(attachment-clone): redesign copy after quotation_attachments drop cycle_id + per-line storage keys.
   if (copyAttachmentIds.length) {
     return fail(
@@ -562,8 +555,29 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
       "copyAttachmentIds is temporarily unavailable (attachment clone redesign)."
     );
   }
+  if (sourceRow.workflow_status === "draft") return cloneDraftForSales(event, sourceRow);
+  const { cloneThroughStep } = require("./cloneThroughStep");
+  return cloneThroughStep(event, sourceRow, { step: copyThroughStep });
+}
 
+/**
+ * Sales chủ clone nháp của mình → nháp mới (chu kỳ 1 `new`), chỉ dữ liệu form Sales. QA / R&D / EXECUTOR để trống:
+ * mỗi dòng vẫn có hàng execution, QA, R&D và 7 bản in rỗng (lưu theo UPDATE). Không SLA, không lịch sử nguồn.
+ */
+async function cloneDraftForSales(event, sourceRow) {
+  const living = await resolveLivingIdsForClone(sourceRow);
+  if (living.statusCode) return living;
+  const { customerId, contactId } = living;
+
+  const { username, role } = getPrincipal(event);
   const capturedBy = captureUsername(username);
+  const sourceCode = quotationCode(sourceRow);
+
+  const codeRes = await query(`SELECT public.next_quotation_code($1, $2) AS code`, [
+    sourceRow.sales_owner_username,
+    claimsOf(event)?.sub ?? "",
+  ]);
+  const newQuotationCode = codeRes.rows[0].code;
 
   const createRes = await runWithRequestContext(event, (txn) => [
     txn.query(
@@ -571,15 +585,18 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
          INSERT INTO quotation_source_snapshot (
            source_quotation_id, source_code, sales_owner_username, workflow_status, business_outcome,
            customer_id, contact_id, customer_snapshot_id, contact_snapshot_id, captured_by
-         ) VALUES ($1, $2, $3, $4::workflow_status_enum, $5::business_outcome_enum,
+         ) VALUES (NULL, $2, $3, $4::workflow_status_enum, $5::business_outcome_enum,
            $6, $7, $8, $9, $10)
          RETURNING id
        ),
        ins AS (
          INSERT INTO quotations (
-           sales_owner_username, customer_id, contact_id, cloned_from_snapshot_id, created_by
+           quotation_code, sales_owner_username, customer_id, contact_id, cloned_from_snapshot_id, created_by,
+           customer_code, customer_name, contact_full_name
          )
-         SELECT $11, $12, $13, src_img.id, $14 FROM src_img
+         SELECT $18, $11, $12, $13, src_img.id, $14, c.code, c.name, cc.full_name
+         FROM src_img, customers c, customer_contacts cc
+         WHERE c.id = $12 AND cc.id = $13
          RETURNING quotation_code
        ),
        cyc AS (
@@ -615,13 +632,13 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
            quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
          )
          SELECT link.new_code, link.cycle_id, NULL, 'draft'::workflow_status_enum,
-           'clone'::workflow_action_type_enum, $11, $16
+           'clone'::workflow_action_type_enum, $16, $17
          FROM link
        )
        SELECT new_code, cycle_id FROM link`,
       [
-        quotationCode(sourceRow),
-        quotationCode(sourceRow),
+        sourceCode, // $1 — nguồn dòng hàng (JOIN theo quotation_code)
+        sourceCode, // $2 — source_code của bản chụp nguồn (`source_quotation_id` là uuid, nguồn khóa theo mã nên để NULL)
         sourceRow.sales_owner_username,
         sourceRow.workflow_status,
         sourceRow.business_outcome,
@@ -630,12 +647,14 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds }) {
         sourceRow.customer_snapshot_id,
         sourceRow.contact_snapshot_id,
         capturedBy,
-        username,
+        sourceRow.sales_owner_username, // $11 — chủ bản sao = Sales chủ nguồn
         customerId,
         contactId,
-        createdBy,
-        sourceCycleId,
+        capturedBy, // $14 — created_by
+        sourceRow.current_cycle_id, // $15 — chu kỳ nguồn để sao chép dữ liệu Sales
+        username, // $16 — actor của event clone
         role,
+        newQuotationCode, // $18 — quotation_code (no column DEFAULT, migration 042)
       ]
     ),
   ]);

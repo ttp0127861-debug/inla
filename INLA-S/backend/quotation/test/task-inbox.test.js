@@ -344,7 +344,7 @@ test("clone mở task sales_draft cho bản nháp mới, không SLA", async () =
   reset();
   await cloneQuotation(
     eventFor("SALES", "sales@example.com"),
-    { quotation_code: "QUO-261208-963-01", workflow_status: "closed", current_cycle_id: "c1", customer_id: "c1", contact_id: "k1" },
+    { quotation_code: "QUO-261208-963-01", sales_owner_username: "sales@example.com", workflow_status: "draft", current_cycle_id: "c1", customer_id: "c1", contact_id: "k1" },
     { copyAttachmentIds: [] }
   );
   const sql = state.txn[0][0].text;

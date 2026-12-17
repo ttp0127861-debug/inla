@@ -485,12 +485,44 @@ paths:
     post:
       operationId: cloneQuotation
       tags: [Workflow]
-      summary: Clone to new draft quotation (SALES owner)
+      summary: Clone a quotation (SALES owner clones own draft; ADMIN clones a non-draft up to a chosen step)
       description: |
-        Rejects source in `draft`. Creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` on the new draft.
-        New draft uses living `customerId` / `contactId` resolved from the source header snapshots; fails if either living row is gone.
-        Copies sales data and line items only (not department payloads, tasks, SLA, outcome, or workflow history).
-        `copyAttachmentIds` is temporarily rejected until attachment clone redesign (per-line storage keys).
+        User decision 2026-12-17 (replaces the earlier rule «source must not be draft»). Who may clone is decided by the
+        **status of the source** (read scope first: anything the caller cannot read → **404**):
+
+        - **Source `draft`:** only the SALES user who owns it (another SALES, or ADMIN, cannot read a draft → **404**).
+          The body must not carry `copyThroughStep` (→ **403**). Result: a new `draft` owned by the caller, with the
+          Sales form data only (header, Sales data, every line's Sales data). QA / R&D / EXECUTOR data is **not** copied:
+          each line gets the usual empty QA / R&D / execution / print-plate rows. No tasks other than `sales_draft`
+          (no SLA), no history, outcome `not_updated`.
+        - **Source not `draft`:** only ADMIN (every other role, including a SALES owner → **403**). `copyThroughStep` is
+          **required** (missing / unknown value → **400**) and must be one of the steps returned by
+          `GET /quotations/{code}/clone-options` (a step the source has not completed → **409**). The new quotation is owned
+          by the **SALES owner of the source** (`salesOwnerUsername`); `createdBy` / the `clone` event actor is the ADMIN.
+          Data and resulting `workflowStatus` per step:
+          `sales_draft` → `draft`, Sales data only;
+          `sales_submitted` → `qa_rnd_review`, Sales data, task `qa_rnd_review` opened with SLA from now;
+          `qa_rnd` → `executor_consolidation`, + QA and R&D line data (print plates included), task `executor_consolidation` opened with SLA from now;
+          `executor` → `approved` (at least one SKU with an EXECUTOR unit price) or `rejected` (every SKU rejected by EXECUTOR),
+          + EXECUTOR data, task `sales_closing` opened (24 h when approved, 2 h when rejected).
+          `businessOutcome` stays `not_updated`. Exactly one workflow event `clone` (from `null`) is written.
+        - Always: creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` / `clonedFromCode` on the new quotation;
+          living customer / contact must still exist and the Sales owner must still have an active relation with the customer
+          (otherwise **409**). The source is never modified. Attachments are not copied.
+        `copyAttachmentIds` is temporarily rejected (**400** when non-empty) until attachment clone redesign (per-line storage keys).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                copyThroughStep:
+                  $ref: "#/components/schemas/CloneStep"
+                copyAttachmentIds:
+                  type: array
+                  items: { type: string, format: uuid }
+                  description: Temporarily unsupported; any non-empty list → 400.
       responses:
         "201":
           content:
@@ -502,6 +534,27 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /quotations/{code}/clone-options:
+    parameters:
+      - $ref: "#/components/parameters/QuotationCode"
+    get:
+      operationId: getCloneOptions
+      tags: [Workflow]
+      summary: Steps an ADMIN can clone a non-draft quotation through
+      description: |
+        **ADMIN only** (other roles 403). Quotation outside the caller's read scope, or a `draft` → 404.
+        Returns the steps the source has completed, in workflow order, each with the status the clone would get.
+        Used by the clone popup.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloneOptionsResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
   /quotations/{code}/close:
     parameters:
@@ -1218,6 +1271,28 @@ components:
           - executor_consolidation
           - sales_closing
   schemas:
+    CloneStep:
+      type: string
+      enum: [sales_draft, sales_submitted, qa_rnd, executor]
+      description: |
+        Workflow step an ADMIN clones through (cumulative: data from the start through that step).
+        Resulting status: sales_draft → draft; sales_submitted → qa_rnd_review; qa_rnd → executor_consolidation;
+        executor → approved or rejected.
+    CloneOptionsResponse:
+      type: object
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          description: Steps the source has completed, in workflow order.
+          items:
+            type: object
+            required: [step, resultStatus]
+            properties:
+              step:
+                $ref: "#/components/schemas/CloneStep"
+              resultStatus:
+                $ref: "#/components/schemas/WorkflowStatus"
     ReportPeriodMeta:
       type: object
       required: [fromDate, toDate, periodAnchor]
@@ -1433,6 +1508,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        clonedFromCode:
+          type: string
+          nullable: true
+          description: Quotation code of the clone source (from `quotation_source_snapshot.source_code`); the UI shows this, never the UUID.
         workflowStatus:
           $ref: "#/components/schemas/WorkflowStatus"
         businessOutcome:

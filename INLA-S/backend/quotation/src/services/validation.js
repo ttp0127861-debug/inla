@@ -411,9 +411,17 @@ function parseResubmitSubmit(body) {
   return { resubmitReason };
 }
 
+const CLONE_STEPS = ["sales_draft", "sales_submitted", "qa_rnd", "executor"];
+
+/**
+ * `POST …/clone`: `copyAttachmentIds` (tạm không hỗ trợ, service trả 400 khi khác rỗng) và `copyThroughStep`
+ * (ADMIN, bắt buộc với nguồn không phải nháp; vắng → `undefined`, giá trị lạ → ValidationError).
+ */
 function parseClone(body) {
+  const copyThroughStep = cleanEnum(body?.copyThroughStep, CLONE_STEPS);
+  if (copyThroughStep === null) throw invalid("copyThroughStep");
   if (!body || body.copyAttachmentIds === undefined) {
-    return { copyAttachmentIds: [] };
+    return { copyAttachmentIds: [], copyThroughStep };
   }
   if (!Array.isArray(body.copyAttachmentIds)) {
     throw invalid("copyAttachmentIds");
@@ -422,7 +430,7 @@ function parseClone(body) {
   if (copyAttachmentIds.length !== body.copyAttachmentIds.length) {
     throw invalid("copyAttachmentIds");
   }
-  return { copyAttachmentIds };
+  return { copyAttachmentIds, copyThroughStep };
 }
 
 function parseAttachmentUploadFields(body) {

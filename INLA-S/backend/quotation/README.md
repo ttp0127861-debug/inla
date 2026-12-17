@@ -110,6 +110,7 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | POST | /quotations/{code}/resubmit/prepare | `POST /quotations/{code}/resubmit/prepare` |
 | POST | /quotations/{code}/resubmit/submit | `POST /quotations/{code}/resubmit/submit` |
 | POST | /quotations/{code}/clone | `POST /quotations/{code}/clone` |
+| GET | /quotations/{code}/clone-options | `GET /quotations/{code}/clone-options` |
 | POST | /quotations/{code}/close | `POST /quotations/{code}/close` |
 | POST | /quotations/{code}/tasks/{taskType}/start | `POST /quotations/{code}/tasks/{taskType}/start` |
 | POST | /quotations/{code}/tasks/{taskType}/complete | `POST /quotations/{code}/tasks/{taskType}/complete` |
@@ -125,6 +126,22 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 | GET | /quotations/{code}/similar-by-product | `GET /quotations/{code}/similar-by-product` |
 | GET | /quotations/{code}/similar-by-customer | `GET /quotations/{code}/similar-by-customer` |
 | GET | /customers/{customerCode}/quotations | `GET /customers/{customerCode}/quotations` |
+
+## Clone (user decision 2026-12-17)
+
+`POST /quotations/{code}/clone` decides by the **status of the source** (read scope first: not readable → 404); contract in `openapi.yaml`.
+
+| Source | Who | Result |
+|--------|-----|--------|
+| `draft` | SALES owner only (another SALES / ADMIN cannot read a draft → 404). `copyThroughStep` in the body → **403** | New `draft` (cycle 1 `new`, task `sales_draft`, no SLA, no history), **Sales data only**: header, `quotation_sales_data`, every line's `quotation_line_items` + `quotation_line_items_sales`. Each line still gets empty execution / QA / R&D rows and 7 empty print plates (saves are UPDATEs); EXECUTOR `line_remark` is not copied. Handler path: `services/quotations.js` `cloneDraftForSales`. |
+| not `draft` | ADMIN only (other roles incl. the SALES owner → **403**). `copyThroughStep` required (missing / unknown → **400**; step the source has not completed → **409**) | Done by `services/cloneThroughStep.js` (`cloneThroughStep(event, sourceRow, {step})`, `reachableSteps(sourceRow)`, required lazily). Owner = Sales owner of the source; `createdBy` / event actor = ADMIN. |
+
+- Always one `quotation_source_snapshot`, `cloned_from_snapshot_id` on the new row and exactly one `clone` event (from `NULL`). `businessOutcome` stays `not_updated`. The source is never modified.
+- Living customer + contact must still exist and the Sales owner must still have an active relation with the customer, otherwise **409** (`resolveLivingIdsForClone`).
+- `copyAttachmentIds` non-empty → **400** (attachments are not cloned). `quotation_source_snapshot.source_quotation_id` is left NULL (uuid column, quotations are keyed by code).
+- `GET /quotations/{code}/clone-options`: ADMIN only (read scope first → 404; then non-ADMIN → 403; a `draft` → 404), body `{ steps: reachableSteps(sourceRow) }`.
+- `quotation.clonedFromCode` (code of the source, from `quotation_source_snapshot.source_code`) is on `GET /quotations/{code}` and every response built from `SELECT_QUOTATION`; the UI shows the code, never the UUID.
+- Tests: `test/clone-validation.test.js`, `test/clone-quotation.test.js` (`cloneThroughStep` is stubbed there), `test/clone-from-code.test.js`, clone part of `test/line-sql-schema.test.js`.
 
 ## Terraform handoff (PR2 + task inbox)
 

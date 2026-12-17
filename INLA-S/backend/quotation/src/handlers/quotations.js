@@ -144,15 +144,44 @@ async function resubmitSubmit(event) {
   return json(200, result);
 }
 
+/**
+ * `POST …/clone` (user decision 2026-12-17). Phạm vi đọc trước (không đọc được → 404), rồi theo trạng thái nguồn:
+ * nguồn nháp → chỉ Sales chủ (phạm vi đọc đã bảo đảm), không được gửi `copyThroughStep` (403);
+ * nguồn khác → chỉ ADMIN (nhóm khác 403), `copyThroughStep` bắt buộc (400).
+ */
 async function clone(event) {
-  const denied = requireSales(event);
-  if (denied) return denied;
   const code = parseQuotationCodeParam(pathParam(event, "code"));
-  const loaded = await loadQuotationForSalesOwner(event, code);
+  const loaded = await loadQuotationForRead(event, code);
   if (loaded.response) return loaded.response;
-  const result = await quotationService.cloneQuotation(event, loaded.row, parseClone(readBody(event)));
+  const body = readBody(event);
+  const isDraft = loaded.row.workflow_status === "draft";
+  if (isDraft) {
+    if (body.copyThroughStep !== undefined) {
+      return fail(403, "FORBIDDEN", "Only ADMIN can choose copyThroughStep.");
+    }
+  } else if (!getPrincipal(event).groups.includes("ADMIN")) {
+    return fail(403, "FORBIDDEN", "Only ADMIN can clone a quotation that is not a draft.");
+  }
+  const parsed = parseClone(body);
+  if (!isDraft && !parsed.copyThroughStep) {
+    return fail(400, "VALIDATION_ERROR", "copyThroughStep is required when cloning a quotation that is not a draft.");
+  }
+  const result = await quotationService.cloneQuotation(event, loaded.row, parsed);
   if (result.statusCode) return result;
   return json(201, result);
+}
+
+/** `GET …/clone-options`: ADMIN. Phạm vi đọc trước (nháp/ngoài phạm vi → 404), rồi nhóm (khác ADMIN → 403). */
+async function cloneOptions(event) {
+  const code = parseQuotationCodeParam(pathParam(event, "code"));
+  const loaded = await loadQuotationForRead(event, code);
+  if (loaded.response) return loaded.response;
+  if (!getPrincipal(event).groups.includes("ADMIN")) {
+    return fail(403, "FORBIDDEN", "Only ADMIN can perform this action.");
+  }
+  if (loaded.row.workflow_status === "draft") return fail(404, "NOT_FOUND", "Quotation not found.");
+  const { reachableSteps } = require("../services/cloneThroughStep");
+  return json(200, { steps: await reachableSteps(loaded.row) });
 }
 
 /** QUO-13: Sales chủ chốt kết quả báo giá approved / kết thúc báo giá rejected → `closed`. */
@@ -178,5 +207,6 @@ module.exports = {
   resubmitPrepare,
   resubmitSubmit,
   clone,
+  cloneOptions,
   close,
 };

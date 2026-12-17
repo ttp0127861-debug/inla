@@ -1,0 +1,775 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const Module = require("module");
+
+/*
+ * Clone báo giá (QUO-14, làm lại 2026-12-17): service `cloneQuotation` (dispatcher theo status nguồn), đường Sales
+ * (nháp → nháp, chỉ dữ liệu Sales), `resolveLivingIdsForClone`, handler `clone` / `cloneOptions` và hai route.
+ * Oracle theo openapi `cloneQuotation` + `getCloneOptions` và design clone-redo (mã lỗi: Sales non-draft 403, Sales gửi
+ * copyThroughStep 403, ADMIN thiếu/sai step 400, nguồn draft không phải Sales chủ 404, khách mất 409, đính kèm 400).
+ * DB giả: ghi lại SQL + tham số, không chạy SQL thật. `cloneThroughStep` (đường ADMIN) là file của luồng khác: stub ở đây,
+ * test riêng ở clone-through-step.test.js. Ma trận vai trên API thật thuộc IT.
+ */
+
+const SOURCE_CODE = "QUO-261201-123-01";
+const NEW_CODE = "QUO-261217-999-01";
+const OWNER = "owner@example.com";
+const OTHER_SALES = "other.sales@example.com";
+const ADMIN_USER = "admin@example.com";
+const CUST = "11111111-1111-4111-8111-111111111111";
+const CONT = "22222222-2222-4222-8222-222222222222";
+const SNAP_CUST = "33333333-3333-4333-8333-333333333333";
+const SNAP_CONT = "44444444-4444-4444-8444-444444444444";
+const LIVE_CUST = "55555555-5555-4555-8555-555555555555";
+const LIVE_CONT = "66666666-6666-4666-8666-666666666666";
+const ATT = "77777777-7777-4777-8777-777777777777";
+const SRC_CYCLE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const CYCLE = "88888888-8888-4888-8888-888888888888";
+const GEN_CODE = "QUO-261217-777-01";
+
+const state = {};
+
+function reset() {
+  Object.assign(state, {
+    queries: [],
+    txn: [],
+    rows: {},
+    livingCustomer: true,
+    livingContact: true,
+    relation: true,
+    snapCustomerSource: LIVE_CUST,
+    snapContactSource: LIVE_CONT,
+    throughCalls: [],
+    throughResult: undefined,
+    reachableCalls: [],
+    reachableResult: [],
+    codeCalls: [],
+  });
+}
+reset();
+
+const inlaDb = {
+  async query(text, params) {
+    state.queries.push({ text, params });
+    if (/FROM quotations q\b/.test(text)) return { rows: state.rows[params[0]] ? [state.rows[params[0]]] : [] };
+    if (/FROM quotation_customer_snapshot WHERE id/.test(text)) {
+      return { rows: [{ source_customer_id: state.snapCustomerSource }] };
+    }
+    if (/FROM quotation_contact_snapshot WHERE id/.test(text)) {
+      return { rows: [{ source_contact_id: state.snapContactSource }] };
+    }
+    if (/SELECT id FROM customers WHERE/.test(text)) return { rows: state.livingCustomer ? [{ id: params[0] }] : [] };
+    if (/SELECT id FROM customer_contacts WHERE/.test(text)) return { rows: state.livingContact ? [{ id: params[0] }] : [] };
+    if (/next_quotation_code/.test(text)) {
+      state.codeCalls.push(params);
+      return { rows: [{ code: GEN_CODE }] };
+    }
+    if (/FROM customer_sales_relations/.test(text)) return { rows: state.relation ? [{ "?column?": 1 }] : [] };
+    throw new Error("query ngoài dự kiến: " + text.slice(0, 80));
+  },
+  async runWithRequestContext(_event, build) {
+    const calls = [];
+    build({ query: (text, params) => (calls.push({ text, params }), { text, params }) });
+    state.txn.push(calls);
+    return [{ rows: [{ new_code: NEW_CODE, cycle_id: CYCLE }] }];
+  },
+  isDatabaseConfigured: () => true,
+};
+
+// Hình dạng QuotationDetailResponse (openapi) cho response 201 mẫu; `buildQuotationDetail` thật có test riêng.
+function detailFor(code) {
+  return {
+    quotation: {
+      code,
+      salesOwnerUsername: OWNER,
+      customerId: LIVE_CUST,
+      contactId: LIVE_CONT,
+      clonedFromSnapshotId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      clonedFromCode: SOURCE_CODE,
+      workflowStatus: "draft",
+      businessOutcome: "not_updated",
+      currentCycleId: CYCLE,
+      currentCycleNumber: 1,
+      currentCycleType: "new",
+    },
+    currentCycle: { id: CYCLE, quotationId: code, cycleNumber: 1, cycleType: "new" },
+    salesData: {},
+    lineItems: [],
+    executorConsolidation: { deliveryTerms: "", consolidationNote: "", paymentTerms: null, vatRate: 0 },
+    customerSnapshot: null,
+    tasks: [],
+    previousCycleResult: null,
+  };
+}
+
+require("./stub-external");
+Object.assign(require("inla-s-db"), inlaDb);
+const original = Module.prototype.require;
+// `require("./cloneThroughStep")` là lười (lúc gọi), nên bản vá này giữ nguyên suốt file test (file đó thuộc luồng khác).
+const throughStub = {
+  async cloneThroughStep(event, sourceRow, opts) {
+    state.throughCalls.push({ event, sourceRow, opts });
+    return state.throughResult ?? detailFor(NEW_CODE);
+  },
+  async reachableSteps(sourceRow) {
+    state.reachableCalls.push(sourceRow);
+    return state.reachableResult;
+  },
+};
+Module.prototype.require = function patched(id) {
+  if (id === "./aggregate") return { buildQuotationDetail: async (row) => detailFor(row.quotation_code) };
+  if (id === "./cloneThroughStep" || id === "../services/cloneThroughStep") return throughStub;
+  return original.apply(this, arguments);
+};
+const { cloneQuotation } = require("../src/services/quotations");
+const { resolveLivingIdsForClone } = require("../src/services/headerSnapshots");
+const { handler } = require("../src/index");
+const { fail } = require("../src/lib/http");
+
+const salesEvent = (username = OWNER) => ({ __principal: { role: "SALES", username, groups: ["SALES"] } });
+const adminEvent = () => ({ __principal: { role: "ADMIN", username: ADMIN_USER, groups: ["ADMIN"] } });
+const errorOf = (res) => JSON.parse(res.body).error;
+
+function sourceRow(extra = {}) {
+  return {
+    quotation_code: SOURCE_CODE,
+    sales_owner_username: OWNER,
+    workflow_status: "draft",
+    business_outcome: "not_updated",
+    current_cycle_id: SRC_CYCLE,
+    customer_id: CUST,
+    contact_id: CONT,
+    customer_snapshot_id: null,
+    contact_snapshot_id: null,
+    ...extra,
+  };
+}
+
+// ——— B-011: khách / liên hệ sống + quan hệ Sales (409) ———
+
+test("B-011 khách và liên hệ còn sống (id trực tiếp) + Sales chủ còn quan hệ → trả {customerId, contactId}, không tra snapshot", async () => {
+  reset();
+  const out = await resolveLivingIdsForClone({ customer_id: CUST, contact_id: CONT, sales_owner_username: OWNER });
+  assert.deepEqual(out, { customerId: CUST, contactId: CONT });
+  assert.ok(!state.queries.some((q) => /_snapshot/.test(q.text)));
+  assert.deepEqual(state.queries.find((q) => /FROM customers/.test(q.text)).params, [CUST]);
+  assert.deepEqual(state.queries.find((q) => /FROM customer_contacts/.test(q.text)).params, [CONT, CUST]);
+  assert.deepEqual(state.queries.find((q) => /FROM customer_sales_relations/.test(q.text)).params, [CUST, OWNER]);
+});
+
+test("B-011 nguồn đã chụp snapshot (id sống rỗng) → lấy id nguồn từ snapshot rồi trả id sống", async () => {
+  reset();
+  const out = await resolveLivingIdsForClone(
+    sourceRow({ customer_id: null, contact_id: null, customer_snapshot_id: SNAP_CUST, contact_snapshot_id: SNAP_CONT })
+  );
+  assert.deepEqual(out, { customerId: LIVE_CUST, contactId: LIVE_CONT });
+  assert.deepEqual(state.queries.find((q) => /quotation_customer_snapshot/.test(q.text)).params, [SNAP_CUST]);
+  assert.deepEqual(state.queries.find((q) => /quotation_contact_snapshot/.test(q.text)).params, [SNAP_CONT]);
+  assert.deepEqual(state.queries.find((q) => /FROM customer_sales_relations/.test(q.text)).params, [LIVE_CUST, OWNER]);
+});
+
+test("B-011 khách không còn → 409 CONFLICT «Customer or contact no longer exists.»", async () => {
+  reset();
+  state.livingCustomer = false;
+  const res = await resolveLivingIdsForClone(sourceRow());
+  assert.equal(res.statusCode, 409);
+  assert.equal(errorOf(res).code, "CONFLICT");
+  assert.equal(errorOf(res).message, "Customer or contact no longer exists.");
+});
+
+test("B-011 liên hệ không còn → 409 CONFLICT", async () => {
+  reset();
+  state.livingContact = false;
+  const res = await resolveLivingIdsForClone(sourceRow());
+  assert.equal(res.statusCode, 409);
+  assert.equal(errorOf(res).code, "CONFLICT");
+});
+
+test("B-011 không có id sống lẫn snapshot → 409, không truy vấn khách/liên hệ/quan hệ", async () => {
+  reset();
+  const res = await resolveLivingIdsForClone(sourceRow({ customer_id: null, contact_id: null }));
+  assert.equal(res.statusCode, 409);
+  assert.equal(state.queries.length, 0);
+});
+
+test("B-011 Sales chủ mất quan hệ với khách → 409 CONFLICT, nói rõ Sales chủ", async () => {
+  reset();
+  state.relation = false;
+  const res = await resolveLivingIdsForClone(sourceRow());
+  assert.equal(res.statusCode, 409);
+  assert.equal(errorOf(res).code, "CONFLICT");
+  assert.match(errorOf(res).message, /Sales owner is no longer assigned/);
+});
+
+// ——— Dispatcher cloneQuotation ———
+
+test("B-010 nguồn không phải draft → chuyển cho cloneThroughStep(event, nguồn, {step}), trả đúng kết quả của nó", async () => {
+  reset();
+  const marker = { quotation: { code: "QUO-261217-555-01" } };
+  state.throughResult = marker;
+  const row = sourceRow({ workflow_status: "qa_rnd_review" });
+  const event = adminEvent();
+  const res = await cloneQuotation(event, row, { copyAttachmentIds: [], copyThroughStep: "sales_submitted" });
+  assert.equal(res, marker);
+  assert.equal(state.throughCalls.length, 1);
+  assert.equal(state.throughCalls[0].event, event);
+  assert.equal(state.throughCalls[0].sourceRow, row);
+  assert.deepEqual(state.throughCalls[0].opts, { step: "sales_submitted" });
+  assert.equal(state.txn.length, 0, "đường Sales không chạy");
+});
+
+test("B-010 nguồn draft → đường Sales, không gọi cloneThroughStep, copyThroughStep bị bỏ qua", async () => {
+  reset();
+  state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
+  await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [], copyThroughStep: undefined });
+  assert.equal(state.throughCalls.length, 0);
+  assert.equal(state.txn.length, 1);
+});
+
+for (const status of ["draft", "qa_rnd_review"]) {
+  test(`B-012 copyAttachmentIds khác rỗng (nguồn ${status}) → 400 VALIDATION_ERROR «temporarily unavailable», không ghi DB, không tra khách`, async () => {
+    reset();
+    const res = await cloneQuotation(adminEvent(), sourceRow({ workflow_status: status }), {
+      copyAttachmentIds: [ATT],
+      copyThroughStep: "executor",
+    });
+    assert.equal(res.statusCode, 400);
+    assert.equal(errorOf(res).code, "VALIDATION_ERROR");
+    assert.match(errorOf(res).message, /temporarily unavailable/);
+    assert.equal(state.txn.length, 0);
+    assert.equal(state.queries.length, 0);
+    assert.equal(state.throughCalls.length, 0);
+  });
+}
+
+// ——— Đường Sales: nháp → nháp ———
+
+test("B-011 service Sales: khách không còn → 409, không ghi DB", async () => {
+  reset();
+  state.livingCustomer = false;
+  const res = await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [] });
+  assert.equal(res.statusCode, 409);
+  assert.equal(errorOf(res).message, "Customer or contact no longer exists.");
+  assert.equal(state.txn.length, 0);
+});
+
+test("B-011 service Sales: Sales chủ mất quan hệ khách → 409, không ghi DB", async () => {
+  reset();
+  state.relation = false;
+  const res = await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [] });
+  assert.equal(res.statusCode, 409);
+  assert.equal(state.txn.length, 0);
+});
+
+async function doSalesClone(row = sourceRow(), event = salesEvent()) {
+  reset();
+  state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
+  return cloneQuotation(event, row, { copyAttachmentIds: [] });
+}
+
+test("B-013 thành công: một transaction, 18 tham số đúng (nguồn, chủ = Sales chủ nguồn, id sống, chu kỳ nguồn, actor)", async () => {
+  await doSalesClone(sourceRow({ business_outcome: "not_updated" }));
+  assert.equal(state.txn.length, 1);
+  assert.equal(state.txn[0].length, 1);
+  const p = state.txn[0][0].params;
+  assert.equal(p.length, 18);
+  assert.deepEqual(p, [
+    SOURCE_CODE, // $1 JOIN dòng hàng
+    SOURCE_CODE, // $2 source_code
+    OWNER, // $3 chủ nguồn (bản chụp)
+    "draft",
+    "not_updated",
+    CUST,
+    CONT,
+    null,
+    null,
+    OWNER, // $10 captured_by
+    OWNER, // $11 chủ bản sao
+    CUST, // $12 id sống
+    CONT,
+    OWNER, // $14 created_by
+    SRC_CYCLE, // $15 chu kỳ nguồn
+    OWNER, // $16 actor
+    "SALES", // $17 vai
+    GEN_CODE, // $18 quotation_code do next_quotation_code cấp
+  ]);
+});
+
+test("B-013 bản sao thuộc Sales chủ nguồn (giữ nguyên chuỗi lưu); actor ghi đúng username người gọi", async () => {
+  await doSalesClone(sourceRow({ sales_owner_username: "Owner@Example.com" }), salesEvent(OWNER));
+  const p = state.txn[0][0].params;
+  assert.equal(p[10], "Owner@Example.com");
+  assert.equal(p[15], OWNER);
+});
+
+test("B-013 tên người thao tác dài/khoảng trắng: captured_by và created_by cắt 256 ký tự; actor giữ nguyên", async () => {
+  const long = `  ${"a".repeat(300)}  `;
+  await doSalesClone(sourceRow(), salesEvent(long));
+  const p = state.txn[0][0].params;
+  assert.equal(p[9], "a".repeat(256));
+  assert.equal(p[13], "a".repeat(256));
+  assert.equal(p[15], long);
+});
+
+test("B-013 tên người thao tác rỗng/null sau khi cắt → captured_by và created_by là null", async () => {
+  for (const name of ["   ", null]) {
+    await doSalesClone(sourceRow(), salesEvent(name));
+    const p = state.txn[0][0].params;
+    assert.equal(p[9], null);
+    assert.equal(p[13], null);
+  }
+});
+
+test("B-013 nguồn có snapshot khách (id sống rỗng): bản chụp nguồn giữ id snapshot, bản sao dùng id sống", async () => {
+  await doSalesClone(
+    sourceRow({ customer_id: null, contact_id: null, customer_snapshot_id: SNAP_CUST, contact_snapshot_id: SNAP_CONT })
+  );
+  const p = state.txn[0][0].params;
+  assert.deepEqual(p.slice(5, 9), [null, null, SNAP_CUST, SNAP_CONT]);
+  assert.deepEqual(p.slice(11, 13), [LIVE_CUST, LIVE_CONT]);
+});
+
+test("B-013 mã mới do next_quotation_code(chủ nguồn, sub của người gọi) cấp trước khi ghi; chạy đúng một lần", async () => {
+  const event = { __principal: { role: "SALES", username: OWNER, groups: ["SALES"] }, requestContext: { authorizer: { jwt: { claims: { sub: "sub-123" } } } } };
+  await doSalesClone(sourceRow({ sales_owner_username: "Owner@Example.com" }), event);
+  assert.deepEqual(state.codeCalls, [["Owner@Example.com", "sub-123"]]);
+  assert.equal(state.txn[0][0].params[17], GEN_CODE);
+});
+
+test("B-013 không có claim sub → userId rỗng khi xin mã", async () => {
+  await doSalesClone();
+  assert.deepEqual(state.codeCalls, [[OWNER, ""]]);
+});
+
+test("B-013 khách mất (409) → không xin mã báo giá mới", async () => {
+  reset();
+  state.livingCustomer = false;
+  await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [] });
+  assert.equal(state.codeCalls.length, 0);
+});
+
+test("B-014 SQL: bản chụp nguồn (source_quotation_id NULL), báo giá mới tham chiếu bản chụp, chu kỳ 1 loại new, dữ liệu Sales", async () => {
+  await doSalesClone();
+  const sql = state.txn[0][0].text;
+  assert.match(sql, /INSERT INTO quotation_source_snapshot[\s\S]*?VALUES \(NULL, \$2, \$3, \$4::workflow_status_enum, \$5::business_outcome_enum,\s+\$6, \$7, \$8, \$9, \$10\)/);
+  assert.match(sql, /INSERT INTO quotations \(\s*quotation_code, sales_owner_username, customer_id, contact_id, cloned_from_snapshot_id, created_by,\s*customer_code, customer_name, contact_full_name\s*\)/);
+  assert.match(sql, /SELECT \$18, \$11, \$12, \$13, src_img\.id, \$14, c\.code, c\.name, cc\.full_name\s+FROM src_img, customers c, customer_contacts cc\s+WHERE c\.id = \$12 AND cc\.id = \$13/);
+  assert.match(sql, /INSERT INTO workflow_cycles \(quotation_code, cycle_number, cycle_type\)\s+SELECT quotation_code, 1, 'new' FROM ins/);
+  assert.match(sql, /INSERT INTO quotation_sales_data/);
+  assert.match(sql, /JOIN quotation_sales_data s ON s\.workflow_cycle_id = \$15/);
+  assert.match(sql, /JOIN quotation_line_items li ON li\.quotation_code = \$1/);
+  assert.match(sql, /JOIN quotation_line_items_sales s ON s\.quotation_code = \$1/);
+});
+
+test("B-014 SQL: tổng hợp EXECUTOR rỗng, đúng một task sales_draft in_progress (không SLA), một event clone từ NULL sang draft", async () => {
+  await doSalesClone();
+  const sql = state.txn[0][0].text;
+  assert.match(sql, /INSERT INTO quotation_executor_consolidation \(workflow_cycle_id, quotation_code\)\s+SELECT cycle_id, new_code FROM link/);
+  assert.equal((sql.match(/INSERT INTO quotation_tasks/g) || []).length, 1);
+  assert.match(sql, /'sales_draft'::task_type_enum, 'in_progress'::task_status_enum/);
+  assert.equal((sql.match(/INSERT INTO quotation_workflow_events/g) || []).length, 1);
+  assert.match(sql, /SELECT link\.new_code, link\.cycle_id, NULL, 'draft'::workflow_status_enum,\s+'clone'::workflow_action_type_enum, \$16, \$17/);
+  assert.doesNotMatch(sql, /sla_/);
+});
+
+test("B-015 SQL không sao chép dữ liệu QA / R&D / bản in từ nguồn (chỉ dữ liệu Sales), nhưng vẫn tạo đủ hàng rỗng", async () => {
+  await doSalesClone();
+  const sql = state.txn[0][0].text;
+  assert.doesNotMatch(sql, /JOIN quotation_line_items_qa\b/);
+  assert.doesNotMatch(sql, /JOIN quotation_line_items_rnd\b/);
+  assert.doesNotMatch(sql, /JOIN quotation_line_items_rnd_print_plates\b/);
+  assert.match(sql, /INSERT INTO quotation_line_items_qa \(quotation_code, line_number\)/);
+  assert.match(sql, /INSERT INTO quotation_line_items_rnd \(quotation_code, line_number\)/);
+  assert.match(sql, /INSERT INTO quotation_line_items_rnd_print_plates \(quotation_code, line_number, plate_no\)[\s\S]*?generate_series\(1, 7\)/);
+});
+
+test("B-015 SQL không sao chép dữ liệu EXECUTOR: không đọc quotation_line_execution nguồn, không line_remark, đơn giá NULL", async () => {
+  await doSalesClone();
+  const sql = state.txn[0][0].text;
+  assert.doesNotMatch(sql, /JOIN quotation_line_execution\b/);
+  assert.doesNotMatch(sql, /line_remark/);
+  assert.match(sql, /INSERT INTO quotation_line_execution \(quotation_code, line_number, unit_price\)\s+SELECT quotation_code, line_number, NULL::numeric FROM ins_line_headers/);
+  assert.doesNotMatch(sql, /sales_won|sales_actual_unit_price|executor_rejected/);
+});
+
+test("B-015 SQL không sao chép đính kèm, task/SLA của nguồn, lịch sử, outcome", async () => {
+  await doSalesClone();
+  const sql = state.txn[0][0].text;
+  assert.doesNotMatch(sql, /quotation_attachments/);
+  assert.doesNotMatch(sql, /FROM quotation_tasks|JOIN quotation_tasks/);
+  assert.doesNotMatch(sql, /FROM quotation_workflow_events|JOIN quotation_workflow_events/);
+  assert.doesNotMatch(sql, /business_outcome\s*[,)]?\s*(FROM|=)/i);
+});
+
+test("B-015 SQL không sửa/xóa bản ghi nguồn: không DELETE, chỉ một UPDATE trên báo giá mới vừa tạo", async () => {
+  await doSalesClone();
+  const sql = state.txn[0][0].text;
+  assert.doesNotMatch(sql, /\bDELETE\b/);
+  const updates = sql.match(/\bUPDATE\b[^\n]*/g) || [];
+  assert.equal(updates.length, 1);
+  assert.match(updates[0], /UPDATE quotations q SET current_cycle_id = cyc\.id FROM cyc WHERE q\.quotation_code = cyc\.quotation_code/);
+});
+
+test("B-016 trả chi tiết của mã MỚI do truy vấn trả về, đọc lại đúng mã mới", async () => {
+  const res = await doSalesClone();
+  assert.equal(res.quotation.code, NEW_CODE);
+  const fetched = state.queries.filter((q) => /FROM quotations q\b/.test(q.text));
+  assert.equal(fetched.length, 1);
+  assert.deepEqual(fetched[0].params, [NEW_CODE]);
+  assert.notEqual(res.quotation.code, SOURCE_CODE);
+});
+
+// ——— Handler `clone`: quyền theo status nguồn ———
+
+function apiEvent({
+  code = SOURCE_CODE,
+  body,
+  groups = ["SALES"],
+  routeKey = "POST /quotations/{code}/clone",
+  username = OWNER,
+  claims = true,
+} = {}) {
+  return {
+    routeKey,
+    pathParameters: { code },
+    requestContext: claims
+      ? { authorizer: { jwt: { claims: { username, sub: "u-1", "cognito:groups": groups } } } }
+      : {},
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  };
+}
+
+function seed(extra = {}) {
+  reset();
+  state.rows[SOURCE_CODE] = sourceRow(extra);
+  state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
+}
+
+const NON_DRAFT = "qa_rnd_review";
+
+function assertNothingWritten() {
+  assert.equal(state.txn.length, 0, "không ghi DB");
+  assert.equal(state.throughCalls.length, 0, "không gọi cloneThroughStep");
+}
+
+test("B-020 Sales chủ clone nháp của mình (không body) → 201 + chi tiết bản sao, một lần ghi, không gọi cloneThroughStep", async () => {
+  seed();
+  const res = await handler(apiEvent());
+  assert.equal(res.statusCode, 201);
+  assert.equal(JSON.parse(res.body).quotation.code, NEW_CODE);
+  assert.equal(state.txn.length, 1);
+  assert.equal(state.throughCalls.length, 0);
+  assert.equal(state.txn[0][0].params[15], OWNER);
+});
+
+test("B-020 Sales chủ gửi body rỗng {} hoặc copyAttachmentIds rỗng → 201", async () => {
+  for (const body of [{}, { copyAttachmentIds: [] }]) {
+    seed();
+    const res = await handler(apiEvent({ body }));
+    assert.equal(res.statusCode, 201);
+  }
+});
+
+test("B-020 người có cả SALES và ADMIN clone nháp của chính mình → đi đường Sales (201)", async () => {
+  seed();
+  const res = await handler(apiEvent({ groups: ["SALES", "ADMIN"] }));
+  assert.equal(res.statusCode, 201);
+  assert.equal(state.txn.length, 1);
+  assert.equal(state.throughCalls.length, 0);
+});
+
+for (const step of ["sales_draft", "executor", "khong-hop-le", null]) {
+  test(`B-024 Sales gửi copyThroughStep=${JSON.stringify(step)} trên nháp của mình → 403 FORBIDDEN (kể cả giá trị sai), không ghi DB`, async () => {
+    seed();
+    const res = await handler(apiEvent({ body: { copyThroughStep: step } }));
+    assert.equal(res.statusCode, 403);
+    assert.equal(errorOf(res).code, "FORBIDDEN");
+    assertNothingWritten();
+  });
+}
+
+test("B-025 nháp của Sales khác → 404 (không đọc được), không gọi service", async () => {
+  seed({ sales_owner_username: OWNER });
+  const res = await handler(apiEvent({ username: OTHER_SALES }));
+  assert.equal(res.statusCode, 404);
+  assert.equal(errorOf(res).code, "NOT_FOUND");
+  assertNothingWritten();
+  assert.ok(!state.queries.some((q) => /SELECT id FROM customers|customer_sales_relations/.test(q.text)));
+});
+
+test("B-025 nháp mà người gọi là ADMIN → 404 (ADMIN không đọc được nháp), kể cả có copyThroughStep", async () => {
+  for (const body of [undefined, { copyThroughStep: "executor" }]) {
+    seed();
+    const res = await handler(apiEvent({ groups: ["ADMIN"], username: ADMIN_USER, body }));
+    assert.equal(res.statusCode, 404);
+    assertNothingWritten();
+  }
+});
+
+test("B-026 Sales chủ clone báo giá của mình ĐÃ rời nháp → 403 FORBIDDEN, không ghi DB", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(apiEvent({ body: { copyThroughStep: "sales_submitted" } }));
+  assert.equal(res.statusCode, 403);
+  assert.equal(errorOf(res).code, "FORBIDDEN");
+  assertNothingWritten();
+});
+
+test("B-026 Sales khác clone báo giá non-draft của người khác → 404 (Sales không đọc được báo giá của người khác)", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(apiEvent({ username: OTHER_SALES, body: { copyThroughStep: "executor" } }));
+  assert.equal(res.statusCode, 404);
+  assertNothingWritten();
+});
+
+for (const group of ["QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING"]) {
+  test(`B-026 ${group} (đọc được báo giá non-draft) clone → 403 FORBIDDEN, không ghi DB`, async () => {
+    seed({ workflow_status: NON_DRAFT });
+    const res = await handler(apiEvent({ groups: [group], body: { copyThroughStep: "executor" } }));
+    assert.equal(res.statusCode, 403);
+    assert.equal(errorOf(res).code, "FORBIDDEN");
+    assertNothingWritten();
+  });
+}
+
+for (const [step, status] of [
+  ["sales_draft", "qa_rnd_review"],
+  ["sales_submitted", "executor_consolidation"],
+  ["qa_rnd", "approved"],
+  ["executor", "closed"],
+]) {
+  test(`B-027 ADMIN clone nguồn ${status} với copyThroughStep=${step} → 201, giao cho cloneThroughStep({step: ${step}})`, async () => {
+    seed({ workflow_status: status });
+    const res = await handler(apiEvent({ groups: ["ADMIN"], username: ADMIN_USER, body: { copyThroughStep: step } }));
+    assert.equal(res.statusCode, 201);
+    assert.equal(JSON.parse(res.body).quotation.code, NEW_CODE);
+    assert.equal(state.throughCalls.length, 1);
+    assert.equal(state.throughCalls[0].sourceRow.quotation_code, SOURCE_CODE);
+    assert.deepEqual(state.throughCalls[0].opts, { step });
+    assert.equal(state.txn.length, 0, "đường Sales không chạy");
+  });
+}
+
+for (const [label, body] of [
+  ["không body", undefined],
+  ["body rỗng", {}],
+  ["copyThroughStep null", { copyThroughStep: null }],
+  ["copyThroughStep chuỗi rỗng", { copyThroughStep: "" }],
+  ["copyThroughStep sai giá trị", { copyThroughStep: "approved" }],
+  ["copyThroughStep sai kiểu", { copyThroughStep: 3 }],
+]) {
+  test(`B-028 ADMIN clone non-draft với ${label} → 400 VALIDATION_ERROR, không gọi cloneThroughStep`, async () => {
+    seed({ workflow_status: NON_DRAFT });
+    const res = await handler(apiEvent({ groups: ["ADMIN"], username: ADMIN_USER, body }));
+    assert.equal(res.statusCode, 400);
+    assert.equal(errorOf(res).code, "VALIDATION_ERROR");
+    assertNothingWritten();
+  });
+}
+
+test("B-028 ADMIN clone non-draft kèm copyAttachmentIds khác rỗng → 400 «temporarily unavailable»", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(
+    apiEvent({ groups: ["ADMIN"], username: ADMIN_USER, body: { copyThroughStep: "executor", copyAttachmentIds: [ATT] } })
+  );
+  assert.equal(res.statusCode, 400);
+  assert.match(errorOf(res).message, /temporarily unavailable/);
+  assertNothingWritten();
+});
+
+test("B-029 cloneThroughStep trả 409 (bước chưa qua / khách mất) → handler chuyển nguyên 409 CONFLICT", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  state.throughResult = fail(409, "CONFLICT", "Step not reached.");
+  const res = await handler(apiEvent({ groups: ["ADMIN"], username: ADMIN_USER, body: { copyThroughStep: "executor" } }));
+  assert.equal(res.statusCode, 409);
+  assert.equal(errorOf(res).code, "CONFLICT");
+  assert.equal(errorOf(res).message, "Step not reached.");
+});
+
+test("B-029 đường Sales: mất quan hệ khách → handler chuyển nguyên 409", async () => {
+  seed();
+  state.relation = false;
+  const res = await handler(apiEvent());
+  assert.equal(res.statusCode, 409);
+  assert.equal(errorOf(res).code, "CONFLICT");
+  assert.equal(state.txn.length, 0);
+});
+
+test("B-020 body JSON hỏng → 400 VALIDATION_ERROR, không ghi DB", async () => {
+  seed();
+  const res = await handler(apiEvent({ body: "{hỏng" }));
+  assert.equal(res.statusCode, 400);
+  assert.equal(errorOf(res).code, "VALIDATION_ERROR");
+  assertNothingWritten();
+});
+
+test("B-020 copyAttachmentIds sai kiểu trên nháp của mình → 400 VALIDATION_ERROR, không ghi DB", async () => {
+  seed();
+  const res = await handler(apiEvent({ body: { copyAttachmentIds: "không-phải-mảng" } }));
+  assert.equal(res.statusCode, 400);
+  assert.equal(errorOf(res).code, "VALIDATION_ERROR");
+  assertNothingWritten();
+});
+
+test("B-020 copyAttachmentIds khác rỗng trên nháp của mình → 400 từ service, không ghi DB", async () => {
+  seed();
+  const res = await handler(apiEvent({ body: { copyAttachmentIds: [ATT] } }));
+  assert.equal(res.statusCode, 400);
+  assert.match(errorOf(res).message, /temporarily unavailable/);
+  assertNothingWritten();
+});
+
+test("B-020 chưa đăng nhập (không có claims) → 401, không đọc DB", async () => {
+  seed();
+  const res = await handler(apiEvent({ claims: false }));
+  assert.equal(res.statusCode, 401);
+  assert.equal(state.queries.length, 0);
+});
+
+test("B-020 nhóm không thuộc module báo giá → 403 và không đọc DB", async () => {
+  seed();
+  const res = await handler(apiEvent({ groups: ["KHACH"] }));
+  assert.equal(res.statusCode, 403);
+  assert.equal(state.queries.length, 0);
+});
+
+for (const bad of ["abc", "QUO-1-2-3", "QUO-261201-123-1", "../x"]) {
+  test(`B-021 mã trong đường dẫn sai định dạng «${bad}» → 400 VALIDATION_ERROR, không đọc DB`, async () => {
+    seed();
+    const res = await handler(apiEvent({ code: bad }));
+    assert.equal(res.statusCode, 400);
+    assert.equal(errorOf(res).code, "VALIDATION_ERROR");
+    assert.equal(state.queries.length, 0);
+  });
+}
+
+test("B-021 mã đúng định dạng nhưng không tồn tại → 404 NOT_FOUND, không gọi service", async () => {
+  seed();
+  const res = await handler(apiEvent({ code: "QUO-261201-123-77" }));
+  assert.equal(res.statusCode, 404);
+  assert.equal(errorOf(res).code, "NOT_FOUND");
+  assertNothingWritten();
+});
+
+test("B-022 route POST …/clone được dispatch tới clone; GET/PUT cùng đường dẫn không", async () => {
+  seed();
+  assert.equal((await handler(apiEvent())).statusCode, 201);
+  assert.equal(state.txn.length, 1);
+
+  seed();
+  for (const routeKey of ["GET /quotations/{code}/clone", "PUT /quotations/{code}/clone"]) {
+    const res = await handler(apiEvent({ routeKey }));
+    assert.equal(res.statusCode, 404, routeKey);
+    assert.equal(errorOf(res).code, "NOT_FOUND");
+  }
+  assert.equal(state.txn.length, 0);
+});
+
+test("B-023 response 201 có đủ khối của QuotationDetailResponse; ghi JSON mẫu khi có CLONE_RESPONSE_OUT", async () => {
+  seed();
+  const res = await handler(apiEvent());
+  assert.equal(res.statusCode, 201);
+  assert.match(res.headers["content-type"], /application\/json/);
+  const body = JSON.parse(res.body);
+  for (const key of ["quotation", "currentCycle", "salesData", "lineItems", "executorConsolidation", "tasks"]) {
+    assert.ok(key in body, `thiếu khối ${key}`);
+  }
+  assert.equal(body.quotation.workflowStatus, "draft");
+  assert.equal(body.quotation.businessOutcome, "not_updated");
+  assert.equal(body.quotation.currentCycleType, "new");
+  assert.equal(body.quotation.clonedFromCode, SOURCE_CODE);
+  if (process.env.CLONE_RESPONSE_OUT) fs.writeFileSync(process.env.CLONE_RESPONSE_OUT, res.body);
+});
+
+// ——— Handler `cloneOptions` + route ———
+
+const optionsEvent = (extra = {}) =>
+  apiEvent({ routeKey: "GET /quotations/{code}/clone-options", groups: ["ADMIN"], username: ADMIN_USER, ...extra });
+
+test("B-030 ADMIN, nguồn non-draft → 200 {steps} đúng như reachableSteps trả, truyền đúng hàng nguồn", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  state.reachableResult = [
+    { step: "sales_draft", resultStatus: "draft" },
+    { step: "sales_submitted", resultStatus: "qa_rnd_review" },
+  ];
+  const res = await handler(optionsEvent());
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), { steps: state.reachableResult });
+  assert.equal(state.reachableCalls.length, 1);
+  assert.equal(state.reachableCalls[0].quotation_code, SOURCE_CODE);
+  assert.equal(state.txn.length, 0);
+});
+
+test("B-030 nguồn chưa qua bước nào → 200 {steps: []}", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(optionsEvent());
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), { steps: [] });
+});
+
+for (const group of ["QA", "R&D", "EXECUTOR", "DIRECTOR", "ACCOUNTING"]) {
+  test(`B-031 ${group} gọi clone-options trên báo giá non-draft → 403 FORBIDDEN`, async () => {
+    seed({ workflow_status: NON_DRAFT });
+    const res = await handler(optionsEvent({ groups: [group], username: `${group}@example.com` }));
+    assert.equal(res.statusCode, 403);
+    assert.equal(errorOf(res).code, "FORBIDDEN");
+    assert.equal(state.reachableCalls.length, 0);
+  });
+}
+
+test("B-031 Sales chủ gọi clone-options trên báo giá non-draft của mình → 403", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(optionsEvent({ groups: ["SALES"], username: OWNER }));
+  assert.equal(res.statusCode, 403);
+  assert.equal(state.reachableCalls.length, 0);
+});
+
+test("B-031 Sales khác gọi clone-options trên báo giá non-draft của người khác → 404 (ngoài phạm vi đọc, trước kiểm quyền)", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(optionsEvent({ groups: ["SALES"], username: OTHER_SALES }));
+  assert.equal(res.statusCode, 404);
+  assert.equal(state.reachableCalls.length, 0);
+});
+
+test("B-032 nguồn draft → 404 với ADMIN (không đọc được nháp)", async () => {
+  seed();
+  const res = await handler(optionsEvent());
+  assert.equal(res.statusCode, 404);
+  assert.equal(errorOf(res).code, "NOT_FOUND");
+  assert.equal(state.reachableCalls.length, 0);
+});
+
+test("B-032 nguồn draft → Sales chủ thấy 403 (đọc được nhưng không phải ADMIN)", async () => {
+  seed();
+  const res = await handler(optionsEvent({ groups: ["SALES"], username: OWNER }));
+  assert.equal(res.statusCode, 403);
+});
+
+test("B-032 người có cả SALES và ADMIN, nguồn là nháp của chính mình → 404 (nháp không có tùy chọn clone ADMIN)", async () => {
+  seed();
+  const res = await handler(optionsEvent({ groups: ["SALES", "ADMIN"], username: OWNER }));
+  assert.equal(res.statusCode, 404);
+  assert.equal(state.reachableCalls.length, 0);
+});
+
+test("B-032 mã không tồn tại → 404; mã sai định dạng → 400; chưa đăng nhập → 401", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  assert.equal((await handler(optionsEvent({ code: "QUO-261201-123-77" }))).statusCode, 404);
+  assert.equal((await handler(optionsEvent({ code: "abc" }))).statusCode, 400);
+  assert.equal((await handler(optionsEvent({ claims: false }))).statusCode, 401);
+});
+
+test("B-033 route GET …/clone-options dispatch tới cloneOptions; POST cùng đường dẫn thì không", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(optionsEvent({ routeKey: "POST /quotations/{code}/clone-options" }));
+  assert.equal(res.statusCode, 404);
+  assert.equal(errorOf(res).code, "NOT_FOUND");
+  assert.equal(state.reachableCalls.length, 0);
+});
+
+test("B-033 response 200 của clone-options là JSON có steps dạng mảng", async () => {
+  seed({ workflow_status: NON_DRAFT });
+  const res = await handler(optionsEvent());
+  assert.match(res.headers["content-type"], /application\/json/);
+  assert.ok(Array.isArray(JSON.parse(res.body).steps));
+});

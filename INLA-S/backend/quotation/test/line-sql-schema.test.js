@@ -113,7 +113,7 @@ function topLevelCtes(sql) {
   return names;
 }
 
-test("clone: CTE list copies header + quotation_line_items_sales, no nested CTE", () => {
+test("clone (Sales → nháp): CTE list copies header + quotation_line_items_sales, no nested CTE", () => {
   const sql = copyLineItemsInsertSql(1).trim();
   assert.match(sql, /^ins_line_headers AS \(/);
   assert.doesNotMatch(sql, /\bWITH\b|SELECT n FROM/);
@@ -136,6 +136,25 @@ test("clone: CTE list copies header + quotation_line_items_sales, no nested CTE"
     assert.equal(insertCols.split(",").length, n + 2, `${cte} insert`);
     assert.equal(rest.split(/\s+FROM\s/)[0].split(",").length, n + 2, `${cte} select`);
   }
+});
+
+test("clone: chỉ chép dữ liệu Sales; execution/QA/R&D/7 bản in là hàng rỗng, không đọc bảng nguồn của vai khác", () => {
+  const sql = copyLineItemsInsertSql(1).trim();
+  for (const t of [
+    "quotation_line_execution",
+    "quotation_line_items_qa",
+    "quotation_line_items_rnd",
+    "quotation_line_items_rnd_print_plates",
+  ]) {
+    assert.doesNotMatch(sql, new RegExp(`JOIN ${t}\\b`), `${t} không được đọc từ nguồn`);
+  }
+  assert.doesNotMatch(sql, /line_remark/, "line_remark EXECUTOR không được chép");
+  assert.match(sql, /INSERT INTO quotation_line_execution \(quotation_code, line_number, unit_price\)\s+SELECT quotation_code, line_number, NULL::numeric FROM ins_line_headers/);
+  assert.match(sql, /INSERT INTO quotation_line_items_qa \(quotation_code, line_number\)\s+SELECT quotation_code, line_number FROM ins_line_headers/);
+  assert.match(sql, /INSERT INTO quotation_line_items_rnd \(quotation_code, line_number\)\s+SELECT quotation_code, line_number FROM ins_line_headers/);
+  assert.match(sql, /plate_no\)\s+SELECT h\.quotation_code, h\.line_number, gs\.n\s+FROM ins_line_headers h\s+CROSS JOIN generate_series\(1, 7\) AS gs\(n\)/);
+  // Chỉ một tham số bind (mã nguồn) cho phần dòng hàng.
+  assert.equal(maxPlaceholder(sql), 1);
 });
 
 test("resubmit: one top-level CTE, no nested CTE", () => {

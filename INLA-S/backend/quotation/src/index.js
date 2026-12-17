@@ -39,6 +39,7 @@ async function route(event) {
     if (key === "POST /quotations/{code}/resubmit/prepare") return quotations.resubmitPrepare(event);
     if (key === "POST /quotations/{code}/resubmit/submit") return quotations.resubmitSubmit(event);
     if (key === "POST /quotations/{code}/clone") return quotations.clone(event);
+    if (key === "GET /quotations/{code}/clone-options") return quotations.cloneOptions(event);
     if (key === "POST /quotations/{code}/close") return quotations.close(event);
     if (key === "POST /quotations/{code}/print") return print.printForm(event);
 

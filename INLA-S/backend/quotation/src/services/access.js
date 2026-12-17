@@ -6,13 +6,17 @@ const { QUOTATION_HEADER_JOINS, QUOTATION_HEADER_DISPLAY_COLUMNS } = require("./
 /** Read every quotation except drafts. A draft is visible to its SALES owner only. */
 const NON_DRAFT_READER_ROLES = new Set(["QA", "R&D", "EXECUTOR", "ACCOUNTING", "DIRECTOR", "ADMIN"]);
 
+/** Mã báo giá nguồn của bản sao (từ quotation_source_snapshot.source_code) — UI hiện mã, không hiện UUID. */
+const CLONED_FROM_CODE_SQL = `(SELECT sc.source_code FROM quotation_source_snapshot sc WHERE sc.id = q.cloned_from_snapshot_id) AS cloned_from_code`;
+
 const SELECT_QUOTATION = `
   SELECT q.*,
          ${QUOTATION_HEADER_DISPLAY_COLUMNS},
          wc.cycle_number,
          wc.cycle_type,
          wc.submitted_at AS cycle_submitted_at,
-         wc.resubmit_reason
+         wc.resubmit_reason,
+         ${CLONED_FROM_CODE_SQL}
   FROM quotations q
   ${QUOTATION_HEADER_JOINS}
   LEFT JOIN workflow_cycles wc ON wc.id = q.current_cycle_id
