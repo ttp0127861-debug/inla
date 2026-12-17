@@ -7,7 +7,7 @@ Bộ này tách từ SIT ngày 2026-12-09:
 - Case có thao tác giao diện (mở trang, bấm, điền form, đọc DOM, chặn request của app) ở lại [`../sit`](../sit/README.md).
 - Mã case giữ như khi còn ở SIT. Ví dụ RND-A16 vẫn là RND-A16, nên lịch sử và lệnh `--grep` không đổi.
 
-## Phạm vi: không làm validation ở IT
+## Phạm vi: validation ở IT chỉ theo ngoại lệ
 
 IT kiểm bảo mật (role, quyền, phạm vi dữ liệu, token) và dữ liệu sau thao tác qua nhiều bước. Validation (giá trị, bắt buộc, độ dài, cặp cờ, tập dòng, loại tệp) là unit test ở `backend/<module>/test`. Mã case cũ nằm trong tên unit test:
 
@@ -22,7 +22,7 @@ IT kiểm bảo mật (role, quyền, phạm vi dữ liệu, token) và dữ li�
 | H3, H5 (mã báo giá sai định dạng) | `backend/quotation/test/draft-save-parse.test.js` |
 | H8 | `backend/s3/test/validation.test.js` |
 
-Ngoại lệ validation cần DB thật, giữ ở IT (có comment «Ngoại lệ validation cần DB thật» trong test):
+Ngoại lệ validation cần DB thật, hoặc case UT làm không được/quá tốn kém/flaky (Claude tự chuyển theo `CLAUDE.md`, mục «Chiến lược test», và liệt kê từng case trong báo cáo để user rà soát), giữ ở IT (có comment «Ngoại lệ validation cần DB thật» trong test):
 - SS-E flute-layer: trigger DB sóng–lớp phải ra 4xx chứ không 500.
 - SS-E customer-inactive, contact-inactive, contact-other-create / put / move-blocked, no-primary: kiểm khách/liên hệ còn hoạt động, thuộc đúng khách, liên hệ chính, chặn chuyển liên hệ đang được nháp dùng.
 - H3b: giá trị dài hơn rule (salesLineNote > 4000, itemName > 500) vẫn được DB lưu đủ.

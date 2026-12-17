@@ -7,7 +7,7 @@
 > - Bộ qa, rnd, executor: gần hết phần API đã sang IT. Ở lại SIT có QA-D3 và QA-D9 (chỉ role rnd), RND-E3, RND-E10, RND-E11 và EXEC-E3 (đã gộp EXEC-F4).
 > - Bộ sla: chỉ SLA-A5 ở lại SIT.
 >
-> **Tinh gọn theo chiến lược test (2026-12-09, `CLAUDE.md` mục «Chiến lược test»):** validation chỉ ở unit test; role/quyền ở IT; SIT chỉ giữ UI/UX mà unit test không kiểm được và main flow. Case UI đã chuyển unit test (`frontend/**/*.test.ts(x)`) hoặc xóa vì đã có tương đương; các mục dưới ghi rõ case nào ở đâu, mã case giữ trong tên unit test. Case role ở UI chỉ còn SS-D2 (EXECUTOR) và QA-D9 (rnd).
+> **Tinh gọn theo chiến lược test (2026-12-09, `CLAUDE.md` mục «Chiến lược test»):** validation làm ở unit test (ngoại lệ: case UT không làm được/quá tốn kém/flaky, Claude tự chuyển và liệt kê trong báo cáo để user rà soát); role/quyền ở IT; SIT chỉ giữ UI/UX mà unit test không kiểm được và main flow. Case UI đã chuyển unit test (`frontend/**/*.test.ts(x)`) hoặc xóa vì đã có tương đương; các mục dưới ghi rõ case nào ở đâu, mã case giữ trong tên unit test. Case role ở UI chỉ còn SS-D2 (EXECUTOR) và QA-D9 (rnd).
 
 Kiểm thử tích hợp hệ thống (SIT) cho hai tính năng: **Lưu nháp** (project `draft`, thư mục `tests/`) và **sale-submit** (project `sale-submit`, thư mục `tests/sale-submit/`, xem mục cuối). Test chạy trên môi trường **dev đã deploy**: CloudFront, API Gateway, Cognito, Neon và S3 thật. Package này tách riêng, không thuộc test của `frontend/`, và chỉ chạy tay.
 
@@ -82,7 +82,7 @@ Workflow **SIT** (`.github/workflows/sit.yml`) chạy theo lịch mỗi tuần (
 
 Mỗi test tự xóa nháp nó tạo bằng `DELETE /quotations/{code}` (F1 kiểm thao tác xóa trên UI); Lambda s3 dọn cả file của nháp. Mỗi case tối đa 1 phút, kể cả bước dọn.
 
-**Chiến lược test (2026-12-09, theo `CLAUDE.md`):** validation chỉ ở unit test; role/quyền ở IT; SIT chỉ giữ UI/UX mà unit test không kiểm được và main flow. Bộ draft còn **4 file, 8 case** (A2; C1, B4, B6, E3, E4 trong b-edit; F1; I1; 3 nháp thật); bộ sale-submit còn 5 case (SS-A1, SS-A2, SS-B1, SS-B4, SS-D2). Mọi case khác đã chuyển unit test, IT hoặc xóa vì đã có tương đương; mã case giữ trong tên unit test để truy vết.
+**Chiến lược test (2026-12-09, theo `CLAUDE.md`):** validation làm ở unit test (ngoại lệ: case UT không làm được/quá tốn kém/flaky, Claude tự chuyển và liệt kê trong báo cáo để user rà soát); role/quyền ở IT; SIT chỉ giữ UI/UX mà unit test không kiểm được và main flow. Bộ draft còn **4 file, 8 case** (A2; C1, B4, B6, E3, E4 trong b-edit; F1; I1; 3 nháp thật); bộ sale-submit còn 5 case (SS-A1, SS-A2, SS-B1, SS-B4, SS-D2). Mọi case khác đã chuyển unit test, IT hoặc xóa vì đã có tương đương; mã case giữ trong tên unit test để truy vết.
 
 | T19 | Case | Ở đâu |
 |---|---|---|
