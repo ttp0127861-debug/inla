@@ -537,7 +537,7 @@ Clone không copy kết quả QA, R&D hoặc EXECUTOR, trừ khi ADMIN chọn b�
 MUST
 Sales clone nháp: QA/R&D/EXECUTOR để trống; mỗi dòng vẫn có hàng QA, R&D, execution và 7 bản in rỗng; `line_remark` của EXECUTOR không được chép.
 CLN-006
-Clone không copy task, SLA, history, approval/rejection hoặc Business Outcome của nguồn. Business Outcome bản sao luôn NOT_UPDATED. Chỉ ghi một event workflow `clone` (from rỗng); bản sao chỉ có task do bước chọn mở (CLN-012).
+Clone không copy task, SLA, history, approval/rejection hoặc Business Outcome của nguồn. Business Outcome bản sao luôn NOT_UPDATED. Bản sao rời nháp ghi đúng một event workflow `clone` (from rỗng); bản sao còn là nháp không ghi event nào (bảng event append-only, nháp có event thì không xóa được; lịch sử bắt đầu từ lần Gửi). Bản sao chỉ có task do bước chọn mở (CLN-012).
 MUST
 Sales clone nháp: chỉ có task `sales_draft`, không SLA, không history nguồn.
 CLN-007
@@ -598,7 +598,7 @@ Không
 Luôn NOT_UPDATED.
 History/SLA/Task
 Không
-Quotation mới độc lập; chỉ có task `sales_draft` (không SLA) và một event `clone`.
+Quotation mới độc lập; chỉ có task `sales_draft` (không SLA), không có event workflow nào (lịch sử bắt đầu từ lần Gửi).
 
 7.2 Bảng bước → trạng thái khi ADMIN clone báo giá không phải draft
 Bước (`copyThroughStep`)
@@ -621,7 +621,7 @@ executor
 + dữ liệu EXECUTOR
 approved (có ít nhất 1 SKU có đơn giá EXECUTOR) hoặc rejected (mọi SKU bị EXECUTOR từ chối)
 sales_closing (24 giờ khi approved, 2 giờ khi rejected)
-Chung: bản sao thuộc Sales chủ nguồn; `createdBy` và actor event `clone` là ADMIN; `businessOutcome` luôn NOT_UPDATED; luôn có snapshot nguồn, `clonedFromSnapshotId` và `clonedFromCode`.
+Chung: bản sao thuộc Sales chủ nguồn; `createdBy` và (khi bản sao rời nháp) actor event `clone` là ADMIN; `businessOutcome` luôn NOT_UPDATED; luôn có snapshot nguồn, `clonedFromSnapshotId` và `clonedFromCode`.
 
 8. Re-submit Business Rules
 8.1 Điều kiện

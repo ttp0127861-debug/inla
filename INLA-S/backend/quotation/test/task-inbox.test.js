@@ -347,9 +347,9 @@ test("clone mở task sales_draft cho bản nháp mới, không SLA", async () =
     { quotation_code: "QUO-261208-963-01", sales_owner_username: "sales@example.com", workflow_status: "draft", current_cycle_id: "c1", customer_id: "c1", contact_id: "k1" },
     { copyAttachmentIds: [] }
   );
-  const sql = state.txn[0][0].text;
-  assert.match(sql, /ins_draft_task AS \(/);
-  assert.match(sql, /SELECT new_code, cycle_id, 'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now\(\)\s+FROM link/);
+  const task = state.txn[0].find((c) => /INSERT INTO quotation_tasks/.test(c.text));
+  assert.match(task.text, /'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now\(\)/);
+  assert.doesNotMatch(task.text, /sla_/);
 });
 
 test("sales_draft: path task hợp lệ, thuộc SALES, nhưng start/complete tay → 409", async () => {

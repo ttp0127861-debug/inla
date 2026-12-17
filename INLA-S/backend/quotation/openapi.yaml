@@ -505,7 +505,9 @@ paths:
           `qa_rnd` → `executor_consolidation`, + QA and R&D line data (print plates included), task `executor_consolidation` opened with SLA from now;
           `executor` → `approved` (at least one SKU with an EXECUTOR unit price) or `rejected` (every SKU rejected by EXECUTOR),
           + EXECUTOR data, task `sales_closing` opened (24 h when approved, 2 h when rejected).
-          `businessOutcome` stays `not_updated`. Exactly one workflow event `clone` (from `null`) is written.
+          `businessOutcome` stays `not_updated`. A clone that leaves `draft` writes exactly one workflow event `clone` (from `null`);
+          a clone that stays `draft` (SALES clone, or ADMIN step `sales_draft`) writes **no** event, because the event table is append-only
+          and a draft with events cannot be deleted. History starts at the first submit.
         - Always: creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` / `clonedFromCode` on the new quotation;
           living customer / contact must still exist and the Sales owner must still have an active relation with the customer
           (otherwise **409**). The source is never modified. Attachments are not copied.

@@ -26,7 +26,7 @@ const LIVE_CONT = "66666666-6666-4666-8666-666666666666";
 const ATT = "77777777-7777-4777-8777-777777777777";
 const SRC_CYCLE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const CYCLE = "88888888-8888-4888-8888-888888888888";
-const GEN_CODE = "QUO-261217-777-01";
+const GEN_CODE = NEW_CODE; // mã do next_quotation_code cấp = mã đọc lại
 
 const state = {};
 
@@ -268,14 +268,34 @@ async function doSalesClone(row = sourceRow(), event = salesEvent()) {
   return cloneQuotation(event, row, { copyAttachmentIds: [] });
 }
 
-test("B-013 thành công: một transaction, 18 tham số đúng (nguồn, chủ = Sales chủ nguồn, id sống, chu kỳ nguồn, actor)", async () => {
-  await doSalesClone(sourceRow({ business_outcome: "not_updated" }));
+const S = { QUO: 0, CYCLE: 1, LINK: 2, SALES: 3, CONS: 4, TASK: 5, LINES: 6 };
+const stmts = () => state.txn[0];
+const allSql = () => stmts().map((c) => c.text).join("\n;\n");
+
+test("B-013 thành công: MỘT transaction gồm 7 statement tuần tự đúng thứ tự (báo giá → chu kỳ → liên kết → Sales → EXECUTOR → task → dòng hàng)", async () => {
+  await doSalesClone();
   assert.equal(state.txn.length, 1);
-  assert.equal(state.txn[0].length, 1);
-  const p = state.txn[0][0].params;
-  assert.equal(p.length, 18);
-  assert.deepEqual(p, [
-    SOURCE_CODE, // $1 JOIN dòng hàng
+  const calls = stmts();
+  assert.equal(calls.length, 7);
+  const order = [
+    /INSERT INTO quotation_source_snapshot[\s\S]*INSERT INTO quotations \(/,
+    /^INSERT INTO workflow_cycles/,
+    /^UPDATE quotations SET current_cycle_id/,
+    /^INSERT INTO quotation_sales_data/,
+    /^INSERT INTO quotation_executor_consolidation/,
+    /^INSERT INTO quotation_tasks/,
+    /^WITH link AS \(SELECT \$2::text AS new_code\)/,
+  ];
+  order.forEach((re, i) => assert.match(calls[i].text.trim(), re, `statement ${i + 1}`));
+  // Không còn CTE `link AS (UPDATE …)`: UPDATE không thấy dòng INSERT cùng câu (lỗi 500 trên dev).
+  assert.doesNotMatch(allSql(), /link AS \(\s*UPDATE/);
+  assert.equal((allSql().match(/\bUPDATE\b/g) || []).length, 1);
+});
+
+test("B-013 tham số statement 1: mã mới, bản chụp nguồn, chủ = Sales chủ nguồn, id sống, created_by", async () => {
+  await doSalesClone(sourceRow({ business_outcome: "not_updated" }));
+  assert.deepEqual(stmts()[S.QUO].params, [
+    GEN_CODE, // $1 quotation_code do next_quotation_code cấp
     SOURCE_CODE, // $2 source_code
     OWNER, // $3 chủ nguồn (bản chụp)
     "draft",
@@ -289,33 +309,36 @@ test("B-013 thành công: một transaction, 18 tham số đúng (nguồn, chủ
     CUST, // $12 id sống
     CONT,
     OWNER, // $14 created_by
-    SRC_CYCLE, // $15 chu kỳ nguồn
-    OWNER, // $16 actor
-    "SALES", // $17 vai
-    GEN_CODE, // $18 quotation_code do next_quotation_code cấp
   ]);
 });
 
-test("B-013 bản sao thuộc Sales chủ nguồn (giữ nguyên chuỗi lưu); actor ghi đúng username người gọi", async () => {
-  await doSalesClone(sourceRow({ sales_owner_username: "Owner@Example.com" }), salesEvent(OWNER));
-  const p = state.txn[0][0].params;
-  assert.equal(p[10], "Owner@Example.com");
-  assert.equal(p[15], OWNER);
+test("B-013 tham số các statement sau: mã mới, chu kỳ nguồn, mã nguồn cho dòng hàng", async () => {
+  await doSalesClone();
+  const c = stmts();
+  assert.deepEqual(c[S.CYCLE].params, [GEN_CODE]);
+  assert.deepEqual(c[S.LINK].params, [GEN_CODE]);
+  assert.deepEqual(c[S.SALES].params, [GEN_CODE, SRC_CYCLE]);
+  assert.deepEqual(c[S.CONS].params, [GEN_CODE]);
+  assert.deepEqual(c[S.TASK].params, [GEN_CODE]);
+  assert.deepEqual(c[S.LINES].params, [SOURCE_CODE, GEN_CODE]);
 });
 
-test("B-013 tên người thao tác dài/khoảng trắng: captured_by và created_by cắt 256 ký tự; actor giữ nguyên", async () => {
-  const long = `  ${"a".repeat(300)}  `;
-  await doSalesClone(sourceRow(), salesEvent(long));
-  const p = state.txn[0][0].params;
+test("B-013 bản sao thuộc Sales chủ nguồn (giữ nguyên chuỗi lưu)", async () => {
+  await doSalesClone(sourceRow({ sales_owner_username: "Owner@Example.com" }), salesEvent(OWNER));
+  assert.equal(stmts()[S.QUO].params[10], "Owner@Example.com");
+});
+
+test("B-013 tên người thao tác dài/khoảng trắng: captured_by và created_by cắt 256 ký tự", async () => {
+  await doSalesClone(sourceRow(), salesEvent(`  ${"a".repeat(300)}  `));
+  const p = stmts()[S.QUO].params;
   assert.equal(p[9], "a".repeat(256));
   assert.equal(p[13], "a".repeat(256));
-  assert.equal(p[15], long);
 });
 
 test("B-013 tên người thao tác rỗng/null sau khi cắt → captured_by và created_by là null", async () => {
   for (const name of ["   ", null]) {
     await doSalesClone(sourceRow(), salesEvent(name));
-    const p = state.txn[0][0].params;
+    const p = stmts()[S.QUO].params;
     assert.equal(p[9], null);
     assert.equal(p[13], null);
   }
@@ -325,7 +348,7 @@ test("B-013 nguồn có snapshot khách (id sống rỗng): bản chụp nguồn
   await doSalesClone(
     sourceRow({ customer_id: null, contact_id: null, customer_snapshot_id: SNAP_CUST, contact_snapshot_id: SNAP_CONT })
   );
-  const p = state.txn[0][0].params;
+  const p = stmts()[S.QUO].params;
   assert.deepEqual(p.slice(5, 9), [null, null, SNAP_CUST, SNAP_CONT]);
   assert.deepEqual(p.slice(11, 13), [LIVE_CUST, LIVE_CONT]);
 });
@@ -334,7 +357,7 @@ test("B-013 mã mới do next_quotation_code(chủ nguồn, sub của người g
   const event = { __principal: { role: "SALES", username: OWNER, groups: ["SALES"] }, requestContext: { authorizer: { jwt: { claims: { sub: "sub-123" } } } } };
   await doSalesClone(sourceRow({ sales_owner_username: "Owner@Example.com" }), event);
   assert.deepEqual(state.codeCalls, [["Owner@Example.com", "sub-123"]]);
-  assert.equal(state.txn[0][0].params[17], GEN_CODE);
+  assert.equal(stmts()[S.QUO].params[0], GEN_CODE);
 });
 
 test("B-013 không có claim sub → userId rỗng khi xin mã", async () => {
@@ -349,33 +372,49 @@ test("B-013 khách mất (409) → không xin mã báo giá mới", async () => 
   assert.equal(state.codeCalls.length, 0);
 });
 
-test("B-014 SQL: bản chụp nguồn (source_quotation_id NULL), báo giá mới tham chiếu bản chụp, chu kỳ 1 loại new, dữ liệu Sales", async () => {
+test("B-014 SQL statement 1: bản chụp nguồn (source_quotation_id NULL) rồi báo giá mới có quotation_code/customer_code/customer_name/contact_full_name, tham chiếu bản chụp", async () => {
   await doSalesClone();
-  const sql = state.txn[0][0].text;
+  const sql = stmts()[S.QUO].text;
   assert.match(sql, /INSERT INTO quotation_source_snapshot[\s\S]*?VALUES \(NULL, \$2, \$3, \$4::workflow_status_enum, \$5::business_outcome_enum,\s+\$6, \$7, \$8, \$9, \$10\)/);
   assert.match(sql, /INSERT INTO quotations \(\s*quotation_code, sales_owner_username, customer_id, contact_id, cloned_from_snapshot_id, created_by,\s*customer_code, customer_name, contact_full_name\s*\)/);
-  assert.match(sql, /SELECT \$18, \$11, \$12, \$13, src_img\.id, \$14, c\.code, c\.name, cc\.full_name\s+FROM src_img, customers c, customer_contacts cc\s+WHERE c\.id = \$12 AND cc\.id = \$13/);
-  assert.match(sql, /INSERT INTO workflow_cycles \(quotation_code, cycle_number, cycle_type\)\s+SELECT quotation_code, 1, 'new' FROM ins/);
-  assert.match(sql, /INSERT INTO quotation_sales_data/);
-  assert.match(sql, /JOIN quotation_sales_data s ON s\.workflow_cycle_id = \$15/);
-  assert.match(sql, /JOIN quotation_line_items li ON li\.quotation_code = \$1/);
-  assert.match(sql, /JOIN quotation_line_items_sales s ON s\.quotation_code = \$1/);
+  assert.match(sql, /SELECT \$1, \$11, \$12, \$13, src_img\.id, \$14, c\.code, c\.name, cc\.full_name\s+FROM src_img, customers c, customer_contacts cc\s+WHERE c\.id = \$12 AND cc\.id = \$13/);
 });
 
-test("B-014 SQL: tổng hợp EXECUTOR rỗng, đúng một task sales_draft in_progress (không SLA), một event clone từ NULL sang draft", async () => {
+test("B-014 SQL statement 2-4: chu kỳ 1 loại new, báo giá trỏ chu kỳ đó, dữ liệu Sales chép từ chu kỳ nguồn", async () => {
   await doSalesClone();
-  const sql = state.txn[0][0].text;
-  assert.match(sql, /INSERT INTO quotation_executor_consolidation \(workflow_cycle_id, quotation_code\)\s+SELECT cycle_id, new_code FROM link/);
+  const c = stmts();
+  assert.match(c[S.CYCLE].text, /INSERT INTO workflow_cycles \(quotation_code, cycle_number, cycle_type\) VALUES \(\$1, 1, 'new'\)/);
+  assert.match(c[S.LINK].text, /SET current_cycle_id =\s+\(SELECT id FROM workflow_cycles WHERE quotation_code = \$1 AND cycle_number = 1\)\s+WHERE quotation_code = \$1/);
+  assert.match(c[S.SALES].text, /JOIN quotation_sales_data s ON s\.workflow_cycle_id = \$2\s+WHERE wc\.quotation_code = \$1 AND wc\.cycle_number = 1/);
+});
+
+test("B-014 SQL statement 5-6: tổng hợp EXECUTOR rỗng, đúng một task sales_draft in_progress (không SLA)", async () => {
+  await doSalesClone();
+  const c = stmts();
+  const sql = allSql();
+  assert.match(c[S.CONS].text, /INSERT INTO quotation_executor_consolidation \(workflow_cycle_id, quotation_code\)\s+SELECT id, quotation_code FROM workflow_cycles/);
   assert.equal((sql.match(/INSERT INTO quotation_tasks/g) || []).length, 1);
-  assert.match(sql, /'sales_draft'::task_type_enum, 'in_progress'::task_status_enum/);
-  assert.equal((sql.match(/INSERT INTO quotation_workflow_events/g) || []).length, 1);
-  assert.match(sql, /SELECT link\.new_code, link\.cycle_id, NULL, 'draft'::workflow_status_enum,\s+'clone'::workflow_action_type_enum, \$16, \$17/);
+  assert.match(c[S.TASK].text, /'sales_draft'::task_type_enum, 'in_progress'::task_status_enum/);
   assert.doesNotMatch(sql, /sla_/);
+});
+
+test("B-014 clone nháp KHÔNG ghi workflow event (bảng append-only: nháp có event thì deleteDraft không xóa được; lịch sử bắt đầu từ lần Gửi)", async () => {
+  await doSalesClone();
+  assert.doesNotMatch(allSql(), /quotation_workflow_events/);
+  assert.doesNotMatch(allSql(), /'clone'::workflow_action_type_enum/);
+});
+
+test("B-014 SQL statement 7: dòng hàng chép header + Sales từ nguồn theo mã nguồn ($1), đích là mã mới ($2)", async () => {
+  await doSalesClone();
+  const sql = stmts()[S.LINES].text;
+  assert.match(sql, /JOIN quotation_line_items li ON li\.quotation_code = \$1/);
+  assert.match(sql, /JOIN quotation_line_items_sales s ON s\.quotation_code = \$1/);
+  assert.match(sql, /WITH link AS \(SELECT \$2::text AS new_code\)/);
 });
 
 test("B-015 SQL không sao chép dữ liệu QA / R&D / bản in từ nguồn (chỉ dữ liệu Sales), nhưng vẫn tạo đủ hàng rỗng", async () => {
   await doSalesClone();
-  const sql = state.txn[0][0].text;
+  const sql = allSql();
   assert.doesNotMatch(sql, /JOIN quotation_line_items_qa\b/);
   assert.doesNotMatch(sql, /JOIN quotation_line_items_rnd\b/);
   assert.doesNotMatch(sql, /JOIN quotation_line_items_rnd_print_plates\b/);
@@ -386,7 +425,7 @@ test("B-015 SQL không sao chép dữ liệu QA / R&D / bản in từ nguồn (c
 
 test("B-015 SQL không sao chép dữ liệu EXECUTOR: không đọc quotation_line_execution nguồn, không line_remark, đơn giá NULL", async () => {
   await doSalesClone();
-  const sql = state.txn[0][0].text;
+  const sql = allSql();
   assert.doesNotMatch(sql, /JOIN quotation_line_execution\b/);
   assert.doesNotMatch(sql, /line_remark/);
   assert.match(sql, /INSERT INTO quotation_line_execution \(quotation_code, line_number, unit_price\)\s+SELECT quotation_code, line_number, NULL::numeric FROM ins_line_headers/);
@@ -395,20 +434,17 @@ test("B-015 SQL không sao chép dữ liệu EXECUTOR: không đọc quotation_l
 
 test("B-015 SQL không sao chép đính kèm, task/SLA của nguồn, lịch sử, outcome", async () => {
   await doSalesClone();
-  const sql = state.txn[0][0].text;
+  const sql = allSql();
   assert.doesNotMatch(sql, /quotation_attachments/);
   assert.doesNotMatch(sql, /FROM quotation_tasks|JOIN quotation_tasks/);
-  assert.doesNotMatch(sql, /FROM quotation_workflow_events|JOIN quotation_workflow_events/);
   assert.doesNotMatch(sql, /business_outcome\s*[,)]?\s*(FROM|=)/i);
 });
 
-test("B-015 SQL không sửa/xóa bản ghi nguồn: không DELETE, chỉ một UPDATE trên báo giá mới vừa tạo", async () => {
+test("B-015 SQL không sửa/xóa bản ghi nguồn: không DELETE, chỉ một UPDATE trên báo giá mới (theo mã mới)", async () => {
   await doSalesClone();
-  const sql = state.txn[0][0].text;
-  assert.doesNotMatch(sql, /\bDELETE\b/);
-  const updates = sql.match(/\bUPDATE\b[^\n]*/g) || [];
-  assert.equal(updates.length, 1);
-  assert.match(updates[0], /UPDATE quotations q SET current_cycle_id = cyc\.id FROM cyc WHERE q\.quotation_code = cyc\.quotation_code/);
+  assert.doesNotMatch(allSql(), /\bDELETE\b/);
+  assert.match(stmts()[S.LINK].text, /WHERE quotation_code = \$1/);
+  assert.deepEqual(stmts()[S.LINK].params, [GEN_CODE]);
 });
 
 test("B-016 trả chi tiết của mã MỚI do truy vấn trả về, đọc lại đúng mã mới", async () => {
@@ -460,7 +496,7 @@ test("B-020 Sales chủ clone nháp của mình (không body) → 201 + chi ti�
   assert.equal(JSON.parse(res.body).quotation.code, NEW_CODE);
   assert.equal(state.txn.length, 1);
   assert.equal(state.throughCalls.length, 0);
-  assert.equal(state.txn[0][0].params[15], OWNER);
+  assert.equal(state.txn[0][0].params[10], OWNER);
 });
 
 test("B-020 Sales chủ gửi body rỗng {} hoặc copyAttachmentIds rỗng → 201", async () => {

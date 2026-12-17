@@ -346,7 +346,10 @@ function buildStatements(txn, ctx) {
   if (step === "qa_rnd") stmts.push(q(openTaskWithSlaSql(), [code, "executor_consolidation"]));
   if (step === "executor") stmts.push(q(salesClosingTaskSql(), [code, salesClosingHours(resultStatus)]));
 
-  stmts.push(
+  // Bảng event append-only (trigger 012 chặn DELETE): nháp có event không xóa được (deleteDraft), nên bản sao ở
+  // step sales_draft (status draft) KHÔNG ghi event; các step rời nháp ghi đúng một event `clone`.
+  if (leavesDraft) {
+    stmts.push(
     q(
       `INSERT INTO quotation_workflow_events (
          quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
@@ -355,7 +358,8 @@ function buildStatements(txn, ctx) {
        FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`,
       [code, resultStatus, actor, actorRole]
     )
-  );
+    );
+  }
   return stmts;
 }
 

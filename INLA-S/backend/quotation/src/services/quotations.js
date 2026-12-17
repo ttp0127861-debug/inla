@@ -562,14 +562,15 @@ async function cloneQuotation(event, sourceRow, { copyAttachmentIds, copyThrough
 
 /**
  * Sales chủ clone nháp của mình → nháp mới (chu kỳ 1 `new`), chỉ dữ liệu form Sales. QA / R&D / EXECUTOR để trống:
- * mỗi dòng vẫn có hàng execution, QA, R&D và 7 bản in rỗng (lưu theo UPDATE). Không SLA, không lịch sử nguồn.
+ * mỗi dòng vẫn có hàng execution, QA, R&D và 7 bản in rỗng (lưu theo UPDATE). Không SLA, không lịch sử nguồn, và KHÔNG ghi
+ * event `clone` (bảng event append-only: nháp có event thì deleteDraft không xóa được; lịch sử bắt đầu từ lần Gửi).
  */
 async function cloneDraftForSales(event, sourceRow) {
   const living = await resolveLivingIdsForClone(sourceRow);
   if (living.statusCode) return living;
   const { customerId, contactId } = living;
 
-  const { username, role } = getPrincipal(event);
+  const { username } = getPrincipal(event);
   const capturedBy = captureUsername(username);
   const sourceCode = quotationCode(sourceRow);
 
@@ -579,7 +580,12 @@ async function cloneDraftForSales(event, sourceRow) {
   ]);
   const newQuotationCode = codeRes.rows[0].code;
 
-  const createRes = await runWithRequestContext(event, (txn) => [
+  // Nhiều statement tuần tự trong cùng transaction (như insertDraftQuotation): trong MỘT câu có CTE ghi dữ liệu, UPDATE
+  // không thấy dòng vừa INSERT cùng câu, nên mỗi bước sau đọc lại dòng đã ghi ở statement trước.
+  const code = newQuotationCode;
+  const cycleOf = `SELECT id, quotation_code FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`;
+  await runWithRequestContext(event, (txn) => [
+    // (1) bản chụp nguồn + báo giá mới tham chiếu bản chụp
     txn.query(
       `WITH src_img AS (
          INSERT INTO quotation_source_snapshot (
@@ -588,56 +594,16 @@ async function cloneDraftForSales(event, sourceRow) {
          ) VALUES (NULL, $2, $3, $4::workflow_status_enum, $5::business_outcome_enum,
            $6, $7, $8, $9, $10)
          RETURNING id
-       ),
-       ins AS (
-         INSERT INTO quotations (
-           quotation_code, sales_owner_username, customer_id, contact_id, cloned_from_snapshot_id, created_by,
-           customer_code, customer_name, contact_full_name
-         )
-         SELECT $18, $11, $12, $13, src_img.id, $14, c.code, c.name, cc.full_name
-         FROM src_img, customers c, customer_contacts cc
-         WHERE c.id = $12 AND cc.id = $13
-         RETURNING quotation_code
-       ),
-       cyc AS (
-         INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type)
-         SELECT quotation_code, 1, 'new' FROM ins RETURNING id, quotation_code
-       ),
-       link AS (
-         UPDATE quotations q SET current_cycle_id = cyc.id FROM cyc WHERE q.quotation_code = cyc.quotation_code
-         RETURNING q.quotation_code AS new_code, cyc.id AS cycle_id
-       ),
-       ins_sales AS (
-         INSERT INTO quotation_sales_data (
-           workflow_cycle_id, quotation_code, ${SALES_DATA_COPY_COLUMN_LIST}
-         )
-         SELECT link.cycle_id, link.new_code, ${salesDataCopySelectList("s")}
-         FROM link
-         JOIN quotation_sales_data s ON s.workflow_cycle_id = $15
-       ),
-       ${copyLineItemsInsertSql(1).trim()},
-       ${lineChildInsertCtes()},
-       ins_cons AS (
-         INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code)
-         SELECT cycle_id, new_code FROM link
-       ),
-       ins_draft_task AS (
-         -- Bản clone là nháp mới: task «Soạn nháp» (061), không SLA.
-         INSERT INTO quotation_tasks (quotation_code, cycle_id, task_type, task_status, started_at)
-         SELECT new_code, cycle_id, 'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now()
-         FROM link
-       ),
-       evt AS (
-         INSERT INTO quotation_workflow_events (
-           quotation_code, cycle_id, from_status, to_status, action_type, actor_username, actor_role
-         )
-         SELECT link.new_code, link.cycle_id, NULL, 'draft'::workflow_status_enum,
-           'clone'::workflow_action_type_enum, $16, $17
-         FROM link
        )
-       SELECT new_code, cycle_id FROM link`,
+       INSERT INTO quotations (
+         quotation_code, sales_owner_username, customer_id, contact_id, cloned_from_snapshot_id, created_by,
+         customer_code, customer_name, contact_full_name
+       )
+       SELECT $1, $11, $12, $13, src_img.id, $14, c.code, c.name, cc.full_name
+       FROM src_img, customers c, customer_contacts cc
+       WHERE c.id = $12 AND cc.id = $13`,
       [
-        sourceCode, // $1 — nguồn dòng hàng (JOIN theo quotation_code)
+        code, // $1 — quotation_code (no column DEFAULT, migration 042)
         sourceCode, // $2 — source_code của bản chụp nguồn (`source_quotation_id` là uuid, nguồn khóa theo mã nên để NULL)
         sourceRow.sales_owner_username,
         sourceRow.workflow_status,
@@ -651,17 +617,46 @@ async function cloneDraftForSales(event, sourceRow) {
         customerId,
         contactId,
         capturedBy, // $14 — created_by
-        sourceRow.current_cycle_id, // $15 — chu kỳ nguồn để sao chép dữ liệu Sales
-        username, // $16 — actor của event clone
-        role,
-        newQuotationCode, // $18 — quotation_code (no column DEFAULT, migration 042)
       ]
+    ),
+    // (2) chu kỳ 1 loại new
+    txn.query(`INSERT INTO workflow_cycles (quotation_code, cycle_number, cycle_type) VALUES ($1, 1, 'new')`, [code]),
+    // (3) trỏ báo giá tới chu kỳ hiện tại
+    txn.query(
+      `UPDATE quotations SET current_cycle_id =
+         (SELECT id FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1)
+       WHERE quotation_code = $1`,
+      [code]
+    ),
+    // (4) dữ liệu Sales cấp chu kỳ, chép từ chu kỳ nguồn
+    txn.query(
+      `INSERT INTO quotation_sales_data (workflow_cycle_id, quotation_code, ${SALES_DATA_COPY_COLUMN_LIST})
+       SELECT wc.id, wc.quotation_code, ${salesDataCopySelectList("s")}
+       FROM workflow_cycles wc
+       JOIN quotation_sales_data s ON s.workflow_cycle_id = $2
+       WHERE wc.quotation_code = $1 AND wc.cycle_number = 1`,
+      [code, sourceRow.current_cycle_id]
+    ),
+    // (5) tổng hợp EXECUTOR rỗng
+    txn.query(`INSERT INTO quotation_executor_consolidation (workflow_cycle_id, quotation_code) ${cycleOf}`, [code]),
+    // (6) task «Soạn nháp» (061), không SLA
+    txn.query(
+      `INSERT INTO quotation_tasks (quotation_code, cycle_id, task_type, task_status, started_at)
+       SELECT quotation_code, id, 'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now()
+       FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`,
+      [code]
+    ),
+    // (7) dòng hàng: header + Sales chép từ nguồn, hàng execution/QA/R&D/7 bản in rỗng (cùng câu: con đọc RETURNING của header)
+    txn.query(
+      `WITH link AS (SELECT $2::text AS new_code),
+       ${copyLineItemsInsertSql(1).trim()},
+       ${lineChildInsertCtes()}
+       SELECT 1`,
+      [sourceCode, code]
     ),
   ]);
 
-  const { new_code: newCode } = createRes[0].rows[0];
-
-  return buildQuotationDetail(await fetchQuotationRow(newCode));
+  return buildQuotationDetail(await fetchQuotationRow(code));
 }
 
 module.exports = {

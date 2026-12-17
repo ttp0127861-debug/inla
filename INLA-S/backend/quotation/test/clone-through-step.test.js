@@ -410,11 +410,24 @@ test("CLN-STEP sales_draft → draft: id khách/liên hệ sống, không snapsh
   assert.doesNotMatch(tasks[0].text, /sla_/);
   assert.deepEqual(tasks[0].params, [NEW_CODE]);
 
-  const event = stmt(calls, /INSERT INTO quotation_workflow_events/);
-  assert.match(event.text, /NULL, \$2::workflow_status_enum, 'clone'::workflow_action_type_enum/);
-  assert.deepEqual(event.params, [NEW_CODE, "draft", ADMIN, "ADMIN"]);
-  assert.equal(stmtsOf(calls, /INSERT INTO quotation_workflow_events/).length, 1, "một event clone");
+  // Bảng event append-only (trigger 012 chặn DELETE): nháp có event không xóa được → bản sao draft không ghi event.
+  assert.equal(stmtsOf(calls, /quotation_workflow_events/).length, 0, "sales_draft không ghi event clone");
 });
+
+for (const [step, status] of [
+  ["sales_submitted", "qa_rnd_review"],
+  ["qa_rnd", "executor_consolidation"],
+  ["executor", "approved"],
+]) {
+  test(`CLN-EVT step ${step} ghi đúng một event clone (from NULL, to ${status})`, async () => {
+    reset();
+    const { calls } = await run(step, { workflow_status: "approved" });
+    const events = stmtsOf(calls, /INSERT INTO quotation_workflow_events/);
+    assert.equal(events.length, 1);
+    assert.match(events[0].text, /NULL, \$2::workflow_status_enum, 'clone'::workflow_action_type_enum/);
+    assert.deepEqual(events[0].params, [NEW_CODE, status, ADMIN, "ADMIN"]);
+  });
+}
 
 test("CLN-STEP sales_submitted → qa_rnd_review: snapshot khách/liên hệ, submitted_at, task qa_rnd_review + SLA từ lúc clone", async () => {
   reset();
