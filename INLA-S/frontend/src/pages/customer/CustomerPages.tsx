@@ -591,6 +591,8 @@ function CustomerFormBody({ code }: { code: string }) {
   const [contactsSectionOpen, setContactsSectionOpen] = useState(true);
   const [errors, setErrors] = useState<Partial<Record<keyof CustomerFormState, string>>>({});
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
@@ -626,6 +628,7 @@ function CustomerFormBody({ code }: { code: string }) {
   useEffect(() => {
     if (!code) return;
     let active = true;
+    setLoadFailed(false);
     Promise.all([getCustomer(code), listSalesRelations(code), listAllUsers(), listContacts(code)])
       .then(([detail, relations, users, contactList]) => {
         if (!active) return;
@@ -651,12 +654,13 @@ function CustomerFormBody({ code }: { code: string }) {
       .catch((loadError: unknown) => {
         if (!active) return;
         setNotice(customersErrorMessage(loadError));
+        setLoadFailed(true);
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [code]);
+  }, [code, reloadTick]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -806,6 +810,27 @@ function CustomerFormBody({ code }: { code: string }) {
 
   if (loading) {
     return <p className="text-sm text-[var(--color-text-muted)]">Đang tải…</p>;
+  }
+
+  if (loadFailed) {
+    return (
+      <>
+        <Link to="/customers" className="mb-3 inline-block text-sm text-[var(--color-action-primary)]">
+          ← Quay lại danh sách khách hàng
+        </Link>
+        <Notice tone="error">{notice ?? "Không tải được dữ liệu khách hàng."}</Notice>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setNotice(null);
+            setLoading(true);
+            setReloadTick((n) => n + 1);
+          }}
+        >
+          Thử lại
+        </Button>
+      </>
+    );
   }
 
   return (
