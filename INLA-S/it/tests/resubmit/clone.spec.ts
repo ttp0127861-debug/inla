@@ -13,10 +13,11 @@ import {
   RUN_TAG,
   sales2Session,
   submittableLine,
+  submitViaApi,
 } from "../../lib/data.ts";
 import { completeExecutorOk, createExecutorQuotation, executorBody, priced, rejectLine, readExecutor, saveExecutorOk } from "../../lib/executor.ts";
-import { fullQa, expectStored as expectQaStored, createQaQuotation, readQa } from "../../lib/qa.ts";
-import { expectRndStored, fullRnd, platesOf, readRnd, RND_TEXT_KEYS, storageKey, uploadFile } from "../../lib/rnd.ts";
+import { fullQa, expectStored as expectQaStored, createQaQuotation, qaSalesLine, readQa } from "../../lib/qa.ts";
+import { attachmentId, deleteFile, expectRndStored, fullRnd, platesOf, readRnd, RND_TEXT_KEYS, storageKey, uploadFile } from "../../lib/rnd.ts";
 import { codesCleanedAfterAll, expect, inPool, prepared, test, useSitCustomer } from "../../lib/test.ts";
 import type { CloneOptionsResponse, QuotationLineItemSales } from "../../lib/api/index.ts";
 
@@ -56,6 +57,8 @@ type Snap = {
 };
 
 const SALES_FILE = "cln-d1.png";
+const DELETED_FILE = "cln-d2-deleted.png"; // tải rồi xóa mềm trước khi clone: không được đi theo
+const QA_SALES_FILE = "cln-q1.png"; // nguồn non-draft có file Sales: ADMIN clone phải chép file này ở mọi bước
 const EXEC_FILE = "cln-exec-1.pdf";
 const LAYERS_A = [3, 5] as const;
 const LAYERS_1 = [3] as const;
@@ -89,9 +92,22 @@ const data = prepared(async (codes) => {
     codes.push(code);
     const up = await uploadFile(sales, code, 1, SALES_FILE, "sales");
     expect(up.status, `tải file Sales cho nháp nguồn: ${JSON.stringify(up.json)}`).toBe(201);
+    const extra = await uploadFile(sales, code, 1, DELETED_FILE, "sales");
+    expect(extra.status, `tải file Sales sẽ bị xóa: ${JSON.stringify(extra.json)}`).toBe(201);
+    const del = await deleteFile(sales, code, attachmentId(1, DELETED_FILE, "sales"));
+    expect(del.status, `xóa mềm file Sales: ${JSON.stringify(del.json)}`).toBeLessThan(300);
     return code;
   };
-  const qaRndP = async () => createQaQuotation(customer, codes, `${RUN_TAG} CLN Q`, LAYERS_1);
+  // Nguồn Q (qa_rnd_review) có 1 file Sales: dựng như createQaQuotation nhưng tải file khi còn là nháp.
+  const qaRndP = async () => {
+    const code = await createDraftFor(sales, customer, [qaSalesLine(1, LAYERS_1[0], `${RUN_TAG} CLN Q dòng 1 (${LAYERS_1[0]} lớp)`)]);
+    codes.push(code);
+    const up = await uploadFile(sales, code, 1, QA_SALES_FILE, "sales");
+    expect(up.status, `tải file Sales cho nguồn Q: ${JSON.stringify(up.json)}`).toBe(201);
+    const submitted = await submitViaApi(sales, code);
+    expect(submitted.status, `submit ${code}: ${JSON.stringify(submitted.json)}`).toBe(200);
+    return code;
+  };
   const approvedP = async () => {
     const code = await createExecutorQuotation(customer, codes, `${RUN_TAG} CLN A`, LAYERS_A);
     await saveExecutorOk(
@@ -503,7 +519,7 @@ test.describe("CLN-I7. ADMIN clone từng bước (cộng dồn)", () => {
 
   test("CLN-I7f nguồn mới gửi (qa_rnd_review) → bước sales_submitted: qa_rnd_review, QA/R&D rỗng như nguồn", async () => {
     const { qa, before } = data();
-    await adminCloneAndCheck({ src: qa, snap: before.qa, layers: LAYERS_1, step: "sales_submitted", expectedStatus: "qa_rnd_review", sourceHasQaRnd: false, expectFiles: [] });
+    await adminCloneAndCheck({ src: qa, snap: before.qa, layers: LAYERS_1, step: "sales_submitted", expectedStatus: "qa_rnd_review", sourceHasQaRnd: false, expectFiles: [`1:sales:${QA_SALES_FILE}`] });
   });
 });
 

@@ -235,3 +235,18 @@ test("DB thành công → trả kết quả của việc ghi, không log", async
     assert.equal(logs.length, 0);
   });
 });
+
+// ——— khớp schema ———
+
+test("cột của câu INSERT quotation_attachments đều có trong SCHEMA.md mục 4.15 (nguồn chuẩn của schema)", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const schema = fs.readFileSync(path.join(__dirname, "../../db/SCHEMA.md"), "utf8");
+  const section = schema.slice(schema.indexOf("### 4.15 `quotation_attachments`"), schema.indexOf("#### 4.15.1"));
+  const txn = { query: (text) => ({ text }) };
+  const { text } = attachmentInsertStatement(txn, { targetCode: TARGET, actor: ACTOR, files: [row(1, "sales", "a.pdf")] });
+  const columns = /INSERT INTO quotation_attachments \(([^)]*)\)/.exec(text)[1].split(",").map((c) => c.trim());
+  assert.equal(columns.length, 8);
+  for (const column of columns) assert.ok(section.includes(`| \`${column}\``), `cột ${column} có trong SCHEMA.md`);
+  assert.doesNotMatch(columns.join(","), /cycle_id|deleted_at/, "không có cycle_id; file mới không bị xóa mềm");
+});

@@ -137,6 +137,14 @@ describe("QuoteClonePage — Sales", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
+  it("F-004b mô tả popup nói tệp đính kèm của Sales được sao chép (không còn câu «không được sao chép»)", async () => {
+    asSales();
+    renderAt(`/quotations/clone?source=${SRC}`);
+    await waitFor(() => expect(cloneBtn().disabled).toBe(false));
+    expect(screen.getByText(/tệp đính kèm của Sales được sao chép/)).toBeTruthy();
+    expect(screen.queryByText(/không được sao chép/)).toBeNull();
+  });
+
   it("F-005 tên khách dự phòng: customerName khi không có snapshot, «—» khi không có cả hai", async () => {
     state.groups = ["SALES"];
     state.getDetail.mockResolvedValueOnce(detail({ snapshotName: null, customerName: "Khách Header" }));
@@ -215,6 +223,14 @@ describe("QuoteClonePage — ADMIN", () => {
     expect(state.options).toHaveBeenCalledWith(SRC);
     expect(screen.getByText(/Sales đã gửi.*bản sao: QA \/ R&D đánh giá/)).toBeTruthy();
     expect(cloneBtn().disabled).toBe(true);
+  });
+
+  it("F-013b mô tả popup nói tệp đính kèm đi theo các bước đã chọn (không còn câu «không được sao chép»)", async () => {
+    asAdmin();
+    renderAt(`/quotations/clone?source=${SRC}`);
+    await screen.findAllByRole("radio");
+    expect(screen.getByText(/dữ liệu và tệp đính kèm từ đầu đến hết bước bạn chọn/)).toBeTruthy();
+    expect(screen.queryByText(/không được sao chép/)).toBeNull();
   });
 
   it("F-014 chọn bước rồi sao chép: gửi copyThroughStep, bản sao không phải nháp thì sang chi tiết", async () => {
