@@ -59,3 +59,13 @@
 | **Tổng A + B (chưa gồm VAT)** | **62.306.250** |
 
 Chi phí hạ tầng (C) thanh toán riêng theo hóa đơn thực tế của nhà cung cấp.
+
+## Lịch thanh toán
+
+Tính trên tổng A + B (chưa gồm VAT). Chi phí hạ tầng (C) không nằm trong lịch này.
+
+| Đợt | Tỷ lệ | Thành tiền (VNĐ) |
+|---|---|---|
+| Đợt 1 | 60% | 37.383.750 |
+| Phần còn lại | 40% | 24.922.500 |
+| **Tổng A + B** | 100% | **62.306.250** |
