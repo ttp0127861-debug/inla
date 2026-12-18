@@ -22,7 +22,6 @@ function row(code: string, workflowStatus: WorkflowStatus, salesOwnerUsername = 
     workflowStatus,
     salesOwnerUsername,
     slaState: "normal",
-    processedLabel: "—",
   };
 }
 
