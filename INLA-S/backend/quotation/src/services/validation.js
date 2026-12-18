@@ -414,23 +414,14 @@ function parseResubmitSubmit(body) {
 const CLONE_STEPS = ["sales_draft", "sales_submitted", "qa_rnd", "executor"];
 
 /**
- * `POST …/clone`: `copyAttachmentIds` (tạm không hỗ trợ, service trả 400 khi khác rỗng) và `copyThroughStep`
- * (ADMIN, bắt buộc với nguồn không phải nháp; vắng → `undefined`, giá trị lạ → ValidationError).
+ * `POST …/clone`: chỉ có `copyThroughStep` (ADMIN, bắt buộc với nguồn không phải nháp; vắng → `undefined`, giá trị lạ →
+ * ValidationError). File đính kèm đi theo bước, client không chọn (2026-12-18): `copyAttachmentIds` đã bỏ khỏi hợp đồng,
+ * nếu client cũ còn gửi thì bị bỏ qua.
  */
 function parseClone(body) {
   const copyThroughStep = cleanEnum(body?.copyThroughStep, CLONE_STEPS);
   if (copyThroughStep === null) throw invalid("copyThroughStep");
-  if (!body || body.copyAttachmentIds === undefined) {
-    return { copyAttachmentIds: [], copyThroughStep };
-  }
-  if (!Array.isArray(body.copyAttachmentIds)) {
-    throw invalid("copyAttachmentIds");
-  }
-  const copyAttachmentIds = body.copyAttachmentIds.map((id) => cleanUuid(id)).filter(Boolean);
-  if (copyAttachmentIds.length !== body.copyAttachmentIds.length) {
-    throw invalid("copyAttachmentIds");
-  }
-  return { copyAttachmentIds, copyThroughStep };
+  return { copyThroughStep };
 }
 
 function parseAttachmentUploadFields(body) {

@@ -63,6 +63,22 @@ When a SALES owner deletes a draft, the quotation Lambda (after its DB transacti
 - Only the quotation Lambda role has `lambda:InvokeFunction` on this function (terraform `api/`). API Gateway events always carry `routeKey`, so browsers cannot reach this branch.
 - IAM: `s3:ListBucket` and `s3:DeleteObject` on `quotations/*`.
 
+## Internal invoke (no route): copy a quotation's files (clone)
+
+When a quotation is cloned, the quotation Lambda copies the attachment objects to the new code **before** it writes the database rows. Synchronous Lambda Invoke (`RequestResponse`), no `routeKey`:
+
+```json
+{ "source": "inla.quotation", "action": "copyQuotationObjects",
+  "sourceCode": "QUO-261201-963-004", "targetCode": "QUO-261218-963-001",
+  "files": [{ "lineNumber": 1, "section": "sales", "fileName": "bao-gia.pdf" }] }
+```
+
+- This Lambda builds both keys itself as `quotations/{code}/{lineNumber}/{section}/{fileName}` (`section` must be `sales`, `rnd` or `executor_consolidation`) and copies each object with `CopyObject` in the same bucket. Content type is kept; tags are not copied (`TaggingDirective: REPLACE` with no tag, so reading source tags is not needed).
+- `sourceCode` and `targetCode` must match `QUO-YYMMDD-XXX-NNN` and differ; 1..1000 files; keys must pass `ALLOWED_KEY_PREFIXES`. Bad input → `{ "ok": false, "error": "VALIDATION_ERROR" }` and nothing is copied.
+- Success: `{ "ok": true, "copied": <n> }`. Copies run 8 at a time. If one copy fails, the copies already made by this call are deleted (best effort, logged if that also fails) and the error is thrown, so the caller gets a `FunctionError` and cancels the clone.
+- Only the `inla.quotation` source may call it (same `lambda:InvokeFunction` rule as the other actions).
+- IAM: `CopyObject` needs `s3:GetObject` on the source key and `s3:PutObject` on the target key; both are already granted on `quotations/*`. Not yet exercised on the real bucket: check it on dev first.
+
 ## Internal invoke (no route): presign the download of a generated file (print PDF)
 
 When a user prints a form, the quotation Lambda (after its own permission check) first calls the file-generator Lambda, which generates the PDF and has this Lambda store it (see the next section). Then quotation calls this Lambda **synchronously** (Lambda Invoke, `RequestResponse`) to sign the download URL. Same internal branch as above (no `routeKey`):

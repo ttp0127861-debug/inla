@@ -39,6 +39,7 @@ Mô tả chi tiết từng màn (field, validation, UX): **[ui/README.md](ui/REA
 | [spec-deltas/2026-12-08-sla-configuration.md](spec-deltas/2026-12-08-sla-configuration.md) | Cấu hình SLA của Admin: 2 công đoạn, phiên bản có thời điểm hiệu lực, ngưỡng 50% cố định, lịch sử (migration `057`, `/sla-configurations`) |
 | [spec-deltas/2026-12-08-attachment-sections.md](spec-deltas/2026-12-08-attachment-sections.md) | Chỉ SALES (`sales`) và R&D (`rnd`) tải tệp; section khác: presign get → 404, put/delete / confirm / xóa → 403 |
 | [spec-deltas/2026-12-08-sales-closing.md](spec-deltas/2026-12-08-sales-closing.md) | Sales chốt kết quả (QUO-13): task `sales_closing` 24h/2h, won/lost theo SKU + giá bán thực tế, trạng thái `closed`, bỏ `sent_to_customer` và PATCH outcome (migration `058`/`059`) |
+| [spec-deltas/2026-12-18-clone-attachments.md](spec-deltas/2026-12-18-clone-attachments.md) | Clone copy file đính kèm theo bước (Sales: file Sales; ADMIN: sales → + R&D → + EXECUTOR), copy S3 trước ghi DB, bỏ `copyAttachmentIds`; thay CLN-007/008 |
 | [annex/](annex/) | BM03, PRICE-FORMAT, **BM02-field-map** |
 | [reference/BM02-QT01-BH/](reference/BM02-QT01-BH/) | Ảnh + catalog biểu mẫu khách YCBG |
 

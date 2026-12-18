@@ -1077,7 +1077,7 @@ Reference/RO
 Không
 Trống
 System
-Có khi Sales chọn copy file lúc Clone. Tạm hoãn: clone hiện không copy attachment (`copyAttachmentIds` không rỗng bị từ chối 400).
+Có, theo bước: Sales clone nháp copy file Sales; ADMIN clone copy file của các section thuộc bước chọn (CLN-007). Không chọn từng file.
 
 Loại file
 Định dạng

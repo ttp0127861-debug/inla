@@ -268,7 +268,7 @@ Security/Architect
 Trước production.
 OQ-ATT-05
 File clone có cần lưu sourceAttachmentId hiển thị trên UI?
-Lưu metadata kỹ thuật nếu phù hợp; UI không bắt buộc.
+Đã chốt 2026-12-18: không hiển thị trên UI và không lưu tham chiếu tới attachment nguồn.
 Audit/model.
 Tech Lead/BA
 Trước schema final.

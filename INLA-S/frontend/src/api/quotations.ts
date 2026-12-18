@@ -899,7 +899,7 @@ export type CloneOption = { step: CloneStep; resultStatus: WorkflowStatus };
 /** Sales: không truyền copyThroughStep. ADMIN: bắt buộc copyThroughStep. */
 export function cloneQuotation(
   code: string,
-  body?: { copyThroughStep?: CloneStep; copyAttachmentIds?: string[] },
+  body?: { copyThroughStep?: CloneStep },
 ): Promise<QuotationDetailResponse> {
   return request(`${quotationPath(code)}/clone`, { method: "POST", body: JSON.stringify(body ?? {}) });
 }

@@ -6,6 +6,7 @@ import {
   errorMessage,
   eventsOf,
   lineSalesOf,
+  objectStatus,
   openTasksOf,
   readDetail,
   revisionsOf,
@@ -15,7 +16,7 @@ import {
 } from "../../lib/data.ts";
 import { completeExecutorOk, createExecutorQuotation, executorBody, priced, rejectLine, readExecutor, saveExecutorOk } from "../../lib/executor.ts";
 import { fullQa, expectStored as expectQaStored, createQaQuotation, readQa } from "../../lib/qa.ts";
-import { expectRndStored, fullRnd, platesOf, readRnd, RND_TEXT_KEYS } from "../../lib/rnd.ts";
+import { expectRndStored, fullRnd, platesOf, readRnd, RND_TEXT_KEYS, storageKey, uploadFile } from "../../lib/rnd.ts";
 import { codesCleanedAfterAll, expect, inPool, prepared, test, useSitCustomer } from "../../lib/test.ts";
 import type { CloneOptionsResponse, QuotationLineItemSales } from "../../lib/api/index.ts";
 
@@ -30,8 +31,11 @@ import type { CloneOptionsResponse, QuotationLineItemSales } from "../../lib/api
  * - ADMIN clone mọi báo giá KHÁC nháp, `copyThroughStep` bắt buộc, cộng dồn; bản sao thuộc Sales chủ nguồn.
  * - Nguồn nháp mà không phải Sales chủ (kể cả ADMIN) → 404; non-draft mà không phải ADMIN → 403.
  *
+ * File đính kèm (2026-12-18): file của bước nào đi theo đúng bước đó (sales → rnd → executor_consolidation), chỉ file còn sống;
+ * object S3 được chép sang key của mã mới. Nguồn có file: D (1 file Sales), A (file R&D mỗi dòng + 1 file EXECUTOR), R (file R&D).
+ *
  * Dữ liệu dựng một lần (4 nguồn) + tối đa 7 bản sao:
- * - D: nháp 2 dòng (Sales).        - Q: `qa_rnd_review` 1 dòng, chưa có dữ liệu QA/R&D (chỉ qua sales_draft, sales_submitted).
+ * - D: nháp 2 dòng (Sales), dòng 1 có 1 file Sales.        - Q: `qa_rnd_review` 1 dòng, chưa có dữ liệu QA/R&D (chỉ qua sales_draft, sales_submitted).
  * - A: `approved` 2 SKU (SKU 1 có giá + ghi chú, SKU 2 bị từ chối), QA và R&D đầy đủ.
  * - R: `rejected` 1 SKU, QA và R&D đầy đủ.
  * Bản sao: D→1 (Sales), A→4 (mọi bước), R→1 (executor → rejected), Q→1 (sales_submitted). Tất cả vào danh sách dọn trong `afterAll`.
@@ -51,6 +55,8 @@ type Snap = {
   count: number;
 };
 
+const SALES_FILE = "cln-d1.png";
+const EXEC_FILE = "cln-exec-1.pdf";
 const LAYERS_A = [3, 5] as const;
 const LAYERS_1 = [3] as const;
 
@@ -81,6 +87,8 @@ const data = prepared(async (codes) => {
       submittableLine(2, `${RUN_TAG} CLN nháp 2`, { quantity: 2500, itemName: `${RUN_TAG} CLN nháp 2` }),
     ]);
     codes.push(code);
+    const up = await uploadFile(sales, code, 1, SALES_FILE, "sales");
+    expect(up.status, `tải file Sales cho nháp nguồn: ${JSON.stringify(up.json)}`).toBe(201);
     return code;
   };
   const qaRndP = async () => createQaQuotation(customer, codes, `${RUN_TAG} CLN Q`, LAYERS_1);
@@ -91,6 +99,8 @@ const data = prepared(async (codes) => {
       code,
       executorBody(2, [priced(1, 1000, { lineRemark: `${RUN_TAG} ghi chú EXEC 1` }), rejectLine(2, `${RUN_TAG} từ chối SKU 2`)]),
     );
+    const up = await uploadFile(executor, code, 1, EXEC_FILE, "executor_consolidation");
+    expect(up.status, `tải file EXECUTOR cho nguồn approved: ${JSON.stringify(up.json)}`).toBe(201);
     await completeExecutorOk(executor, code, "approved");
     return code;
   };
@@ -117,6 +127,13 @@ const data = prepared(async (codes) => {
 type Step = "sales_draft" | "sales_submitted" | "qa_rnd" | "executor";
 const clonePath = (code: string) => `/quotations/${code}/clone`;
 const optionsPath = (code: string) => `/quotations/${code}/clone-options`;
+/** File đang sống của báo giá (tab «File đính kèm»), dạng `dòng:section:tên file`, đã sắp xếp. */
+async function filesOf(api: Session, code: string): Promise<string[]> {
+  const res = await apiCall(api, "GET", `/quotations/${code}/attachments`);
+  expect(res.status, `GET /quotations/${code}/attachments: ${JSON.stringify(res.json)}`).toBe(200);
+  const list = (res.json as { attachments: { lineNumber: number; section: string; fileName: string }[] }).attachments;
+  return list.map((a) => `${a.lineNumber}:${a.section}:${a.fileName}`).sort();
+}
 const track = (res: { status: number; json: unknown }) => {
   if (res.status === 201) leaked.push((res.json as { quotation: { code: string } }).quotation.code);
 };
@@ -153,6 +170,13 @@ const REACH: Record<Step, Reach> = {
   qa_rnd: { qa: true, rnd: true, exec: false },
   executor: { qa: true, rnd: true, exec: true },
 };
+/** Section có file đi theo từng bước (cộng dồn); QA không có file. */
+const FILE_SECTIONS: Record<Step, string[]> = {
+  sales_draft: ["sales"],
+  sales_submitted: ["sales"],
+  qa_rnd: ["sales", "rnd"],
+  executor: ["sales", "rnd", "executor_consolidation"],
+};
 const RESULT: Record<Step, string> = {
   sales_draft: "draft",
   sales_submitted: "qa_rnd_review",
@@ -172,6 +196,8 @@ async function adminCloneAndCheck(opts: {
   expectedStatus: string;
   sourceHasQaRnd: boolean;
   exec?: "approved_mixed" | "rejected";
+  /** File của nguồn thuộc các section của bước (chặn trường hợp nguồn không có file làm test rỗng nghĩa). */
+  expectFiles?: string[];
 }) {
   const { src, snap, layers, step, expectedStatus } = opts;
   const sales = session("sales");
@@ -206,12 +232,23 @@ async function adminCloneAndCheck(opts: {
   expect.soft(landing.quotation.workflowStatus).toBe(expectedStatus);
   expect.soft(landing.quotation.clonedFromCode).toBe(src);
 
-  // Dữ liệu Sales luôn có (giống nguồn, không đính kèm).
+  // Dữ liệu Sales luôn có (giống nguồn); file Sales của dòng cũng đi theo (cùng tên).
   const strip = ({ attachments: _a, ...rest }: QuotationLineItemSales) => rest;
+  const fileNames = (l: QuotationLineItemSales) => (l.attachments ?? []).map((a) => a.fileName).sort();
   for (let n = 1; n <= snap.count; n++) {
     const got = await lineSalesOf(sales, cloned, n);
     expect.soft(strip(got), `dòng ${n} dữ liệu Sales giống nguồn`).toEqual(strip(snap.lineSales[n - 1]!));
-    expect.soft(got.attachments ?? [], `dòng ${n} không sao chép đính kèm`).toEqual([]);
+    expect.soft(fileNames(got), `dòng ${n} file Sales đi theo bản sao`).toEqual(fileNames(snap.lineSales[n - 1]!));
+  }
+
+  // File đính kèm đi theo bước: đúng các file của nguồn thuộc section của bước, và object S3 của bản sao có thật.
+  const srcFiles = (await filesOf(admin, src)).filter((f) => FILE_SECTIONS[step].includes(f.split(":")[1]!));
+  if (opts.expectFiles) expect.soft(srcFiles, "file của nguồn thuộc bước").toEqual(opts.expectFiles);
+  expect.soft(await filesOf(expectedStatus === "draft" ? sales : admin, cloned), "file đi theo bước").toEqual(srcFiles);
+  for (const f of srcFiles) {
+    const [n, section, name] = f.split(":");
+    const status = await objectStatus(expectedStatus === "draft" ? sales : admin, storageKey(cloned, Number(n), section!, name!));
+    expect.soft(status, `object S3 của bản sao ${f}`).toBe(200);
   }
 
   // QA / R&D / EXECUTOR cộng dồn theo bước.
@@ -310,6 +347,8 @@ test.describe("CLN-I1. Sales clone nháp của mình", () => {
       const exec = await readExecutor(sales, cloned, n);
       expect.soft(exec.unitPrice ?? null, `dòng ${n} EXECUTOR rỗng`).toBeNull();
     }
+    expect.soft(await filesOf(sales, cloned), "file Sales đi theo bản nháp").toEqual([`1:sales:${SALES_FILE}`]);
+    expect.soft(await objectStatus(sales, storageKey(cloned, 1, "sales", SALES_FILE)), "object S3 của bản sao có thật").toBe(200);
     const events = await eventsOf(sales, cloned);
     expect.soft(events, "bản sao nháp chưa có sự kiện (xóa nháp được)").toEqual([]);
     expect.soft((await openTasksOf(sales, cloned)).map((t) => `${t.taskType}:${t.taskStatus}`)).toEqual(["sales_draft:in_progress"]);
@@ -325,6 +364,8 @@ test.describe("CLN-I1. Sales clone nháp của mình", () => {
     expect.soft(detail.lineItems).toEqual(before.draft.lines);
     expect.soft(await eventsOf(sales, draft)).toEqual(before.draft.events);
     expect.soft(await revisionsOf(sales, draft)).toEqual(before.draft.revisions);
+    expect.soft(await filesOf(sales, draft), "file nguồn không đổi").toEqual([`1:sales:${SALES_FILE}`]);
+    expect.soft(await objectStatus(sales, storageKey(draft, 1, "sales", SALES_FILE)), "object S3 nguồn còn").toBe(200);
   });
 });
 
@@ -437,32 +478,32 @@ test.describe("CLN-I6. GET clone-options", () => {
 test.describe("CLN-I7. ADMIN clone từng bước (cộng dồn)", () => {
   test("CLN-I7a nguồn approved → bước sales_draft: nháp, chỉ dữ liệu Sales, task sales_draft", async () => {
     const { approved, before } = data();
-    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "sales_draft", expectedStatus: "draft", sourceHasQaRnd: true });
+    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "sales_draft", expectedStatus: "draft", sourceHasQaRnd: true, expectFiles: [] });
   });
 
   test("CLN-I7b nguồn approved → bước sales_submitted: qa_rnd_review + task qa_rnd_review với SLA từ lúc clone, chưa có QA/R&D", async () => {
     const { approved, before } = data();
-    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "sales_submitted", expectedStatus: "qa_rnd_review", sourceHasQaRnd: true });
+    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "sales_submitted", expectedStatus: "qa_rnd_review", sourceHasQaRnd: true, expectFiles: [] });
   });
 
   test("CLN-I7c nguồn approved → bước qa_rnd: executor_consolidation + QA, R&D, 7 bản in; chưa có EXECUTOR", async () => {
     const { approved, before } = data();
-    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "qa_rnd", expectedStatus: "executor_consolidation", sourceHasQaRnd: true });
+    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "qa_rnd", expectedStatus: "executor_consolidation", sourceHasQaRnd: true, expectFiles: ["1:rnd:rnd-1.pdf", "2:rnd:rnd-2.pdf"] });
   });
 
   test("CLN-I7d nguồn approved → bước executor: approved (SKU 1 có giá, SKU 2 bị từ chối) + task sales_closing 24h", async () => {
     const { approved, before } = data();
-    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "executor", expectedStatus: "approved", sourceHasQaRnd: true, exec: "approved_mixed" });
+    await adminCloneAndCheck({ src: approved, snap: before.approved, layers: LAYERS_A, step: "executor", expectedStatus: "approved", sourceHasQaRnd: true, exec: "approved_mixed", expectFiles: [`1:executor_consolidation:${EXEC_FILE}`, "1:rnd:rnd-1.pdf", "2:rnd:rnd-2.pdf"] });
   });
 
   test("CLN-I7e nguồn rejected → bước executor: rejected (mọi SKU bị từ chối) + task sales_closing 2h", async () => {
     const { rejected, before } = data();
-    await adminCloneAndCheck({ src: rejected, snap: before.rejected, layers: LAYERS_1, step: "executor", expectedStatus: "rejected", sourceHasQaRnd: true, exec: "rejected" });
+    await adminCloneAndCheck({ src: rejected, snap: before.rejected, layers: LAYERS_1, step: "executor", expectedStatus: "rejected", sourceHasQaRnd: true, exec: "rejected", expectFiles: ["1:rnd:rnd-1.pdf"] });
   });
 
   test("CLN-I7f nguồn mới gửi (qa_rnd_review) → bước sales_submitted: qa_rnd_review, QA/R&D rỗng như nguồn", async () => {
     const { qa, before } = data();
-    await adminCloneAndCheck({ src: qa, snap: before.qa, layers: LAYERS_1, step: "sales_submitted", expectedStatus: "qa_rnd_review", sourceHasQaRnd: false });
+    await adminCloneAndCheck({ src: qa, snap: before.qa, layers: LAYERS_1, step: "sales_submitted", expectedStatus: "qa_rnd_review", sourceHasQaRnd: false, expectFiles: [] });
   });
 });
 

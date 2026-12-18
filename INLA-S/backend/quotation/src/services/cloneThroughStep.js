@@ -4,7 +4,8 @@
  *
  * Bản sao thuộc Sales chủ của nguồn (`sales_owner_username`), `created_by` và actor của event `clone` là ADMIN.
  * Dữ liệu cộng dồn theo bước: Sales → QA/R&D/bản in → EXECUTOR (xem `STEPS`). Task và SLA tính từ lúc clone,
- * đúng cách `submit.js` / `tasks.completeTask` tạo task. Không sao chép đính kèm.
+ * đúng cách `submit.js` / `tasks.completeTask` tạo task. File đính kèm đi theo đúng bước (2026-12-18, `cloneAttachments.js`):
+ * Sales → file Sales; QA/R&D → thêm file R&D; EXECUTOR → thêm file EXECUTOR.
  *
  * File này tự đủ: không dùng lại câu SQL clone của `quotations.js` (đường Sales, chỉ chép dữ liệu Sales).
  */
@@ -21,6 +22,12 @@ const { LINE_HEADER_COLUMNS, LINE_SALES_COLUMNS } = require("./lineItemBm02");
 const { QA_LINE_COLUMN_MAP } = require("./qaLineColumns");
 const { RND_LINE_COLUMN_MAP, RND_PLATE_COLUMN_MAP, RND_PLATE_COUNT } = require("./rndLineColumns");
 const { slaSourceSql, slaColumnsSql, salesClosingHours } = require("./sla");
+const {
+  ATTACHMENT_SECTIONS_BY_STEP,
+  copyAttachmentObjects,
+  attachmentInsertStatement,
+  runLoggingOrphans,
+} = require("./cloneAttachments");
 
 /** Bước clone theo thứ tự quy trình, kèm trạng thái kết quả (executor: approved hoặc rejected tùy dữ liệu). */
 const STEPS = ["sales_draft", "sales_submitted", "qa_rnd", "executor"];
@@ -225,6 +232,7 @@ function emptyChildSql(table) {
 
 function buildStatements(txn, ctx) {
   const { step, resultStatus, code, sourceCode, sourceCycleId, owner, actor, actorRole, capturedBy, source } = ctx;
+  const attachmentFiles = ctx.attachmentFiles ?? [];
   const leavesDraft = step !== "sales_draft";
   const withQaRnd = step === "qa_rnd" || step === "executor";
   const withExecutor = step === "executor";
@@ -268,6 +276,10 @@ function buildStatements(txn, ctx) {
        FROM quotation_line_items_sales s WHERE s.quotation_code = $2`,
       [code, sourceCode]
     ),
+    // File đính kèm cần dòng hàng đã có (FK) nên ghi ngay sau dòng hàng.
+    ...(attachmentFiles.length
+      ? [attachmentInsertStatement(txn, { targetCode: code, actor, files: attachmentFiles })]
+      : []),
     q(emptyChildSql("quotation_line_execution"), [code]),
     q(emptyChildSql("quotation_line_items_qa"), [code]),
     q(emptyChildSql("quotation_line_items_rnd"), [code]),
@@ -393,7 +405,16 @@ async function cloneThroughStep(event, sourceRow, { step }) {
   ]);
   const code = codeRes.rows[0].code;
 
-  await runWithRequestContext(event, (txn) =>
+  // Chép object S3 trước, ghi DB sau: S3 lỗi thì không tạo bản sao (xem cloneAttachments.js).
+  const copied = await copyAttachmentObjects({
+    sourceCode,
+    targetCode: code,
+    sections: ATTACHMENT_SECTIONS_BY_STEP[step],
+  });
+  if (copied.statusCode) return copied;
+
+  await runLoggingOrphans({ files: copied.files, targetCode: code }, () =>
+    runWithRequestContext(event, (txn) =>
     buildStatements(txn, {
       step,
       resultStatus: reached.resultStatus,
@@ -407,7 +428,9 @@ async function cloneThroughStep(event, sourceRow, { step }) {
       customerId: living.customerId,
       contactId: living.contactId,
       source: sourceRow,
+      attachmentFiles: copied.files,
     })
+    )
   );
 
   return buildQuotationDetail(await fetchQuotationRow(code));

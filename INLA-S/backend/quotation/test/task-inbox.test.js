@@ -12,6 +12,7 @@ const inlaDb = {
     state.queries.push({ text, params: params ? [...params] : params });
     if (/count\(\*\)::int AS total FROM filtered/.test(text)) return { rows: [{ total: state.countTotal }] };
     if (/SELECT \* FROM filtered/.test(text)) return { rows: state.rows };
+    if (/FROM quotation_attachments/.test(text)) return { rows: [] }; // clone: nguồn không có file đính kèm
     // Các SELECT phụ của clone / gửi lại (snapshot nguồn, khách, liên hệ, số vòng).
     return { rows: [{ customer_id: "c1", contact_id: "k1", id: "x", n: 2 }] };
   },
@@ -345,7 +346,7 @@ test("clone mở task sales_draft cho bản nháp mới, không SLA", async () =
   await cloneQuotation(
     eventFor("SALES", "sales@example.com"),
     { quotation_code: "QUO-261208-963-01", sales_owner_username: "sales@example.com", workflow_status: "draft", current_cycle_id: "c1", customer_id: "c1", contact_id: "k1" },
-    { copyAttachmentIds: [] }
+    {}
   );
   const task = state.txn[0].find((c) => /INSERT INTO quotation_tasks/.test(c.text));
   assert.match(task.text, /'sales_draft'::task_type_enum, 'in_progress'::task_status_enum, now\(\)/);

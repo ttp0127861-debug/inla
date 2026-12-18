@@ -310,9 +310,9 @@ Sales clone nháp của mình → quotation mới DRAFT, copy Customer/Contact/d
 Sales, ADMIN
 MUST
 QUO-10
-Chọn attachment khi clone
-Tạm hoãn: clone chưa copy attachment; chọn file bị từ chối 400.
-Sales
+Copy attachment khi clone
+File đính kèm đi theo bước clone (Sales clone nháp: file Sales; ADMIN: file của các section thuộc bước chọn, CLN-007); không chọn từng file.
+Sales, ADMIN
 SHOULD
 QUO-11
 Tham chiếu quotation nguồn

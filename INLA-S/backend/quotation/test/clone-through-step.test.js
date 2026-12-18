@@ -36,6 +36,12 @@ function reset() {
     snapCustomerSource: LIVE_CUST,
     snapContactSource: LIVE_CONT,
     nextCodeRows: [{ code: NEW_CODE }],
+    attachments: [],
+    invokes: [],
+    invokeResult: undefined,
+    invokeError: undefined,
+    txnError: undefined,
+    order: [],
   });
 }
 reset();
@@ -51,11 +57,14 @@ const inlaDb = {
     if (/SELECT id FROM customer_contacts WHERE/.test(text)) return { rows: state.contactAlive ? [{ id: params[0] }] : [] };
     if (/FROM customer_sales_relations/.test(text)) return { rows: state.relationActive ? [{ "?column?": 1 }] : [] };
     if (/next_quotation_code/.test(text)) return { rows: state.nextCodeRows };
+    if (/FROM quotation_attachments/.test(text)) return { rows: state.attachments };
     if (/FROM quotations q\b/.test(text)) return { rows: [{ quotation_code: params[0] }] };
     throw new Error("query ngoài dự kiến: " + text.slice(0, 80));
   },
   async runWithRequestContext(_event, build) {
     const calls = [];
+    state.order.push("txn");
+    if (state.txnError) throw state.txnError;
     build({ query: (text, params) => (calls.push({ text, params }), { text, params }) });
     state.txn.push(calls);
     return calls.map(() => ({ rows: [] }));
@@ -65,6 +74,14 @@ const inlaDb = {
 
 require("./stub-external");
 Object.assign(require("inla-s-db"), inlaDb);
+process.env.S3_LAMBDA_NAME = "inla-s3";
+// Lambda s3 giả (chép file đính kèm): ghi lại lời gọi và thứ tự so với transaction.
+require("@aws-sdk/client-lambda").LambdaClient.prototype.send = async function send(command) {
+  state.order.push("s3");
+  state.invokes.push(JSON.parse(Buffer.from(command.input.Payload).toString("utf8")));
+  if (state.invokeError) throw state.invokeError;
+  return state.invokeResult ?? { Payload: Buffer.from(JSON.stringify({ ok: true, copied: state.attachments.length })) };
+};
 const original = Module.prototype.require;
 Module.prototype.require = function patched(id) {
   if (id === "./aggregate") {
@@ -547,4 +564,130 @@ test("CLN-ACTOR created_by/actor cắt username theo captureUsername (≤ 256 k�
   assert.equal(header.params[2].length, 256);
   assert.equal(header.params[6].length, 256);
   assert.equal(stmt(state.txn[0], /INSERT INTO quotation_workflow_events/).params[2], long, "event ghi username gốc như các event khác");
+});
+
+// ——— File đính kèm đi theo bước (2026-12-18) ———
+
+const att = (line_number, section, attachment) => ({
+  line_number,
+  section,
+  attachment,
+  mime_type: "application/pdf",
+  file_size_bytes: "2048",
+});
+
+const SECTIONS_BY_STEP = {
+  sales_draft: ["sales"],
+  sales_submitted: ["sales"],
+  qa_rnd: ["sales", "rnd"],
+  executor: ["sales", "rnd", "executor_consolidation"],
+};
+
+for (const step of STEPS) {
+  test(`CLN-ATT step ${step}: chỉ hỏi file thuộc section ${SECTIONS_BY_STEP[step].join(" + ")}, của mã nguồn`, async () => {
+    reset();
+    await run(step);
+    const q = stmt(state.queries, /FROM quotation_attachments/);
+    assert.deepEqual(q.params, [SOURCE_CODE, SECTIONS_BY_STEP[step]]);
+    assert.match(q.text, /deleted_at IS NULL/);
+  });
+}
+
+test("CLN-ATT nguồn không có file → không gọi Lambda s3, không ghi quotation_attachments", async () => {
+  for (const step of STEPS) {
+    reset();
+    const { calls } = await run(step);
+    assert.equal(state.invokes.length, 0, step);
+    assert.ok(!calls.some((c) => /quotation_attachments/.test(c.text)), step);
+  }
+});
+
+test("CLN-ATT có file → chép S3 sang mã MỚI TRƯỚC khi mở transaction, rồi ghi dòng quotation_attachments cùng transaction", async () => {
+  reset();
+  state.attachments = [att(1, "sales", "a.pdf"), att(2, "rnd", "b.pdf")];
+  const { calls } = await run("qa_rnd");
+  assert.deepEqual(state.order, ["s3", "txn"]);
+  assert.deepEqual(state.invokes, [
+    {
+      source: "inla.quotation",
+      action: "copyQuotationObjects",
+      sourceCode: SOURCE_CODE,
+      targetCode: NEW_CODE,
+      files: [
+        { lineNumber: 1, section: "sales", fileName: "a.pdf" },
+        { lineNumber: 2, section: "rnd", fileName: "b.pdf" },
+      ],
+    },
+  ]);
+  const insert = stmt(calls, /^INSERT INTO quotation_attachments/);
+  assert.deepEqual(insert.params, [
+    NEW_CODE,
+    ADMIN, // uploaded_by = người clone
+    [1, 2],
+    ["sales", "rnd"],
+    ["a.pdf", "b.pdf"],
+    [`quotations/${NEW_CODE}/1/sales/a.pdf`, `quotations/${NEW_CODE}/2/rnd/b.pdf`],
+    ["application/pdf", "application/pdf"],
+    ["2048", "2048"],
+  ]);
+});
+
+test("CLN-ATT dòng file ghi SAU dòng hàng (FK) và TRƯỚC các hàng con rỗng; không tạo thêm statement khi nguồn không có file", async () => {
+  reset();
+  const base = (await run("executor")).calls.length;
+  reset();
+  state.attachments = [att(1, "sales", "a.pdf")];
+  const { calls } = await run("executor");
+  assert.equal(calls.length, base + 1);
+  const idx = (re) => calls.findIndex((c) => re.test(c.text));
+  assert.ok(idx(/INSERT INTO quotation_line_items_sales/) < idx(/^INSERT INTO quotation_attachments/));
+  assert.ok(idx(/^INSERT INTO quotation_attachments/) < idx(/INSERT INTO quotation_line_execution/));
+});
+
+test("CLN-ATT step sales_draft (bản sao còn là nháp) vẫn chép file Sales và không ghi event", async () => {
+  reset();
+  state.attachments = [att(1, "sales", "a.pdf")];
+  const { calls } = await run("sales_draft");
+  assert.equal(state.invokes.length, 1);
+  assert.ok(stmt(calls, /^INSERT INTO quotation_attachments/));
+  assert.ok(!stmt(calls, /INSERT INTO quotation_workflow_events/));
+});
+
+test("CLN-ATT S3 lỗi → 500, không mở transaction (không tạo bản sao), nguồn không bị đụng", async () => {
+  for (const arrange of [
+    () => (state.invokeError = new Error("throttled")),
+    () => (state.invokeResult = { FunctionError: "Unhandled", Payload: Buffer.from("{}") }),
+    () => (state.invokeResult = { Payload: Buffer.from('{"ok":false,"error":"VALIDATION_ERROR"}') }),
+  ]) {
+    reset();
+    state.attachments = [att(1, "sales", "a.pdf")];
+    arrange();
+    const log = console.error;
+    console.error = () => {};
+    try {
+      const res = await cloneThroughStep(adminEvent(), sourceRow(), { step: "executor" });
+      assert.equal(res.statusCode, 500);
+      assert.equal(errorOf(res).code, "INTERNAL_ERROR");
+      assert.equal(state.txn.length, 0);
+    } finally {
+      console.error = log;
+    }
+  }
+});
+
+test("CLN-ATT DB lỗi sau khi đã chép S3 → lỗi gốc được ném lại và có log mã mới để dọn object mồ côi", async () => {
+  reset();
+  state.attachments = [att(1, "sales", "a.pdf")];
+  state.txnError = new Error("deadlock");
+  const logs = [];
+  const log = console.error;
+  console.error = (line) => logs.push(JSON.parse(line));
+  try {
+    await assert.rejects(cloneThroughStep(adminEvent(), sourceRow(), { step: "qa_rnd" }), /deadlock/);
+  } finally {
+    console.error = log;
+  }
+  assert.equal(state.invokes.length, 1);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].targetCode, NEW_CODE);
 });

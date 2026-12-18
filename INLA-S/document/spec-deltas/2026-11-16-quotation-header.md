@@ -118,7 +118,7 @@ Bản sao có `cloned_from_snapshot_id`; bản sao ở bước `sales_draft` là
 
 Nháp mới cần `customer_id` và `contact_id` sống. Lấy từ dòng sống mà snapshot nguồn đang chỉ tới. Một trong hai dòng sống không còn, hoặc contact không còn thuộc khách, thì clone lỗi.
 
-Clone không copy attachment (tạm khóa, `copyAttachmentIds` không rỗng → 400), approval, outcome (`not_updated`) và lịch sử workflow nguồn. Dữ liệu phòng ban và task chỉ có khi ADMIN clone đến bước tương ứng (xem 2026-12-17 ở trên).
+Clone không copy approval, outcome (`not_updated`) và lịch sử workflow nguồn. File đính kèm đi theo bước (xem [2026-12-18 clone-attachments](2026-12-18-clone-attachments.md)). Dữ liệu phòng ban và task chỉ có khi ADMIN clone đến bước tương ứng (xem 2026-12-17 ở trên).
 
 ## 5. API đọc và ghi header
 

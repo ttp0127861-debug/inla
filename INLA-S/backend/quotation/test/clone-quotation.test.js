@@ -45,6 +45,12 @@ function reset() {
     reachableCalls: [],
     reachableResult: [],
     codeCalls: [],
+    attachments: [],
+    invokes: [],
+    invokeResult: undefined,
+    invokeError: undefined,
+    txnError: undefined,
+    order: [],
   });
 }
 reset();
@@ -66,10 +72,13 @@ const inlaDb = {
       return { rows: [{ code: GEN_CODE }] };
     }
     if (/FROM customer_sales_relations/.test(text)) return { rows: state.relation ? [{ "?column?": 1 }] : [] };
+    if (/FROM quotation_attachments/.test(text)) return { rows: state.attachments };
     throw new Error("query ngoài dự kiến: " + text.slice(0, 80));
   },
   async runWithRequestContext(_event, build) {
     const calls = [];
+    state.order.push("txn");
+    if (state.txnError) throw state.txnError;
     build({ query: (text, params) => (calls.push({ text, params }), { text, params }) });
     state.txn.push(calls);
     return [{ rows: [{ new_code: NEW_CODE, cycle_id: CYCLE }] }];
@@ -105,6 +114,14 @@ function detailFor(code) {
 
 require("./stub-external");
 Object.assign(require("inla-s-db"), inlaDb);
+process.env.S3_LAMBDA_NAME = "inla-s3";
+// Lambda s3 giả (chép file đính kèm của nháp): ghi lại lời gọi và thứ tự so với transaction.
+require("@aws-sdk/client-lambda").LambdaClient.prototype.send = async function send(command) {
+  state.order.push("s3");
+  state.invokes.push(JSON.parse(Buffer.from(command.input.Payload).toString("utf8")));
+  if (state.invokeError) throw state.invokeError;
+  return state.invokeResult ?? { Payload: Buffer.from(JSON.stringify({ ok: true, copied: state.attachments.length })) };
+};
 const original = Module.prototype.require;
 // `require("./cloneThroughStep")` là lười (lúc gọi), nên bản vá này giữ nguyên suốt file test (file đó thuộc luồng khác).
 const throughStub = {
@@ -210,7 +227,7 @@ test("B-010 nguồn không phải draft → chuyển cho cloneThroughStep(event,
   state.throughResult = marker;
   const row = sourceRow({ workflow_status: "qa_rnd_review" });
   const event = adminEvent();
-  const res = await cloneQuotation(event, row, { copyAttachmentIds: [], copyThroughStep: "sales_submitted" });
+  const res = await cloneQuotation(event, row, { copyThroughStep: "sales_submitted" });
   assert.equal(res, marker);
   assert.equal(state.throughCalls.length, 1);
   assert.equal(state.throughCalls[0].event, event);
@@ -222,33 +239,29 @@ test("B-010 nguồn không phải draft → chuyển cho cloneThroughStep(event,
 test("B-010 nguồn draft → đường Sales, không gọi cloneThroughStep, copyThroughStep bị bỏ qua", async () => {
   reset();
   state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
-  await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [], copyThroughStep: undefined });
+  await cloneQuotation(salesEvent(), sourceRow(), { copyThroughStep: undefined });
   assert.equal(state.throughCalls.length, 0);
   assert.equal(state.txn.length, 1);
 });
 
-for (const status of ["draft", "qa_rnd_review"]) {
-  test(`B-012 copyAttachmentIds khác rỗng (nguồn ${status}) → 400 VALIDATION_ERROR «temporarily unavailable», không ghi DB, không tra khách`, async () => {
-    reset();
-    const res = await cloneQuotation(adminEvent(), sourceRow({ workflow_status: status }), {
-      copyAttachmentIds: [ATT],
-      copyThroughStep: "executor",
-    });
-    assert.equal(res.statusCode, 400);
-    assert.equal(errorOf(res).code, "VALIDATION_ERROR");
-    assert.match(errorOf(res).message, /temporarily unavailable/);
-    assert.equal(state.txn.length, 0);
-    assert.equal(state.queries.length, 0);
-    assert.equal(state.throughCalls.length, 0);
+test("B-012 copyAttachmentIds đã bỏ khỏi hợp đồng: dispatcher bỏ qua, không còn 400 «temporarily unavailable»", async () => {
+  reset();
+  const marker = { quotation: { code: "QUO-261217-556-01" } };
+  state.throughResult = marker;
+  const res = await cloneQuotation(adminEvent(), sourceRow({ workflow_status: "qa_rnd_review" }), {
+    copyAttachmentIds: [ATT],
+    copyThroughStep: "executor",
   });
-}
+  assert.equal(res, marker);
+  assert.deepEqual(state.throughCalls[0].opts, { step: "executor" });
+});
 
 // ——— Đường Sales: nháp → nháp ———
 
 test("B-011 service Sales: khách không còn → 409, không ghi DB", async () => {
   reset();
   state.livingCustomer = false;
-  const res = await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [] });
+  const res = await cloneQuotation(salesEvent(), sourceRow(), {});
   assert.equal(res.statusCode, 409);
   assert.equal(errorOf(res).message, "Customer or contact no longer exists.");
   assert.equal(state.txn.length, 0);
@@ -257,7 +270,7 @@ test("B-011 service Sales: khách không còn → 409, không ghi DB", async () 
 test("B-011 service Sales: Sales chủ mất quan hệ khách → 409, không ghi DB", async () => {
   reset();
   state.relation = false;
-  const res = await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [] });
+  const res = await cloneQuotation(salesEvent(), sourceRow(), {});
   assert.equal(res.statusCode, 409);
   assert.equal(state.txn.length, 0);
 });
@@ -265,7 +278,7 @@ test("B-011 service Sales: Sales chủ mất quan hệ khách → 409, không gh
 async function doSalesClone(row = sourceRow(), event = salesEvent()) {
   reset();
   state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
-  return cloneQuotation(event, row, { copyAttachmentIds: [] });
+  return cloneQuotation(event, row, {});
 }
 
 const S = { QUO: 0, CYCLE: 1, LINK: 2, SALES: 3, CONS: 4, TASK: 5, LINES: 6 };
@@ -368,7 +381,7 @@ test("B-013 không có claim sub → userId rỗng khi xin mã", async () => {
 test("B-013 khách mất (409) → không xin mã báo giá mới", async () => {
   reset();
   state.livingCustomer = false;
-  await cloneQuotation(salesEvent(), sourceRow(), { copyAttachmentIds: [] });
+  await cloneQuotation(salesEvent(), sourceRow(), {});
   assert.equal(state.codeCalls.length, 0);
 });
 
@@ -432,7 +445,7 @@ test("B-015 SQL không sao chép dữ liệu EXECUTOR: không đọc quotation_l
   assert.doesNotMatch(sql, /sales_won|sales_actual_unit_price|executor_rejected/);
 });
 
-test("B-015 SQL không sao chép đính kèm, task/SLA của nguồn, lịch sử, outcome", async () => {
+test("B-015 SQL không sao chép task/SLA của nguồn, lịch sử, outcome; nguồn không có file thì không ghi đính kèm", async () => {
   await doSalesClone();
   const sql = allSql();
   assert.doesNotMatch(sql, /quotation_attachments/);
@@ -500,7 +513,7 @@ test("B-020 Sales chủ clone nháp của mình (không body) → 201 + chi ti�
 });
 
 test("B-020 Sales chủ gửi body rỗng {} hoặc copyAttachmentIds rỗng → 201", async () => {
-  for (const body of [{}, { copyAttachmentIds: [] }]) {
+  for (const body of [{}, {}]) {
     seed();
     const res = await handler(apiEvent({ body }));
     assert.equal(res.statusCode, 201);
@@ -603,14 +616,13 @@ for (const [label, body] of [
   });
 }
 
-test("B-028 ADMIN clone non-draft kèm copyAttachmentIds khác rỗng → 400 «temporarily unavailable»", async () => {
+test("B-028 ADMIN clone non-draft kèm copyAttachmentIds (đã bỏ khỏi hợp đồng) → bỏ qua, vẫn 201", async () => {
   seed({ workflow_status: NON_DRAFT });
   const res = await handler(
     apiEvent({ groups: ["ADMIN"], username: ADMIN_USER, body: { copyThroughStep: "executor", copyAttachmentIds: [ATT] } })
   );
-  assert.equal(res.statusCode, 400);
-  assert.match(errorOf(res).message, /temporarily unavailable/);
-  assertNothingWritten();
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(state.throughCalls[0].opts, { step: "executor" });
 });
 
 test("B-029 cloneThroughStep trả 409 (bước chưa qua / khách mất) → handler chuyển nguyên 409 CONFLICT", async () => {
@@ -639,21 +651,13 @@ test("B-020 body JSON hỏng → 400 VALIDATION_ERROR, không ghi DB", async () 
   assertNothingWritten();
 });
 
-test("B-020 copyAttachmentIds sai kiểu trên nháp của mình → 400 VALIDATION_ERROR, không ghi DB", async () => {
-  seed();
-  const res = await handler(apiEvent({ body: { copyAttachmentIds: "không-phải-mảng" } }));
-  assert.equal(res.statusCode, 400);
-  assert.equal(errorOf(res).code, "VALIDATION_ERROR");
-  assertNothingWritten();
-});
-
-test("B-020 copyAttachmentIds khác rỗng trên nháp của mình → 400 từ service, không ghi DB", async () => {
-  seed();
-  const res = await handler(apiEvent({ body: { copyAttachmentIds: [ATT] } }));
-  assert.equal(res.statusCode, 400);
-  assert.match(errorOf(res).message, /temporarily unavailable/);
-  assertNothingWritten();
-});
+for (const value of ["không-phải-mảng", [ATT]]) {
+  test(`B-020 copyAttachmentIds (${JSON.stringify(value)}) trên nháp của mình: đã bỏ khỏi hợp đồng → bỏ qua, 201`, async () => {
+    seed();
+    const res = await handler(apiEvent({ body: { copyAttachmentIds: value } }));
+    assert.equal(res.statusCode, 201);
+  });
+}
 
 test("B-020 chưa đăng nhập (không có claims) → 401, không đọc DB", async () => {
   seed();
@@ -808,4 +812,107 @@ test("B-033 response 200 của clone-options là JSON có steps dạng mảng", 
   const res = await handler(optionsEvent());
   assert.match(res.headers["content-type"], /application\/json/);
   assert.ok(Array.isArray(JSON.parse(res.body).steps));
+});
+
+// ——— Đường Sales: chép file Sales (2026-12-18) ———
+
+const att = (line_number, section, attachment) => ({
+  line_number,
+  section,
+  attachment,
+  mime_type: "image/png",
+  file_size_bytes: "4096",
+});
+
+async function salesCloneWith(files, arrange = () => {}) {
+  reset();
+  state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
+  state.attachments = files;
+  arrange();
+  return cloneQuotation(salesEvent(), sourceRow(), {});
+}
+
+test("CLN-ATT Sales clone nháp: chỉ hỏi file section sales còn sống của mã nguồn", async () => {
+  await salesCloneWith([]);
+  const q = state.queries.find((x) => /FROM quotation_attachments/.test(x.text));
+  assert.deepEqual(q.params, [SOURCE_CODE, ["sales"]]);
+  assert.match(q.text, /deleted_at IS NULL/);
+});
+
+test("CLN-ATT nguồn không có file → không gọi Lambda s3, vẫn đúng 7 statement, không ghi quotation_attachments", async () => {
+  await salesCloneWith([]);
+  assert.equal(state.invokes.length, 0);
+  assert.equal(state.txn[0].length, 7);
+  assert.ok(!state.txn[0].some((c) => /quotation_attachments/.test(c.text)));
+});
+
+test("CLN-ATT có file Sales → chép S3 sang mã MỚI trước transaction, statement thứ 8 ghi dòng file sau dòng hàng", async () => {
+  const res = await salesCloneWith([att(1, "sales", "a.png"), att(2, "sales", "b.png")]);
+  assert.equal(res.quotation.code, NEW_CODE);
+  assert.deepEqual(state.order, ["s3", "txn"]);
+  assert.deepEqual(state.invokes, [
+    {
+      source: "inla.quotation",
+      action: "copyQuotationObjects",
+      sourceCode: SOURCE_CODE,
+      targetCode: GEN_CODE,
+      files: [
+        { lineNumber: 1, section: "sales", fileName: "a.png" },
+        { lineNumber: 2, section: "sales", fileName: "b.png" },
+      ],
+    },
+  ]);
+  const calls = state.txn[0];
+  assert.equal(calls.length, 8);
+  assert.match(calls[6].text, /^WITH link AS/, "dòng hàng là statement 7");
+  assert.match(calls[7].text, /^INSERT INTO quotation_attachments/);
+  assert.deepEqual(calls[7].params, [
+    GEN_CODE,
+    OWNER, // uploaded_by = Sales đang clone
+    [1, 2],
+    ["sales", "sales"],
+    ["a.png", "b.png"],
+    [`quotations/${GEN_CODE}/1/sales/a.png`, `quotations/${GEN_CODE}/2/sales/b.png`],
+    ["image/png", "image/png"],
+    ["4096", "4096"],
+  ]);
+});
+
+test("CLN-ATT S3 lỗi → 500, không mở transaction (không tạo bản sao nháp)", async () => {
+  const log = console.error;
+  console.error = () => {};
+  try {
+    const res = await salesCloneWith([att(1, "sales", "a.png")], () => (state.invokeError = new Error("throttled")));
+    assert.equal(res.statusCode, 500);
+    assert.equal(errorOf(res).code, "INTERNAL_ERROR");
+    assert.equal(state.txn.length, 0);
+  } finally {
+    console.error = log;
+  }
+});
+
+test("CLN-ATT qua handler: Sales clone nháp có file → 201", async () => {
+  seed();
+  state.attachments = [att(1, "sales", "a.png")];
+  const res = await handler(apiEvent());
+  assert.equal(res.statusCode, 201);
+  assert.equal(state.invokes.length, 1);
+  assert.equal(state.txn[0].length, 8);
+});
+
+test("CLN-ATT Sales clone: DB lỗi sau khi đã chép S3 → lỗi gốc được ném lại và có log mã mới", async () => {
+  reset();
+  state.rows[NEW_CODE] = { quotation_code: NEW_CODE };
+  state.attachments = [att(1, "sales", "a.png")];
+  state.txnError = new Error("deadlock");
+  const logs = [];
+  const log = console.error;
+  console.error = (line) => logs.push(JSON.parse(line));
+  try {
+    await assert.rejects(cloneQuotation(salesEvent(), sourceRow(), {}), /deadlock/);
+  } finally {
+    console.error = log;
+  }
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].targetCode, GEN_CODE);
 });

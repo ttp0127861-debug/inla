@@ -54,4 +54,4 @@ Quy tắc nghiệp vụ: Business Rules mục 7 (CLN-001…012). Popup mở trê
 
 - Nút «Sao chép» khóa khi đang gọi API, đang tải nguồn, tải nguồn lỗi, hoặc ADMIN chưa chọn bước.
 - Sales mở nguồn không phải draft, hoặc ADMIN mở nguồn draft: popup báo lỗi quy tắc, không cho sao chép.
-- Bản sao thuộc Sales chủ nguồn; tệp đính kèm không được sao chép.
+- Bản sao thuộc Sales chủ nguồn; file đính kèm đi theo bước đã chọn (Sales clone nháp: file Sales; ADMIN: file của các section thuộc bước, cộng dồn) và popup không có chỗ chọn file. Copy file lỗi thì popup báo lỗi chung và không tạo bản sao. Mô tả trong popup: ADMIN «…với dữ liệu và tệp đính kèm từ đầu đến hết bước bạn chọn»; Sales «…Thông tin khách hàng, quy cách và tệp đính kèm của Sales được sao chép».

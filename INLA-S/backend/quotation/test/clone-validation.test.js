@@ -4,14 +4,14 @@ require("./stub-external");
 const { parseClone } = require("../src/services/validation");
 
 /*
- * POST /quotations/{code}/clone: body `{ copyThroughStep?: CloneStep, copyAttachmentIds?: uuid[] }` (openapi `cloneQuotation`,
- * làm lại 2026-12-17). Oracle theo openapi: `copyThroughStep` thuộc enum CloneStep (lạ → 400); vắng → undefined (handler quyết
- * thiếu là 400 với ADMIN); `copyAttachmentIds` phần tử không phải uuid là 400, không bỏ qua im lặng.
+ * POST /quotations/{code}/clone: body `{ copyThroughStep?: CloneStep }` (openapi `cloneQuotation`, làm lại 2026-12-17).
+ * Oracle theo openapi: `copyThroughStep` thuộc enum CloneStep (lạ → 400); vắng → undefined (handler quyết thiếu là 400 với
+ * ADMIN). File đính kèm đi theo bước (2026-12-18): `copyAttachmentIds` đã bỏ khỏi hợp đồng, client cũ còn gửi thì bị bỏ qua
+ * (không 400, không có trong kết quả).
  * Quyền (Sales gửi copyThroughStep → 403, ADMIN thiếu step → 400) nằm ở handler: clone-quotation.test.js.
  */
 
 const U1 = "11111111-1111-4111-8111-111111111111";
-const U2 = "22222222-2222-4222-8222-222222222222";
 
 function validationError(field) {
   return (err) => err.name === "ValidationError" && err.message === `Invalid ${field}.`;
@@ -23,45 +23,22 @@ for (const [label, body] of [
   ["object rỗng", {}],
   ["object không có khóa nào của clone", { khac: 1 }],
 ]) {
-  test(`B-001 body ${label} → copyAttachmentIds rỗng, không có copyThroughStep`, () => {
-    assert.deepEqual(parseClone(body), { copyAttachmentIds: [], copyThroughStep: undefined });
+  test(`B-001 body ${label} → không có copyThroughStep`, () => {
+    assert.deepEqual(parseClone(body), { copyThroughStep: undefined });
   });
 }
-
-test("B-002 mảng uuid hợp lệ → trả về danh sách đã chuẩn hóa (trim, chữ thường)", () => {
-  const out = parseClone({ copyAttachmentIds: [U1, `  ${U2.toUpperCase()} `] });
-  assert.deepEqual(out.copyAttachmentIds, [U1, U2]);
-});
 
 for (const [label, value] of [
-  ["chuỗi", U1],
-  ["số", 5],
-  ["object", { id: U1 }],
+  ["mảng uuid", [U1]],
+  ["mảng rỗng", []],
+  ["chuỗi (sai kiểu)", U1],
+  ["phần tử không phải uuid", ["abc"]],
   ["null", null],
-  ["boolean", true],
 ]) {
-  test(`B-003 copyAttachmentIds là ${label} (không phải mảng) → ValidationError`, () => {
-    assert.throws(() => parseClone({ copyAttachmentIds: value }), validationError("copyAttachmentIds"));
+  test(`B-002 copyAttachmentIds (${label}) đã bỏ khỏi hợp đồng → bị bỏ qua, không lỗi, không có trong kết quả`, () => {
+    assert.deepEqual(parseClone({ copyAttachmentIds: value }), { copyThroughStep: undefined });
   });
 }
-
-for (const [label, list] of [
-  ["chuỗi không phải uuid", ["abc"]],
-  ["số", [123]],
-  ["null", [null]],
-  ["chuỗi rỗng", [""]],
-  ["undefined", [undefined]],
-  ["hỗn hợp uuid hợp lệ và sai (không bỏ phần tử sai trong im lặng)", [U1, "bậy", U2]],
-  ["uuid sai phiên bản/định dạng", ["11111111-1111-9111-8111-111111111111"]],
-]) {
-  test(`B-004 phần tử ${label} → ValidationError`, () => {
-    assert.throws(() => parseClone({ copyAttachmentIds: list }), validationError("copyAttachmentIds"));
-  });
-}
-
-test("B-005 mảng rỗng [] → hợp lệ, trả []", () => {
-  assert.deepEqual(parseClone({ copyAttachmentIds: [] }).copyAttachmentIds, []);
-});
 
 // ——— copyThroughStep (enum CloneStep) ———
 
@@ -71,9 +48,8 @@ for (const step of ["sales_draft", "sales_submitted", "qa_rnd", "executor"]) {
   });
 }
 
-test("B-006 copyThroughStep kèm copyAttachmentIds hợp lệ → trả cả hai", () => {
+test("B-006 copyThroughStep kèm copyAttachmentIds cũ → chỉ trả copyThroughStep", () => {
   assert.deepEqual(parseClone({ copyThroughStep: "qa_rnd", copyAttachmentIds: [U1] }), {
-    copyAttachmentIds: [U1],
     copyThroughStep: "qa_rnd",
   });
 });
@@ -101,10 +77,3 @@ for (const [label, value] of [
     assert.throws(() => parseClone({ copyThroughStep: value }), validationError("copyThroughStep"));
   });
 }
-
-test("B-008 copyThroughStep sai được báo trước copyAttachmentIds sai", () => {
-  assert.throws(
-    () => parseClone({ copyThroughStep: "x", copyAttachmentIds: "y" }),
-    validationError("copyThroughStep")
-  );
-});

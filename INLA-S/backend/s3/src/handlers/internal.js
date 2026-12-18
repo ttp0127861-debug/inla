@@ -1,4 +1,5 @@
 const { deleteQuotationObjects } = require("../services/quotationCleanup");
+const { copyQuotationObjects } = require("../services/copyObjects");
 const {
   presignGeneratedDownload,
   generatedObjectExists,
@@ -12,7 +13,7 @@ const {
 const SOURCE_QUOTATION = "inla.quotation";
 const SOURCE_FILE_GENERATOR = "inla.file-generator";
 const ACTIONS_BY_SOURCE = {
-  [SOURCE_QUOTATION]: new Set(["deleteQuotationObjects", "presignGeneratedDownload"]),
+  [SOURCE_QUOTATION]: new Set(["deleteQuotationObjects", "presignGeneratedDownload", "copyQuotationObjects"]),
   [SOURCE_FILE_GENERATOR]: new Set(["generatedObjectExists", "putGeneratedObject"]),
 };
 /** Giữ tên cũ cho nơi đang import. */
@@ -64,6 +65,10 @@ async function handle(event) {
     case "presignGeneratedDownload":
       return runSync(event, () =>
         presignGeneratedDownload({ objectKey: event.objectKey, downloadFileName: event.downloadFileName })
+      );
+    case "copyQuotationObjects":
+      return runSync(event, () =>
+        copyQuotationObjects({ sourceCode: event.sourceCode, targetCode: event.targetCode, files: event.files })
       );
     case "generatedObjectExists":
       return runSync(event, () => generatedObjectExists({ objectKey: event.objectKey }));

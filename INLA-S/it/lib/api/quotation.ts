@@ -385,11 +385,20 @@ export interface paths {
          *       `qa_rnd` → `executor_consolidation`, + QA and R&D line data (print plates included), task `executor_consolidation` opened with SLA from now;
          *       `executor` → `approved` (at least one SKU with an EXECUTOR unit price) or `rejected` (every SKU rejected by EXECUTOR),
          *       + EXECUTOR data, task `sales_closing` opened (24 h when approved, 2 h when rejected).
-         *       `businessOutcome` stays `not_updated`. Exactly one workflow event `clone` (from `null`) is written.
+         *       `businessOutcome` stays `not_updated`. A clone that leaves `draft` writes exactly one workflow event `clone` (from `null`);
+         *       a clone that stays `draft` (SALES clone, or ADMIN step `sales_draft`) writes **no** event, because the event table is append-only
+         *       and a draft with events cannot be deleted. History starts at the first submit.
+         *     - **Attachments (user decision 2026-12-18):** the files of a step go with that step; the client does not choose files.
+         *       Only living files (not soft-deleted) of the source are copied: SALES clone of a draft and ADMIN steps `sales_draft` /
+         *       `sales_submitted` copy the `sales` files; `qa_rnd` adds the `rnd` files; `executor` adds the
+         *       `executor_consolidation` files (QA has no files). Each copy is a new S3 object under the new quotation code plus a new
+         *       `quotation_attachments` row (same line, section, file name, MIME type and size; `uploadedBy` is the user who clones).
+         *       Objects are copied **before** the database write: if copying fails the whole clone is cancelled (**500**, no quotation is
+         *       created). Source files are never modified.
          *     - Always: creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` / `clonedFromCode` on the new quotation;
          *       living customer / contact must still exist and the Sales owner must still have an active relation with the customer
-         *       (otherwise **409**). The source is never modified. Attachments are not copied.
-         *     `copyAttachmentIds` is temporarily rejected (**400** when non-empty) until attachment clone redesign (per-line storage keys).
+         *       (otherwise **409**). The source is never modified.
+         *     `copyAttachmentIds` was removed from the contract (2026-12-18); a client that still sends it is ignored (no error).
          */
         post: operations["cloneQuotation"];
         delete?: never;
@@ -2805,8 +2814,6 @@ export interface operations {
             content: {
                 "application/json": {
                     copyThroughStep?: components["schemas"]["CloneStep"];
-                    /** @description Temporarily unsupported; any non-empty list → 400. */
-                    copyAttachmentIds?: string[];
                 };
             };
         };

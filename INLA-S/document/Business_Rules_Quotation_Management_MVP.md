@@ -541,13 +541,13 @@ Clone không copy task, SLA, history, approval/rejection hoặc Business Outcome
 MUST
 Sales clone nháp: chỉ có task `sales_draft`, không SLA, không history nguồn.
 CLN-007
-Clone không copy attachment.
+Clone copy file đính kèm theo bước: file của bước nào đi theo đúng bước đó. Sales clone nháp copy file Sales. ADMIN: `sales_draft` và `sales_submitted` copy file Sales; `qa_rnd` thêm file R&D; `executor` thêm file EXECUTOR. Chỉ copy file còn sống (chưa xóa mềm). Người dùng không chọn từng file.
 MUST
-Tạm thời chưa hỗ trợ chọn file: `copyAttachmentIds` không rỗng bị từ chối 400 (chờ thiết kế lại clone attachment).
+Quyết định user 2026-12-18 (thay «Clone không copy attachment»). Copy object S3 sang key của mã mới trước khi ghi DB; copy lỗi thì cả clone bị hủy (500, không tạo bản sao). `copyAttachmentIds` đã bỏ khỏi API; client cũ còn gửi thì bị bỏ qua.
 CLN-008
-File được Sales chọn khi clone trở thành attachment mới trong phần Sales của quotation đích.
+Mỗi file được copy trở thành attachment mới của quotation đích, cùng dòng, section, tên file, loại và dung lượng với file nguồn.
 MUST
-Tạm hoãn, xem CLN-007: hiện chưa copy attachment. Lưu source reference nếu cần audit.
+Người upload (`uploadedBy`) là người clone. Không lưu tham chiếu tới attachment nguồn và UI không hiển thị (OQ-ATT-05). Xem CLN-007.
 CLN-009
 Quotation đích lưu tham chiếu “Sao chép từ báo giá”; UI hiển thị **mã báo giá** nguồn (`clonedFromCode`), không hiển thị UUID.
 MUST
@@ -582,8 +582,8 @@ Ghi chú Sales (theo dòng; không có ghi chú mức báo giá)
 Có, nếu thuộc dữ liệu đầu vào
 Không copy ghi chú phòng ban (kể cả `line_remark` của EXECUTOR).
 Attachment
-Không
-Tạm thời không copy (CLN-007).
+Có (chỉ file Sales)
+Chỉ file Sales còn sống; copy cả object S3 sang mã mới (CLN-007). File R&D và EXECUTOR để trống.
 Kết quả QA/R&D
 Không
 Luôn trống (mỗi dòng vẫn có hàng QA, R&D và bản in rỗng).
@@ -621,6 +621,7 @@ executor
 + dữ liệu EXECUTOR
 approved (có ít nhất 1 SKU có đơn giá EXECUTOR) hoặc rejected (mọi SKU bị EXECUTOR từ chối)
 sales_closing (24 giờ khi approved, 2 giờ khi rejected)
+File đính kèm đi theo bước (CLN-007): `sales_draft`, `sales_submitted` → file Sales; `qa_rnd` → thêm file R&D; `executor` → thêm file EXECUTOR.
 Chung: bản sao thuộc Sales chủ nguồn; `createdBy` và (khi bản sao rời nháp) actor event `clone` là ADMIN; `businessOutcome` luôn NOT_UPDATED; luôn có snapshot nguồn, `clonedFromSnapshotId` và `clonedFromCode`.
 
 8. Re-submit Business Rules
@@ -855,7 +856,7 @@ History & Versioning
 Envers API, timeline, read-only revision.
 CLN-*
 Clone
-Tạo quotation độc lập (Sales clone nháp của mình; ADMIN clone theo bước). Chưa hỗ trợ chọn attachment.
+Tạo quotation độc lập (Sales clone nháp của mình; ADMIN clone theo bước). File đính kèm đi theo bước, không chọn từng file (CLN-007).
 RES-*
 Re-submit
 Cycle mới, SLA mới, giữ identity/history.
@@ -904,8 +905,8 @@ BR-T10
 Clone quotation
 Sales clone nháp của mình: tạo Draft mới, không copy output/history/outcome. ADMIN clone báo giá không phải draft theo bước: bản sao ở trạng thái theo bước (bảng 7.2).
 BR-T11
-Clone chọn 2 attachment
-Tạm hoãn: clone chưa copy attachment; chọn file (`copyAttachmentIds`) bị từ chối 400.
+Clone copy file đính kèm theo bước
+Sales clone nháp có 2 file Sales: bản sao có đủ 2 file (object S3 mới theo mã mới). ADMIN clone đến `qa_rnd` hoặc `executor`: có thêm file R&D hoặc EXECUTOR; bước thấp hơn không có. Copy S3 lỗi: không tạo bản sao.
 BR-T12
 Re-submit từ Rejected
 Giữ quotation ID, tạo cycle RE_SUBMIT và lý do bắt buộc.

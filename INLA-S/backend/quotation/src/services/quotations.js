@@ -34,6 +34,12 @@ const {
 } = require("./lineItemBm02");
 const { quotationCode } = require("../lib/quotationKey");
 const { salesAttachmentSyncStatements } = require("./attachments");
+const {
+  SALES_DRAFT_SECTIONS,
+  copyAttachmentObjects,
+  attachmentInsertStatement,
+  runLoggingOrphans,
+} = require("./cloneAttachments");
 const { listOrderBySql } = require("./quotationListOrder");
 const { escapeLike } = require("../lib/escapeLike");
 
@@ -546,22 +552,15 @@ async function prepareResubmit(event, row, { resubmitReason }) {
  * nguồn `draft` → Sales chủ (nháp → nháp, chỉ dữ liệu Sales); nguồn khác → ADMIN, `copyThroughStep` bắt buộc,
  * việc sao chép theo bước do `cloneThroughStep` làm (require lười: file đó có thể được thay/stub độc lập).
  */
-async function cloneQuotation(event, sourceRow, { copyAttachmentIds, copyThroughStep }) {
-  // TODO(attachment-clone): redesign copy after quotation_attachments drop cycle_id + per-line storage keys.
-  if (copyAttachmentIds.length) {
-    return fail(
-      400,
-      "VALIDATION_ERROR",
-      "copyAttachmentIds is temporarily unavailable (attachment clone redesign)."
-    );
-  }
+async function cloneQuotation(event, sourceRow, { copyThroughStep }) {
   if (sourceRow.workflow_status === "draft") return cloneDraftForSales(event, sourceRow);
   const { cloneThroughStep } = require("./cloneThroughStep");
   return cloneThroughStep(event, sourceRow, { step: copyThroughStep });
 }
 
 /**
- * Sales chủ clone nháp của mình → nháp mới (chu kỳ 1 `new`), chỉ dữ liệu form Sales. QA / R&D / EXECUTOR để trống:
+ * Sales chủ clone nháp của mình → nháp mới (chu kỳ 1 `new`), chỉ dữ liệu form Sales và file Sales (chép object S3 sang
+ * mã mới trước khi ghi DB, xem `cloneAttachments.js`). QA / R&D / EXECUTOR để trống:
  * mỗi dòng vẫn có hàng execution, QA, R&D và 7 bản in rỗng (lưu theo UPDATE). Không SLA, không lịch sử nguồn, và KHÔNG ghi
  * event `clone` (bảng event append-only: nháp có event thì deleteDraft không xóa được; lịch sử bắt đầu từ lần Gửi).
  */
@@ -580,11 +579,19 @@ async function cloneDraftForSales(event, sourceRow) {
   ]);
   const newQuotationCode = codeRes.rows[0].code;
 
+  // Chép object S3 trước, ghi DB sau: S3 lỗi thì không tạo bản sao.
+  const copied = await copyAttachmentObjects({
+    sourceCode,
+    targetCode: newQuotationCode,
+    sections: SALES_DRAFT_SECTIONS,
+  });
+  if (copied.statusCode) return copied;
+
   // Nhiều statement tuần tự trong cùng transaction (như insertDraftQuotation): trong MỘT câu có CTE ghi dữ liệu, UPDATE
   // không thấy dòng vừa INSERT cùng câu, nên mỗi bước sau đọc lại dòng đã ghi ở statement trước.
   const code = newQuotationCode;
   const cycleOf = `SELECT id, quotation_code FROM workflow_cycles WHERE quotation_code = $1 AND cycle_number = 1`;
-  await runWithRequestContext(event, (txn) => [
+  await runLoggingOrphans({ files: copied.files, targetCode: code }, () => runWithRequestContext(event, (txn) => [
     // (1) bản chụp nguồn + báo giá mới tham chiếu bản chụp
     txn.query(
       `WITH src_img AS (
@@ -654,7 +661,11 @@ async function cloneDraftForSales(event, sourceRow) {
        SELECT 1`,
       [sourceCode, code]
     ),
-  ]);
+    // (8) file Sales đã chép sang S3 (cần dòng hàng ở (7) cho FK; uploaded_by = người clone)
+    ...(copied.files.length
+      ? [attachmentInsertStatement(txn, { targetCode: code, actor: username, files: copied.files })]
+      : []),
+  ]));
 
   return buildQuotationDetail(await fetchQuotationRow(code));
 }

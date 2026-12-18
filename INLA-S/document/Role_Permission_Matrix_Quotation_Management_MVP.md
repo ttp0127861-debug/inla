@@ -758,7 +758,7 @@ A Owner
 -
 -
 -
-Tạm hoãn: clone chưa copy attachment (`copyAttachmentIds` không rỗng bị từ chối 400).
+File đính kèm đi theo bước clone (CLN-007); không chọn từng file.
 
 R&D (task chung QA_RND_REVIEW) bắt buộc có ít nhất một tệp R&D mỗi SKU trước Complete. Chỉ SALES, R&D và EXECUTOR tải tệp; QA không upload (section qa: presign get → 404, put/delete và confirm/xóa → 403). Không còn section executor_intake (migration 060). EXECUTOR tải tối đa 3 tệp mỗi SKU khi EXECUTOR_CONSOLIDATION, không bắt buộc.
 Sales attachment tùy chọn. Kế toán, Giám đốc và Admin không upload, không xóa tệp. Không có attachment bắt buộc cho bước tiếp nhận vì bước đó đã bỏ.

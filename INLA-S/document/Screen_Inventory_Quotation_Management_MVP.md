@@ -283,7 +283,7 @@ QUO-14
 Clone báo giá
 Page/Modal
 Sales Owner (nháp của mình), ADMIN (báo giá không phải draft)
-Sales: xác nhận clone nháp của mình. ADMIN: chọn bước «Sao chép đến bước» (từ clone-options) trong popup. Chưa chọn attachment (tạm hoãn).
+Sales: xác nhận clone nháp của mình. ADMIN: chọn bước «Sao chép đến bước» (từ clone-options) trong popup. File đính kèm đi theo bước, không chọn từng file trong popup.
 Tạo bản sao (Sales: DRAFT; ADMIN: trạng thái theo bước), thuộc Sales chủ nguồn.
 MUST
 QUO-15

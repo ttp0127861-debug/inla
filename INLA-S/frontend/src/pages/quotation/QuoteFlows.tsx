@@ -124,8 +124,8 @@ export function QuoteClonePage() {
       <Modal title="Sao chép báo giá" closeTo="/quotations">
         <p className="mb-4 text-sm text-[var(--color-text-body)]">
           {adminMode
-            ? "Tạo bản sao thuộc Sales chủ báo giá nguồn, với dữ liệu từ đầu đến hết bước bạn chọn. Tệp đính kèm không được sao chép."
-            : "Tạo bản nháp mới từ báo giá nháp của bạn. Thông tin khách hàng và quy cách được sao chép; tệp đính kèm không được sao chép."}
+            ? "Tạo bản sao thuộc Sales chủ báo giá nguồn, với dữ liệu và tệp đính kèm từ đầu đến hết bước bạn chọn."
+            : "Tạo bản nháp mới từ báo giá nháp của bạn. Thông tin khách hàng, quy cách và tệp đính kèm của Sales được sao chép."}
         </p>
         {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
         <ViewOnlyField label="Mã báo giá nguồn" iconKind="product" value={source ?? ""} />

@@ -138,10 +138,11 @@ After changing `openapi.yaml`, run from the Git repo root: `INLA-S/scripts/sync-
 
 - Always one `quotation_source_snapshot`, `cloned_from_snapshot_id` on the new row and exactly one `clone` event (from `NULL`). `businessOutcome` stays `not_updated`. The source is never modified.
 - Living customer + contact must still exist and the Sales owner must still have an active relation with the customer, otherwise **409** (`resolveLivingIdsForClone`).
-- `copyAttachmentIds` non-empty → **400** (attachments are not cloned). `quotation_source_snapshot.source_quotation_id` is left NULL (uuid column, quotations are keyed by code).
+- **Attachments (2026-12-18):** files of a step go with that step (`services/cloneAttachments.js`): SALES clone and ADMIN `sales_draft` / `sales_submitted` → `sales` files; `qa_rnd` adds `rnd`; `executor` adds `executor_consolidation`. Only living files. Order: list the source files → ask the s3 Lambda (`copyQuotationObjects`, Lambda Invoke, sync, needs `S3_LAMBDA_NAME`) to copy the objects to the new code → write `quotation_attachments` rows in the same transaction as the rest of the copy (after the line items; `uploaded_by` = the user who clones). A copy failure → **500**, nothing is created; a database failure after the copy leaves unused objects under `quotations/{new code}/` (logged only). `copyAttachmentIds` was removed from the contract; a client that still sends it is ignored.
+- `quotation_source_snapshot.source_quotation_id` is left NULL (uuid column, quotations are keyed by code).
 - `GET /quotations/{code}/clone-options`: ADMIN only (read scope first → 404; then non-ADMIN → 403; a `draft` → 404), body `{ steps: reachableSteps(sourceRow) }`.
 - `quotation.clonedFromCode` (code of the source, from `quotation_source_snapshot.source_code`) is on `GET /quotations/{code}` and every response built from `SELECT_QUOTATION`; the UI shows the code, never the UUID.
-- Tests: `test/clone-validation.test.js`, `test/clone-quotation.test.js` (`cloneThroughStep` is stubbed there), `test/clone-from-code.test.js`, clone part of `test/line-sql-schema.test.js`.
+- Tests: `test/clone-attachments.test.js`, `test/clone-validation.test.js`, `test/clone-quotation.test.js` (`cloneThroughStep` is stubbed there), `test/clone-from-code.test.js`, clone part of `test/line-sql-schema.test.js`.
 
 ## Terraform handoff (PR2 + task inbox)
 
