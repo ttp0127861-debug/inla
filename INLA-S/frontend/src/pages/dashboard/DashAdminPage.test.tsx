@@ -6,6 +6,7 @@ import { DashAdminPage } from "./DashboardPages";
 const listUsers = vi.hoisted(() => vi.fn());
 const listCustomers = vi.hoisted(() => vi.fn());
 const listQuotations = vi.hoisted(() => vi.fn());
+const listTaskInbox = vi.hoisted(() => vi.fn());
 
 vi.mock("../../api/users", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/users")>();
@@ -19,7 +20,9 @@ vi.mock("../../api/customers", async (importOriginal) => {
 
 vi.mock("../../api/quotations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/quotations")>();
-  return { ...actual, listQuotations: (params: unknown) => listQuotations(params) };
+  return { ...actual, listQuotations: (params: unknown) => listQuotations(params),
+    listTaskInbox: (params: unknown) => listTaskInbox(params),
+  };
 });
 
 const BUTTONS = ["Quản lý người dùng", "Mở cấu hình SLA", "Danh sách báo giá", "Danh sách khách hàng"] as const;
@@ -47,26 +50,26 @@ afterEach(() => {
   listUsers.mockReset();
   listCustomers.mockReset();
   listQuotations.mockReset();
+  listTaskInbox.mockReset();
 });
 
 describe("DashAdminPage loading", () => {
-  it("shows buttons, labels, and the static SLA card while only API numbers shimmer", async () => {
+  it("shows buttons and labels while API numbers shimmer", async () => {
     const users = deferred<{ total: number }>();
     const customers = deferred<{ total: number }>();
     const quotations = deferred<{ total: number }>();
     listUsers.mockReturnValue(users.promise);
     listCustomers.mockReturnValue(customers.promise);
     listQuotations.mockReturnValue(quotations.promise);
+    listTaskInbox.mockResolvedValue({ tasks: [], total: 0, page: 1, pageSize: 1 });
 
     renderAdmin();
 
     for (const name of BUTTONS) {
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
     }
-    expect(screen.getByText("Ổn định")).toBeInTheDocument();
-    expect(screen.getByText("Đang vận hành ổn định")).toBeInTheDocument();
     expect(screen.getByText("Trạng thái hệ thống & SLA")).toBeInTheDocument();
-    expect(screen.queryByRole("status", { name: "Trạng thái hệ thống & SLA: đang tải" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Ổn định")).toBeInTheDocument();
 
     for (const label of API_CARD_LABELS) {
       expect(screen.getByText(label)).toBeInTheDocument();
@@ -89,5 +92,26 @@ describe("DashAdminPage loading", () => {
     expect(screen.getByText("15")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Tài khoản đang hoạt động: đang tải" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("link", { name: "Quản lý người dùng" })).queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("reflects overdue tasks in the SLA card", async () => {
+    listUsers.mockResolvedValue({ total: 1 });
+    listCustomers.mockResolvedValue({ total: 1 });
+    listQuotations.mockResolvedValue({ total: 1 });
+    listTaskInbox.mockResolvedValue({ tasks: [], total: 7, page: 1, pageSize: 1 });
+    renderAdmin();
+    expect(await screen.findByText("7 quá hạn")).toBeInTheDocument();
+    expect(screen.queryByText("Ổn định")).not.toBeInTheDocument();
+    expect(listTaskInbox).toHaveBeenCalledWith({ slaAlertState: "overdue", page: 1, pageSize: 1 });
+  });
+
+  it("does not claim stable when the SLA call fails", async () => {
+    listUsers.mockResolvedValue({ total: 1 });
+    listCustomers.mockResolvedValue({ total: 1 });
+    listQuotations.mockResolvedValue({ total: 1 });
+    listTaskInbox.mockRejectedValue(new Error("boom"));
+    renderAdmin();
+    expect(await screen.findByText("Không tải được số task quá hạn")).toBeInTheDocument();
+    expect(screen.queryByText("Ổn định")).not.toBeInTheDocument();
   });
 });
