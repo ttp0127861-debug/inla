@@ -329,9 +329,6 @@ export function ProfilePage() {
             Đăng xuất
           </Button>
         </div>
-        <Link to="/session-expired" className="mt-4 block text-center text-sm text-[var(--color-text-muted)]">
-          Xem phiên hết hạn
-        </Link>
       </Drawer>
     </>
   );
