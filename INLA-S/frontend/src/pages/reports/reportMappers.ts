@@ -15,7 +15,6 @@ export type OpsDetailRow = {
   workflowStatus: WorkflowStatus;
   salesOwnerUsername: string;
   slaState: string;
-  processedLabel: string;
 };
 
 export type OpsReportView = {
@@ -145,7 +144,6 @@ export function mapOperationsReport(response: OperationsReportResponse): OpsRepo
     workflowStatus: row.workflowStatus,
     salesOwnerUsername: row.salesOwnerUsername,
     slaState: row.slaAlertState,
-    processedLabel: "—",
   }));
   return { total: response.total, statusBars, detailRows };
 }

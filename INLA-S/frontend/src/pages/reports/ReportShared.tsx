@@ -113,15 +113,14 @@ export function OperationsDetailTable({ rows, loading }: { rows: OpsDetailRow[];
   return (
     <DataTable
       loading={loading}
-      skeletonCells={["link", "barWide", "barNarrow", "pill", "pill", "barNarrow"]}
-      columns={["Mã Báo giá", "Khách hàng", "Loại vòng", "Trạng thái workflow", "Trạng thái SLA", "Thời gian đã xử lý"]}
+      skeletonCells={["link", "barWide", "barNarrow", "pill", "pill"]}
+      columns={["Mã Báo giá", "Khách hàng", "Loại vòng", "Trạng thái workflow", "Trạng thái SLA"]}
       rows={rows.map((row) => [
         <QuoteCodeLink key="code" row={row} />,
         row.customerName,
         <CycleTypeBadge key="cycle" cycleType={row.cycleType} />,
         <WorkflowStatusBadge key="workflow" status={row.workflowStatus} />,
         <SlaIndicatorBadge key="sla" state={row.slaState} />,
-        row.processedLabel,
       ])}
     />
   );
