@@ -33,9 +33,15 @@ function pathParam(event, name) {
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+const MAX_PAGE = 100000;
 
 function parsePagination(query) {
   const page = Math.max(1, parseInt(query?.page || "1", 10) || 1);
+  if (!Number.isSafeInteger(page) || page > MAX_PAGE) {
+    const error = new Error("page không hợp lệ.");
+    error.name = "ValidationError";
+    throw error;
+  }
   let pageSize = parseInt(query?.pageSize ?? String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE;
   if (pageSize < 1) pageSize = DEFAULT_PAGE_SIZE;
   if (pageSize > MAX_PAGE_SIZE) pageSize = MAX_PAGE_SIZE;
