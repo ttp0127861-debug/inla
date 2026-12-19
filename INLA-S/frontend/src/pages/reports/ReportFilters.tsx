@@ -82,7 +82,6 @@ type ReportFiltersProps = {
 
 export function ReportFilters({ variant, role, value, onChange, onApply, loading }: ReportFiltersProps) {
   const patch = (partial: Partial<ReportFilterState>) => onChange({ ...value, ...partial });
-  const showSalesStaff = variant === "business" && (role === "ADMIN" || role === "DIRECTOR");
   const showDepartment = (variant === "ops" && role !== "SALES") || variant === "departments";
 
   return (
@@ -138,32 +137,6 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
                 { value: "all", label: "Tất cả kết quả" },
                 { value: "won", label: "Thành công" },
                 { value: "lost", label: "Thất bại" },
-              ]}
-            />
-            {showSalesStaff ? (
-              <FilterSelect
-                label="Nhân viên kinh doanh"
-                value={value.salesStaff}
-                onChange={(salesStaff) => patch({ salesStaff })}
-                unsupported
-                options={[
-                  { value: "all", label: "Tất cả nhân viên" },
-                  { value: "nma", label: "Nguyễn Minh Anh" },
-                  { value: "tht", label: "Trần Hoài Thu" },
-                ]}
-              />
-            ) : (
-              <div className="hidden lg:block" />
-            )}
-            <FilterSelect
-              label="Nhóm khách hàng"
-              value={value.customerGroup}
-              onChange={(customerGroup) => patch({ customerGroup })}
-              unsupported
-              options={[
-                { value: "all", label: "Tất cả nhóm" },
-                { value: "fmcg", label: "FMCG" },
-                { value: "industrial", label: "Công nghiệp" },
               ]}
             />
           </>

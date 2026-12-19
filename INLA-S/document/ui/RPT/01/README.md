@@ -14,7 +14,7 @@ API: `GET /reports/operations` (`backend/quotation/openapi.yaml`, schema `Operat
    - «Phòng ban» (ẩn với SALES);
    - «Trạng thái quy trình» và «Loại vòng» bị khóa, tooltip «Chưa hỗ trợ» (API chưa nhận các bộ lọc này).
 3. Khối «Thống kê số lượng báo giá theo Trạng thái quy trình», phụ đề «Tổng số {total} báo giá trong kỳ»: biểu đồ cột (mục dưới).
-4. Khối «Chi tiết vận hành báo giá»: bảng gồm Mã Báo giá (link), Khách hàng, Loại vòng (`CycleTypeBadge`), Trạng thái workflow (`WorkflowStatusBadge`), Trạng thái SLA (`SlaIndicatorBadge`), Thời gian đã xử lý.
+4. Khối «Chi tiết vận hành báo giá»: bảng gồm Mã Báo giá (link), Khách hàng, Loại vòng (`CycleTypeBadge`), Trạng thái workflow (`WorkflowStatusBadge`), Trạng thái SLA (`SlaIndicatorBadge`).
 
 ## Biểu đồ cột theo trạng thái (`WorkflowStatusBarChart`)
 
@@ -42,4 +42,4 @@ API: `GET /reports/operations` (`backend/quotation/openapi.yaml`, schema `Operat
 ## Đã biết, chưa xử lý
 
 - Bảng chi tiết lấy từ `details` của `GET /reports/operations` (cùng kỳ, phòng ban, phạm vi quyền với tổng), tối đa 50 báo giá mới nhất, chưa phân trang. Khi kỳ có hơn 50 báo giá, phụ đề ghi «Hiển thị N trong tổng số M».
-- Cột «Thời gian đã xử lý» luôn hiện «—».
+- Cột «Thời gian đã xử lý» đã bị bỏ vì `GET /reports/operations` chưa trả trường thời gian xử lý; sẽ thêm lại khi API có trường này.

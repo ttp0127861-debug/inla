@@ -5,6 +5,7 @@ import { useAuth, useSignOutAction } from "../../auth/AuthContext";
 import { homeFor } from "../../auth/cognito";
 import {
   listQuotations,
+  listTaskInbox,
   quotationsErrorMessage,
   type QuotationTableRow,
 } from "../../api/quotations";
@@ -241,9 +242,23 @@ export function DashAdminPage() {
   const [enabledUsers, setEnabledUsers] = useState(0);
   const [quotationTotal, setQuotationTotal] = useState(0);
   const [customerTotal, setCustomerTotal] = useState(0);
+  const [overdueTotal, setOverdueTotal] = useState<number | null>(null);
+  const [slaLoading, setSlaLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+
+    listTaskInbox({ slaAlertState: "overdue", page: 1, pageSize: 1 })
+      .then((res) => {
+        if (!active) return;
+        setOverdueTotal(res.total);
+        setSlaLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOverdueTotal(null);
+        setSlaLoading(false);
+      });
 
     Promise.all([
       listUsers({ enabled: true, page: 1, pageSize: 1 }),
@@ -278,7 +293,18 @@ export function DashAdminPage() {
         <Link to="/admin">
           <Stat label="Tài khoản đang hoạt động" value={String(enabledUsers)} hint="người dùng" loading={loading} />
         </Link>
-        <Stat label="Trạng thái hệ thống & SLA" value="Ổn định" hint="Đang vận hành ổn định" />
+        <Stat
+          label="Trạng thái hệ thống & SLA"
+          value={overdueTotal === null ? "—" : overdueTotal > 0 ? `${overdueTotal} quá hạn` : "Ổn định"}
+          hint={
+            overdueTotal === null
+              ? "Không tải được số task quá hạn"
+              : overdueTotal > 0
+                ? "Task đang quá hạn SLA"
+                : "Không có task quá hạn"
+          }
+          loading={slaLoading}
+        />
         <Link to="/quotations">
           <Stat label="Tổng số báo giá trên hệ thống" value={String(quotationTotal)} hint="báo giá" loading={loading} />
         </Link>
@@ -329,9 +355,6 @@ export function ProfilePage() {
             Đăng xuất
           </Button>
         </div>
-        <Link to="/session-expired" className="mt-4 block text-center text-sm text-[var(--color-text-muted)]">
-          Xem phiên hết hạn
-        </Link>
       </Drawer>
     </>
   );
