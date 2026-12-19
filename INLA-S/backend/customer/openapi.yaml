@@ -497,6 +497,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CustomerHistoryListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -569,9 +571,11 @@ components:
     Page:
       name: page
       in: query
+      description: Page number (1-based). Values above 100000 return 400 VALIDATION_ERROR.
       schema:
         type: integer
         minimum: 1
+        maximum: 100000
         default: 1
     PageSize:
       name: pageSize
