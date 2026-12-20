@@ -204,6 +204,7 @@ data "aws_iam_policy_document" "inla_admin_cognito" {
       "cognito-idp:AdminDeleteUser",
       "cognito-idp:AdminEnableUser",
       "cognito-idp:AdminDisableUser",
+      "cognito-idp:AdminUserGlobalSignOut",
       "cognito-idp:AdminUpdateUserAttributes",
       "cognito-idp:AdminSetUserPassword",
       "cognito-idp:AdminResetUserPassword",

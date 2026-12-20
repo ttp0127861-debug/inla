@@ -102,6 +102,7 @@ data "aws_iam_policy_document" "cognito" {
       "cognito-idp:AdminUpdateUserAttributes",
       "cognito-idp:AdminEnableUser",
       "cognito-idp:AdminDisableUser",
+      "cognito-idp:AdminUserGlobalSignOut",
       "cognito-idp:AdminResetUserPassword",
       "cognito-idp:AdminAddUserToGroup",
       "cognito-idp:AdminRemoveUserFromGroup",
