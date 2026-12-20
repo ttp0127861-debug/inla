@@ -43,4 +43,10 @@ describe("đổi vai trò", () => {
       ["AdminRemoveUserFromGroupCommand", "SALES"],
     ]);
   });
+
+  test("role trùng nhóm đang có thì không gỡ nhóm khác", async () => {
+    const calls = mock(["ADMIN", "SALES"], null);
+    await cognito.updateUser("u@inla.vn", { role: "ADMIN" });
+    assert.equal(calls.some((c) => /AddUser|RemoveUser/.test(c.name)), false);
+  });
 });

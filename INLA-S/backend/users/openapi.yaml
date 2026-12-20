@@ -255,7 +255,8 @@ paths:
       summary: Update a user
       description: |
         Updates `name`, `phone_number`, and `custom:level` with `AdminUpdateUserAttributes`.
-        When `role` is present, other role groups are removed and the user is added to the new group.
+        When `role` is present and the user already belongs to that group, nothing is removed (multi-role users keep all groups).
+        Otherwise other role groups are removed and the user is added to the new group.
         An admin cannot change their own role to anything other than `ADMIN`; the API returns 403.
         Email cannot be changed. Sending `email` returns 400 even if other fields are valid.
         At least one of `name`, `phoneNumber`, `role`, and `level` is required.
@@ -490,7 +491,7 @@ components:
       in: query
       required: false
       description: |
-        Exact match on the user's resolved role.
+        Matches users who belong to this role group (any of their roles).
         A value that is not one of the known roles matches nobody and yields an empty list.
       schema:
         $ref: "#/components/schemas/RoleName"
@@ -551,7 +552,7 @@ components:
             $ref: "#/components/schemas/Role"
     User:
       type: object
-      required: [username, email, name, phoneNumber, level, userId, role, enabled, status]
+      required: [username, email, name, phoneNumber, level, userId, role, roles, enabled, status]
       properties:
         username:
           type: string
@@ -585,6 +586,12 @@ components:
           description: |
             The first of the user's groups that is a known role, in role order.
             Null when the user is in none of those groups.
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [ADMIN, DIRECTOR, EXECUTOR, SALES, QA, "R&D", ACCOUNTING]
+          description: All of the user's groups that are known roles, in role order. `role` is the first.
         enabled:
           type: boolean
           description: Cognito enabled flag.
