@@ -34,7 +34,7 @@ function usernameFrom(event) {
 }
 
 function matchesQuery(user, query) {
-  if (query.role && user.role !== query.role) return false;
+  if (query.role && !(user.roles || [user.role]).includes(query.role)) return false;
   if (query.enabled === "true" && !user.enabled) return false;
   if (query.enabled === "false" && user.enabled) return false;
   const term = (query.q || "").trim().toLowerCase();

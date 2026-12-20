@@ -10,7 +10,7 @@ info:
     `GET /users/{username}` allows any authenticated user to read their own profile. Callers in `ADMIN` may read any user.
     A non-admin read of another user returns 403 and does not call Cognito. All other routes require `ADMIN`.
 
-    Users written by this API have exactly one role. At most one enabled user may have the role `EXECUTOR`.
+    A user may belong to several role groups (permissions are the union of the groups). POST creates a user with one role. PUT only removes the other role groups when `role` is a role the user does not already have; if `role` matches a group the user already has, no group is removed. At most one enabled user may have the role `EXECUTOR`.
     `level` is stored in the Cognito attribute `custom:level`. Phone numbers are stored as E.164.
     This API has no delete route. A created user is deleted only to roll back a create that fails while the role is assigned.
 servers:
@@ -24,7 +24,7 @@ security:
   - cognitoAccessToken: []
 tags:
   - name: Users
-    description: Cognito user records and their single role group.
+    description: Cognito user records and their role groups.
   - name: Roles
     description: Cognito groups used as roles.
 paths:
@@ -255,7 +255,8 @@ paths:
       summary: Update a user
       description: |
         Updates `name`, `phone_number`, and `custom:level` with `AdminUpdateUserAttributes`.
-        When `role` is present, other role groups are removed and the user is added to the new group.
+        When `role` is present and the user already belongs to that group, nothing is removed (multi-role users keep all groups).
+        Otherwise other role groups are removed and the user is added to the new group.
         An admin cannot change their own role to anything other than `ADMIN`; the API returns 403.
         Email cannot be changed. Sending `email` returns 400 even if other fields are valid.
         At least one of `name`, `phoneNumber`, `role`, and `level` is required.
@@ -492,7 +493,7 @@ components:
       in: query
       required: false
       description: |
-        Exact match on the user's resolved role.
+        Matches users who belong to this role group (any of their roles).
         A value that is not one of the known roles matches nobody and yields an empty list.
       schema:
         $ref: "#/components/schemas/RoleName"
@@ -525,7 +526,7 @@ components:
   schemas:
     RoleName:
       type: string
-      description: Cognito group used as the user's single role.
+      description: Cognito group used as a user's role.
       enum: [ADMIN, DIRECTOR, EXECUTOR, SALES, QA, "R&D", ACCOUNTING]
     Level:
       type: string
@@ -553,7 +554,7 @@ components:
             $ref: "#/components/schemas/Role"
     User:
       type: object
-      required: [username, email, name, phoneNumber, level, userId, role, enabled, status]
+      required: [username, email, name, phoneNumber, level, userId, role, roles, enabled, status]
       properties:
         username:
           type: string
@@ -587,6 +588,12 @@ components:
           description: |
             The first of the user's groups that is a known role, in role order.
             Null when the user is in none of those groups.
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [ADMIN, DIRECTOR, EXECUTOR, SALES, QA, "R&D", ACCOUNTING]
+          description: All of the user's groups that are known roles, in role order. `role` is the first.
         enabled:
           type: boolean
           description: Cognito enabled flag.

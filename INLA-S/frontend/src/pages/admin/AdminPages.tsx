@@ -90,8 +90,12 @@ function sameAccount(actorEmail: string | undefined, account: ApiUser): boolean 
   return actor === account.email.trim().toLowerCase() || actor === account.username.trim().toLowerCase();
 }
 
+function accountRoles(account: ApiUser): string[] {
+  return account.roles ?? (account.role ? [account.role] : []);
+}
+
 function matches(account: ApiUser, draft: Draft): boolean {
-  if (draft.role && account.role !== draft.role) return false;
+  if (draft.role && !accountRoles(account).includes(draft.role)) return false;
   if (draft.enabled === "true" && !account.enabled) return false;
   if (draft.enabled === "false" && account.enabled) return false;
   const term = draft.q.trim().toLowerCase();
@@ -252,7 +256,9 @@ export function UserListBody() {
               </span>,
               account.email || account.username,
               account.phoneNumber || "—",
-              account.role ? <Badge key="role" tone="brand">{roleDisplayLabel(account.role)}</Badge> : "—",
+              accountRoles(account).length
+                ? <span key="role" className="flex flex-wrap gap-1">{accountRoles(account).map((name) => <Badge key={name} tone="brand">{roleDisplayLabel(name)}</Badge>)}</span>
+                : "—",
               levelLabel(account.level),
               <AccountStatusIcon
                 key="status"

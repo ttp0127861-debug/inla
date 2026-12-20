@@ -88,6 +88,7 @@ function present(user, groupNames) {
     level: attributes["custom:level"] || "",
     userId: userIdFrom(attributes),
     role: roles[0] || null,
+    roles,
     enabled: Boolean(user.Enabled),
     status: user.UserStatus,
   };
@@ -220,7 +221,10 @@ async function createUser(input) {
 async function setSingleRole(username, role, enabled) {
   if (role === "EXECUTOR" && enabled) await assertExecutorAvailable(username);
   const current = await groupNamesFor(username);
-  const removable = current.filter((group) => ROLES.includes(group) && group !== role);
+  // Role trùng một nhóm user đang có: giữ nguyên các nhóm khác (quyền là hợp các nhóm).
+  const removable = current.includes(role)
+    ? []
+    : current.filter((group) => ROLES.includes(group) && group !== role);
   // Thêm nhóm mới trước, gỡ nhóm cũ sau: lỗi giữa chừng không để user mất hết vai trò.
   if (!current.includes(role)) {
     await client.send(new AdminAddUserToGroupCommand({

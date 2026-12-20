@@ -34,7 +34,7 @@ There is no delete route. `AdminDeleteUser` is used only to roll back a create t
 
 ## Rules
 
-- A user written by this API has exactly one role: `ADMIN`, `DIRECTOR`, `EXECUTOR`, `SALES`, `QA`, `R&D`, or `ACCOUNTING`.
+- A user may belong to several role groups (`roles` lists them all; `role` is the first). Create assigns one role. Update with a `role` the user already has removes no group; only a new `role` replaces the other groups. Roles: `ADMIN`, `DIRECTOR`, `EXECUTOR`, `SALES`, `QA`, `R&D`, or `ACCOUNTING`.
 - At most one enabled user may belong to `EXECUTOR`.
 - `level` is `manager` or `staff` and is stored in `custom:level`.
 - `name` and `phone_number` are Cognito attributes. A local number such as `0901234567` is stored as E.164, `+84901234567`.
