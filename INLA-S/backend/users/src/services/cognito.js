@@ -6,6 +6,7 @@ const {
   AdminDeleteUserCommand,
   AdminUpdateUserAttributesCommand,
   AdminDisableUserCommand,
+  AdminUserGlobalSignOutCommand,
   AdminEnableUserCommand,
   AdminResetUserPasswordCommand,
   AdminAddUserToGroupCommand,
@@ -268,7 +269,16 @@ async function setEnabled(username, enabled) {
   const command = enabled
     ? new AdminEnableUserCommand({ UserPoolId: USER_POOL_ID, Username: username })
     : new AdminDisableUserCommand({ UserPoolId: USER_POOL_ID, Username: username });
-  if (current.enabled !== enabled) await client.send(command);
+  if (current.enabled !== enabled) {
+    await client.send(command);
+    if (!enabled) {
+      try {
+        await client.send(new AdminUserGlobalSignOutCommand({ UserPoolId: USER_POOL_ID, Username: username }));
+      } catch (error) {
+        console.error("AdminUserGlobalSignOut failed", { username, error: error.name, message: error.message });
+      }
+    }
+  }
   return getUser(username);
 }
 
