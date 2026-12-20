@@ -9,6 +9,8 @@ export type ApiUser = {
   userId?: number | string | null;
   level: string;
   role: string | null;
+  /** Mọi nhóm vai trò của tài khoản (hợp các nhóm). */
+  roles?: string[];
   enabled: boolean;
   status: string;
 };

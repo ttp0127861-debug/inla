@@ -308,7 +308,9 @@ paths:
       tags: [Users]
       summary: Disable a user
       description: |
-        Disables the Cognito user with `AdminDisableUser` and returns the updated user.
+        Disables the Cognito user with `AdminDisableUser`, then revokes the user's refresh tokens with `AdminUserGlobalSignOut`
+        (best effort: a failure is logged and does not fail the request), and returns the updated user.
+        Already-issued access tokens stay valid until they expire (Cognito cannot revoke them).
         If the user is already disabled, Cognito is not called again and the current user is returned.
         An admin cannot disable the account identified by their own `username`, `cognito:username`, or `email` claim.
         The comparison is case-insensitive. This route has no request body.
