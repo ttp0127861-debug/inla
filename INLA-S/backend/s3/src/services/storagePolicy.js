@@ -49,12 +49,13 @@ function isObjectKeyAllowed(objectKey) {
   return prefixes.some((prefix) => objectKey.startsWith(prefix));
 }
 
-/** Reject traversal, leading slash, control chars, and Windows-style separators. */
-const UNSAFE_KEY = /[\x00-\x1f\\]|\/\.\.\/|^\//;
+/** Reject leading slash, control chars, and Windows-style separators. */
+const UNSAFE_KEY = /[\x00-\x1f\\]|^\//;
 
 function assertSafeObjectKey(objectKey) {
   if (!objectKey || typeof objectKey !== "string") return false;
-  if (UNSAFE_KEY.test(objectKey) || objectKey.includes("..")) {
+  // Traversal = cả một đoạn là `.`/`..`; tên tệp chứa «..» (vd. `a..pdf`) vẫn hợp lệ.
+  if (UNSAFE_KEY.test(objectKey) || objectKey.split("/").some((s) => s === "." || s === "..")) {
     return false;
   }
   return objectKey.trim().length > 0;

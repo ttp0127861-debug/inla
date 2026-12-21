@@ -206,3 +206,13 @@ test("sales confirm: user SALES+QA không phải chủ → 404", async () => {
   const late = await confirmUpload(other, { ...row, workflow_status: "qa_rnd_review" }, body);
   assert.notEqual(late.statusCode, undefined);
 });
+
+test("confirm tên tệp chứa «..» được nhận; fileName là «..» hoặc chứa / → 400", async () => {
+  liveCount = 0;
+  const confirm = (fileName) =>
+    confirmUpload(event, row, { ...body, fileName, storageKey: `quotations/QUO-1/1/sales/${fileName}` });
+  assert.ok((await confirm("a..pdf")).attachment);
+  for (const bad of ["..", ".", "../a.pdf"]) {
+    assert.equal((await confirm(bad)).statusCode, 400, bad);
+  }
+});
