@@ -8,7 +8,8 @@ const { fail } = require("../lib/http");
  *
  * Thứ tự: (1) đọc danh sách file đang sống của nguồn, (2) nhờ Lambda s3 chép object sang key của mã mới,
  * (3) caller ghi dòng `quotation_attachments` trong cùng transaction với phần còn lại của bản sao.
- * S3 lỗi → clone hủy trọn (chưa ghi DB). DB lỗi sau khi S3 đã chép → object mồ côi dưới `quotations/{mã mới}/`,
+ * Object nguồn không còn trên S3 → bỏ qua file đó (không ghi dòng), trả tên trong `missingAttachments` của response.
+ * S3 lỗi khác → clone hủy trọn (chưa ghi DB). DB lỗi sau khi S3 đã chép → object mồ côi dưới `quotations/{mã mới}/`,
  * chỉ ghi log (mã mới không ai dùng; dọn tay hoặc để action xóa nháp dọn theo prefix).
  */
 
@@ -58,9 +59,11 @@ async function invokeS3Copy(client, functionName, payload) {
   }
 }
 
+const fileId = (lineNumber, section, fileName) => JSON.stringify([lineNumber, section, fileName]);
+
 /**
  * Chép file của nguồn sang mã mới trên S3. Trả `{ files }` (danh sách đã chép, rỗng nếu nguồn không có file; khi rỗng
- * không gọi S3) hoặc response lỗi 500 (`statusCode`) nếu thiếu cấu hình / Lambda s3 lỗi: caller trả thẳng, không ghi DB.
+ * không gọi S3), kèm `missing` nếu có file mất object nguồn, hoặc response lỗi 500 (`statusCode`) nếu thiếu cấu hình / Lambda s3 lỗi: caller trả thẳng, không ghi DB.
  */
 async function copyAttachmentObjects({ sourceCode, targetCode, sections }, client = new LambdaClient({})) {
   const files = await listAttachmentsToCopy(sourceCode, sections);
@@ -81,10 +84,14 @@ async function copyAttachmentObjects({ sourceCode, targetCode, sections }, clien
   } catch (error) {
     return infraFailure("s3 invoke failed", { sourceCode, targetCode, error: error.message });
   }
-  if (!result || result.ok !== true || result.copied !== files.length) {
+  const missing = Array.isArray(result?.missing) ? result.missing : [];
+  const missingIds = new Set(missing.map((m) => fileId(m?.lineNumber, m?.section, m?.fileName)));
+  const copiedFiles = files.filter((f) => !missingIds.has(fileId(f.line_number, f.section, f.attachment)));
+  // `copiedFiles` phải khớp đúng số object đã chép: `missing` lạ / trùng thì không biết file nào có thật.
+  if (!result || result.ok !== true || result.copied !== copiedFiles.length || copiedFiles.length + missing.length !== files.length) {
     return infraFailure("s3 copy refused", { sourceCode, targetCode, error: result?.error ?? "NO_RESPONSE" });
   }
-  return { files };
+  return missing.length ? { files: copiedFiles, missing } : { files: copiedFiles };
 }
 
 /**
@@ -107,6 +114,11 @@ async function runLoggingOrphans({ files, targetCode }, work) {
     }
     throw error;
   }
+}
+
+/** Thêm `missingAttachments` vào chi tiết bản sao; không có file bị bỏ qua thì giữ nguyên. */
+function withMissingAttachments(detail, missing) {
+  return missing?.length ? { ...detail, missingAttachments: missing } : detail;
 }
 
 /** Khóa S3 của file ở báo giá mới; khớp `expectedStorageKey` ở attachments.js (nơi kiểm khi upload). */
@@ -149,4 +161,5 @@ module.exports = {
   attachmentInsertStatement,
   runLoggingOrphans,
   targetObjectKey,
+  withMissingAttachments,
 };

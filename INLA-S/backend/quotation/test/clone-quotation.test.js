@@ -878,6 +878,15 @@ test("CLN-ATT có file Sales → chép S3 sang mã MỚI trước transaction, s
   ]);
 });
 
+test("CLN-ATT object nguồn mất → 201, chỉ ghi dòng file đã chép, response liệt kê file bị bỏ qua", async () => {
+  const missing = [{ lineNumber: 2, section: "sales", fileName: "b.png" }];
+  const res = await salesCloneWith([att(1, "sales", "a.png"), att(2, "sales", "b.png")], () => {
+    state.invokeResult = { Payload: Buffer.from(JSON.stringify({ ok: true, copied: 1, missing })) };
+  });
+  assert.deepEqual(res.missingAttachments, missing);
+  assert.deepEqual(state.txn[0][7].params[4], ["a.png"]);
+});
+
 test("CLN-ATT S3 lỗi → 500, không mở transaction (không tạo bản sao nháp)", async () => {
   const log = console.error;
   console.error = () => {};

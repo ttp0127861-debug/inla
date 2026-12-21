@@ -46,7 +46,7 @@ test("chép mỗi file sang key của mã mới, cùng bucket, không chép tag"
     { sourceCode: SRC, targetCode: DST, files: [file(1, "sales", "a.pdf"), file(3, "rnd", "b.png")] },
     client
   );
-  assert.deepEqual(out, { copied: 2 });
+  assert.deepEqual(out, { copied: 2, missing: [] });
   assert.deepEqual(
     copies(client).map((c) => [c.Bucket, c.Key, c.CopySource, c.TaggingDirective]),
     [
@@ -80,7 +80,7 @@ test("nhiều file hơn mức song song vẫn chép đủ", async () => {
   const client = fakeClient();
   const files = Array.from({ length: 20 }, (_, i) => file(i + 1, "sales", `f${i}.pdf`));
   const out = await copyQuotationObjects({ sourceCode: SRC, targetCode: DST, files }, client);
-  assert.deepEqual(out, { copied: 20 });
+  assert.deepEqual(out, { copied: 20, missing: [] });
 });
 
 test("một file lỗi → xóa các bản đã chép của lần gọi, rồi ném lỗi gốc", async () => {
@@ -128,6 +128,42 @@ test("dọn lỗi chỉ ghi log, vẫn ném lỗi gốc của việc chép", asy
     console.error = log;
   }
 });
+
+/** S3 giả: Copy tới khóa đích `failKey` ném lỗi theo tên / status của AWS SDK. */
+function failingClient(failKey, name, httpStatusCode) {
+  const client = fakeClient();
+  const send = client.send.bind(client);
+  client.send = async (command) => {
+    await send(command);
+    if (command.input.Key === failKey) {
+      throw Object.assign(new Error(name), { name, $metadata: { httpStatusCode } });
+    }
+    return {};
+  };
+  return client;
+}
+const THREE = [file(1, "sales", "a.pdf"), file(2, "sales", "mất.pdf"), file(3, "rnd", "c.png")];
+
+test("object nguồn không tồn tại → bỏ qua file đó, vẫn chép file khác, không rollback", async () => {
+  const client = failingClient(`quotations/${DST}/2/sales/mất.pdf`, "NoSuchKey", 404);
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const out = await copyQuotationObjects({ sourceCode: SRC, targetCode: DST, files: THREE }, client);
+    assert.deepEqual(out, { copied: 2, missing: [file(2, "sales", "mất.pdf")] });
+    assert.equal(deletes(client).length, 0);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+for (const [name, status] of [["AccessDenied", 403], ["NoSuchBucket", 404]]) {
+  test(`${name} → vẫn rollback và ném lỗi`, async () => {
+    const client = failingClient(`quotations/${DST}/2/sales/mất.pdf`, name, status);
+    await assert.rejects(copyQuotationObjects({ sourceCode: SRC, targetCode: DST, files: THREE }, client), { name });
+    assert.equal(deletes(client).length, 1);
+  });
+}
 
 const INVALID = [
   ["mã nguồn sai mẫu", { sourceCode: "QUO-1", targetCode: DST, files: [file(1, "sales", "a")] }],

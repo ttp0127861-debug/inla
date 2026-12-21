@@ -39,6 +39,7 @@ const {
   copyAttachmentObjects,
   attachmentInsertStatement,
   runLoggingOrphans,
+  withMissingAttachments,
 } = require("./cloneAttachments");
 const { listOrderBySql } = require("./quotationListOrder");
 const { escapeLike } = require("../lib/escapeLike");
@@ -667,7 +668,7 @@ async function cloneDraftForSales(event, sourceRow) {
       : []),
   ]));
 
-  return buildQuotationDetail(await fetchQuotationRow(code));
+  return withMissingAttachments(await buildQuotationDetail(await fetchQuotationRow(code)), copied.missing);
 }
 
 module.exports = {

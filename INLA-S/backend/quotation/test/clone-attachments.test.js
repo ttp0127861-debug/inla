@@ -150,6 +150,28 @@ for (const [label, arrange, invoked] of INFRA_FAILURES) {
   });
 }
 
+test("s3 báo thiếu object nguồn → chỉ giữ file đã chép, trả missing", async () => {
+  state.rows = [row(1, "sales", "a.pdf"), row(2, "sales", "b.pdf"), row(3, "rnd", "c.png")];
+  const missing = [{ lineNumber: 2, section: "sales", fileName: "b.pdf" }];
+  state.invokeResult = { Payload: Buffer.from(JSON.stringify({ ok: true, copied: 2, missing })) };
+  const out = await copyAttachmentObjects({ sourceCode: SOURCE, targetCode: TARGET, sections: ["sales", "rnd"] });
+  assert.deepEqual(out, { files: [state.rows[0], state.rows[2]], missing });
+});
+
+test("missing không khớp file nào đã yêu cầu → 500", async () => {
+  state.rows = [row(1, "sales", "a.pdf"), row(2, "sales", "b.pdf")];
+  const missing = [{ lineNumber: 9, section: "sales", fileName: "x.pdf" }];
+  state.invokeResult = { Payload: Buffer.from(JSON.stringify({ ok: true, copied: 1, missing })) };
+  const log = console.error;
+  console.error = () => {};
+  try {
+    const res = await copyAttachmentObjects({ sourceCode: SOURCE, targetCode: TARGET, sections: ["sales"] });
+    assert.equal(res.statusCode, 500);
+  } finally {
+    console.error = log;
+  }
+});
+
 // ——— attachmentInsertStatement ———
 
 test("ghi dòng quotation_attachments từ đúng danh sách đã chép (unnest), key theo mã mới, uploaded_by = người clone", () => {
