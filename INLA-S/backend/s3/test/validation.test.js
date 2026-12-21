@@ -168,3 +168,17 @@ test("put: giới hạn dung lượng, MIME và đuôi tệp", () => {
     bad(put({ objectKey: "quotations/QUO-000101-000-01/1/sales/a.png" }));
   });
 });
+
+test("tên tệp chứa «..» hợp lệ cho presign put/get/delete; đoạn . hoặc .. vẫn bị từ chối", () => {
+  process.env.ATTACHMENTS_BUCKET = "bkt";
+  process.env.ALLOWED_KEY_PREFIXES = "quotations/";
+  delete process.env.ALLOWED_BUCKETS;
+  const objectKey = "quotations/QUO-261201-963-01/1/sales/a..pdf";
+  for (const action of ["put", "get", "delete"]) {
+    const body = { action, bucket: "bkt", objectKey, contentType: "application/pdf", contentLength: 10 };
+    assert.equal(parsePresignRequest(body).objectKey, objectKey, action);
+    for (const bad of ["quotations/x/../a.pdf", "quotations/x/./a.pdf", "quotations/x/.."]) {
+      assert.throws(() => parsePresignRequest({ ...body, objectKey: bad }), /objectKey is invalid/, `${action} ${bad}`);
+    }
+  }
+});

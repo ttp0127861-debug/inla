@@ -56,7 +56,9 @@ function expectedStorageKey(code, lineNumber, section, fileName) {
 }
 
 function storageKeyMatchesQuotation(storageKey, code, lineNumber, section, fileName) {
-  if (!storageKey || storageKey.includes("..")) return false;
+  // Chặn traversal theo cả đoạn như s3 `assertSafeObjectKey`; tên chứa «..» (vd. `a..pdf`) hợp lệ.
+  const name = String(fileName);
+  if (!storageKey || name.includes("/") || name === "." || name === "..") return false;
   return storageKey === expectedStorageKey(code, lineNumber, section, fileName);
 }
 

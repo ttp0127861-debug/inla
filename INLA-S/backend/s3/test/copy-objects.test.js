@@ -206,3 +206,13 @@ test("dữ liệu sai qua nhánh nội bộ → { ok: false, error: VALIDATION_E
     console.error = log;
   }
 });
+
+test("tên tệp chứa «..» được chép; tên đúng bằng «..» bị từ chối", async () => {
+  const client = fakeClient();
+  await copyQuotationObjects({ sourceCode: SRC, targetCode: DST, files: [file(1, "sales", "a..pdf")] }, client);
+  assert.equal(copies(client)[0].Key, `quotations/${DST}/1/sales/a..pdf`);
+  assert.throws(
+    () => planCopies({ sourceCode: SRC, targetCode: DST, files: [file(1, "sales", "..")] }),
+    { name: "ValidationError" }
+  );
+});
