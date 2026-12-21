@@ -23,6 +23,7 @@ vi.mock("../../auth/AuthContext", () => ({
 }));
 
 import { QuotationsApiError } from "../../api/quotations";
+import { ToastHost } from "../../components/ui/ToastHost";
 import { QuoteClonePage } from "./QuoteFlows";
 
 const SRC = "QUO-261201-963-001";
@@ -179,6 +180,21 @@ describe("QuoteClonePage — Sales", () => {
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(`/quotations/${NEW_CODE}/edit`));
     expect(state.clone).toHaveBeenCalledTimes(1);
     expect(state.clone).toHaveBeenCalledWith(SRC, undefined);
+  });
+
+  it("tệp mất trên kho: vẫn sang bản sao và cảnh báo tên tệp", async () => {
+    asSales();
+    state.clone.mockResolvedValue({
+      quotation: { code: NEW_CODE, workflowStatus: "draft" },
+      missingAttachments: [{ lineNumber: 2, section: "sales", fileName: "ban-ve.pdf" }],
+    });
+    const user = userEvent.setup();
+    render(<ToastHost />);
+    renderAt(`/quotations/clone?source=${SRC}`);
+    await waitFor(() => expect(cloneBtn().disabled).toBe(false));
+    await user.click(cloneBtn());
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(`/quotations/${NEW_CODE}/edit`));
+    expect(screen.getByText(/ban-ve\.pdf \(dòng 2\)/)).toBeTruthy();
   });
 
   it("F-009 khi đang gửi nút khóa; bấm hai lần chỉ gọi API một lần", async () => {

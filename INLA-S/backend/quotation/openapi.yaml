@@ -513,8 +513,10 @@ paths:
           `sales_submitted` copy the `sales` files; `qa_rnd` adds the `rnd` files; `executor` adds the
           `executor_consolidation` files (QA has no files). Each copy is a new S3 object under the new quotation code plus a new
           `quotation_attachments` row (same line, section, file name, MIME type and size; `uploadedBy` is the user who clones).
-          Objects are copied **before** the database write: if copying fails the whole clone is cancelled (**500**, no quotation is
-          created). Source files are never modified.
+          Objects are copied **before** the database write. A source file whose S3 object no longer exists (an upload that
+          failed after the draft was saved) is skipped: the clone succeeds without that row and the response lists it in
+          `missingAttachments`. Any other copy failure cancels the whole clone (**500**, no quotation is created). Source files
+          are never modified.
         - Always: creates `quotation_source_snapshot` and sets `clonedFromSnapshotId` / `clonedFromCode` on the new quotation;
           living customer / contact must still exist and the Sales owner must still have an active relation with the customer
           (otherwise **409**). The source is never modified.
@@ -533,7 +535,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotationDetailResponse"
+                $ref: "#/components/schemas/CloneQuotationResponse"
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -2696,6 +2698,21 @@ components:
                 allOf:
                   - $ref: "#/components/schemas/RndLineItemData"
                 nullable: true
+    CloneQuotationResponse:
+      allOf:
+        - $ref: "#/components/schemas/QuotationDetailResponse"
+        - type: object
+          properties:
+            missingAttachments:
+              type: array
+              description: Source files not copied because their S3 object no longer exists. Absent when nothing was skipped.
+              items:
+                type: object
+                required: [lineNumber, section, fileName]
+                properties:
+                  lineNumber: { type: integer }
+                  section: { type: string, enum: [sales, rnd, executor_consolidation] }
+                  fileName: { type: string }
     QuotationDetailResponse:
       type: object
       properties:

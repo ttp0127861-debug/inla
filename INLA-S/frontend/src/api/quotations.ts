@@ -896,11 +896,16 @@ export type CloneStep = "sales_draft" | "sales_submitted" | "qa_rnd" | "executor
 
 export type CloneOption = { step: CloneStep; resultStatus: WorkflowStatus };
 
+/** `missingAttachments`: file nguồn không còn trên kho nên không được sao chép. */
+export type CloneQuotationResponse = QuotationDetailResponse & {
+  missingAttachments?: { lineNumber: number; section: string; fileName: string }[];
+};
+
 /** Sales: không truyền copyThroughStep. ADMIN: bắt buộc copyThroughStep. */
 export function cloneQuotation(
   code: string,
   body?: { copyThroughStep?: CloneStep },
-): Promise<QuotationDetailResponse> {
+): Promise<CloneQuotationResponse> {
   return request(`${quotationPath(code)}/clone`, { method: "POST", body: JSON.stringify(body ?? {}) });
 }
 

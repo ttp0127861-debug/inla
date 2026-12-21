@@ -75,7 +75,7 @@ When a quotation is cloned, the quotation Lambda copies the attachment objects t
 
 - This Lambda builds both keys itself as `quotations/{code}/{lineNumber}/{section}/{fileName}` (`section` must be `sales`, `rnd` or `executor_consolidation`) and copies each object with `CopyObject` in the same bucket. Content type is kept; tags are not copied (`TaggingDirective: REPLACE` with no tag, so reading source tags is not needed).
 - `sourceCode` and `targetCode` must match `QUO-YYMMDD-XXX-NNN` and differ; 1..1000 files; keys must pass `ALLOWED_KEY_PREFIXES`. Bad input → `{ "ok": false, "error": "VALIDATION_ERROR" }` and nothing is copied.
-- Success: `{ "ok": true, "copied": <n> }`. Copies run 8 at a time. If one copy fails, the copies already made by this call are deleted (best effort, logged if that also fails) and the error is thrown, so the caller gets a `FunctionError` and cancels the clone.
+- Success: `{ "ok": true, "copied": <n>, "missing": [{ "lineNumber", "section", "fileName" }] }`. A source object that does not exist (`NoSuchKey` / 404) is logged and listed in `missing`; the other files are still copied. Copies run 8 at a time. If one copy fails for any other reason, the copies already made by this call are deleted (best effort, logged if that also fails) and the error is thrown, so the caller gets a `FunctionError` and cancels the clone.
 - Only the `inla.quotation` source may call it (same `lambda:InvokeFunction` rule as the other actions).
 - IAM: `CopyObject` needs `s3:GetObject` on the source key and `s3:PutObject` on the target key; both are already granted on `quotations/*`. Not yet exercised on the real bucket: check it on dev first.
 

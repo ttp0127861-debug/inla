@@ -27,6 +27,7 @@ const {
   copyAttachmentObjects,
   attachmentInsertStatement,
   runLoggingOrphans,
+  withMissingAttachments,
 } = require("./cloneAttachments");
 
 /** Bước clone theo thứ tự quy trình, kèm trạng thái kết quả (executor: approved hoặc rejected tùy dữ liệu). */
@@ -433,7 +434,7 @@ async function cloneThroughStep(event, sourceRow, { step }) {
     )
   );
 
-  return buildQuotationDetail(await fetchQuotationRow(code));
+  return withMissingAttachments(await buildQuotationDetail(await fetchQuotationRow(code)), copied.missing);
 }
 
 module.exports = { cloneThroughStep, reachableSteps, STEPS };

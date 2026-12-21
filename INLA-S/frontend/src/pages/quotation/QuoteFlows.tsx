@@ -22,6 +22,7 @@ import { Field } from "../../components/ui/Field";
 import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import { Modal } from "../../components/ui/Modal";
+import { showToast } from "../../components/ui/toast";
 import { resolvedLineItems } from "../../lib/lineItems";
 import { isQuotationCode } from "../../lib/quotationCode";
 import { businessOutcomeLabel, businessOutcomeTone, workflowStatusLabel } from "../../lib/quotationLabels";
@@ -110,6 +111,16 @@ export function QuoteClonePage() {
     setError(null);
     try {
       const created = await cloneQuotation(source, adminMode ? { copyThroughStep: step as CloneStep } : undefined);
+      const missing = created.missingAttachments ?? [];
+      if (missing.length > 0) {
+        const names = missing.map((f) => `${f.fileName} (dòng ${f.lineNumber})`).join(", ");
+        // Có action để toast không tự tắt: người dùng cần kịp đọc tên tệp.
+        showToast(
+          `Đã sao chép, nhưng ${missing.length} tệp không còn trên kho nên bị bỏ qua: ${names}.`,
+          "error",
+          { label: "Đã hiểu", onClick: () => {} },
+        );
+      }
       navigate(quoteHref(created.quotation.code, !adminMode && created.quotation.workflowStatus === "draft" ? "edit" : undefined));
     } catch (cloneError: unknown) {
       setError(quotationsErrorMessage(cloneError));

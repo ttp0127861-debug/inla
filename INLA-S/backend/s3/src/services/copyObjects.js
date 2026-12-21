@@ -7,7 +7,8 @@ const { QUOTATION_CODE } = require("./quotationCleanup");
  * Clone báo giá: sao chép file đính kèm sang mã báo giá mới (action nội bộ `copyQuotationObjects`, chỉ Lambda quotation gọi).
  * Key chứa mã báo giá nên không thể dùng lại key nguồn; Lambda này tự dựng key cả hai phía từ (mã, dòng, section, tên file)
  * và chỉ chấp nhận đúng mẫu `quotations/{code}/{lineNumber}/{section}/{fileName}` với section có tệp.
- * Một file lỗi → xóa các bản đã chép của lần gọi này rồi ném lỗi, để clone bị hủy trọn (không để file mồ côi).
+ * Object nguồn không tồn tại (upload hỏng lúc lưu nháp) → bỏ qua file đó, trả trong `missing` (thử lại cũng không chép được).
+ * Lỗi khác → xóa các bản đã chép của lần gọi này rồi ném lỗi, để clone bị hủy trọn (không để file mồ côi).
  */
 const MAX_FILES = 1000;
 const CONCURRENCY = 8;
@@ -58,13 +59,19 @@ function copySource(bucket, key) {
   return `${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** 404 của CopyObject = thiếu object nguồn; `NoSuchBucket` cũng 404 nhưng là lỗi cấu hình. */
+function isSourceMissing(error) {
+  if (error.name === "NoSuchKey") return true;
+  return error.$metadata?.httpStatusCode === 404 && error.name !== "NoSuchBucket";
+}
+
 /**
  * Chạy theo từng nhóm `limit` việc. Dùng `allSettled` để mọi việc trong nhóm lỗi đã kết thúc rồi mới ném:
  * nếu ném sớm, việc còn bay có thể ghi object sau lúc dọn và để lại file mồ côi.
  */
 async function runLimited(items, limit, task) {
   for (let i = 0; i < items.length; i += limit) {
-    const settled = await Promise.allSettled(items.slice(i, i + limit).map(task));
+    const settled = await Promise.allSettled(items.slice(i, i + limit).map((item, j) => task(item, i + j)));
     const failed = settled.find((r) => r.status === "rejected");
     if (failed) throw failed.reason;
   }
@@ -90,23 +97,34 @@ async function copyQuotationObjects(input, client = s3Client()) {
   const plan = planCopies(input);
   const bucket = bucketOrThrow();
   const copied = [];
+  const missingAt = new Set();
   try {
-    await runLimited(plan, CONCURRENCY, async ({ from, to }) => {
-      await client.send(
-        new CopyObjectCommand({
-          Bucket: bucket,
-          Key: to,
-          CopySource: copySource(bucket, from),
-          TaggingDirective: "REPLACE",
-        })
-      );
+    await runLimited(plan, CONCURRENCY, async ({ from, to }, index) => {
+      try {
+        await client.send(
+          new CopyObjectCommand({
+            Bucket: bucket,
+            Key: to,
+            CopySource: copySource(bucket, from),
+            TaggingDirective: "REPLACE",
+          })
+        );
+      } catch (error) {
+        if (!isSourceMissing(error)) throw error;
+        console.warn(JSON.stringify({ msg: "copy source missing", key: from }));
+        missingAt.add(index);
+        return;
+      }
       copied.push(to);
     });
   } catch (error) {
     await removeCopied(client, bucket, copied);
     throw error;
   }
-  return { copied: copied.length };
+  const missing = input.files
+    .filter((_, i) => missingAt.has(i))
+    .map(({ lineNumber, section, fileName }) => ({ lineNumber, section, fileName }));
+  return { copied: copied.length, missing };
 }
 
 module.exports = { copyQuotationObjects, planCopies, copySource, MAX_FILES };
