@@ -744,7 +744,7 @@ function ResizableProductionSubTh({
 }
 
 function sanitizeKgfInput(raw: string): string {
-  let v = raw.replace(/[^\d.]/g, "");
+  let v = raw.replace(/,/g, ".").replace(/[^\d.]/g, "");
   const dot = v.indexOf(".");
   if (dot >= 0) {
     const intPart = v.slice(0, dot);

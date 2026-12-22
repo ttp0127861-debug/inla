@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Bm02LineItemsEditor } from "./Bm02LineItemsEditor";
-import { Bm02LineItemsView } from "./Bm02LineItemsView";
+import { Bm02LineItemsView, InputWithInlineSuffix } from "./Bm02LineItemsView";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import type { Bm02LineItemDraft } from "../../lib/bm02LineItems";
 import { MOISTURE_RESISTANCE_OPTIONS } from "../../lib/bm02ProductionOptions";
@@ -579,5 +579,43 @@ describe("Bm02 bảng SKU: không còn FGCODE (062)", () => {
     expect(num).toBeGreaterThanOrEqual(0);
     expect(headers[num + 1]).toMatch(/^Tên sản phẩm/);
     expect(screen.queryByTestId(/fgCode/)).toBeNull();
+  });
+});
+
+describe("Bm02 ô số thập phân: dấu phẩy kiểu Việt (273)", () => {
+  beforeEach(() => {
+    cleanup();
+    clearQuotationLineSalesCache();
+  });
+
+  it("draft: Bục, Nén, TC chống thấm gõ «12,5» thành «12.5»", async () => {
+    const user = userEvent.setup();
+    const row = {
+      ...validBm02Row(1),
+      moistureResistance: MOISTURE_RESISTANCE_OPTIONS[1]!,
+      burstWithDriverNote: "",
+      compressionStrengthNote: "",
+      moistureResistanceTc: "",
+    };
+    render(<EditorHarness surface="draft" initialRows={[row]} />);
+    await toggleLineExpand(user, true);
+
+    for (const name of ["Bục", "Nén", "TC chống thấm"]) {
+      const input = screen.getByRole("textbox", { name });
+      await user.type(input, "12,5");
+      expect(input).toHaveValue("12.5");
+    }
+  });
+
+  it("ô QA dùng chung (InputWithInlineSuffix) gõ «12,5» thành «12.5»", async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [value, setValue] = useState("");
+      return <InputWithInlineSuffix ariaLabel="TC chống thấm" suffix="s" value={value} onChange={setValue} />;
+    }
+    render(<Harness />);
+    const input = screen.getByRole("textbox", { name: "TC chống thấm" });
+    await user.type(input, "12,5");
+    expect(input).toHaveValue("12.5");
   });
 });
