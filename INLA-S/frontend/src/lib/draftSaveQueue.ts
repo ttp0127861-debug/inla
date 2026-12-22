@@ -23,9 +23,12 @@ export type DraftSaveJob = {
   error?: string;
   /** fileName upload lỗi. */
   failedUploads?: string[];
+  /** Báo giá đã được lưu bằng dữ liệu mới hơn: không được chạy lại, chỉ còn để báo tệp chưa tải. */
+  stale?: boolean;
 };
 
-type JobState = { dbDone: boolean; uploaded: Set<string> };
+/** `replaced`: có khi job đã lỗi thời; chứa các tệp mà bản mới hơn đã mang theo. */
+type JobState = { dbDone: boolean; uploaded: Set<string>; replaced?: Set<string> };
 
 const jobs = new Map<string, DraftSaveJob>();
 const states = new Map<string, JobState>();
@@ -96,6 +99,59 @@ function uploadId(u:{ lineNumber: number; fileName: string }): string {
   return `${u.lineNumber}/${u.fileName}`;
 }
 
+/** Job lỗi thời: không còn tệp nào riêng thì bỏ; còn thì giữ lại để báo, người dùng tự xác nhận bỏ. */
+function settleSuperseded(job: DraftSaveJob, state: JobState): void {
+  const lost = job.uploads.filter((u) => !state.uploaded.has(uploadId(u)) && !state.replaced?.has(uploadId(u)));
+  if (lost.length === 0) {
+    discardDraftSave(job.id);
+    return;
+  }
+  const toastId = toasts.get(job.id);
+  if (toastId) dismissToast(toastId);
+  const code = job.code;
+  job.status = "failed";
+  job.stale = true;
+  job.failedUploads = lost.map((u) => u.fileName);
+  job.error =
+    `${code ?? "Báo giá"} đã được lưu bằng bản mới hơn nên bản lưu cũ không chạy lại. ` +
+    `${lost.length} tệp chưa tải lên: ${job.failedUploads.join(", ")}. Hãy đính kèm lại nếu vẫn cần.`;
+  notify();
+  const actions: ToastAction[] = code
+    ? [{ label: "Mở nháp", onClick: () => navigator?.(`/quotations/${code}/edit`), keepOpen: true }]
+    : [];
+  showFailure(job, job.error, actions);
+}
+
+/**
+ * DB vừa nhận dữ liệu mới của báo giá: job cũ của nó không được ghi đè lại.
+ * `beforeId`: chỉ xét các job tạo trước job này (Map giữ thứ tự tạo).
+ */
+export function supersedeDraftSaves(
+  saved: { code: string; requestId?: string; uploads: { lineNumber: number; fileName: string }[] },
+  beforeId?: string,
+): void {
+  for (const job of [...jobs.values()]) {
+    if (job.id === beforeId) break;
+    const sameQuotation = job.code
+      ? job.code === saved.code
+      : saved.requestId !== undefined && (job.requestId ?? job.id) === saved.requestId;
+    const state = states.get(job.id);
+    if (!sameQuotation || !state) continue;
+    state.replaced = new Set([...(state.replaced ?? []), ...saved.uploads.map(uploadId)]);
+    job.code ??= saved.code;
+    // Job đang chạy tự xử lý khi kết thúc lỗi.
+    if (job.status !== "running") settleSuperseded(job, state);
+  }
+}
+
+function showFailure(job: DraftSaveJob, message: string, actions: ToastAction[]): void {
+  const toastId = showToast(message, "error", actions, {
+    confirmMessage: "Bỏ dữ liệu và tệp chưa lưu? Không thể khôi phục.",
+    onConfirm: () => discardDraftSave(job.id),
+  });
+  toasts.set(job.id, toastId);
+}
+
 function failedToast(job: DraftSaveJob, message: string): void {
   const actions: ToastAction[] = [{ label: "Thử lại", onClick: () => retryDraftSave(job.id) }];
   const code = job.code;
@@ -106,17 +162,13 @@ function failedToast(job: DraftSaveJob, message: string): void {
   if (code) {
     actions.push({ label: "Mở nháp", onClick: () => navigator?.(`/quotations/${code}/edit`), keepOpen: true });
   }
-  const toastId = showToast(message, "error", actions, {
-    confirmMessage: "Bỏ dữ liệu và tệp chưa lưu? Không thể khôi phục.",
-    onConfirm: () => discardDraftSave(job.id),
-  });
-  toasts.set(job.id, toastId);
+  showFailure(job, message, actions);
 }
 
 async function runJob(id: string): Promise<void> {
   const job = jobs.get(id);
   const state = states.get(id);
-  if (!job || !state) return;
+  if (!job || !state || state.replaced) return;
   job.status = "running";
   job.error = undefined;
   job.failedUploads = undefined;
@@ -139,6 +191,10 @@ async function runJob(id: string): Promise<void> {
   let uploadResults: PromiseSettledResult<void>[] = [];
   let uploadFiles: DraftSaveUpload[] = [];
   const pendingUploads = () => job.uploads.filter((u) => !state.uploaded.has(uploadId(u)));
+  const dbSaved = (code: string) => {
+    state.dbDone = true;
+    supersedeDraftSaves({ code, requestId: job.requestId ?? job.id, uploads: job.uploads }, id);
+  };
 
   if (state.dbDone && job.code) {
     uploadFiles = pendingUploads();
@@ -148,7 +204,7 @@ async function runJob(id: string): Promise<void> {
     // DB trước, upload sau: DB lỗi thì không để lại object mồ côi trên S3.
     try {
       await updateQuotationDraft(code, job.body, options);
-      state.dbDone = true;
+      dbSaved(code);
     } catch (err) {
       dbError = err;
     }
@@ -174,7 +230,7 @@ async function runJob(id: string): Promise<void> {
       job.code = created.quotation.code;
       // `clientRequestId` cũ có thể trả nháp đã tạo trước đó mà không áp body mới → PUT lại.
       if (job.requestId) await updateQuotationDraft(job.code, job.body, options);
-      state.dbDone = true;
+      dbSaved(job.code);
     } catch (err) {
       dbError = err;
     }
@@ -185,6 +241,7 @@ async function runJob(id: string): Promise<void> {
   }
 
   if (dbError) {
+    if (state.replaced) return settleSuperseded(job, state);
     job.status = "failed";
     job.error = quotationsErrorMessage(dbError);
     notify();
@@ -197,6 +254,7 @@ async function runJob(id: string): Promise<void> {
   clearQuotationLineSalesCache(code);
   window.dispatchEvent(new CustomEvent(DRAFT_SAVED_EVENT, { detail: { code } }));
   if (failed.length > 0) {
+    if (state.replaced) return settleSuperseded(job, state);
     job.status = "failed";
     job.failedUploads = failed;
     job.error = `Đã lưu nháp ${code} nhưng ${failed.length} tệp chưa tải lên: ${failed.join(", ")}.`;
@@ -241,7 +299,7 @@ export function enqueueDraftSave(input: Omit<DraftSaveJob, "id" | "status">): st
 
 export function retryDraftSave(id: string): void {
   const job = jobs.get(id);
-  if (!job || job.status !== "failed") return;
+  if (!job || job.status !== "failed" || job.stale) return;
   job.status = "pending";
   notify();
   schedule(id);

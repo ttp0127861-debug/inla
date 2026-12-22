@@ -21,6 +21,7 @@ vi.mock("../../../components/ui/toast", () => ({
 }));
 
 vi.mock("../../../lib/draftSaveQueue", () => ({
+  supersedeDraftSaves: vi.fn(),
   pendingDraftSaveFor: (code: string) => pendingDraftSaveFor(code),
   enqueueDraftSave: (job: unknown) => enqueueDraftSave(job),
 }));

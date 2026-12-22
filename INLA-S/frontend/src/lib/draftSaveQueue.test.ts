@@ -18,7 +18,7 @@ vi.mock("../api/storage", () => ({ putObjectToS3: m.put, deleteObjectFromS3: m.d
 vi.mock("../components/ui/toast", () => ({ showToast: m.toast, dismissToast: vi.fn() }));
 vi.mock("./quotationLineSalesCache", () => ({ clearQuotationLineSalesCache: m.clear }));
 
-import { discardDraftSave, enqueueDraftSave, hasActiveDraftSaves, hasUnsavedDraftSaves, retryDraftSave, pendingDraftSaveFor } from "./draftSaveQueue";
+import { __resetDraftSaveQueueForTests, discardDraftSave, enqueueDraftSave, hasActiveDraftSaves, hasUnsavedDraftSaves, retryDraftSave, pendingDraftSaveFor } from "./draftSaveQueue";
 
 const body = { customerId: "c", contactId: "k", lineItems: [] };
 const file = (n: string) => new File(["x"], n, { type: "image/png" });
@@ -37,6 +37,7 @@ const detail = (code: string) => ({ quotation: { code } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 beforeEach(() => {
+  __resetDraftSaveQueueForTests();
   Object.values(m).forEach((f) => f.mockReset());
   m.put.mockResolvedValue(undefined);
   m.del.mockResolvedValue(undefined);
@@ -175,4 +176,38 @@ describe("draftSaveQueue", () => {
     expect(m.create).toHaveBeenCalledWith({ ...body, clientRequestId: "old-id" }, { redirectOnForbidden: false });
     expect(m.update).toHaveBeenCalledWith("QUO-13", body, { redirectOnForbidden: false });
   });
+
+  it("lưu mới hơn thành công: job cũ có tệp chưa tải thì gỡ «Thử lại», báo tên tệp, vẫn tính là chưa lưu", async () => {
+    m.update.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(detail("QUO-20"));
+    const id = enqueueDraftSave({ mode: "edit", code: "QUO-20", body, uploads: [up("cu.png"), up("chung.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ mode: "edit", code: "QUO-20", body, uploads: [up("chung.png")], deletes: [] });
+    await flush();
+    const stale = m.toast.mock.calls.find((c) => String(c[0]).includes("bản mới hơn"))!;
+    expect(stale[0]).toContain("cu.png");
+    expect(stale[0]).not.toContain("chung.png");
+    expect(stale[2].map((a: { label: string }) => a.label)).toEqual(["Mở nháp"]);
+    retryDraftSave(id);
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(m.put).toHaveBeenCalledTimes(1);
+    expect(hasUnsavedDraftSaves()).toBe(true);
+    stale[3].onConfirm();
+    expect(hasUnsavedDraftSaves()).toBe(false);
+  });
+
+  it("«Thử lại» job cũ khi job mới hơn đang chạy: job cũ không PUT sau khi job mới lưu xong", async () => {
+    const newer = deferred();
+    m.update.mockRejectedValueOnce(new Error("boom")).mockReturnValueOnce(newer.promise);
+    const id = enqueueDraftSave({ mode: "edit", code: "QUO-21", body, uploads: [], deletes: [{ storageKey: "old" }] });
+    await flush();
+    enqueueDraftSave({ mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
+    retryDraftSave(id);
+    newer.resolve(detail("QUO-21"));
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(m.del).not.toHaveBeenCalled();
+    expect(hasUnsavedDraftSaves()).toBe(false);
+  });
 });
+

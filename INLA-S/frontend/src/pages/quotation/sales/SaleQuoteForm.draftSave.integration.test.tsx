@@ -623,4 +623,93 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     expect(lineBody(m.updateQuotationDraft.mock.calls[1]!, 0).quantity).toBe(7);
     expect(beforeUnloadBlocked()).toBe(false);
   });
+
+  it("job sửa lỗi, «Mở nháp», lưu thành công: không còn cách nào PUT lại body cũ", async () => {
+    m.updateQuotationDraft.mockRejectedValueOnce(new Error("DB lỗi"));
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    fireEvent.click(await screen.findByRole("button", { name: "Mở nháp" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("10"));
+    setQty(0, "9");
+    await clickSaveDraft();
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+    expect(m.updateQuotationDraft).toHaveBeenCalledTimes(2);
+  });
+
+  /** Điền đủ trường bắt buộc của dòng 1 rồi bấm «Lưu & xử lý». */
+  async function fillAndSubmit() {
+    const values = {
+      productionVolume: "5000",
+      outerLengthMm: "320",
+      outerWidthMm: "220",
+      outerHeightMm: "170",
+      unitsPerBundle: "50",
+      layerCount: "3",
+      boxStyle: "Thùng A1",
+      paperLayer1: "Mặt Kraft 150 gsm",
+      paperLayer2: "Sóng B 115 gsm",
+      paperLayer3: "Lót Test 135 gsm",
+      burst: "10",
+      compression: "5",
+      productWeightG: "250",
+      outerCoating: "Không",
+      outerCoatingTc: "Không",
+      deliveryLocation: "Kho",
+    };
+    for (const [id, value] of Object.entries(values)) {
+      fireEvent.change(screen.getByTestId(`bm02-1-${id}`), { target: { value } });
+    }
+    const submit = screen.getByRole("button", { name: "Lưu & xử lý" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+  }
+
+  /** Job sửa nháp lỗi → «Sửa lại» → form đã nạp dữ liệu. */
+  async function restoreFailedEdit(fileName?: string) {
+    m.updateQuotationDraft.mockRejectedValueOnce(new Error("DB lỗi"));
+    await renderEdit([1]);
+    await expandLine(0);
+    if (fileName) await attach(fileName);
+    await makeDirtyAndSave();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa lại" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
+    if (!screen.queryByTestId("bm02-1-unitsPerBundle")) await expandLine(0);
+  }
+
+  it("«Sửa lại» rồi «Lưu & xử lý» PUT xong mà submit lỗi: bỏ job cũ, hết «Thử lại»", async () => {
+    m.submitQuotation.mockRejectedValue(new Error("submit lỗi"));
+    await restoreFailedEdit();
+    await fillAndSubmit();
+    expect(await screen.findByTestId("quote-error")).toBeInTheDocument();
+    expect(m.submitQuotation).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("«Sửa lại» rồi «Lưu & xử lý» tải tệp lỗi: bỏ job cũ, form vẫn chặn đóng tab", async () => {
+    m.putObjectToS3.mockRejectedValue(new Error("S3"));
+    await restoreFailedEdit("a.pdf");
+    await fillAndSubmit();
+    expect(await screen.findByText(/Không tải lên được tệp: a.pdf/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    await waitFor(() => expect(beforeUnloadBlocked()).toBe(true));
+  });
+
+  it("submit mất phản hồi rồi bấm lại gặp 409: rời form, không còn job cũ", async () => {
+    const { QuotationsApiError } = await import("../../../api/quotations");
+    const conflict = Object.assign(Object.create(QuotationsApiError.prototype) as Error, { status: 409 });
+    m.submitQuotation.mockRejectedValueOnce(new Error("mất mạng")).mockRejectedValue(conflict);
+    await restoreFailedEdit();
+    await fillAndSubmit();
+    expect(await screen.findByTestId("quote-error")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeEnabled());
+    const draft = detailWithLines([1]);
+    m.getQuotation.mockResolvedValue({ ...draft, quotation: { ...draft.quotation, workflowStatus: "qa_rnd_review" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu & xử lý" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Lưu & xử lý" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
 });

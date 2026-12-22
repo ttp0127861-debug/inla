@@ -1,6 +1,12 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { discardDraftSave, enqueueDraftSave, getDraftSaveJob, pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
+import {
+  discardDraftSave,
+  enqueueDraftSave,
+  getDraftSaveJob,
+  pendingDraftSaveFor,
+  supersedeDraftSaves,
+} from "../../../lib/draftSaveQueue";
 import {
   getCustomer,
   customersErrorMessage,
@@ -106,7 +112,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   /** Job lỗi được mở lại (đọc một lần khi mở form); null nếu không có hoặc không khớp route. */
   const [restored] = useState(() => {
     const job = restoreId ? getDraftSaveJob(restoreId) : undefined;
-    if (!job?.draft || job.status !== "failed" || job.code !== (mode === "edit" ? editCode : null)) return null;
+    if (!job?.draft || job.stale || job.status !== "failed" || job.code !== (mode === "edit" ? editCode : null)) return null;
     return {
       jobId: job.id,
       requestId: job.mode === "create" ? (job.requestId ?? job.id) : undefined,
@@ -143,6 +149,17 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   const submitSentRef = useRef(false);
   /** Đang gửi «Lưu & xử lý»: chặn click thứ hai trong cùng tick, trước khi state `pending` kịp render. */
   const submitInFlightRef = useRef(false);
+  /** «Lưu & xử lý» đã ghi DB nhưng tệp chưa tải xong: tệp chỉ còn trên form, cảnh báo khi đóng tab. */
+  const [filesNotUploaded, setFilesNotUploaded] = useState(false);
+  useEffect(() => {
+    if (!filesNotUploaded) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [filesNotUploaded]);
 
   const canMutate = canSalesEditDraft(user);
   const navigateApiError = useQuotationApiNavigation();
@@ -446,6 +463,9 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
           return;
         }
       }
+      // Job lưu nền còn chạy phải xong trước, để không ghi đè dữ liệu gửi đi.
+      const waiting = code ? pendingDraftSaveFor(code) : null;
+      if (waiting) await waiting;
       if (mode === "create") {
         code = submitCreatedCodeRef.current;
         if (code) {
@@ -464,11 +484,16 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
       if (!code) return;
       // DB đã đổi: bỏ chi tiết Sales đã cache, kể cả khi không có tệp hoặc bước gửi sau đó lỗi.
       clearQuotationLineSalesCache(code);
+      // DB đã nhận dữ liệu mới: bỏ job lỗi đã mở lại và chặn job cũ khác ghi đè. Tệp vẫn còn trên form.
+      const { uploads } = draftAttachmentOps(submitForm.lineItems, removedSavedLines);
+      setFilesNotUploaded(uploads.length > 0);
+      if (restored) discardDraftSave(restored.jobId);
+      supersedeDraftSaves({ code, requestId: submitCreateRequestIdRef.current ?? undefined, uploads });
       // File đang chờ: lưu DB xong thì tải lên S3 (và xóa file đã bỏ) trước khi gửi xử lý; lỗi thì dừng, bấm lại sẽ tải lại.
       await syncAttachmentsBeforeSubmit(code, submitForm);
+      setFilesNotUploaded(false);
       submitSentRef.current = true;
       const submitted = await submitQuotation(code);
-      if (restored) discardDraftSave(restored.jobId);
       navigate(quoteHref(submitted.quotation.code));
     } catch (submitError: unknown) {
       // 409 sau khi đã gửi submit (mất phản hồi): báo giá không còn là nháp thì coi là thành công.
