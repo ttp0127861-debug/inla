@@ -154,4 +154,50 @@ describe("draftSaveQueue", () => {
     expect(m.update).toHaveBeenCalledTimes(2);
     expect(pendingDraftSaveFor("QUO-4")).toBeNull();
   });
+
+  const stale = "Đã có bản lưu mới hơn, không gửi lại bản cũ.";
+
+  it("job lỗi bị job mới cùng code thay thế: Thử lại không gửi", async () => {
+    m.update.mockRejectedValueOnce(new Error("mất mạng")).mockResolvedValue(detail("QUO-20"));
+    const old = enqueueDraftSave({ mode: "edit", code: "QUO-20", body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ mode: "edit", code: "QUO-20", body, uploads: [], deletes: [] });
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+  });
+
+  it("job đang chạy lỗi sau khi job mới đã enqueue: Thử lại không gửi", async () => {
+    const first = deferred();
+    m.update.mockReturnValueOnce(first.promise).mockResolvedValue(detail("QUO-21"));
+    const old = enqueueDraftSave({ mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
+    await flush();
+    enqueueDraftSave({ mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
+    first.reject(new Error("mất mạng"));
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+  });
+
+  it("job tạo mới còn đang upload khi đã có job sửa cùng code: Thử lại không tải tệp cũ", async () => {
+    const put = deferred();
+    m.create.mockResolvedValue(detail("QUO-22"));
+    m.put.mockReturnValueOnce(put.promise);
+    m.update.mockResolvedValue(detail("QUO-22"));
+    const old = enqueueDraftSave({ mode: "create", code: null, body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ mode: "edit", code: "QUO-22", body, uploads: [], deletes: [] });
+    await flush();
+    put.reject(new Error("x"));
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.put).toHaveBeenCalledTimes(1);
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+  });
 });
