@@ -200,4 +200,20 @@ describe("draftSaveQueue", () => {
     expect(m.put).toHaveBeenCalledTimes(1);
     expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
   });
+
+  it("create mất phản hồi POST, đã có job sửa cùng mã: Thử lại không tải tệp cũ", async () => {
+    m.create.mockRejectedValueOnce(new Error("mất phản hồi")).mockResolvedValue(detail("QUO-23"));
+    m.update.mockResolvedValue(detail("QUO-23"));
+    const old = enqueueDraftSave({ mode: "create", code: null, body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ mode: "edit", code: "QUO-23", body, uploads: [], deletes: [] });
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.create).toHaveBeenCalledTimes(2);
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+    expect(hasActiveDraftSaves()).toBe(false);
+    expect(pendingDraftSaveFor("QUO-23")).toBeNull();
+  });
 });

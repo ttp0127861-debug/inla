@@ -29,6 +29,7 @@ const completions = new Map<string, Promise<void>>();
 const tails = new Map<string, Promise<void>>();
 /** code → id job mới nhất; job cũ hơn không được gửi lại (sẽ ghi đè bản mới). */
 const latest = new Map<string, string>();
+const STALE_MESSAGE = "Đã có bản lưu mới hơn, không gửi lại bản cũ.";
 const listeners = new Set<(jobs: DraftSaveJob[]) => void>();
 let navigator: ((path: string) => void) | null = null;
 
@@ -148,6 +149,14 @@ async function runJob(id: string): Promise<void> {
       dbError = err;
     }
     if (job.code) {
+      // Đã có bản lưu mới hơn cùng mã (vd. POST mất phản hồi rồi user sửa nháp): tải tệp cũ sẽ đè tệp mới.
+      if (latest.get(job.code) !== id) {
+        jobs.delete(id);
+        states.delete(id);
+        notify();
+        showToast(STALE_MESSAGE, "error");
+        return;
+      }
       uploadFiles = pendingUploads();
       uploadResults = await uploadAll(job.code);
     }
@@ -220,7 +229,7 @@ export function retryDraftSave(id: string): void {
   const job = jobs.get(id);
   // Job không còn trong queue: đã bị job mới hơn cùng mã thay thế.
   if (!job || (job.code && latest.get(job.code) !== id)) {
-    showToast("Đã có bản lưu mới hơn, không gửi lại bản cũ.", "error");
+    showToast(STALE_MESSAGE, "error");
     return;
   }
   if (job.status !== "failed") return;
