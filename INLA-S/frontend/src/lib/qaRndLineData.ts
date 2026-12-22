@@ -12,6 +12,7 @@ import { isPalletCartonsPerLayer, isPalletLayerCount, isPalletWrapRounds } from 
 import { resolvedLineItems } from "./lineItems";
 import { MOISTURE_RESISTANCE_NONE, MOISTURE_RESISTANCE_OPTIONS } from "./bm02ProductionOptions";
 import { isRequiredText, strictDecimal } from "./bm02LineItems";
+import { parseVndText } from "./closingForm";
 import { shouldAttemptPerLineQaFetch } from "./quotationLineQaCache";
 import { shouldAttemptPerLineRndFetch } from "./quotationLineRndCache";
 
@@ -360,8 +361,8 @@ function rndRowFromApi(row: RndLineDataRow): Omit<RndLinePayload, "lineNumber"> 
     string
   >;
   return {
-    printingPlateCost: row.printingPlateCost != null ? String(Number(row.printingPlateCost)) : "",
-    dieCost: row.dieCost != null ? String(Number(row.dieCost)) : "",
+    printingPlateCost: rndCostText(row.printingPlateCost),
+    dieCost: rndCostText(row.dieCost),
     ...texts,
     palletCartonsPerLayer: row.palletCartonsPerLayer ?? null,
     palletLayers: row.palletLayers ?? null,
@@ -444,12 +445,14 @@ export function validateQaLines(rows: QaLinePayload[]): string[] {
   return rows.map(qaLineError).filter((error): error is string => error != null);
 }
 
-/** Chi phí: số ≥ 0 (chấp nhận dấu phẩy thập phân như ô Sales); rỗng → null. */
+/** Chi phí VNĐ: cùng quy tắc `parseVndText` (chấm ngăn nghìn, phẩy thập phân), không nhận dấu âm/số mũ; rỗng → null. */
 function rndCostValue(text: string): number | null {
   if (!text.trim()) return null;
-  const n = strictDecimal(text);
-  return n == null ? Number.NaN : n;
+  return /^[\d.,\s]+$/.test(text) ? parseVndText(text) : Number.NaN;
 }
+
+/** Chi phí đã lưu → chữ trong ô: phẩy thập phân, để `rndCostValue` không đọc nhầm «1.125» thành 1125. */
+const rndCostText = (value: unknown): string => (value != null ? String(Number(value)).replace(".", ",") : "");
 
 const validCost = (text: string): boolean => {
   const n = rndCostValue(text);
