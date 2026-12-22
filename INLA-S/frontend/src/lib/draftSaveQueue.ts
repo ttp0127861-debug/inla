@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { createQuotation, quotationsErrorMessage, updateQuotationDraft, type QuotationDraftSaveBody } from "../api/quotations";
 import { deleteObjectFromS3, putObjectToS3 } from "../api/storage";
-import { showToast, type ToastAction } from "../components/ui/toast";
+import { dismissToast, showToast, type ToastAction } from "../components/ui/toast";
 import { clearQuotationLineSalesCache } from "./quotationLineSalesCache";
 import { quotationAttachmentStorageKey } from "./storageKey";
 
@@ -15,6 +15,10 @@ export type DraftSaveJob = {
   body: QuotationDraftSaveBody;
   uploads: DraftSaveUpload[];
   deletes: { storageKey: string }[];
+  /** Dữ liệu form lúc bấm Lưu nháp, để mở lại form khi lưu DB lỗi. */
+  draft?: unknown;
+  /** create mở lại từ job lỗi: `clientRequestId` của job cũ, tránh sinh nháp thứ hai. */
+  requestId?: string;
   status: "pending" | "running" | "succeeded" | "failed";
   error?: string;
   /** fileName upload lỗi. */
@@ -27,6 +31,8 @@ const jobs = new Map<string, DraftSaveJob>();
 const states = new Map<string, JobState>();
 const completions = new Map<string, Promise<void>>();
 const tails = new Map<string, Promise<void>>();
+/** id job → toast lỗi đang hiện. */
+const toasts = new Map<string, string>();
 const listeners = new Set<(jobs: DraftSaveJob[]) => void>();
 let navigator: ((path: string) => void) | null = null;
 
@@ -48,6 +54,25 @@ export function subscribeDraftSaves(listener: (jobs: DraftSaveJob[]) => void): (
 
 export function hasActiveDraftSaves(): boolean {
   return [...jobs.values()].some((j) => j.status === "pending" || j.status === "running");
+}
+
+/** Còn job đang chạy/chờ hoặc job lỗi chưa bị bỏ: dữ liệu chỉ nằm trong bộ nhớ. */
+export function hasUnsavedDraftSaves(): boolean {
+  return jobs.size > 0;
+}
+
+export function getDraftSaveJob(id: string): DraftSaveJob | undefined {
+  return jobs.get(id);
+}
+
+/** Bỏ job cùng dữ liệu nhập và tệp của nó. */
+export function discardDraftSave(id: string): void {
+  if (!jobs.delete(id)) return;
+  states.delete(id);
+  const toastId = toasts.get(id);
+  if (toastId) dismissToast(toastId);
+  toasts.delete(id);
+  notify();
 }
 
 /** Promise hoàn tất của các job đang chạy/chờ của `code`; null nếu không có. */
@@ -73,11 +98,19 @@ function uploadId(u:{ lineNumber: number; fileName: string }): string {
 
 function failedToast(job: DraftSaveJob, message: string): void {
   const actions: ToastAction[] = [{ label: "Thử lại", onClick: () => retryDraftSave(job.id) }];
-  if (job.code) {
-    const code = job.code;
-    actions.push({ label: "Mở nháp", onClick: () => navigator?.(`/quotations/${code}/edit`) });
+  const code = job.code;
+  if (job.draft && !states.get(job.id)?.dbDone) {
+    const path = code ? `/quotations/${code}/edit` : "/quotations/new";
+    actions.push({ label: "Sửa lại", onClick: () => navigator?.(`${path}?restore=${job.id}`), keepOpen: true });
   }
-  showToast(message, "error", actions);
+  if (code) {
+    actions.push({ label: "Mở nháp", onClick: () => navigator?.(`/quotations/${code}/edit`), keepOpen: true });
+  }
+  const toastId = showToast(message, "error", actions, {
+    confirmMessage: "Bỏ dữ liệu và tệp chưa lưu? Không thể khôi phục.",
+    onConfirm: () => discardDraftSave(job.id),
+  });
+  toasts.set(job.id, toastId);
 }
 
 async function runJob(id: string): Promise<void> {
@@ -137,13 +170,15 @@ async function runJob(id: string): Promise<void> {
   } else {
     try {
       // job.id là UUID cố định của job: Thử lại sau khi mất phản hồi POST không sinh nháp thứ hai.
-      const created = await createQuotation({ ...job.body, clientRequestId: job.id }, options);
+      const created = await createQuotation({ ...job.body, clientRequestId: job.requestId ?? job.id }, options);
       job.code = created.quotation.code;
+      // `clientRequestId` cũ có thể trả nháp đã tạo trước đó mà không áp body mới → PUT lại.
+      if (job.requestId) await updateQuotationDraft(job.code, job.body, options);
       state.dbDone = true;
     } catch (err) {
       dbError = err;
     }
-    if (job.code) {
+    if (state.dbDone && job.code) {
       uploadFiles = pendingUploads();
       uploadResults = await uploadAll(job.code);
     }
@@ -195,7 +230,7 @@ function schedule(id: string): void {
 }
 
 export function enqueueDraftSave(input: Omit<DraftSaveJob, "id" | "status">): string {
-  // id cũng là `clientRequestId` của POST nên phải là UUID.
+  // id cũng là `clientRequestId` mặc định của POST nên phải là UUID.
   const id = crypto.randomUUID();
   jobs.set(id, { ...input, id, status: "pending" });
   states.set(id, { dbDone: false, uploaded: new Set() });
@@ -218,6 +253,7 @@ export function __resetDraftSaveQueueForTests(): void {
   states.clear();
   completions.clear();
   tails.clear();
+  toasts.clear();
   navigator = null;
   notify();
 }

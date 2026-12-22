@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { hasActiveDraftSaves, setDraftSaveNavigator } from "./draftSaveQueue";
+import { hasUnsavedDraftSaves, setDraftSaveNavigator } from "./draftSaveQueue";
 
-/** Mount trong Router, ngoài `<Routes>`: cấp `navigate` cho toast và cảnh báo đóng tab khi còn job. */
+/** Mount trong Router, ngoài `<Routes>`: cấp `navigate` cho toast và cảnh báo đóng tab khi còn job chưa lưu xong (kể cả job lỗi). */
 export function DraftSaveQueueProvider() {
   const navigate = useNavigate();
 
@@ -13,7 +13,7 @@ export function DraftSaveQueueProvider() {
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!hasActiveDraftSaves()) return;
+      if (!hasUnsavedDraftSaves()) return;
       event.preventDefault();
       event.returnValue = "";
     };

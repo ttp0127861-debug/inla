@@ -567,4 +567,60 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     // Form trống nên nút vẫn khóa vì thiếu dữ liệu, nhưng không còn vì file chờ (tooltip «Lưu nháp trước…» đã bỏ).
     expect(screen.queryByText("Lưu nháp trước khi gửi xử lý.")).not.toBeInTheDocument();
   });
+
+  const beforeUnloadBlocked = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("job lỗi: vẫn chặn đóng tab; «Đóng» hỏi xác nhận, chỉ «Bỏ dữ liệu» mới bỏ", async () => {
+    m.createQuotation.mockRejectedValue(new Error("POST lỗi"));
+    await renderCreate();
+    await makeDirtyAndSave();
+    await screen.findByRole("button", { name: "Thử lại" });
+    expect(beforeUnloadBlocked()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    fireEvent.click(screen.getByRole("button", { name: "Giữ lại" }));
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ dữ liệu" }));
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job tạo mới lỗi: «Sửa lại» nạp lại dữ liệu và tệp; lưu lại dùng cùng clientRequestId và bỏ job cũ", async () => {
+    m.createQuotation.mockRejectedValueOnce(new Error("POST lỗi"));
+    await renderCreate();
+    setQty(0, "7");
+    await expandLine(0);
+    await attach("a.pdf");
+    await clickSaveDraft();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa lại" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
+    await waitFor(() => expect(draftButton()).toBeEnabled());
+    expect(beforeUnloadBlocked()).toBe(true);
+    setQty(0, "8");
+    await clickSaveDraft();
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    const [first, second] = m.createQuotation.mock.calls.map((c) => c[0]);
+    expect(second.clientRequestId).toBe(first.clientRequestId);
+    expect(lineBody(m.updateQuotationDraft.mock.calls[0]!, 0).quantity).toBe(8);
+    expect(m.putObjectToS3).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job sửa nháp lỗi: «Sửa lại» giữ dữ liệu đã nhập, không bị bản trên server ghi đè", async () => {
+    m.updateQuotationDraft.mockRejectedValueOnce(new Error("400"));
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa lại" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
+    await clickSaveDraft();
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    expect(lineBody(m.updateQuotationDraft.mock.calls[1]!, 0).quantity).toBe(7);
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
 });
