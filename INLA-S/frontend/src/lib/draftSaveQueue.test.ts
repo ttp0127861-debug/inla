@@ -18,7 +18,7 @@ vi.mock("../api/storage", () => ({ putObjectToS3: m.put, deleteObjectFromS3: m.d
 vi.mock("../components/ui/toast", () => ({ showToast: m.toast, dismissToast: vi.fn() }));
 vi.mock("./quotationLineSalesCache", () => ({ clearQuotationLineSalesCache: m.clear }));
 
-import { __resetDraftSaveQueueForTests, discardDraftSave, enqueueDraftSave, hasActiveDraftSaves, hasUnsavedDraftSaves, retryDraftSave, pendingDraftSaveFor } from "./draftSaveQueue";
+import { __resetDraftSaveQueueForTests, discardDraftSave, enqueueDraftSave, hasActiveDraftSaves, hasUnsavedDraftSaves, retryDraftSave, pendingDraftSaveFor, setDraftSaveOwner } from "./draftSaveQueue";
 
 const body = { customerId: "c", contactId: "k", lineItems: [] };
 const file = (n: string) => new File(["x"], n, { type: "image/png" });
@@ -51,7 +51,7 @@ describe("draftSaveQueue", () => {
     m.put.mockReturnValue(put.promise);
     const events = vi.fn();
     window.addEventListener("inla:draft-saved", events);
-    enqueueDraftSave({ mode: "edit", code: "QUO-1", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-1", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
     await flush();
     expect(m.update).toHaveBeenCalledWith("QUO-1", body, { redirectOnForbidden: false });
     expect(m.put).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe("draftSaveQueue", () => {
 
   it("edit: DB lỗi thì không xóa S3", async () => {
     m.update.mockRejectedValue(new Error("boom"));
-    enqueueDraftSave({ mode: "edit", code: "QUO-2", body, uploads: [], deletes: [{ storageKey: "old" }] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-2", body, uploads: [], deletes: [{ storageKey: "old" }] });
     await flush();
     expect(m.del).not.toHaveBeenCalled();
     expect(m.toast).toHaveBeenCalledWith("boom", "error", expect.any(Array), expect.objectContaining({ onConfirm: expect.any(Function) }));
@@ -78,7 +78,7 @@ describe("draftSaveQueue", () => {
 
   it("edit: DB lỗi thì không upload lên S3, Thử lại thành công upload mỗi file đúng 1 lần", async () => {
     m.update.mockRejectedValueOnce(new Error("hết hạn")).mockResolvedValue(detail("QUO-5"));
-    const id = enqueueDraftSave({ mode: "edit", code: "QUO-5", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-5", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
     await flush();
     expect(m.put).not.toHaveBeenCalled();
     expect(m.del).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("draftSaveQueue", () => {
   it("create: upload chỉ sau khi POST trả mã, key dùng mã mới", async () => {
     const db = deferred();
     m.create.mockReturnValue(db.promise);
-    enqueueDraftSave({ mode: "create", code: null, body, uploads: [up("b.png", 2)], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [up("b.png", 2)], deletes: [] });
     await flush();
     expect(m.create).toHaveBeenCalledWith({ ...body, clientRequestId: expect.stringMatching(UUID) }, { redirectOnForbidden: false });
     expect(m.put).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe("draftSaveQueue", () => {
 
   it("create lỗi rồi Thử lại: POST lại cùng clientRequestId (backend trả nháp đã tạo, không sinh nháp trùng)", async () => {
     m.create.mockRejectedValueOnce(new Error("mất phản hồi")).mockResolvedValue(detail("QUO-10"));
-    const id = enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [], deletes: [] });
     await flush();
     expect(m.toast.mock.calls[0][1]).toBe("error");
     retryDraftSave(id);
@@ -117,8 +117,8 @@ describe("draftSaveQueue", () => {
 
   it("hai lần Lưu nháp tạo mới khác nhau dùng clientRequestId khác nhau", async () => {
     m.create.mockResolvedValueOnce(detail("QUO-11")).mockResolvedValueOnce(detail("QUO-12"));
-    enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
-    enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [], deletes: [] });
     await flush();
     const ids = m.create.mock.calls.map((c) => c[0].clientRequestId);
     expect(ids).toHaveLength(2);
@@ -130,7 +130,7 @@ describe("draftSaveQueue", () => {
     m.put.mockImplementation(async (key: string) => {
       if (key.endsWith("bad.png") && m.put.mock.calls.length <= 2) throw new Error("x");
     });
-    const id = enqueueDraftSave({ mode: "edit", code: "QUO-3", body, uploads: [up("ok.png"), up("bad.png")], deletes: [] });
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-3", body, uploads: [up("ok.png"), up("bad.png")], deletes: [] });
     await flush();
     expect(m.toast.mock.calls[0][0]).toContain("bad.png");
     expect(m.toast.mock.calls[0][1]).toBe("error");
@@ -145,8 +145,8 @@ describe("draftSaveQueue", () => {
   it("hai job cùng code chạy tuần tự", async () => {
     const first = deferred();
     m.update.mockReturnValueOnce(first.promise).mockResolvedValue(detail("QUO-4"));
-    enqueueDraftSave({ mode: "edit", code: "QUO-4", body, uploads: [], deletes: [] });
-    enqueueDraftSave({ mode: "edit", code: "QUO-4", body, uploads: [], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-4", body, uploads: [], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-4", body, uploads: [], deletes: [] });
     await flush();
     expect(m.update).toHaveBeenCalledTimes(1);
     expect(pendingDraftSaveFor("QUO-4")).not.toBeNull();
@@ -158,7 +158,7 @@ describe("draftSaveQueue", () => {
 
   it("job lỗi vẫn tính là chưa lưu cho tới khi bị bỏ", async () => {
     m.create.mockRejectedValue(new Error("boom"));
-    const id = enqueueDraftSave({ mode: "create", code: null, body, uploads: [], deletes: [] });
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [], deletes: [] });
     await flush();
     expect(hasActiveDraftSaves()).toBe(false);
     expect(hasUnsavedDraftSaves()).toBe(true);
@@ -171,7 +171,7 @@ describe("draftSaveQueue", () => {
   it("job mở lại (requestId cũ): POST cùng clientRequestId rồi PUT body mới", async () => {
     m.create.mockResolvedValue(detail("QUO-13"));
     m.update.mockResolvedValue(detail("QUO-13"));
-    enqueueDraftSave({ mode: "create", code: null, requestId: "old-id", body, uploads: [], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, requestId: "old-id", body, uploads: [], deletes: [] });
     await flush();
     expect(m.create).toHaveBeenCalledWith({ ...body, clientRequestId: "old-id" }, { redirectOnForbidden: false });
     expect(m.update).toHaveBeenCalledWith("QUO-13", body, { redirectOnForbidden: false });
@@ -179,9 +179,9 @@ describe("draftSaveQueue", () => {
 
   it("lưu mới hơn thành công: job cũ có tệp chưa tải thì gỡ «Thử lại», báo tên tệp, vẫn tính là chưa lưu", async () => {
     m.update.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(detail("QUO-20"));
-    const id = enqueueDraftSave({ mode: "edit", code: "QUO-20", body, uploads: [up("cu.png"), up("chung.png")], deletes: [] });
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-20", body, uploads: [up("cu.png"), up("chung.png")], deletes: [] });
     await flush();
-    enqueueDraftSave({ mode: "edit", code: "QUO-20", body, uploads: [up("chung.png")], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-20", body, uploads: [up("chung.png")], deletes: [] });
     await flush();
     const stale = m.toast.mock.calls.find((c) => String(c[0]).includes("bản mới hơn"))!;
     expect(stale[0]).toContain("cu.png");
@@ -199,9 +199,9 @@ describe("draftSaveQueue", () => {
   it("«Thử lại» job cũ khi job mới hơn đang chạy: job cũ không PUT sau khi job mới lưu xong", async () => {
     const newer = deferred();
     m.update.mockRejectedValueOnce(new Error("boom")).mockReturnValueOnce(newer.promise);
-    const id = enqueueDraftSave({ mode: "edit", code: "QUO-21", body, uploads: [], deletes: [{ storageKey: "old" }] });
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-21", body, uploads: [], deletes: [{ storageKey: "old" }] });
     await flush();
-    enqueueDraftSave({ mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
     retryDraftSave(id);
     newer.resolve(detail("QUO-21"));
     await flush();
@@ -209,5 +209,95 @@ describe("draftSaveQueue", () => {
     expect(m.del).not.toHaveBeenCalled();
     expect(hasUnsavedDraftSaves()).toBe(false);
   });
-});
 
+  const stale = "Đã có bản lưu mới hơn, không gửi lại bản cũ.";
+
+  it("job lỗi bị job mới cùng code thay thế: Thử lại không gửi", async () => {
+    m.update.mockRejectedValueOnce(new Error("mất mạng")).mockResolvedValue(detail("QUO-20"));
+    const old = enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-20", body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-20", body, uploads: [], deletes: [] });
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+  });
+
+  it("job đang chạy lỗi sau khi job mới đã enqueue: Thử lại không gửi", async () => {
+    const first = deferred();
+    m.update.mockReturnValueOnce(first.promise).mockResolvedValue(detail("QUO-21"));
+    const old = enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
+    await flush();
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-21", body, uploads: [], deletes: [] });
+    first.reject(new Error("mất mạng"));
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(2);
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+  });
+
+  it("job tạo mới còn đang upload khi đã có job sửa cùng code: Thử lại không tải tệp cũ", async () => {
+    const put = deferred();
+    m.create.mockResolvedValue(detail("QUO-22"));
+    m.put.mockReturnValueOnce(put.promise);
+    m.update.mockResolvedValue(detail("QUO-22"));
+    const old = enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-22", body, uploads: [], deletes: [] });
+    await flush();
+    put.reject(new Error("x"));
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.put).toHaveBeenCalledTimes(1);
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+  });
+
+  it("create mất phản hồi POST, đã có job sửa cùng mã: Thử lại không tải tệp cũ", async () => {
+    m.create.mockRejectedValueOnce(new Error("mất phản hồi")).mockResolvedValue(detail("QUO-23"));
+    m.update.mockResolvedValue(detail("QUO-23"));
+    const old = enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    enqueueDraftSave({ ownerUsername: "a", mode: "edit", code: "QUO-23", body, uploads: [], deletes: [] });
+    await flush();
+    retryDraftSave(old);
+    await flush();
+    expect(m.create).toHaveBeenCalledTimes(2);
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.toast).toHaveBeenLastCalledWith(stale, "error");
+    expect(hasActiveDraftSaves()).toBe(false);
+    expect(pendingDraftSaveFor("QUO-23")).toBeNull();
+  });
+
+  it("người khác đăng nhập: bỏ job của người trước; đúng chủ thì giữ", async () => {
+    m.create.mockRejectedValue(new Error("boom"));
+    const id = enqueueDraftSave({ ownerUsername: "a", mode: "create", code: null, body, uploads: [up("a.png")], deletes: [] });
+    await flush();
+    setDraftSaveOwner("a");
+    expect(hasUnsavedDraftSaves()).toBe(true);
+    setDraftSaveOwner("b");
+    expect(hasUnsavedDraftSaves()).toBe(false);
+    retryDraftSave(id);
+    await flush();
+    expect(m.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["create", "edit"] as const)("%s đang chạy khi đổi tài khoản: không gọi API tiếp, không toast", async (mode) => {
+    const db = deferred();
+    m.create.mockReturnValue(db.promise);
+    m.update.mockReturnValue(db.promise);
+    const code = mode === "edit" ? "QUO-30" : null;
+    enqueueDraftSave({ ownerUsername: "a", mode, code, requestId: "r", body, uploads: [up("a.png")], deletes: [{ storageKey: "old" }] });
+    await flush();
+    setDraftSaveOwner("b");
+    db.resolve(detail("QUO-30"));
+    await flush();
+    expect(m.update).toHaveBeenCalledTimes(mode === "edit" ? 1 : 0);
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.del).not.toHaveBeenCalled();
+    expect(m.toast).not.toHaveBeenCalled();
+  });
+});

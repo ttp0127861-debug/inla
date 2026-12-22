@@ -45,7 +45,8 @@ vi.mock("../../../api/customers", () => ({
 }));
 
 const authUser = { groups: ["SALES"], username: "sales.user", userId: "uid-1", email: "sales.user@x.vn" };
-vi.mock("../../../auth/AuthContext", () => ({ useAuth: () => ({ user: authUser }) }));
+const auth = vi.hoisted(() => ({ user: null as unknown }));
+vi.mock("../../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
 
 const CODE = "QUO-261201-963-01";
 const customer = { id: "c1", code: "KH-1", name: "Khách", status: 1 };
@@ -99,8 +100,8 @@ function pdf(name: string) {
   return new File(["x"], name, { type: "application/pdf" });
 }
 
-function renderApp(initialPath: string) {
-  render(
+function appTree(initialPath: string) {
+  return (
     <MemoryRouter initialEntries={[initialPath]}>
       <DraftSaveQueueProvider />
       <ToastHost />
@@ -119,8 +120,12 @@ function renderApp(initialPath: string) {
         <Route path="/shared/forbidden" element={<div>FORBIDDEN</div>} />
         <Route path="/shared/not-found" element={<div>NOTFOUND</div>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderApp(initialPath: string) {
+  return render(appTree(initialPath));
 }
 
 async function renderCreate() {
@@ -177,6 +182,7 @@ function lineBody(call: unknown[], index: number) {
 describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP", () => {
   beforeEach(() => {
     __resetDraftSaveQueueForTests();
+    auth.user = authUser;
     clearQuotationLineSalesCache();
     Object.values(m).forEach((f) => f.mockReset());
     m.listCustomers.mockResolvedValue({ customers: [] });
@@ -711,5 +717,26 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     await waitFor(() => expect(screen.queryByRole("button", { name: "Lưu & xử lý" })).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
     expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job lỗi của A, đổi sang B: không còn toast, ?restore mở form trống", async () => {
+    m.createQuotation.mockRejectedValue(new Error("DB lỗi"));
+    const view = renderApp("/quotations/new");
+    await screen.findByRole("button", { name: "Thêm dòng SKU" });
+    await waitFor(() => expect(screen.getAllByLabelText("Số lượng").length).toBeGreaterThan(0));
+    setQty(0, "7");
+    await clickSaveDraft();
+    await screen.findByRole("button", { name: "Sửa lại" });
+    const jobId = (m.createQuotation.mock.calls[0]![0] as { clientRequestId: string }).clientRequestId;
+
+    auth.user = { ...authUser, username: "sales.other", userId: "uid-2" };
+    view.rerender(appTree("/quotations/new"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Sửa lại" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+
+    cleanup();
+    renderApp(`/quotations/new?restore=${jobId}`);
+    await screen.findByRole("button", { name: "Thêm dòng SKU" });
+    expect(screen.queryByDisplayValue("7")).not.toBeInTheDocument();
   });
 });

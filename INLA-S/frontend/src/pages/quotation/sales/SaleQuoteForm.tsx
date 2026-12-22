@@ -112,7 +112,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   /** Job lỗi được mở lại (đọc một lần khi mở form); null nếu không có hoặc không khớp route. */
   const [restored] = useState(() => {
     const job = restoreId ? getDraftSaveJob(restoreId) : undefined;
-    if (!job?.draft || job.stale || job.status !== "failed" || job.code !== (mode === "edit" ? editCode : null)) return null;
+    if (!job?.draft || job.ownerUsername !== user?.username || job.stale || job.status !== "failed" || job.code !== (mode === "edit" ? editCode : null)) return null;
     return {
       jobId: job.id,
       requestId: job.mode === "create" ? (job.requestId ?? job.id) : undefined,
@@ -394,6 +394,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
     const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
     draftEnqueuedRef.current = true;
     enqueueDraftSave({
+      ownerUsername: user?.username ?? "",
       mode: mode === "edit" && editCode ? "edit" : "create",
       code: mode === "edit" ? editCode : null,
       body: salesBodyFromForm(form),
