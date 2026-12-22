@@ -27,6 +27,9 @@ const jobs = new Map<string, DraftSaveJob>();
 const states = new Map<string, JobState>();
 const completions = new Map<string, Promise<void>>();
 const tails = new Map<string, Promise<void>>();
+/** code → id job mới nhất; job cũ hơn không được gửi lại (sẽ ghi đè bản mới). */
+const latest = new Map<string, string>();
+const STALE_MESSAGE = "Đã có bản lưu mới hơn, không gửi lại bản cũ.";
 const listeners = new Set<(jobs: DraftSaveJob[]) => void>();
 let navigator: ((path: string) => void) | null = null;
 
@@ -139,11 +142,21 @@ async function runJob(id: string): Promise<void> {
       // job.id là UUID cố định của job: Thử lại sau khi mất phản hồi POST không sinh nháp thứ hai.
       const created = await createQuotation({ ...job.body, clientRequestId: job.id }, options);
       job.code = created.quotation.code;
+      // Đã có job sửa mã này được enqueue trong lúc POST thì job đó mới hơn.
+      if (!latest.has(job.code)) latest.set(job.code, id);
       state.dbDone = true;
     } catch (err) {
       dbError = err;
     }
     if (job.code) {
+      // Đã có bản lưu mới hơn cùng mã (vd. POST mất phản hồi rồi user sửa nháp): tải tệp cũ sẽ đè tệp mới.
+      if (latest.get(job.code) !== id) {
+        jobs.delete(id);
+        states.delete(id);
+        notify();
+        showToast(STALE_MESSAGE, "error");
+        return;
+      }
       uploadFiles = pendingUploads();
       uploadResults = await uploadAll(job.code);
     }
@@ -199,6 +212,14 @@ export function enqueueDraftSave(input: Omit<DraftSaveJob, "id" | "status">): st
   const id = crypto.randomUUID();
   jobs.set(id, { ...input, id, status: "pending" });
   states.set(id, { dbDone: false, uploaded: new Set() });
+  if (input.code) {
+    latest.set(input.code, id);
+    for (const old of jobs.values()) {
+      if (old.code !== input.code || old.status !== "failed") continue;
+      jobs.delete(old.id);
+      states.delete(old.id);
+    }
+  }
   notify();
   schedule(id);
   return id;
@@ -206,7 +227,12 @@ export function enqueueDraftSave(input: Omit<DraftSaveJob, "id" | "status">): st
 
 export function retryDraftSave(id: string): void {
   const job = jobs.get(id);
-  if (!job || job.status !== "failed") return;
+  // Job không còn trong queue: đã bị job mới hơn cùng mã thay thế.
+  if (!job || (job.code && latest.get(job.code) !== id)) {
+    showToast(STALE_MESSAGE, "error");
+    return;
+  }
+  if (job.status !== "failed") return;
   job.status = "pending";
   notify();
   schedule(id);
@@ -218,6 +244,7 @@ export function __resetDraftSaveQueueForTests(): void {
   states.clear();
   completions.clear();
   tails.clear();
+  latest.clear();
   navigator = null;
   notify();
 }
