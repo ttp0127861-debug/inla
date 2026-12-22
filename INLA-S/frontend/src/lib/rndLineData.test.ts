@@ -30,6 +30,23 @@ function withPlate(row: RndLinePayload, plateNo: number, patch: Partial<RndLineP
   return { ...row, printPlates: row.printPlates.map((p) => (p.plateNo === plateNo ? { ...p, ...patch } : p)) };
 }
 
+describe("chi phí R&D đọc theo tiền VNĐ (chấm ngăn nghìn, phẩy thập phân)", () => {
+  it.each([
+    ["1.500", 1500],
+    ["1.500.000", 1500000],
+    ["1500,5", 1500.5],
+  ])("«%s» → %d", (text, value) => {
+    const row = validRnd({ printingPlateCost: text, dieCost: text });
+    expect(rndLineError(row)).toBeNull();
+    expect(rndLinePayloadToApiRow(row)).toMatchObject({ printingPlateCost: value, dieCost: value });
+  });
+
+  it.each([1500.5, 1.125])("giá trị đã lưu %d mở lại và lưu không đổi", (value) => {
+    const row = rndSavedLinePayload(1, { lineNumber: 1, printingPlateCost: value, dieCost: value });
+    expect(rndLinePayloadToApiRow(row)).toMatchObject({ printingPlateCost: value, dieCost: value });
+  });
+});
+
 describe("rndLineError (cùng luật backend rndLineRules.js)", () => {
   it("dòng đủ dữ liệu → không lỗi; chi phí 0 hợp lệ", () => {
     expect(rndLineError(validRnd())).toBeNull();
