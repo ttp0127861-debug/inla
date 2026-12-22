@@ -45,24 +45,22 @@ import {
 } from "./consolidationColumns";
 import { FILTER_EMPTY_HINT, SkeletonBar } from "../../components/ui/Skeleton";
 import {
-  clearQuotationLineSalesCache,
   fetchQuotationLineSalesCached,
   peekQuotationLineSales,
 } from "../../lib/quotationLineSalesCache";
 import {
-  clearQuotationLineQaCache,
   fetchQuotationLineQaCached,
   peekQuotationLineQa,
   primeQuotationLineQaCache,
 } from "../../lib/quotationLineQaCache";
 import {
-  clearQuotationLineRndCache,
   fetchQuotationLineRndCached,
   peekQuotationLineRnd,
   primeQuotationLineRndCache,
   reloadQuotationLineRndAttachments,
   shouldAttemptPerLineRndFetch,
 } from "../../lib/quotationLineRndCache";
+import { useFreshLineCaches } from "../../lib/useFreshLineCaches";
 import { TechLineItemsTable } from "./TechLineItemsTable";
 import { canPrintForm } from "./canPrintForm";
 import { PrintTechFormsMenu } from "./PrintFormButton";
@@ -1553,6 +1551,7 @@ export function QuoteQaPage() {
 
 function QuoteQaPageBody() {
   const { code, applyDetail } = useQuotationContext();
+  useFreshLineCaches(code);
   const detail = useQuotationDetail();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -1584,7 +1583,7 @@ function QuoteQaPageBody() {
   const rndLineLoadsRef = useRef<Map<number, Promise<RndLineDataRow>>>(new Map());
   const [rndLineLoad, setRndLineLoad] = useState<Record<number, QaLineLoad>>({});
 
-  // Đổi mã báo giá → reset state theo mã ngay trong render; effect chỉ xóa cache và ref.
+  // Đổi mã báo giá → reset state theo mã ngay trong render; effect chỉ đặt lại ref (cache: useFreshLineCaches).
   const [stateForCode, setStateForCode] = useState(code);
   if (stateForCode !== code) {
     setStateForCode(code);
@@ -1597,12 +1596,6 @@ function QuoteQaPageBody() {
   }
 
   useEffect(() => {
-    const previous = prevQuotationCodeRef.current;
-    if (previous != null && previous !== code) {
-      clearQuotationLineSalesCache(previous);
-      clearQuotationLineQaCache(previous);
-      clearQuotationLineRndCache(previous);
-    }
     prevQuotationCodeRef.current = code;
     qaLineLoadsRef.current = new Map();
     rndLineLoadsRef.current = new Map();

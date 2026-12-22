@@ -3,6 +3,7 @@ import { useAuth } from "../../../auth/AuthContext";
 import { canAccessPath, mapPermittedURLs } from "../../../auth/cognito";
 import { Button } from "../../../components/ui/Button";
 import { lineItemsFromDetail } from "../../../lib/lineItems";
+import { useFreshLineCaches } from "../../../lib/useFreshLineCaches";
 import { Bm02LineItemsView } from "../Bm02LineItemsView";
 import { QuoteRequestViewLoading } from "../QuoteRequestViewLoading";
 import { canPrintForm } from "../canPrintForm";
@@ -40,6 +41,7 @@ const SALE_VIEW_ALIGN_CSS = `
 
 export function SaleViewForm() {
   const { code } = useQuotationContext();
+  useFreshLineCaches(code);
   const detail = useQuotationDetailWhenReady();
   const viewLineItems = useMemo(
     () => (detail ? lineItemsFromDetail(detail) : []),

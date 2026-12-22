@@ -32,12 +32,15 @@ export function fetchQuotationLineQaCached(quotationCode: string, lineNumber: nu
     pending = getQuotationLineItemQa(quotationCode, lineNumber)
       .then((row) => {
         perLineEndpointAvailable = true;
-        qaCache.set(key, row);
-        inFlight.delete(key);
+        // Cache đã bị xóa trong lúc tải: không ghi lại dữ liệu cũ.
+        if (inFlight.get(key) === pending) {
+          qaCache.set(key, row);
+          inFlight.delete(key);
+        }
         return row;
       })
       .catch((err) => {
-        inFlight.delete(key);
+        if (inFlight.get(key) === pending) inFlight.delete(key);
         if (err && typeof err === "object" && "status" in err && (err as { status: number }).status === 404) {
           perLineEndpointAvailable = false;
         }
