@@ -40,6 +40,7 @@ import {
 import { fetchQuotationLineSalesCached } from "../../../lib/quotationLineSalesCache";
 import { deleteObjectFromS3, putObjectToS3 } from "../../../api/storage";
 import { clearQuotationLineSalesCache } from "../../../lib/quotationLineSalesCache";
+import { useFreshLineCaches } from "../../../lib/useFreshLineCaches";
 import { quotationAttachmentStorageKey } from "../../../lib/storageKey";
 import { draftAttachmentOps } from "../../../lib/quotationAttachmentUpload";
 import {
@@ -82,6 +83,7 @@ class AttachmentUploadError extends Error {}
 export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | "edit"; initialCustomerCode?: string }) {
   const navigate = useNavigate();
   const editCode = useQuotationCode();
+  useFreshLineCaches(mode === "edit" ? editCode : null);
   const { user } = useAuth();
   const [form, setForm] = useState<SalesFormState>(() => ({ ...emptySalesForm }));
   const [maxSavedLineNumber, setMaxSavedLineNumber] = useState(0);
@@ -412,6 +414,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
         await updateQuotationDraft(editCode, salesBodyFromForm(submitForm));
       }
       if (!code) return;
+      // DB đã đổi: bỏ chi tiết Sales đã cache, kể cả khi không có tệp hoặc bước gửi sau đó lỗi.
+      clearQuotationLineSalesCache(code);
       // File đang chờ: lưu DB xong thì tải lên S3 (và xóa file đã bỏ) trước khi gửi xử lý; lỗi thì dừng, bấm lại sẽ tải lại.
       await syncAttachmentsBeforeSubmit(code, submitForm);
       submitSentRef.current = true;

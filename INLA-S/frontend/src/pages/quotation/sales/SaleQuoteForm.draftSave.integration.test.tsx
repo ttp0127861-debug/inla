@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   createQuotation: vi.fn(),
   updateQuotationDraft: vi.fn(),
   getQuotation: vi.fn(),
+  submitQuotation: vi.fn(),
   getQuotationLineItemSales: vi.fn(),
   putObjectToS3: vi.fn(),
   deleteObjectFromS3: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("../../../api/quotations", async (importOriginal) => ({
   createQuotation: m.createQuotation,
   updateQuotationDraft: m.updateQuotationDraft,
   getQuotation: m.getQuotation,
+  submitQuotation: m.submitQuotation,
   getQuotationLineItemSales: m.getQuotationLineItemSales,
 }));
 
@@ -313,6 +315,54 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     await expandLine(0);
     await waitFor(() => expect(m.getQuotationLineItemSales).toHaveBeenCalledTimes(1));
     await screen.findByLabelText("Đính kèm file");
+    expect(m.getQuotationLineItemSales).toHaveBeenCalledTimes(1);
+  });
+
+  it("8b. «Lưu & xử lý» lỗi submit, không tệp: mở lại form thì GET mới và hiện giá trị mới", async () => {
+    const sales = (deliveryLocation: string) => ({
+      lineNumber: 1,
+      attachments: [],
+      deliveryLocation,
+    });
+    m.getQuotationLineItemSales.mockResolvedValue(sales("Kho cũ"));
+    m.submitQuotation.mockRejectedValue(new Error("submit lỗi"));
+    await renderEdit([1]);
+    await expandLine(0);
+    await screen.findByDisplayValue("Kho cũ");
+    // Điền đủ trường bắt buộc để nút gửi bật.
+    const values = {
+      productionVolume: "5000",
+      outerLengthMm: "320",
+      outerWidthMm: "220",
+      outerHeightMm: "170",
+      unitsPerBundle: "50",
+      layerCount: "3",
+      boxStyle: "Thùng A1",
+      paperLayer1: "Mặt Kraft 150 gsm",
+      paperLayer2: "Sóng B 115 gsm",
+      paperLayer3: "Lót Test 135 gsm",
+      burst: "10",
+      compression: "5",
+      productWeightG: "250",
+      outerCoating: "Không",
+      outerCoatingTc: "Không",
+      deliveryLocation: "Kho mới",
+    };
+    for (const [id, value] of Object.entries(values)) {
+      fireEvent.change(screen.getByTestId(`bm02-1-${id}`), { target: { value } });
+    }
+    const submit = screen.getByRole("button", { name: "Lưu & xử lý" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() => expect(m.submitQuotation).toHaveBeenCalledTimes(1));
+    expect(m.putObjectToS3).not.toHaveBeenCalled();
+
+    cleanup();
+    m.getQuotationLineItemSales.mockClear();
+    m.getQuotationLineItemSales.mockResolvedValue(sales("Kho mới"));
+    await renderEdit([1]);
+    await expandLine(0);
+    expect(await screen.findByDisplayValue("Kho mới")).toBeInTheDocument();
     expect(m.getQuotationLineItemSales).toHaveBeenCalledTimes(1);
   });
 

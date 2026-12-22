@@ -21,12 +21,15 @@ export function fetchQuotationLineSalesCached(quotationCode: string, lineNumber:
   if (!pending) {
     pending = getQuotationLineItemSales(quotationCode, lineNumber)
       .then((sales) => {
-        salesCache.set(key, sales);
-        inFlight.delete(key);
+        // Cache đã bị xóa trong lúc tải: không ghi lại dữ liệu cũ.
+        if (inFlight.get(key) === pending) {
+          salesCache.set(key, sales);
+          inFlight.delete(key);
+        }
         return sales;
       })
       .catch((err) => {
-        inFlight.delete(key);
+        if (inFlight.get(key) === pending) inFlight.delete(key);
         throw err;
       });
     inFlight.set(key, pending);

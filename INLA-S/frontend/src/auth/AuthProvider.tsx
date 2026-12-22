@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { clearQuotationLineQaCache } from "../lib/quotationLineQaCache";
+import { clearQuotationLineRndCache } from "../lib/quotationLineRndCache";
+import { clearQuotationLineSalesCache } from "../lib/quotationLineSalesCache";
 import { cognitoConfirmPassword, cognitoSignIn, cognitoSignOut, type AuthUser } from "./cognito";
 import { establishSession, hydrateAuthUser } from "./sessionUser";
 import { type AuthStatus, type AuthContextValue, AuthContext } from "./AuthContext";
@@ -28,6 +31,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(async () => {
     setUser(null);
     setStatus("anonymous");
+    clearQuotationLineSalesCache();
+    clearQuotationLineQaCache();
+    clearQuotationLineRndCache();
     try {
       await cognitoSignOut();
     } catch {
