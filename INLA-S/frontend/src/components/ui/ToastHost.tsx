@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AUTO_DISMISS_MS, subscribeToasts, type ToastItem } from "./toast";
+import { AUTO_DISMISS_MS, subscribeToastDismissals, subscribeToasts, type ToastItem } from "./toast";
 
 function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
   const isError = item.tone === "error";
+  const [confirming, setConfirming] = useState(false);
   return (
     <div
       role="status"
@@ -12,6 +13,30 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
       }`}
     >
       <p className="leading-snug">{item.message}</p>
+      {confirming && item.discard ? (
+        <div className="mt-2">
+          <p className="text-xs font-semibold leading-snug">{item.discard.confirmMessage}</p>
+          <div className="mt-2 flex flex-wrap gap-3">
+            <button
+              type="button"
+              className="cursor-pointer text-xs font-semibold text-[#fecaca] underline"
+              onClick={() => {
+                item.discard?.onConfirm();
+                onDismiss();
+              }}
+            >
+              Bỏ dữ liệu
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer text-xs font-semibold text-white underline"
+              onClick={() => setConfirming(false)}
+            >
+              Giữ lại
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="mt-2 flex flex-wrap gap-3">
         {item.actions?.map((action) => (
           <button
@@ -20,7 +45,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
             className="cursor-pointer text-xs font-semibold text-white underline"
             onClick={() => {
               action.onClick();
-              onDismiss();
+              if (!action.keepOpen) onDismiss();
             }}
           >
             {action.label}
@@ -29,17 +54,20 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
         <button
           type="button"
           className="cursor-pointer text-xs font-semibold text-[#fecaca] hover:underline"
-          onClick={onDismiss}
+          onClick={() => (item.discard ? setConfirming(true) : onDismiss())}
         >
           Đóng
         </button>
       </div>
+      )}
     </div>
   );
 }
 
 export function ToastHost() {
   const [items, setItems] = useState<ToastItem[]>([]);
+
+  useEffect(() => subscribeToastDismissals((id) => setItems((prev) => prev.filter((row) => row.id !== id))), []);
 
   useEffect(() => {
     return subscribeToasts((item) => {

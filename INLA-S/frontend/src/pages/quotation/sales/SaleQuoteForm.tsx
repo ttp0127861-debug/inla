@@ -1,6 +1,12 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { enqueueDraftSave, pendingDraftSaveFor } from "../../../lib/draftSaveQueue";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  discardDraftSave,
+  enqueueDraftSave,
+  getDraftSaveJob,
+  pendingDraftSaveFor,
+  supersedeDraftSaves,
+} from "../../../lib/draftSaveQueue";
 import {
   getCustomer,
   customersErrorMessage,
@@ -80,22 +86,52 @@ function SalesFormNotice({ tone, children }: { tone: "error" | "info" | "ok"; ch
 /** Tải tệp lên S3 lỗi trong «Lưu & xử lý»: báo đúng tên tệp thay vì lỗi chung. */
 class AttachmentUploadError extends Error {}
 
-export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | "edit"; initialCustomerCode?: string }) {
+/** Dữ liệu form gửi kèm job Lưu nháp, để «Sửa lại» nạp lại khi lưu lỗi. */
+type SalesDraftSnapshot = {
+  form: SalesFormState;
+  removedSavedLines: LineItemDraft[];
+  selectedCustomer: ApiCustomer | null;
+  maxSavedLineNumber: number;
+  clonedFromCode: string | null;
+  baselineSignature: string | null;
+};
+
+type SaleQuoteFormProps = { mode: "create" | "edit"; initialCustomerCode?: string };
+
+export function SaleQuoteForm(props: SaleQuoteFormProps) {
+  const [search] = useSearchParams();
+  const restoreId = search.get("restore");
+  return <SaleQuoteFormBody key={restoreId ?? ""} {...props} restoreId={restoreId} />;
+}
+
+function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFormProps & { restoreId: string | null }) {
   const navigate = useNavigate();
   const editCode = useQuotationCode();
   useFreshLineCaches(mode === "edit" ? editCode : null);
   const { user } = useAuth();
-  const [form, setForm] = useState<SalesFormState>(() => ({ ...emptySalesForm }));
-  const [maxSavedLineNumber, setMaxSavedLineNumber] = useState(0);
+  /** Job lỗi được mở lại (đọc một lần khi mở form); null nếu không có hoặc không khớp route. */
+  const [restored] = useState(() => {
+    const job = restoreId ? getDraftSaveJob(restoreId) : undefined;
+    if (!job?.draft || job.ownerUsername !== user?.username || job.stale || job.status !== "failed" || job.code !== (mode === "edit" ? editCode : null)) return null;
+    return {
+      jobId: job.id,
+      requestId: job.mode === "create" ? (job.requestId ?? job.id) : undefined,
+      draft: job.draft as SalesDraftSnapshot,
+    };
+  });
+  const [form, setForm] = useState<SalesFormState>(() => restored?.draft.form ?? { ...emptySalesForm });
+  const [maxSavedLineNumber, setMaxSavedLineNumber] = useState(restored?.draft.maxSavedLineNumber ?? 0);
   const [customerDrawerOpen, setCustomerDrawerOpen] = useState(false);
   const [customerDrawerFormKey, setCustomerDrawerFormKey] = useState(0);
   const [contactDrawerOpen, setContactDrawerOpen] = useState(false);
   const [contactDrawerFormKey, setContactDrawerFormKey] = useState(0);
-  const [clonedFromCode, setClonedFromCode] = useState<string | null>(null);
+  const [clonedFromCode, setClonedFromCode] = useState<string | null>(restored?.draft.clonedFromCode ?? null);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [contacts, setContacts] = useState<ApiContact[]>([]);
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<ApiCustomer | null>(null);
+  const [customerQuery, setCustomerQuery] = useState(() =>
+    restored?.draft.selectedCustomer ? customerComboboxLabel(restored.draft.selectedCustomer) : "",
+  );
+  const [selectedCustomer, setSelectedCustomer] = useState<ApiCustomer | null>(restored?.draft.selectedCustomer ?? null);
   const [loading, setLoading] = useState(mode === "edit");
   const [waitingDraftSave, setWaitingDraftSave] = useState(() => mode === "edit" && Boolean(editCode) && pendingDraftSaveFor(editCode ?? "") !== null);
   const [pending, setPending] = useState(false);
@@ -103,16 +139,27 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
   const [bm02SectionOpen, setBm02SectionOpen] = useState(true);
   /** Dòng đã lưu bị xóa khỏi form: file của chúng phải xóa trên S3 khi Lưu nháp. */
-  const [removedSavedLines, setRemovedSavedLines] = useState<LineItemDraft[]>([]);
-  const [baselineSignature, setBaselineSignature] = useState<string | null>(null);
+  const [removedSavedLines, setRemovedSavedLines] = useState<LineItemDraft[]>(restored?.draft.removedSavedLines ?? []);
+  const [baselineSignature, setBaselineSignature] = useState<string | null>(restored?.draft.baselineSignature ?? null);
   /** «Lưu & xử lý» ở create: mã nháp đã POST thành công, để bấm lại không POST thêm nháp. */
   const submitCreatedCodeRef = useRef<string | null>(null);
   /** `clientRequestId` của POST trong «Lưu & xử lý»: giữ đến khi POST thành công, để mất phản hồi cũng không tạo trùng. */
-  const submitCreateRequestIdRef = useRef<string | null>(null);
+  const submitCreateRequestIdRef = useRef<string | null>(restored?.requestId ?? null);
   /** Đã gửi lệnh submit mà chưa nhận phản hồi thành công: lần bấm lại gặp 409 có thể do server đã nhận submit trước. */
   const submitSentRef = useRef(false);
   /** Đang gửi «Lưu & xử lý»: chặn click thứ hai trong cùng tick, trước khi state `pending` kịp render. */
   const submitInFlightRef = useRef(false);
+  /** «Lưu & xử lý» đã ghi DB nhưng tệp chưa tải xong: tệp chỉ còn trên form, cảnh báo khi đóng tab. */
+  const [filesNotUploaded, setFilesNotUploaded] = useState(false);
+  useEffect(() => {
+    if (!filesNotUploaded) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [filesNotUploaded]);
 
   const canMutate = canSalesEditDraft(user);
   const navigateApiError = useQuotationApiNavigation();
@@ -169,6 +216,11 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       .then(async (detail) => {
         if (!active || !detail) return;
         if (leaveIfNotEditable(detail, editCode)) return;
+        // Mở lại từ job lỗi: giữ dữ liệu đã nhập, không ghi đè bằng bản trên server.
+        if (restored) {
+          setLoading(false);
+          return;
+        }
         const loadedForm: SalesFormState = {
           ...emptySalesForm,
           customerId: detail.quotation.customerId ?? "",
@@ -203,7 +255,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     return () => {
       active = false;
     };
-  }, [mode, editCode]);
+  }, [mode, editCode, restored]);
 
   useEffect(() => {
     let active = true;
@@ -260,7 +312,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
 
   useEffect(() => {
     const code = initialCustomerCode?.trim();
-    if (mode !== "create" || !code) return;
+    if (mode !== "create" || !code || restored) return;
     let active = true;
     getCustomer(code)
       .then(async ({ customer }) => {
@@ -285,7 +337,7 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     return () => {
       active = false;
     };
-  }, [mode, initialCustomerCode]);
+  }, [mode, initialCustomerCode, restored]);
 
   const customerOptions = useMemo(() => customers.map(customerComboboxLabel), [customers]);
   const selectedCustomerLabel = selectedCustomer ? customerComboboxLabel(selectedCustomer) : "";
@@ -342,12 +394,24 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
     const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
     draftEnqueuedRef.current = true;
     enqueueDraftSave({
+      ownerUsername: user?.username ?? "",
       mode: mode === "edit" && editCode ? "edit" : "create",
       code: mode === "edit" ? editCode : null,
       body: salesBodyFromForm(form),
       uploads,
       deletes,
+      requestId: restored?.requestId,
+      draft: {
+        form,
+        removedSavedLines,
+        selectedCustomer,
+        maxSavedLineNumber,
+        clonedFromCode,
+        baselineSignature,
+      } satisfies SalesDraftSnapshot,
     });
+    // Job mới thay job lỗi đã mở lại.
+    if (restored) discardDraftSave(restored.jobId);
     navigate(homeFor(user?.groups ?? []));
   };
 
@@ -400,6 +464,9 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
           return;
         }
       }
+      // Job lưu nền còn chạy phải xong trước, để không ghi đè dữ liệu gửi đi.
+      const waiting = code ? pendingDraftSaveFor(code) : null;
+      if (waiting) await waiting;
       if (mode === "create") {
         code = submitCreatedCodeRef.current;
         if (code) {
@@ -409,6 +476,8 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
           const created = await createQuotation({ ...salesBodyFromForm(submitForm), clientRequestId: submitCreateRequestIdRef.current });
           code = created.quotation.code;
           submitCreatedCodeRef.current = code;
+          // Mở lại từ job lỗi: POST có thể trả nháp đã tạo trước đó → PUT dữ liệu hiện tại.
+          if (restored?.requestId) await updateQuotationDraft(code, salesBodyFromForm(submitForm));
         }
       } else if (editCode) {
         await updateQuotationDraft(editCode, salesBodyFromForm(submitForm));
@@ -416,8 +485,14 @@ export function SaleQuoteForm({ mode, initialCustomerCode }: { mode: "create" | 
       if (!code) return;
       // DB đã đổi: bỏ chi tiết Sales đã cache, kể cả khi không có tệp hoặc bước gửi sau đó lỗi.
       clearQuotationLineSalesCache(code);
+      // DB đã nhận dữ liệu mới: bỏ job lỗi đã mở lại và chặn job cũ khác ghi đè. Tệp vẫn còn trên form.
+      const { uploads } = draftAttachmentOps(submitForm.lineItems, removedSavedLines);
+      setFilesNotUploaded(uploads.length > 0);
+      if (restored) discardDraftSave(restored.jobId);
+      supersedeDraftSaves({ code, requestId: submitCreateRequestIdRef.current ?? undefined, uploads });
       // File đang chờ: lưu DB xong thì tải lên S3 (và xóa file đã bỏ) trước khi gửi xử lý; lỗi thì dừng, bấm lại sẽ tải lại.
       await syncAttachmentsBeforeSubmit(code, submitForm);
+      setFilesNotUploaded(false);
       submitSentRef.current = true;
       const submitted = await submitQuotation(code);
       navigate(quoteHref(submitted.quotation.code));

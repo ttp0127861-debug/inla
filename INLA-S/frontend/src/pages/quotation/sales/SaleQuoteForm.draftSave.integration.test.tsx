@@ -45,7 +45,8 @@ vi.mock("../../../api/customers", () => ({
 }));
 
 const authUser = { groups: ["SALES"], username: "sales.user", userId: "uid-1", email: "sales.user@x.vn" };
-vi.mock("../../../auth/AuthContext", () => ({ useAuth: () => ({ user: authUser }) }));
+const auth = vi.hoisted(() => ({ user: null as unknown }));
+vi.mock("../../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
 
 const CODE = "QUO-261201-963-01";
 const customer = { id: "c1", code: "KH-1", name: "Khách", status: 1 };
@@ -99,8 +100,8 @@ function pdf(name: string) {
   return new File(["x"], name, { type: "application/pdf" });
 }
 
-function renderApp(initialPath: string) {
-  render(
+function appTree(initialPath: string) {
+  return (
     <MemoryRouter initialEntries={[initialPath]}>
       <DraftSaveQueueProvider />
       <ToastHost />
@@ -119,8 +120,12 @@ function renderApp(initialPath: string) {
         <Route path="/shared/forbidden" element={<div>FORBIDDEN</div>} />
         <Route path="/shared/not-found" element={<div>NOTFOUND</div>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderApp(initialPath: string) {
+  return render(appTree(initialPath));
 }
 
 async function renderCreate() {
@@ -177,6 +182,7 @@ function lineBody(call: unknown[], index: number) {
 describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP", () => {
   beforeEach(() => {
     __resetDraftSaveQueueForTests();
+    auth.user = authUser;
     clearQuotationLineSalesCache();
     Object.values(m).forEach((f) => f.mockReset());
     m.listCustomers.mockResolvedValue({ customers: [] });
@@ -566,5 +572,171 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     await attach("anh.pdf");
     // Form trống nên nút vẫn khóa vì thiếu dữ liệu, nhưng không còn vì file chờ (tooltip «Lưu nháp trước…» đã bỏ).
     expect(screen.queryByText("Lưu nháp trước khi gửi xử lý.")).not.toBeInTheDocument();
+  });
+
+  const beforeUnloadBlocked = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("job lỗi: vẫn chặn đóng tab; «Đóng» hỏi xác nhận, chỉ «Bỏ dữ liệu» mới bỏ", async () => {
+    m.createQuotation.mockRejectedValue(new Error("POST lỗi"));
+    await renderCreate();
+    await makeDirtyAndSave();
+    await screen.findByRole("button", { name: "Thử lại" });
+    expect(beforeUnloadBlocked()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    fireEvent.click(screen.getByRole("button", { name: "Giữ lại" }));
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ dữ liệu" }));
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job tạo mới lỗi: «Sửa lại» nạp lại dữ liệu và tệp; lưu lại dùng cùng clientRequestId và bỏ job cũ", async () => {
+    m.createQuotation.mockRejectedValueOnce(new Error("POST lỗi"));
+    await renderCreate();
+    setQty(0, "7");
+    await expandLine(0);
+    await attach("a.pdf");
+    await clickSaveDraft();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa lại" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
+    await waitFor(() => expect(draftButton()).toBeEnabled());
+    expect(beforeUnloadBlocked()).toBe(true);
+    setQty(0, "8");
+    await clickSaveDraft();
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    const [first, second] = m.createQuotation.mock.calls.map((c) => c[0]);
+    expect(second.clientRequestId).toBe(first.clientRequestId);
+    expect(lineBody(m.updateQuotationDraft.mock.calls[0]!, 0).quantity).toBe(8);
+    expect(m.putObjectToS3).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job sửa nháp lỗi: «Sửa lại» giữ dữ liệu đã nhập, không bị bản trên server ghi đè", async () => {
+    m.updateQuotationDraft.mockRejectedValueOnce(new Error("400"));
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa lại" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
+    await clickSaveDraft();
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    expect(lineBody(m.updateQuotationDraft.mock.calls[1]!, 0).quantity).toBe(7);
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job sửa lỗi, «Mở nháp», lưu thành công: không còn cách nào PUT lại body cũ", async () => {
+    m.updateQuotationDraft.mockRejectedValueOnce(new Error("DB lỗi"));
+    await renderEdit([1]);
+    await makeDirtyAndSave();
+    fireEvent.click(await screen.findByRole("button", { name: "Mở nháp" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("10"));
+    setQty(0, "9");
+    await clickSaveDraft();
+    await screen.findByText(`Đã lưu nháp ${CODE}.`);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+    expect(m.updateQuotationDraft).toHaveBeenCalledTimes(2);
+  });
+
+  /** Điền đủ trường bắt buộc của dòng 1 rồi bấm «Lưu & xử lý». */
+  async function fillAndSubmit() {
+    const values = {
+      productionVolume: "5000",
+      outerLengthMm: "320",
+      outerWidthMm: "220",
+      outerHeightMm: "170",
+      unitsPerBundle: "50",
+      layerCount: "3",
+      boxStyle: "Thùng A1",
+      paperLayer1: "Mặt Kraft 150 gsm",
+      paperLayer2: "Sóng B 115 gsm",
+      paperLayer3: "Lót Test 135 gsm",
+      burst: "10",
+      compression: "5",
+      productWeightG: "250",
+      outerCoating: "Không",
+      outerCoatingTc: "Không",
+      deliveryLocation: "Kho",
+    };
+    for (const [id, value] of Object.entries(values)) {
+      fireEvent.change(screen.getByTestId(`bm02-1-${id}`), { target: { value } });
+    }
+    const submit = screen.getByRole("button", { name: "Lưu & xử lý" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+  }
+
+  /** Job sửa nháp lỗi → «Sửa lại» → form đã nạp dữ liệu. */
+  async function restoreFailedEdit(fileName?: string) {
+    m.updateQuotationDraft.mockRejectedValueOnce(new Error("DB lỗi"));
+    await renderEdit([1]);
+    await expandLine(0);
+    if (fileName) await attach(fileName);
+    await makeDirtyAndSave();
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa lại" }));
+    await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
+    if (!screen.queryByTestId("bm02-1-unitsPerBundle")) await expandLine(0);
+  }
+
+  it("«Sửa lại» rồi «Lưu & xử lý» PUT xong mà submit lỗi: bỏ job cũ, hết «Thử lại»", async () => {
+    m.submitQuotation.mockRejectedValue(new Error("submit lỗi"));
+    await restoreFailedEdit();
+    await fillAndSubmit();
+    expect(await screen.findByTestId("quote-error")).toBeInTheDocument();
+    expect(m.submitQuotation).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("«Sửa lại» rồi «Lưu & xử lý» tải tệp lỗi: bỏ job cũ, form vẫn chặn đóng tab", async () => {
+    m.putObjectToS3.mockRejectedValue(new Error("S3"));
+    await restoreFailedEdit("a.pdf");
+    await fillAndSubmit();
+    expect(await screen.findByText(/Không tải lên được tệp: a.pdf/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    await waitFor(() => expect(beforeUnloadBlocked()).toBe(true));
+  });
+
+  it("submit mất phản hồi rồi bấm lại gặp 409: rời form, không còn job cũ", async () => {
+    const { QuotationsApiError } = await import("../../../api/quotations");
+    const conflict = Object.assign(Object.create(QuotationsApiError.prototype) as Error, { status: 409 });
+    m.submitQuotation.mockRejectedValueOnce(new Error("mất mạng")).mockRejectedValue(conflict);
+    await restoreFailedEdit();
+    await fillAndSubmit();
+    expect(await screen.findByTestId("quote-error")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Lưu & xử lý" })).toBeEnabled());
+    const draft = detailWithLines([1]);
+    m.getQuotation.mockResolvedValue({ ...draft, quotation: { ...draft.quotation, workflowStatus: "qa_rnd_review" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu & xử lý" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Lưu & xử lý" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+    expect(beforeUnloadBlocked()).toBe(false);
+  });
+
+  it("job lỗi của A, đổi sang B: không còn toast, ?restore mở form trống", async () => {
+    m.createQuotation.mockRejectedValue(new Error("DB lỗi"));
+    const view = renderApp("/quotations/new");
+    await screen.findByRole("button", { name: "Thêm dòng SKU" });
+    await waitFor(() => expect(screen.getAllByLabelText("Số lượng").length).toBeGreaterThan(0));
+    setQty(0, "7");
+    await clickSaveDraft();
+    await screen.findByRole("button", { name: "Sửa lại" });
+    const jobId = (m.createQuotation.mock.calls[0]![0] as { clientRequestId: string }).clientRequestId;
+
+    auth.user = { ...authUser, username: "sales.other", userId: "uid-2" };
+    view.rerender(appTree("/quotations/new"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Sửa lại" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
+
+    cleanup();
+    renderApp(`/quotations/new?restore=${jobId}`);
+    await screen.findByRole("button", { name: "Thêm dòng SKU" });
+    expect(screen.queryByDisplayValue("7")).not.toBeInTheDocument();
   });
 });
