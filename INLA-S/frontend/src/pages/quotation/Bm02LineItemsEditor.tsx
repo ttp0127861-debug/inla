@@ -147,9 +147,9 @@ const BM02_COLLAPSED_DETAIL_INVALID_TOOLTIP = "Bạn cần điền đủ chi ti�
 const BM02_CHEVRON_DETAIL_INVALID_CLASS =
   "shadow-[inset_0_0_0_1px_#ef4444] bg-[#fef2f2]";
 
-/** Summary đủ; detail còn lỗi (mọi lúc edit). */
+/** Summary đủ; detail còn lỗi (mọi lúc edit). Dòng chưa tải chi tiết thì chưa biết thiếu hay đủ. */
 function bm02SummaryDetailIncomplete(row: Bm02LineItemDraft, disabled?: boolean): boolean {
-  if (disabled) return false;
+  if (disabled || !row.salesDetailLoaded) return false;
   return firstInvalidBm02SummaryStep(row) === null && bm02HasDetailOnlyErrors(row);
 }
 
