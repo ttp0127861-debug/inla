@@ -41,6 +41,7 @@ import {
   lineItemsFromDetail,
   mergeLineSalesDetailIntoRow,
   validateLineItemDrafts,
+  bm02InnerDimFormatMessage,
   type LineItemDraft,
 } from "../../../lib/lineItems";
 import { fetchQuotationLineSalesCached } from "../../../lib/quotationLineSalesCache";
@@ -389,7 +390,12 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
       setError("Chọn khách hàng và người liên hệ.");
       return;
     }
-    // Lưu nháp không kiểm giá trị dòng nào (kể cả 0 dòng): chỉ khách + liên hệ là bắt buộc.
+    // Lưu nháp chỉ bắt buộc khách + liên hệ (kể cả 0 dòng); riêng lọt lòng sai định dạng thì chặn vì sẽ mất dữ liệu.
+    const formatError = bm02InnerDimFormatMessage(form.lineItems);
+    if (formatError) {
+      setError(formatError);
+      return;
+    }
     setError(null);
     const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
     draftEnqueuedRef.current = true;

@@ -590,7 +590,7 @@ function DimTripleInput({
   disabled?: boolean;
   showError?: boolean;
   dimKind: "inner" | "outer";
-  /** Lọt lòng: không ép số, không báo lỗi cluster. */
+  /** Lọt lòng: không lọc ký tự khi gõ, không báo lỗi cluster; sai định dạng tô đỏ qua `errorKeys`. */
   freeInput?: boolean;
   /** Ô cụ thể bị tô đỏ (vd. ràng buộc D > R), kể cả lọt lòng. */
   errorKeys?: ReadonlyArray<keyof Bm02LineItemDraft>;
@@ -1286,7 +1286,7 @@ function Bm02SummaryCells({
               disabled={disabled}
               showError={false}
               freeInput
-              errorKeys={fieldInvalid("innerDimensions") ? ["innerLengthMm", "innerWidthMm"] : undefined}
+              errorKeys={(["innerLengthMm", "innerWidthMm", "innerHeightMm"] as const).filter(fieldInvalid)}
               dimKind="inner"
               onPatch={updateRow}
               onFieldBlur={() => onFieldBlur(lineNumber)}

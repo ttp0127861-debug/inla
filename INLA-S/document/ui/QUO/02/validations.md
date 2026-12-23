@@ -76,6 +76,7 @@ Nguồn: `invalidFieldsForBm02Row`, `firstInvalidBm02SummaryStep`, `firstInvalid
 | `outerDimensions` + `outerLengthMm` + `outerWidthMm` + `outerHeightMm` | ít hơn 2 trong 3 ô phủ bì có trim khác rỗng. Không đòi số. `aa` và `bb` và ô trống vẫn qua. Cả bốn tên được đẩy mỗi khi cụm lỗi, không chỉ ô đang trống | Phủ bì (≥2 chiều, D > R), Phủ bì D, Phủ bì R, Phủ bì C |
 | `outerDimensions` + `outerLengthMm` + `outerWidthMm` (ràng buộc D > R) | **Chiều dài phủ bì phải lớn hơn chiều rộng phủ bì** (nghiêm ngặt: D = R sai). Chỉ xét khi cả D và R đều là số > 0; thiếu một trong hai hoặc không phải số thì không xét. Tô đỏ ô D và R. BE kiểm cùng rule ở submit (`VALIDATION_ERROR`, «Outer length must be greater than outer width») | Phủ bì (≥2 chiều, D > R), Phủ bì D, Phủ bì R |
 | `innerDimensions` + `innerLengthMm` + `innerWidthMm` (ràng buộc D > R) | Như trên cho **lọt lòng**: lọt lòng vẫn không bắt buộc, nhưng nhập cả D và R (số > 0) thì D phải lớn hơn R. Tô đỏ ô D và R lọt lòng. BE kiểm ở submit («Inner length must be greater than inner width») | Lọt lòng (D > R), Lọt lòng D, Lọt lòng R |
+| `innerDimensions` + ô lọt lòng sai (định dạng) | ô lọt lòng khác trống phải là số không dấu, tối đa một dấu thập phân (`300`, `300,5`, `300.5`). `300mm`, `~300`, `300±2` sai. Dạng chấm ngăn nghìn (`1.200`) cũng sai, không đổi ngầm thành 1,2. Tô đỏ đúng ô sai; chặn cả **Lưu nháp** | Lọt lòng (chỉ nhập số, D > R), Lọt lòng D/R/C |
 | `boxCategory` | trim rỗng. Mặc định `Khác` nên dòng mới không lỗi field này | Loại thùng |
 | `boxStyle` | trim rỗng | Kiểu dáng thùng |
 | `paperStructureNote` | `paperStructureLayersComplete` sai: số lớp không hợp lệ, hoặc một trong N dòng (tách bằng `\n`, thiếu thì thành ô trống) trim rỗng. Dòng thừa sau N bị bỏ. Khoảng trắng trong ô là lỗi | Kết cấu giấy |
@@ -102,23 +103,23 @@ Dòng mới trống lỗi đúng các field: `itemName`, `quantity`, `production
 
 ### Field có trên dòng nhưng không vào danh sách lỗi
 
-`sapCode`, `itemCode`, `quantityUnit`, lọt lòng (`innerLengthMm` / `innerWidthMm` / `innerHeightMm`), `burstWithoutDriverNote`, `salesLineNote`, `lineSalesNote`, `palletColumnStrap`, `palletStackUnstrapped`, `shrinkWrap`, `noShrinkWrap`. `firstInvalidBm02SummaryStep` có bước `innerDimensions` nhưng hàm kiểm luôn trả false, nên lọt lòng không bao giờ là bước lỗi.
+`sapCode`, `itemCode`, `quantityUnit`, lọt lòng (`innerLengthMm` / `innerWidthMm` / `innerHeightMm`), `burstWithoutDriverNote`, `salesLineNote`, `lineSalesNote`, `palletColumnStrap`, `palletStackUnstrapped`, `shrinkWrap`, `noShrinkWrap`. Lọt lòng trống không lỗi; chỉ lỗi khi ô có nhập sai định dạng hoặc D ≤ R (hai dòng `innerDimensions` ở bảng trên).
 
 ### Hai lối đọc lỗi
 
 `invalidFieldsForBm02Row` liệt kê mọi field cùng lúc. Form nháp tô viền đỏ và nền hồng cho đúng tập đó.
 
-`firstInvalidBm02SummaryStep` chỉ trả bước summary đầu tiên, trái sang phải: tên SP, SL, sản lượng, đơn vị sản lượng, lọt lòng (chỉ khi nhập cả D và R mà D ≤ R), phủ bì (thiếu chiều hoặc D ≤ R), lớp, sóng. `firstInvalidBm02DetailField` trả `null` khi summary còn lỗi; summary sạch thì trả một field detail đầu tiên theo thứ tự bảng trên, từ loại thùng đến địa điểm giao. Chevron đỏ khi dòng thu gọn dùng `bm02HasDetailOnlyErrors`: summary sạch và còn lỗi detail. Panel đang mở tô theo danh sách đầy đủ, không theo field đầu tiên.
+`firstInvalidBm02SummaryStep` chỉ trả bước summary đầu tiên, trái sang phải: tên SP, SL, sản lượng, đơn vị sản lượng, lọt lòng (ô sai định dạng, hoặc nhập cả D và R mà D ≤ R), phủ bì (thiếu chiều hoặc D ≤ R), lớp, sóng. `firstInvalidBm02DetailField` trả `null` khi summary còn lỗi; summary sạch thì trả một field detail đầu tiên theo thứ tự bảng trên, từ loại thùng đến địa điểm giao. Chevron đỏ khi dòng thu gọn dùng `bm02HasDetailOnlyErrors`: summary sạch và còn lỗi detail. Panel đang mở tô theo danh sách đầy đủ, không theo field đầu tiên.
 
 `pruneBm02LineValidation` chỉ giữ field đã lưu mà hiện vẫn lỗi. Không thêm field mới. Mọi field đã lưu đều hết lỗi thì bỏ cả dòng, kể cả khi dòng đang lỗi field khác. Mọi field đã lưu vẫn còn lỗi thì trả đúng mảng cũ.
 
 ### Banner khi submit bị chặn
 
-`bm02DraftSaveBlockedMessage` chỉ đọc **dòng lỗi đầu** trong mảng `validateBm02LineItemDrafts` (thứ tự mảng form, không sort). Có nhãn thì `SKU dòng {n}: thiếu/sai {nhãn}.`. Không có field hoặc mảng rỗng thì `Sửa lỗi BM02 trước khi lưu nháp.` Field không có trong map nhãn hiện đúng key. Banner này thuộc catalog submit; Lưu nháp không có banner kiểm giá trị.
+`bm02DraftSaveBlockedMessage` chỉ đọc **dòng lỗi đầu** trong mảng `validateBm02LineItemDrafts` (thứ tự mảng form, không sort). Có nhãn thì `SKU dòng {n}: thiếu/sai {nhãn}.`. Không có field hoặc mảng rỗng thì `Sửa lỗi BM02 trước khi lưu nháp.` Field không có trong map nhãn hiện đúng key. Banner này thuộc catalog submit; Lưu nháp chỉ có banner cho lọt lòng sai định dạng.
 
 ## Rule Lưu nháp
 
-Không rule nào chặn Lưu nháp: không độ đầy đủ, không rule nghiệp vụ, không khoảng giá trị, không độ dài, không cặp cờ, không bắt có dòng. **Ngoại lệ duy nhất:** khách + liên hệ (danh tính của nháp). Giá trị ngoài khoảng vẫn lưu. Ô số trên UI chỉ nhận ký tự hợp lệ; body sai kiểu JSON bị backend trả 400.
+Không rule nào chặn Lưu nháp: không độ đầy đủ, không rule nghiệp vụ, không khoảng giá trị, không độ dài, không cặp cờ, không bắt có dòng. **Ngoại lệ:** khách + liên hệ (danh tính của nháp), và ô lọt lòng sai định dạng (body sẽ mất hoặc đổi giá trị). Giá trị ngoài khoảng vẫn lưu. Ô số trên UI chỉ nhận ký tự hợp lệ; body sai kiểu JSON bị backend trả 400.
 
 Giữ lại vì là giới hạn bảo mật/hợp đồng, không phải rule dữ liệu: quyền Sales và quan hệ Sales–khách, hình dạng body, id UUID, `lineNumber` duy nhất, file đính kèm (đuôi/MIME/dung lượng/số file/tên), tối đa 200 dòng, nút **Lưu nháp** khóa khi form chưa đổi.
 
@@ -131,7 +132,7 @@ Validation đầy đủ (catalog ở trên và trigger DB) chỉ áp khi submit 
 | **Lưu nháp** bật | được sửa, có khách, có liên hệ, form dirty. Dirty tính cả file chờ upload và file chờ xóa |
 | **Lưu & xử lý** bật | được sửa, có khách, có liên hệ, ≥ 1 dòng, `lineErrors` rỗng. File chờ upload/xóa **không còn khóa** nút (đổi 2026-12-11): bấm thì lưu DB, rồi tải file lên S3 / xóa file đã bỏ, rồi mới submit; tải lỗi → báo tên tệp, không submit, bấm lại tải lại |
 
-**Lưu nháp** không nhìn `lineErrors` (catalog submit) và không kiểm giá trị nào khi bấm.
+**Lưu nháp** không nhìn `lineErrors` (catalog submit); khi bấm chỉ kiểm định dạng lọt lòng.
 
 **Lưu & xử lý** khi chưa đủ thì disabled. Tooltip *"Bạn không thể submit báo giá khi chưa đủ thông tin!"*; (tooltip *"Lưu nháp trước khi gửi xử lý."* khi còn file chờ đã bỏ). Submit không đòi form dirty: bản chưa sửa vẫn gửi được nếu dữ liệu đã đủ.
 
@@ -144,11 +145,12 @@ Trong lúc đang hydrate: cả hai nút và **Hủy** khóa. Hydrate chỉ xảy
 1. Không phải Sales → banner lỗi, dừng.
 2. Không dirty → dừng im lặng.
 3. Thiếu khách hoặc liên hệ → *"Chọn khách hàng và người liên hệ."*
-4. Đưa job vào hàng đợi lưu nền (không kiểm giá trị, không đòi có dòng): body **mọi SKU** (`salesBodyFromForm`, chuỗi blank thành `null`) + file chờ upload + file chờ xóa.
-5. **Chuyển ngay** tới `homeFor(groups)` (Sales → `/dashboard`), không chờ API.
-6. Hàng đợi: tạo → `POST /quotations` rồi upload file (presign PUT cho từng file chờ, dùng mã vừa có); sửa → `PUT /quotations/{code}` trước, **chỉ khi PUT thành công** mới upload file và xóa object S3 (tuần tự, không song song: PUT lỗi thì không để lại object mồ côi trên S3; issue #127). PUT lỗi → không presign, không upload, không xóa; **Thử lại** chạy lại từ PUT. Upload lỗi → **Thử lại** chỉ upload lại file lỗi, không PUT lại.
-7. Xong → toast *"Đã lưu nháp {mã}."* Lỗi → toast lỗi kèm nút **Thử lại** và **Mở nháp** (nút sau chỉ có khi đã có mã).
-8. Đóng hoặc tải lại tab khi còn job → trình duyệt hỏi xác nhận.
+4. Ô lọt lòng sai định dạng → banner *"SKU dòng {n}: Lọt lòng D «…» không hợp lệ. Chỉ nhập số, không dùng dấu chấm ngăn nghìn (vd. 1200 hoặc 300,5)."*, dừng.
+5. Đưa job vào hàng đợi lưu nền (không kiểm giá trị khác, không đòi có dòng): body **mọi SKU** (`salesBodyFromForm`, chuỗi blank thành `null`) + file chờ upload + file chờ xóa.
+6. **Chuyển ngay** tới `homeFor(groups)` (Sales → `/dashboard`), không chờ API.
+7. Hàng đợi: tạo → `POST /quotations` rồi upload file (presign PUT cho từng file chờ, dùng mã vừa có); sửa → `PUT /quotations/{code}` trước, **chỉ khi PUT thành công** mới upload file và xóa object S3 (tuần tự, không song song: PUT lỗi thì không để lại object mồ côi trên S3; issue #127). PUT lỗi → không presign, không upload, không xóa; **Thử lại** chạy lại từ PUT. Upload lỗi → **Thử lại** chỉ upload lại file lỗi, không PUT lại.
+8. Xong → toast *"Đã lưu nháp {mã}."* Lỗi → toast lỗi kèm nút **Thử lại** và **Mở nháp** (nút sau chỉ có khi đã có mã).
+9. Đóng hoặc tải lại tab khi còn job → trình duyệt hỏi xác nhận.
 
 ## Lưu & xử lý
 

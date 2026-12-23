@@ -15,6 +15,7 @@ import {
   invalidFieldsForBm02Row,
   lineItemsFromDetail,
   lineItemsToDraftInput,
+  bm02InnerDimFormatMessage,
   lineItemsToInput,
   mergeLineSalesDetailIntoRow,
   paperStructureLayersComplete,
@@ -487,5 +488,22 @@ describe("formatLineOuterDimensions (tab Tổng hợp)", () => {
   });
   it("chưa có phủ bì → «—» (dù có lọt lòng)", () => {
     expect(formatLineOuterDimensions({ ...base, innerLengthMm: 417, innerWidthMm: 310, innerHeightMm: 277 })).toBe("—");
+  });
+});
+
+describe("lọt lòng nhập tự do (#285)", () => {
+  it.each(["300mm", "~300", "300±2", "1.200", "1.200.000"])("«%s» bị báo lỗi và chặn lưu", (bad) => {
+    for (const key of ["innerLengthMm", "innerWidthMm", "innerHeightMm"] as const) {
+      const row = { ...validBm02Row(1), innerLengthMm: "", innerWidthMm: "", innerHeightMm: "", [key]: bad };
+      expect(invalidFieldsForBm02Row(row)).toEqual(["innerDimensions", key]);
+      expect(firstInvalidBm02SummaryStep(row)).toBe("innerDimensions");
+      expect(bm02InnerDimFormatMessage([row])).toContain(`«${bad}»`);
+    }
+  });
+
+  it.each(["", "  ", "300", "300,5", "300.5", "0.125"])("«%s» hợp lệ", (ok) => {
+    const row = { ...validBm02Row(1), innerLengthMm: "", innerWidthMm: "", innerHeightMm: ok };
+    expect(invalidFieldsForBm02Row(row)).toEqual([]);
+    expect(bm02InnerDimFormatMessage([row])).toBeNull();
   });
 });

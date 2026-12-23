@@ -236,6 +236,21 @@ describe("Validation form BM02 (form thật + editor thật)", () => {
     }
   });
 
+  it("#285 lọt lòng «300mm» / «1.200»: tô đỏ, khóa gửi, Lưu nháp báo lỗi và không gọi API", async () => {
+    await renderCreate();
+    await fillValidLine();
+    for (const bad of ["300mm", "1.200"]) {
+      setField("innerLengthMm", bad);
+      await waitFor(() => expect(submitBtn()).toBeDisabled());
+      expect(field("innerLengthMm")).toHaveAttribute("aria-invalid", "true");
+      fireEvent.click(draftBtn());
+      expect(await screen.findByText(new RegExp(`Lọt lòng D «${bad.replace(".", "\\.")}» không hợp lệ`))).toBeInTheDocument();
+    }
+    expect(m.createQuotation).not.toHaveBeenCalled();
+    setField("innerLengthMm", "300,5");
+    await waitFor(() => expect(submitBtn()).toBeEnabled());
+  });
+
   it("SS-A3c chất pallet: Bó/pallet bắt buộc", async () => {
     await renderCreate();
     await fillValidLine();
