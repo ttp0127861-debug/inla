@@ -2596,6 +2596,8 @@ export function Bm02LineItemsEditor({
       if (!quotationCode && !loadLineSalesDetail) return;
       const status = lineSalesLoadRef.current[lineNumber];
       if (status === "loading" || status === "loaded") return;
+      // Form đã có chi tiết (dòng mới, dòng khôi phục, đã tải trước khi mount lại): tải lại sẽ ghi đè dữ liệu người dùng.
+      if (!disabled && rowsRef.current.find((row) => row.lineNumber === lineNumber)?.salesDetailLoaded) return;
 
       setLineSalesLoad((prev) => ({ ...prev, [lineNumber]: "loading" }));
 
@@ -2608,7 +2610,7 @@ export function Bm02LineItemsEditor({
           } else {
             onChange(
               rowsRef.current.map((row) =>
-                row.lineNumber === lineNumber ? mergeLineSalesDetailIntoRow(row, sales) : row,
+                row.lineNumber === lineNumber && !row.salesDetailLoaded ? mergeLineSalesDetailIntoRow(row, sales) : row,
               ),
             );
           }

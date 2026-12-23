@@ -312,7 +312,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
       Promise.resolve(mockLineItemSales(n, { attachments: [file] as never })),
     );
     function DraftWithCode() {
-      const [rows, setRows] = useState([summaryReadyBm02Row(1)]);
+      const [rows, setRows] = useState([{ ...summaryReadyBm02Row(1), salesDetailLoaded: false }]);
       return (
         <Bm02LineItemsEditor rows={rows} onChange={setRows} quotationCode={TEST_QUOTATION_CODE} canUploadImages />
       );
@@ -323,6 +323,43 @@ describe("Bm02LineItemsEditor surfaces", () => {
     await toggleLineExpand(user, false);
     await toggleLineExpand(user, true);
     expect(getQuotationLineItemSales).toHaveBeenCalledTimes(1);
+  });
+
+  it("draft: dòng đã có chi tiết thì mở không GET sales, giữ giá trị đã sửa", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    function Restored() {
+      const [rows, setRows] = useState([{ ...validBm02Row(1), deliveryLocation: "Địa điểm vừa sửa" }]);
+      return (
+        <Bm02LineItemsEditor
+          rows={rows}
+          onChange={(next) => {
+            onChange(next);
+            setRows(next);
+          }}
+          quotationCode={TEST_QUOTATION_CODE}
+        />
+      );
+    }
+    render(<Restored />);
+    await toggleLineExpand(user, true);
+    expect(getQuotationLineItemSales).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("Địa điểm vừa sửa")).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("draft: dòng mới thêm khi đã có mã báo giá thì mở không gọi API, không báo lỗi", async () => {
+    const user = userEvent.setup();
+    getQuotationLineItemSales.mockRejectedValue(new Error("404"));
+    function DraftWithCode() {
+      const [rows, setRows] = useState([summaryReadyBm02Row(1)]);
+      return <Bm02LineItemsEditor rows={rows} onChange={setRows} quotationCode={TEST_QUOTATION_CODE} />;
+    }
+    render(<DraftWithCode />);
+    await user.click(screen.getByRole("button", { name: "Thêm dòng SKU" }));
+    await toggleLineExpand(user, true);
+    expect(getQuotationLineItemSales).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Không tải được chi tiết SKU/)).not.toBeInTheDocument();
   });
 
   it("view: lazy sales hiển thị không gọi onChange", async () => {
@@ -460,7 +497,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
     );
     function DraftWithSales() {
       const [rows, setRows] = useState<Bm02LineItemDraft[]>([
-        { ...summaryReadyBm02Row(1), layerCount: "2", paperStructureNote: "" },
+        { ...summaryReadyBm02Row(1), salesDetailLoaded: false, layerCount: "2", paperStructureNote: "" },
       ]);
       return (
         <Bm02LineItemsEditor
@@ -493,7 +530,7 @@ describe("Bm02LineItemsEditor surfaces", () => {
     );
     function DraftThreeLayers() {
       const [rows, setRows] = useState<Bm02LineItemDraft[]>([
-        { ...summaryReadyBm02Row(1), layerCount: "3", paperStructureNote: "note cũ" },
+        { ...summaryReadyBm02Row(1), salesDetailLoaded: false, layerCount: "3", paperStructureNote: "note cũ" },
       ]);
       return (
         <Bm02LineItemsEditor
