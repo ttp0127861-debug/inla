@@ -218,9 +218,24 @@ export function dimLengthGreaterThanWidth(length: string, width: string): boolea
   return l > w;
 }
 
-/** Lọt lòng optional — chỉ kiểm D > R khi nhập cả hai. */
+const INNER_DIM_KEYS = ["innerLengthMm", "innerWidthMm", "innerHeightMm"] as const;
+
+/**
+ * Ô lọt lòng nhập tự do nhưng API nhận số: khác trống mà không đọc được là sai. «1.200» (chấm ngăn nghìn) cũng sai,
+ * không đổi ngầm thành 1,2. DB lưu 2 số lẻ nên giá trị tải từ server không trùng dạng này.
+ */
+function innerDimFormatInvalid(raw: string): boolean {
+  const t = raw.trim();
+  return t !== "" && (strictDecimal(t) === null || /^[1-9]\d{0,2}(\.\d{3})+$/.test(t));
+}
+
+function invalidInnerDimKeys(row: Bm02LineItemDraft) {
+  return INNER_DIM_KEYS.filter((key) => innerDimFormatInvalid(row[key]));
+}
+
+/** Lọt lòng optional — ô có nhập phải là số; nhập cả D và R thì D > R. */
 function innerSummaryStepInvalid(row: Bm02LineItemDraft): boolean {
-  return !dimLengthGreaterThanWidth(row.innerLengthMm, row.innerWidthMm);
+  return invalidInnerDimKeys(row).length > 0 || !dimLengthGreaterThanWidth(row.innerLengthMm, row.innerWidthMm);
 }
 
 function outerSummaryStepInvalid(row: Bm02LineItemDraft): boolean {
@@ -608,6 +623,8 @@ export function invalidFieldsForBm02Row(row: Bm02LineItemDraft): string[] {
   if (!dimLengthGreaterThanWidth(row.innerLengthMm, row.innerWidthMm)) {
     fields.push("innerDimensions", "innerLengthMm", "innerWidthMm");
   }
+  const badInner = invalidInnerDimKeys(row);
+  if (badInner.length) fields.push("innerDimensions", ...badInner);
   if (!row.boxCategory.trim()) fields.push("boxCategory");
   if (!row.boxStyle.trim()) fields.push("boxStyle");
   if (!paperStructureLayersComplete(row.paperStructureNote, row.layerCount)) fields.push("paperStructureNote");
@@ -705,7 +722,7 @@ export function lineItemFieldLabel(field: string): string {
     outerWidthMm: "Phủ bì R",
     outerHeightMm: "Phủ bì C",
     outerDimensions: "Phủ bì (≥2 chiều, D > R)",
-    innerDimensions: "Lọt lòng (D > R)",
+    innerDimensions: "Lọt lòng (chỉ nhập số, D > R)",
     boxCategory: "Loại thùng",
     boxStyle: "Kiểu dáng thùng",
     paperStructureNote: "Kết cấu giấy",
@@ -735,6 +752,18 @@ export function bm02DraftSaveBlockedMessage(
   if (!first || !fields) return "Sửa lỗi BM02 trước khi lưu nháp.";
   const pos = rows ? rows.findIndex((r) => r.lineNumber === first.lineNumber) + 1 : 0;
   return `SKU dòng ${pos > 0 ? pos : first.lineNumber}: thiếu/sai ${fields}.`;
+}
+
+/** Lưu nháp: chỉ chặn ô lọt lòng sai định dạng (body sẽ mất hoặc đổi giá trị). Không có thì null. */
+export function bm02InnerDimFormatMessage(rows: Bm02LineItemDraft[]): string | null {
+  for (const [i, row] of rows.entries()) {
+    const bad = invalidInnerDimKeys(row);
+    if (bad.length) {
+      const cells = bad.map((key) => `${lineItemFieldLabel(key)} «${row[key].trim()}»`).join(", ");
+      return `SKU dòng ${i + 1}: ${cells} không hợp lệ. Chỉ nhập số, không dùng dấu chấm ngăn nghìn (vd. 1200 hoặc 300,5).`;
+    }
+  }
+  return null;
 }
 
 /** Ghi chú dòng đã trim; rỗng → null. */

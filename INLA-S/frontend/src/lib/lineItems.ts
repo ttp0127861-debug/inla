@@ -6,6 +6,7 @@ export type {
 } from "./bm02LineItems";
 export {
   INK_COVERAGE_OPTIONS,
+  bm02InnerDimFormatMessage,
   bm02LineItemFromApi,
   emptyBm02LineItemDraft,
   emptyLineItemDraft,

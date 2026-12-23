@@ -1,6 +1,6 @@
 import type { ApiCustomer } from "../../../api/customers";
 import type { QuotationDraftSaveBody } from "../../../api/quotations";
-import { lineItemsToDraftInput } from "../../../lib/bm02LineItems";
+import { bm02InnerDimFormatMessage, lineItemsToDraftInput } from "../../../lib/bm02LineItems";
 import { attachmentsSignature, lineAttachmentsBody } from "../../../lib/quotationAttachmentUpload";
 import { emptyLineItemDraft, type LineItemDraft } from "../../../lib/lineItems";
 
@@ -48,6 +48,8 @@ export function salesFormCanonical(form: SalesFormState): string {
     customerId: form.customerId.trim(),
     contactId: form.contactId.trim(),
     lineItems: lineItemsToDraftInput(form.lineItems),
+    // Body đọc «300mm» thành null, «1.200» thành 1.2: thêm chuỗi gốc để form vẫn tính là đã sửa.
+    invalidInner: bm02InnerDimFormatMessage(form.lineItems) ?? undefined,
     attachments: attachmentsSignature(form.lineItems),
   });
 }
