@@ -92,6 +92,16 @@ describe("Bm02LineItemsEditor surfaces", () => {
     );
   });
 
+  it("draft: dòng chưa tải chi tiết không báo đỏ; dòng đã tải mà thiếu thì có", () => {
+    const unloaded = { ...summaryReadyBm02Row(1), salesDetailLoaded: false };
+    const loaded = { ...summaryReadyBm02Row(2), salesDetailLoaded: true };
+    const { container } = render(<EditorHarness surface="draft" initialRows={[unloaded, loaded]} />);
+    const summaries = container.querySelectorAll(".bm02-line-summary");
+    expect(summaries).toHaveLength(2);
+    expect(summaries[0]).not.toHaveClass("bm02-detail-hint");
+    expect(summaries[1]).toHaveClass("bm02-detail-hint");
+  });
+
   it("draft: thêm dòng không thu gọn hết các dòng đang mở", async () => {
     const user = userEvent.setup();
     render(<EditorHarness surface="draft" />);
