@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SaleQuoteForm } from "./SaleQuoteForm";
 
 const listContacts = vi.hoisted(() => vi.fn());
+const createContact = vi.hoisted(() => vi.fn());
+const enqueueDraftSave = vi.hoisted(() => vi.fn());
 const newCustomer = {
   id: "c-new",
   code: "KH-000001",
@@ -16,7 +18,7 @@ const newCustomer = {
 
 vi.mock("../../../lib/draftSaveQueue", () => ({
   pendingDraftSaveFor: () => null,
-  enqueueDraftSave: vi.fn(),
+  enqueueDraftSave,
 }));
 vi.mock("../../../auth/AuthContext", () => ({
   useAuth: () => ({ user: { groups: ["SALES"], username: "s", userId: "u", email: "s@x.vn" } }),
@@ -25,6 +27,7 @@ vi.mock("../../../api/customers", () => ({
   listCustomers: () => Promise.resolve({ customers: [] }),
   listContacts: (...args: unknown[]) => listContacts(...args),
   getCustomer: vi.fn(),
+  createContact: (...args: unknown[]) => createContact(...args),
   customersErrorMessage: (e: unknown) => String(e),
 }));
 vi.mock("../../../api/quotations", () => ({
@@ -61,7 +64,11 @@ async function openDrawer() {
 }
 
 describe("SaleQuoteForm — tạo KH từ drawer", () => {
-  beforeEach(() => listContacts.mockReset());
+  beforeEach(() => {
+    listContacts.mockReset();
+    createContact.mockReset();
+    enqueueDraftSave.mockReset();
+  });
   afterEach(cleanup);
 
   it("chọn KH mới và gán contact primary", async () => {
@@ -77,6 +84,63 @@ describe("SaleQuoteForm — tạo KH từ drawer", () => {
     expect(screen.getByDisplayValue(/Công ty Mới/)).toBeInTheDocument();
     await waitFor(() =>
       expect((screen.getByRole("combobox", { name: /Người liên hệ/ }) as HTMLSelectElement).value).toBe("ct-1"),
+    );
+  });
+
+  it("listContacts lỗi: báo lỗi + «Thử lại», không mở được drawer liên hệ cho đến khi tải được", async () => {
+    listContacts.mockRejectedValueOnce(new Error("network")).mockResolvedValue({
+      contacts: [{ id: "ct-1", fullName: "Người Một", status: 1, isPrimary: true }],
+    });
+    await openDrawer();
+    fireEvent.click(await screen.findByText("created-no-contact"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được danh sách người liên hệ.");
+    expect(screen.queryByRole("button", { name: "Thêm người liên hệ" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có người liên hệ/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm người liên hệ" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có người liên hệ/)).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("đang tải liên hệ: chưa cho mở drawer liên hệ", async () => {
+    listContacts.mockReturnValue(new Promise(() => {}));
+    await openDrawer();
+    fireEvent.click(await screen.findByText("created-no-contact"));
+    expect(await screen.findByText("Đang tải người liên hệ…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm người liên hệ" })).not.toBeInTheDocument();
+  });
+
+  it("tạo liên hệ xong nhưng tải lại lỗi: ô hiện đúng người mới và lưu đúng contactId", async () => {
+    const oldContact = { id: "ct-1", customerId: "c-new", fullName: "Người Một", status: 1, isPrimary: true };
+    listContacts.mockResolvedValueOnce({ contacts: [oldContact] }).mockRejectedValue(new Error("network"));
+    createContact.mockResolvedValue({
+      contact: { ...oldContact, id: "ct-2", fullName: "Người Hai", isPrimary: false },
+    });
+    await openDrawer();
+    fireEvent.click(await screen.findByText("created-no-contact"));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm người liên hệ" }));
+    fireEvent.change(screen.getByPlaceholderText("Nhập họ và tên"), { target: { value: "Người Hai" } });
+    fireEvent.change(screen.getByPlaceholderText("Nhập số điện thoại"), { target: { value: "0900000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được danh sách người liên hệ.");
+    const select = screen.getByRole("combobox", { name: /Người liên hệ/ }) as HTMLSelectElement;
+    expect(select.value).toBe("ct-2");
+    expect(select.selectedOptions[0]).toHaveTextContent("Người Hai");
+    expect(screen.queryByRole("button", { name: "Thêm người liên hệ" })).not.toBeInTheDocument();
+
+    // «Thử lại» vẫn lỗi: không được làm mất người vừa tạo khỏi ô chọn.
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(listContacts).toHaveBeenCalledTimes(3);
+    expect((screen.getByRole("combobox", { name: /Người liên hệ/ }) as HTMLSelectElement).value).toBe("ct-2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
+    expect(enqueueDraftSave).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ contactId: "ct-2" }) }),
     );
   });
 
