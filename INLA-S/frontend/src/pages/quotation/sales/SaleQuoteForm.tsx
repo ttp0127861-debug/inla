@@ -321,6 +321,12 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   }
   const contactsStatus = contactsLoad && contactsLoad.code === contactsSourceCode ? contactsLoad.status : "loading";
 
+  /** Khách đang chọn, cho callback bất đồng bộ của drawer liên hệ. */
+  const customerIdRef = useRef(form.customerId);
+  useEffect(() => {
+    customerIdRef.current = form.customerId;
+  }, [form.customerId]);
+
   useEffect(() => {
     if (!form.customerId || !selectedCustomer?.code) return;
     let active = true;
@@ -339,7 +345,8 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
       })
       .catch(() => {
         if (!active) return;
-        setContacts([]);
+        // Tải lại lỗi: giữ liên hệ đã có của đúng khách này (gồm người vừa tạo), bỏ của khách khác.
+        setContacts((prev) => prev.filter((c) => c.customerId === form.customerId));
         setContactsLoad({ code, status: "error" });
       });
     return () => {
@@ -851,6 +858,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
           onClose={() => setContactDrawerOpen(false)}
           onCreated={(contact) => {
             const code = selectedCustomer.code;
+            const customerId = selectedCustomer.id;
             listContacts(code)
               .then((result) => {
                 const activeContacts = result.contacts.filter((c) => c.status === 1);
@@ -858,9 +866,17 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
                 setForm((f) => ({ ...f, contactId: contact.id }));
               })
               .catch(() => {
-                // Danh sách trên form đã cũ: khóa drawer đến khi tải lại được.
-                setContactsLoad((prev) => (prev?.code === code ? { code, status: "error" } : prev));
-                setForm((f) => (f.customerId === selectedCustomer.id ? { ...f, contactId: contact.id } : f));
+                if (customerIdRef.current !== customerId) return;
+                // Tự thêm người vừa tạo để ô hiển thị khớp `contactId` sẽ lưu/gửi.
+                setContacts((prev) => [
+                  ...prev
+                    .filter((c) => c.id !== contact.id)
+                    .map((c) => (contact.isPrimary ? { ...c, isPrimary: false } : c)),
+                  contact,
+                ]);
+                // Danh sách có thể vẫn thiếu/cũ: khóa drawer đến khi tải lại được.
+                setContactsLoad({ code, status: "error" });
+                setForm((f) => ({ ...f, contactId: contact.id }));
               });
           }}
         />

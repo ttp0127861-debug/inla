@@ -162,6 +162,20 @@ describe("form QA (QUO-06)", () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it("đã sửa mà chưa lưu: đóng tab bị hỏi; sửa về giá trị cũ thì không", async () => {
+    const blocked = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    await openLine();
+    expect(blocked()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+    expect(blocked()).toBe(true);
+    fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "8" } });
+    expect(blocked()).toBe(false);
+  });
+
   it("Lưu gửi lớp 1..N và các field mới; không có field đã xóa", async () => {
     await openLine();
     fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });

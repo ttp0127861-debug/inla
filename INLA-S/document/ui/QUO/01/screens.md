@@ -63,7 +63,7 @@ Badge tone: `WorkflowStatusBadge`.
 
 ## Bảng dữ liệu
 
-`DataTable`, `pageSize: 50`, không UI phân trang. Empty hint: «Thử đổi bộ lọc hoặc đặt lại».
+`DataTable`, mỗi lần tải 50 dòng (`page`, `pageSize: 50`); cuộn tới đáy mới tải trang kế (`useInfinitePages` + `InfiniteListFooter`, như dashboard). Đổi bộ lọc hoặc xóa nháp thì tải lại từ trang 1. Empty hint: «Thử đổi bộ lọc hoặc đặt lại».
 
 | Cột | Field | Component |
 |-----|-------|-----------|
@@ -93,7 +93,7 @@ Delta: `spec-deltas/2026-11-16-quotation-access.md` §1. Đoạn delta về hàn
 
 ## API
 
-- `GET /quotations` — `q`, `workflowStatus`, `businessOutcome`, `pageSize=50`
+- `GET /quotations` — `q`, `workflowStatus`, `businessOutcome`, `page`, `pageSize=50`
 - `DELETE /quotations/{code}` — xóa nháp (chi tiết [validations.md](validations.md))
 
 ## Khác biệt spec ↔ code
@@ -101,4 +101,4 @@ Delta: `spec-deltas/2026-11-16-quotation-access.md` §1. Đoạn delta về hàn
 | Chủ đề | Ghi chú |
 |--------|---------|
 | Lọc Loại vòng | UI gửi `cycleType`; API 400 |
-| Phân trang | UI chỉ trang 1 |
+| Phân trang | Cuộn vô hạn, không có nút chọn trang |
