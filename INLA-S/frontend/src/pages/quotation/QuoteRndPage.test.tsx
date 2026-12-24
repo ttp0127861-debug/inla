@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QuotationsApiError, type QuotationDetailResponse, type RndLineDataRow, type RndSaveRequest } from "../../api/quotations";
+import { QuotationsApiError, type QaSaveRequest, type QuotationDetailResponse, type RndLineDataRow, type RndSaveRequest } from "../../api/quotations";
 import { clearQuotationLineQaCache } from "../../lib/quotationLineQaCache";
 import { clearQuotationLineSalesCache } from "../../lib/quotationLineSalesCache";
 import { clearQuotationLineRndCache, peekQuotationLineRnd } from "../../lib/quotationLineRndCache";
@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   detail: {} as unknown,
   rndByLine: {} as Record<number, unknown>,
   saveRnd: vi.fn(),
+  saveQa: vi.fn(),
+  getQa: vi.fn(),
   getRnd: vi.fn(),
   completeTask: vi.fn(),
   getQuotation: vi.fn(),
@@ -25,7 +27,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../../api/quotations", async (original) => ({
   ...(await original<typeof import("../../api/quotations")>()),
-  getQuotationLineItemQa: vi.fn(async (_code: string, n: number) => ({ lineNumber: n })),
+  getQuotationLineItemQa: state.getQa,
+  saveQuotationQa: state.saveQa,
   getQuotationLineItemRnd: state.getRnd,
   getQuotationLineItemSales: vi.fn(async (_code: string, n: number) => ({ lineNumber: n, attachments: [] })),
   listAttachments: state.listAttachments,
@@ -117,6 +120,12 @@ describe("form R&D (QUO-06/07)", () => {
     state.rndByLine = { 1: savedRnd() };
     state.getRnd.mockReset();
     state.getRnd.mockImplementation(async (_code: string, n: number) => state.rndByLine[n] ?? { lineNumber: n });
+    state.getQa.mockReset();
+    state.getQa.mockImplementation(async (_code: string, n: number) => ({ lineNumber: n }));
+    state.saveQa.mockReset();
+    state.saveQa.mockImplementation(async (_code: string, body: QaSaveRequest) => ({
+      lineItems: body.lineItems.filter((l) => l.includesQaDetail).map(({ includesQaDetail: _flag, ...row }) => row),
+    }));
     state.saveRnd.mockReset();
     state.saveRnd.mockImplementation(async (_code: string, body: RndSaveRequest) => ({
       lineItems: body.lineItems.filter((l) => l.includesRndDetail).map(({ includesRndDetail: _flag, ...row }) => row),
@@ -277,6 +286,45 @@ describe("form R&D (QUO-06/07)", () => {
     expect(state.saveRnd).toHaveBeenCalledTimes(1);
     expect(state.saveRnd.mock.invocationCallOrder[0]).toBeLessThan(state.completeTask.mock.invocationCallOrder[0]);
     await waitFor(() => expect(screen.getByTestId("rnd-error-banner")).toHaveTextContent("Cần ít nhất 1 tệp đính kèm R&D"));
+  });
+
+  describe("người có cả QA và R&D bấm Hoàn thành", () => {
+    const openBoth = async () => {
+      state.groups = ["QA", "R&D"];
+      state.getQa.mockImplementation(async (_code: string, n: number) => ({
+        lineNumber: n,
+        runBurstStandard: "8",
+        runCompressionStandard: "350",
+        runMoistureResistance: "Chống thấm 2 mặt",
+        runMoistureResistanceTc: 140,
+        runPaperStructures: [{ paperTypes: ["K", "M", "K"], basisWeights: ["150", "115", "135"] }],
+      }));
+      await openRnd();
+      fireEvent.click(screen.getByRole("button", { name: /Phân tích QA/ }));
+      await waitFor(() => expect(screen.getByLabelText("Bục")).toHaveValue("8"));
+      await waitFor(() => expect(screen.getByTestId("rnd-field-productionPlan-1")).toHaveValue("In flexo"));
+    };
+
+    it("lưu form QA trước khi gọi complete", async () => {
+      await openBoth();
+      fireEvent.change(screen.getByLabelText("Bục"), { target: { value: "9" } });
+      fireEvent.click(screen.getByTestId("rnd-complete"));
+      await waitFor(() => expect(state.completeTask).toHaveBeenCalledWith(CODE));
+      expect(state.saveQa).toHaveBeenCalledTimes(1);
+      expect((state.saveQa.mock.calls[0][1] as QaSaveRequest).lineItems[0].runBurstStandard).toBe("9");
+      expect(state.saveQa.mock.invocationCallOrder[0]).toBeLessThan(state.completeTask.mock.invocationCallOrder[0]);
+    });
+
+    it("QA sai luật → hiện lỗi, không lưu và không complete", async () => {
+      await openBoth();
+      fireEvent.change(screen.getByLabelText("Bục"), { target: { value: " " } });
+      fireEvent.change(screen.getByTestId("rnd-field-rndNote-1"), { target: { value: "ghi chú" } });
+      fireEvent.click(screen.getByTestId("rnd-complete"));
+      await waitFor(() => expect(screen.getByText(/Dòng 1 — Nhập Bục/)).toBeInTheDocument());
+      expect(state.saveQa).not.toHaveBeenCalled();
+      expect(state.saveRnd).not.toHaveBeenCalled();
+      expect(state.completeTask).not.toHaveBeenCalled();
+    });
   });
 
   it("Hoàn thành thành công: về danh sách báo giá, không cập nhật chi tiết", async () => {
