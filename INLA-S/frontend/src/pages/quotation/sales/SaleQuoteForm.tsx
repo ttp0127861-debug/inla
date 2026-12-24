@@ -399,14 +399,16 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
     setError(null);
     const { uploads, deletes } = draftAttachmentOps(form.lineItems, removedSavedLines);
     draftEnqueuedRef.current = true;
+    // «Lưu & xử lý» lỗi giữa chừng có thể đã tạo nháp: sửa nháp đó, hoặc POST lại cùng `clientRequestId`.
+    const code = mode === "edit" ? editCode : submitCreatedCodeRef.current;
     enqueueDraftSave({
       ownerUsername: user?.username ?? "",
-      mode: mode === "edit" && editCode ? "edit" : "create",
-      code: mode === "edit" ? editCode : null,
+      mode: code ? "edit" : "create",
+      code,
       body: salesBodyFromForm(form),
       uploads,
       deletes,
-      requestId: restored?.requestId,
+      requestId: code ? undefined : (submitCreateRequestIdRef.current ?? undefined),
       draft: {
         form,
         removedSavedLines,
