@@ -146,6 +146,8 @@ import { QuoteRequestViewLoading } from "./QuoteRequestViewLoading";
 import { QuotationCloneCell, QuotationCodeLink, QuotationDeleteDraftDialog, QuotationDraftDeleteCell } from "./quotationListUi";
 import { businessOutcomeListCell } from "./quotationListHelpers";
 import { quotationDisplayCustomerName } from "../../lib/quotationMappers";
+import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
+import { useInfinitePages } from "../dashboard/useInfinitePages";
 import {
   canEditConsolidationForm,
   canEditQaRndForm,
@@ -186,51 +188,40 @@ type ListFilters = {
 };
 
 const emptyFilters: ListFilters = { q: "", workflowStatus: "", businessOutcome: "", cycleType: "" };
+const QUOTE_LIST_PAGE_SIZE = 50;
 
 export function QuoteListPage() {
   const { user } = useAuth();
   const showCreate = viewerIsSales(user);
-  const [rows, setRows] = useState<QuotationTableRow[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ code: string } | null>(null);
   const [draft, setDraft] = useState<ListFilters>(emptyFilters);
-  const [applied, setApplied] = useState<ListFilters>(emptyFilters);
+  // Object mới → tải lại từ trang 1. `reset`: đổi bộ lọc thì xóa dòng cũ, làm mới thì giữ tới khi có dữ liệu.
+  const [query, setQuery] = useState({ filters: emptyFilters, reset: true });
+  const applyFilters = (filters: ListFilters) => setQuery({ filters, reset: true });
+  const reload = () => setQuery(({ filters }) => ({ filters, reset: false }));
+  useDraftSavedListener(reload);
 
-  // Bộ lọc áp dụng đổi → bật lại loading ngay trong render, không set trong effect.
-  const [loadingFor, setLoadingFor] = useState(applied);
-  if (loadingFor !== applied) {
-    setLoadingFor(applied);
-    setLoading(true);
-    setError(null);
-  }
-
-  const [reloadTick, setReloadTick] = useState(0);
-  useDraftSavedListener(() => setReloadTick((n) => n + 1));
-
-  useEffect(() => {
-    let active = true;
-    listQuotations({
-      q: applied.q || undefined,
-      workflowStatus: (applied.workflowStatus || undefined) as WorkflowStatus | undefined,
-      businessOutcome: (applied.businessOutcome || undefined) as BusinessOutcome | undefined,
-      cycleType: (applied.cycleType || undefined) as CycleType | undefined,
-      pageSize: 50,
-    })
-      .then((result) => {
-        if (!active) return;
-        setRows(result.quotations);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [applied, reloadTick]);
+  const list = useInfinitePages<QuotationTableRow>({
+    fetchPage: (page, pageSize) =>
+      listQuotations({
+        q: query.filters.q || undefined,
+        workflowStatus: (query.filters.workflowStatus || undefined) as WorkflowStatus | undefined,
+        businessOutcome: (query.filters.businessOutcome || undefined) as BusinessOutcome | undefined,
+        cycleType: (query.filters.cycleType || undefined) as CycleType | undefined,
+        page,
+        pageSize,
+      }).then((listed) => ({
+        items: listed.quotations,
+        page: listed.page,
+        pageSize: listed.pageSize,
+        total: listed.total,
+      })),
+    getKey: (row) => row.code,
+    toErrorMessage: quotationsErrorMessage,
+    reloadKey: query,
+    resetOnReload: query.reset,
+    pageSize: QUOTE_LIST_PAGE_SIZE,
+  });
 
   return (
     <>
@@ -295,15 +286,15 @@ export function QuoteListPage() {
             <option value="new">{cycleTypeDisplayLabel("new")}</option>
             <option value="re_submit">{cycleTypeDisplayLabel("re_submit")}</option>
           </select>
-          <Button onClick={() => setApplied({ ...draft })}>Lọc</Button>
-          <Button variant="text" onClick={() => { setDraft(emptyFilters); setApplied(emptyFilters); }}>
+          <Button onClick={() => applyFilters({ ...draft })}>Lọc</Button>
+          <Button variant="text" onClick={() => { setDraft(emptyFilters); applyFilters(emptyFilters); }}>
             Đặt lại
           </Button>
         </div>
       </Card>
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {list.error ? <Notice tone="error">{list.error}</Notice> : null}
       <DataTable
-        loading={loading}
+        loading={list.initialLoading}
         emptyHint={FILTER_EMPTY_HINT}
         skeletonCells={["link", "barWide", "pill", "barNarrow", "barNarrow", "barNarrow", "bar"]}
         columns={[
@@ -315,7 +306,7 @@ export function QuoteListPage() {
           "Ngày tạo",
           "",
         ]}
-        rows={(rows ?? []).map((row) => [
+        rows={list.rows.map((row) => [
           <QuotationCodeLink key={`${row.code}-code`} quotation={row} user={user} />,
           quotationDisplayCustomerName(row),
           <WorkflowStatusBadge key={`${row.code}-wf`} status={row.workflowStatus} />,
@@ -332,10 +323,22 @@ export function QuoteListPage() {
           </span>,
         ])}
       />
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="quote-list-more"
+      />
       <QuotationDeleteDraftDialog
         target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onDeleted={(code) => setRows((prev) => (prev ? prev.filter((row) => row.code !== code) : prev))}
+        onDeleted={(code) => {
+          list.setRows((prev) => prev.filter((row) => row.code !== code));
+          // Xóa làm lệch offset của trang kế → tải lại từ trang 1 để không sót dòng.
+          reload();
+        }}
       />
     </>
   );
