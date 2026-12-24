@@ -135,6 +135,11 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   const [selectedCustomer, setSelectedCustomer] = useState<ApiCustomer | null>(restored?.draft.selectedCustomer ?? null);
   const [loading, setLoading] = useState(mode === "edit");
   const [waitingDraftSave, setWaitingDraftSave] = useState(() => mode === "edit" && Boolean(editCode) && pendingDraftSaveFor(editCode ?? "") !== null);
+  /** Chế độ sửa: chưa tải được nháp trên server → ẩn form, không cho lưu/gửi đè lên nháp. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  /** Nháp đã tải nhưng `getCustomer` lỗi: mã khách để tải lại. */
+  const [failedCustomerCode, setFailedCustomerCode] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [customerSectionOpen, setCustomerSectionOpen] = useState(true);
@@ -179,7 +184,12 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   const [editBaselineFor, setEditBaselineFor] = useState({ mode, editCode });
   if (editBaselineFor.mode !== mode || editBaselineFor.editCode !== editCode) {
     setEditBaselineFor({ mode, editCode });
-    if (mode === "edit") setBaselineSignature(null);
+    if (mode === "edit") {
+      setBaselineSignature(null);
+      setLoading(true);
+      setLoadFailed(false);
+      setFailedCustomerCode(null);
+    }
   }
 
   if (mode === "create" && baselineSignature === null && user?.username) {
@@ -243,6 +253,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
           } catch {
             if (!active) return;
             setError(customersErrorMessage(new Error("Không tải được khách hàng.")));
+            setFailedCustomerCode(customerCode);
           }
         }
         setLoading(false);
@@ -251,12 +262,34 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
         if (!active) return;
         if (navigateLoadError(loadError)) return;
         setError(quotationsErrorMessage(loadError));
+        setLoadFailed(true);
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [mode, editCode, restored]);
+  }, [mode, editCode, restored, loadAttempt]);
+
+  const retryLoad = () => {
+    setError(null);
+    setLoadFailed(false);
+    setLoading(true);
+    setLoadAttempt((n) => n + 1);
+  };
+
+  const retryLoadCustomer = async (code: string) => {
+    setError(null);
+    setFailedCustomerCode(null);
+    try {
+      const { customer } = await getCustomer(code);
+      // Không đụng `contactId` của nháp; người dùng đã chọn khách khác thì giữ lựa chọn đó.
+      setSelectedCustomer((prev) => prev ?? customer);
+      setCustomerQuery(customerComboboxLabel(customer));
+    } catch {
+      setError(customersErrorMessage(new Error("Không tải được khách hàng.")));
+      setFailedCustomerCode(code);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -381,6 +414,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   const saveDraft = () => {
     // Bấm 2 lần liền: click thứ 2 tới trước khi form rời trang → không enqueue lần nữa (T19 3: không trùng nháp).
     if (draftEnqueuedRef.current) return;
+    if (formHydrating || loadFailed) return;
     if (!canSalesEditDraft(user)) {
       setError("Chỉ nhân viên Sales được lưu nháp báo giá.");
       return;
@@ -438,7 +472,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   };
 
   const sendSubmit = async () => {
-    if (!canMutate) return;
+    if (!canMutate || formHydrating || loadFailed) return;
     if (form.lineItems.length < 1) {
       setError("Thêm ít nhất một dòng sản phẩm BM02.");
       return;
@@ -529,13 +563,37 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
     return null;
   }
 
+  const pageTitle = (
+    <PageTitle
+      title={mode === "edit" ? "" : "Tạo báo giá mới"}
+      kicker={mode === "edit" && editCode ? `${editCode} · Bản nháp` : undefined}
+    />
+  );
+  const errorNotice = error ? <SalesFormNotice tone="error">{error}</SalesFormNotice> : null;
+
+  if (loadFailed) {
+    return (
+      <>
+        {pageTitle}
+        {errorNotice}
+        <Button variant="secondary" testId="quote-load-retry" onClick={retryLoad}>
+          Thử lại
+        </Button>
+      </>
+    );
+  }
+
   return (
     <>
-      <PageTitle
-        title={mode === "edit" ? "" : "Tạo báo giá mới"}
-        kicker={mode === "edit" && editCode ? `${editCode} · Bản nháp` : undefined}
-      />
-      {error ? <SalesFormNotice tone="error">{error}</SalesFormNotice> : null}
+      {pageTitle}
+      {errorNotice}
+      {failedCustomerCode && form.customerId && !selectedCustomer ? (
+        <div className="mb-4">
+          <Button variant="secondary" testId="quote-customer-retry" onClick={() => void retryLoadCustomer(failedCustomerCode)}>
+            Tải lại khách hàng
+          </Button>
+        </div>
+      ) : null}
       <div
         className="form-stack min-w-0 max-w-full"
         aria-busy={formHydrating || undefined}

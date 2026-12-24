@@ -286,6 +286,67 @@ describe("SaleQuoteForm", () => {
     });
   });
 
+  describe("tải nháp lỗi (chế độ sửa)", () => {
+    const draft = {
+      quotation: {
+        code: "QUO-260101-001-001",
+        workflowStatus: "draft",
+        salesOwnerUsername: "sales.user@x.vn",
+        customerId: "c1",
+        customerCode: "KH001",
+        contactId: "ct1",
+        clonedFromCode: "QUO-251231-001-001",
+      },
+      lineItems: [{ lineNumber: 1, itemName: "Thùng A", quantity: 1000, layerCount: 3, fluteType: "B" }],
+    };
+    const customer = { id: "c1", code: "KH001", name: "Công ty A", status: 1 };
+
+    function renderEdit() {
+      listContacts.mockResolvedValue({ contacts: [{ id: "ct1", fullName: "Liên hệ A", status: 1 }] });
+      render(
+        <MemoryRouter initialEntries={["/quotations/QUO-260101-001-001/edit"]}>
+          <Routes>
+            <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    }
+
+    it("không render form và nút gửi; «Thử lại» nạp đúng nháp", async () => {
+      getQuotation.mockRejectedValueOnce(Object.assign(new Error("500"), { status: 500 })).mockResolvedValue(draft);
+      getCustomer.mockResolvedValue({ customer });
+      renderEdit();
+
+      const retry = await screen.findByTestId("quote-load-retry");
+      expect(screen.getByTestId("quote-error")).toBeTruthy();
+      expect(screen.queryByTestId("quote-submit")).toBeNull();
+      expect(screen.queryByTestId("quote-save-draft")).toBeNull();
+      expect(screen.queryByTestId("quote-customer")).toBeNull();
+
+      fireEvent.click(retry);
+
+      expect(await screen.findByText("QUO-251231-001-001")).toBeTruthy();
+      expect(await screen.findByText("Liên hệ A")).toBeTruthy();
+      expect(screen.getByTestId("quote-submit")).toBeTruthy();
+      expect(screen.queryByTestId("quote-load-retry")).toBeNull();
+      expect(screen.queryByTestId("quote-error")).toBeNull();
+      expect(updateQuotationDraft).not.toHaveBeenCalled();
+    });
+
+    it("chỉ getCustomer lỗi: «Tải lại khách hàng» nạp lại, giữ liên hệ của nháp", async () => {
+      getQuotation.mockResolvedValue(draft);
+      getCustomer.mockRejectedValueOnce(new Error("500")).mockResolvedValue({ customer });
+      renderEdit();
+
+      fireEvent.click(await screen.findByTestId("quote-customer-retry"));
+
+      expect(await screen.findByText("Liên hệ A")).toBeTruthy();
+      expect(getCustomer).toHaveBeenLastCalledWith("KH001");
+      expect(screen.queryByTestId("quote-customer-retry")).toBeNull();
+      expect(screen.queryByTestId("quote-error")).toBeNull();
+    });
+  });
+
   describe("Lưu nháp vào hàng đợi", () => {
     const customer = { id: "c1", code: "KH-1", name: "Khách", status: 1 };
     const contact = { id: "p1", status: 1, isPrimary: true };
