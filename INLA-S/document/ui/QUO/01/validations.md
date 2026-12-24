@@ -10,7 +10,7 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 | `workflowStatus` | Enum trong select | `cleanEnum(WORKFLOW_STATUSES)` — invalid → **400** |
 | `businessOutcome` | Enum trong select | `cleanEnum(BUSINESS_OUTCOMES)` — invalid → **400** |
 | `cycleType` | UI gửi nếu chọn | **Rejected** — `throw invalid("cycleType")` → **400** |
-| `pageSize` | Cố định `50` | Pagination params (UI không gửi `page`) |
+| `page`, `pageSize` | `pageSize` cố định `50`; `page` tăng khi cuộn tới đáy, về `1` khi đổi bộ lọc | Pagination params |
 
 OpenAPI ghi `cycleType` not supported — khớp implementation.
 

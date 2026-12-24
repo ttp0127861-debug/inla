@@ -1,13 +1,14 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../auth/cognito";
 import type { QuotationTableRow } from "../../lib/quotationMappers";
 import { QuoteListPage } from "./QuotePages";
 
 const auth = { user: null as AuthUser | null };
 const listCalls = vi.hoisted(() => vi.fn());
-const listState = vi.hoisted(() => ({ quotations: [] as QuotationTableRow[] }));
+const listState = vi.hoisted(() => ({ quotations: [] as QuotationTableRow[], total: null as number | null }));
 
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({ user: auth.user }),
@@ -17,15 +18,18 @@ vi.mock("../../api/quotations", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/quotations")>();
   return {
     ...actual,
-    listQuotations: (params: unknown) => {
+    listQuotations: (params: { page?: number }) => {
       listCalls(params);
+      const page = params.page ?? 1;
       return Promise.resolve({
-        quotations: listState.quotations,
-        page: 1,
+        // Trang 2 trở đi trả mã riêng để thấy dòng được nối thêm.
+        quotations: page === 1 ? listState.quotations : [{ ...listState.quotations[0]!, code: `QUO-PAGE-${page}` }],
+        page,
         pageSize: 50,
-        total: listState.quotations.length,
+        total: listState.total ?? listState.quotations.length,
       });
     },
+    deleteQuotation: () => Promise.resolve(),
   };
 });
 
@@ -203,5 +207,67 @@ describe("QuoteListPage row icons", () => {
     expect(icons("QUO-261201-963-01").delete).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-03").clone).not.toBeInTheDocument();
     expect(icons("QUO-261201-963-03").delete).not.toBeInTheDocument();
+  });
+});
+
+describe("QuoteListPage phân trang", () => {
+  let reachBottom: () => void = () => {};
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          reachBottom = () => act(() => callback([{ isIntersecting: true }]));
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    listState.total = 120;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    auth.user = null;
+    listState.quotations = [];
+    listState.total = null;
+    listCalls.mockReset();
+    reachBottom = () => {};
+  });
+
+  const first = listRow("QUO-261201-963-01", "draft", "user@example.com");
+
+  it("cuộn tới đáy thì tải trang 2; đổi bộ lọc thì về trang 1", async () => {
+    const user = userEvent.setup();
+    await renderRows(["SALES"], [first]);
+    expect(listCalls).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 50 }));
+    expect(screen.getByTestId("quote-list-more")).toBeInTheDocument();
+
+    reachBottom();
+    await screen.findByRole("link", { name: "QUO-PAGE-2" });
+    expect(listCalls).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 50 }));
+
+    await user.selectOptions(screen.getByDisplayValue("Trạng thái quy trình"), "approved");
+    await user.click(screen.getByRole("button", { name: "Lọc" }));
+    await waitFor(() =>
+      expect(listCalls).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, workflowStatus: "approved" })),
+    );
+    await waitFor(() => expect(screen.queryByRole("link", { name: "QUO-PAGE-2" })).not.toBeInTheDocument());
+  });
+
+  it("xóa nháp thì tải lại từ trang 1", async () => {
+    const user = userEvent.setup();
+    await renderRows(["SALES"], [first]);
+    reachBottom();
+    await screen.findByRole("link", { name: "QUO-PAGE-2" });
+    listCalls.mockClear();
+
+    const row = screen.getByRole("row", { name: new RegExp(first.code) });
+    await user.click(within(row).getByRole("button", { name: "Xóa nháp" }));
+    await user.click(screen.getByRole("button", { name: "Xóa" }));
+
+    await waitFor(() => expect(listCalls).toHaveBeenCalledWith(expect.objectContaining({ page: 1 })));
   });
 });
