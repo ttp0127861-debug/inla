@@ -672,6 +672,14 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     fireEvent.click(submit);
   }
 
+  /** Màn tạo mới: điền cả các trường mà màn sửa đã có sẵn từ server. */
+  async function fillAndSubmitNew() {
+    setQty(0, "10");
+    fireEvent.change(screen.getByTestId("bm02-1-itemName"), { target: { value: "SP 1" } });
+    fireEvent.change(screen.getByTestId("bm02-1-fluteType"), { target: { value: "B" } });
+    await fillAndSubmit();
+  }
+
   /** Job sửa nháp lỗi → «Sửa lại» → form đã nạp dữ liệu. */
   async function restoreFailedEdit(fileName?: string) {
     m.updateQuotationDraft.mockRejectedValueOnce(new Error("DB lỗi"));
@@ -683,6 +691,37 @@ describe("Lưu nháp: form thật + hàng đợi thật, chỉ mock lớp HTTP",
     await waitFor(() => expect(screen.getByLabelText("Số lượng")).toHaveValue("7"));
     if (!screen.queryByTestId("bm02-1-unitsPerBundle")) await expandLine(0);
   }
+
+  it("tạo mới: «Lưu & xử lý» đã tạo nháp mà submit lỗi, «Lưu nháp» sửa đúng nháp đó", async () => {
+    m.submitQuotation.mockRejectedValue(new Error("submit lỗi"));
+    await renderCreate();
+    await expandLine(0);
+    await attach("a.pdf");
+    await fillAndSubmitNew();
+    expect(await screen.findByTestId("quote-error")).toBeInTheDocument();
+    m.putObjectToS3.mockClear();
+    await clickSaveDraft();
+    expect(await screen.findByText(`Đã lưu nháp ${CODE}.`)).toBeInTheDocument();
+    expect(m.createQuotation).toHaveBeenCalledTimes(1);
+    expect(m.updateQuotationDraft).toHaveBeenCalledTimes(1);
+    expect(m.updateQuotationDraft.mock.calls[0]![0]).toBe(CODE);
+    expect(m.putObjectToS3.mock.calls.map((c) => c[0])).toEqual([`quotations/${CODE}/1/sales/a.pdf`]);
+  });
+
+  it("tạo mới: «Lưu & xử lý» mất phản hồi POST, «Lưu nháp» dùng cùng clientRequestId rồi PUT", async () => {
+    m.createQuotation.mockRejectedValueOnce(new Error("mất phản hồi"));
+    await renderCreate();
+    await expandLine(0);
+    await fillAndSubmitNew();
+    expect(await screen.findByTestId("quote-error")).toBeInTheDocument();
+    await clickSaveDraft();
+    expect(await screen.findByText(`Đã lưu nháp ${CODE}.`)).toBeInTheDocument();
+    expect(m.createQuotation).toHaveBeenCalledTimes(2);
+    const ids = m.createQuotation.mock.calls.map((c) => (c[0] as { clientRequestId: string }).clientRequestId);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(m.updateQuotationDraft).toHaveBeenCalledTimes(1);
+  });
 
   it("«Sửa lại» rồi «Lưu & xử lý» PUT xong mà submit lỗi: bỏ job cũ, hết «Thử lại»", async () => {
     m.submitQuotation.mockRejectedValue(new Error("submit lỗi"));
