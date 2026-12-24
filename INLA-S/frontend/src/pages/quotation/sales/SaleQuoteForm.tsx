@@ -129,6 +129,9 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   const [clonedFromCode, setClonedFromCode] = useState<string | null>(restored?.draft.clonedFromCode ?? null);
   const [customers, setCustomers] = useState<ApiCustomer[]>([]);
   const [contacts, setContacts] = useState<ApiContact[]>([]);
+  /** Kết quả tải liên hệ gần nhất, theo mã khách; chưa có kết quả cho khách đang chọn là đang tải. */
+  const [contactsLoad, setContactsLoad] = useState<{ code: string; status: "error" | "loaded" } | null>(null);
+  const [contactsAttempt, setContactsAttempt] = useState(0);
   const [customerQuery, setCustomerQuery] = useState(() =>
     restored?.draft.selectedCustomer ? customerComboboxLabel(restored.draft.selectedCustomer) : "",
   );
@@ -313,15 +316,21 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
   if (!contactsSourceCode && contacts.length > 0) {
     setContacts([]);
   }
+  if (!contactsSourceCode && contactsLoad) {
+    setContactsLoad(null);
+  }
+  const contactsStatus = contactsLoad && contactsLoad.code === contactsSourceCode ? contactsLoad.status : "loading";
 
   useEffect(() => {
     if (!form.customerId || !selectedCustomer?.code) return;
     let active = true;
-    listContacts(selectedCustomer.code)
+    const code = selectedCustomer.code;
+    listContacts(code)
       .then((result) => {
         if (!active) return;
         const activeContacts = result.contacts.filter((c) => c.status === 1);
         setContacts(activeContacts);
+        setContactsLoad({ code, status: "loaded" });
         setForm((f) => {
           if (f.contactId && activeContacts.some((c) => c.id === f.contactId)) return f;
           if (activeContacts.length === 1) return { ...f, contactId: activeContacts[0]!.id };
@@ -331,11 +340,17 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
       .catch(() => {
         if (!active) return;
         setContacts([]);
+        setContactsLoad({ code, status: "error" });
       });
     return () => {
       active = false;
     };
-  }, [form.customerId, selectedCustomer?.code]);
+  }, [form.customerId, selectedCustomer?.code, contactsAttempt]);
+
+  const retryLoadContacts = () => {
+    setContactsLoad(null);
+    setContactsAttempt((n) => n + 1);
+  };
 
   const pickCustomer = (customer: ApiCustomer) => {
     setSelectedCustomer(customer);
@@ -381,7 +396,7 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
     setContactDrawerOpen(true);
   };
   const contactAddButton =
-    canMutate && selectedCustomer ? (
+    canMutate && selectedCustomer && contactsStatus === "loaded" ? (
       <CircleIconButton
         label="Thêm người liên hệ"
         variant="add"
@@ -720,6 +735,21 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
               </>
               ) : null}
             </div>
+            {!formHydrating && contactsSourceCode && contactsStatus === "loading" ? (
+              <p role="status" className="mt-3 text-sm text-[var(--color-text-muted)]">
+                Đang tải người liên hệ…
+              </p>
+            ) : null}
+            {!formHydrating && contactsSourceCode && contactsStatus === "error" ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <p role="alert" className="text-sm text-[var(--color-semantic-error)]">
+                  Không tải được danh sách người liên hệ.
+                </p>
+                <Button variant="secondary" testId="quote-contacts-retry" onClick={retryLoadContacts}>
+                  Thử lại
+                </Button>
+              </div>
+            ) : null}
             {mode === "create" && !showSalesSections ? (
               <p className="mt-3 text-sm text-[var(--color-text-muted)]">Chọn khách hàng để nhập yêu cầu báo giá.</p>
             ) : null}
@@ -820,14 +850,17 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
           existingContactCount={contacts.length}
           onClose={() => setContactDrawerOpen(false)}
           onCreated={(contact) => {
-            listContacts(selectedCustomer.code)
+            const code = selectedCustomer.code;
+            listContacts(code)
               .then((result) => {
                 const activeContacts = result.contacts.filter((c) => c.status === 1);
                 setContacts(activeContacts);
                 setForm((f) => ({ ...f, contactId: contact.id }));
               })
-              .catch((loadError: unknown) => {
-                setError(customersErrorMessage(loadError));
+              .catch(() => {
+                // Danh sách trên form đã cũ: khóa drawer đến khi tải lại được.
+                setContactsLoad((prev) => (prev?.code === code ? { code, status: "error" } : prev));
+                setForm((f) => (f.customerId === selectedCustomer.id ? { ...f, contactId: contact.id } : f));
               });
           }}
         />

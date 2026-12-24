@@ -80,6 +80,32 @@ describe("SaleQuoteForm — tạo KH từ drawer", () => {
     );
   });
 
+  it("listContacts lỗi: báo lỗi + «Thử lại», không mở được drawer liên hệ cho đến khi tải được", async () => {
+    listContacts.mockRejectedValueOnce(new Error("network")).mockResolvedValue({
+      contacts: [{ id: "ct-1", fullName: "Người Một", status: 1, isPrimary: true }],
+    });
+    await openDrawer();
+    fireEvent.click(await screen.findByText("created-no-contact"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được danh sách người liên hệ.");
+    expect(screen.queryByRole("button", { name: "Thêm người liên hệ" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có người liên hệ/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm người liên hệ" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có người liên hệ/)).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("đang tải liên hệ: chưa cho mở drawer liên hệ", async () => {
+    listContacts.mockReturnValue(new Promise(() => {}));
+    await openDrawer();
+    fireEvent.click(await screen.findByText("created-no-contact"));
+    expect(await screen.findByText("Đang tải người liên hệ…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Thêm người liên hệ" })).not.toBeInTheDocument();
+  });
+
   it("KH không có contact vẫn được chọn", async () => {
     listContacts.mockResolvedValue({ contacts: [] });
     await openDrawer();
