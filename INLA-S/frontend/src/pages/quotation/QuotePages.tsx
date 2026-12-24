@@ -1,3 +1,4 @@
+import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard";
 import { useDraftSavedListener } from "../../lib/draftSaveQueue";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -1582,6 +1583,8 @@ function QuoteQaPageBody() {
   // Như QA: promise tải R&D theo dòng (mở dòng, in và bấm Lưu/Hoàn thành dùng chung) + trạng thái tải.
   const rndLineLoadsRef = useRef<Map<number, Promise<RndLineDataRow>>>(new Map());
   const [rndLineLoad, setRndLineLoad] = useState<Record<number, QaLineLoad>>({});
+  // Dòng QA người dùng đã tự sửa: dirty chỉ do prefill thì rời trang không mất gì.
+  const [editedQaLines, setEditedQaLines] = useState<Set<number>>(() => new Set());
 
   // Đổi mã báo giá → reset state theo mã ngay trong render; effect chỉ đặt lại ref (cache: useFreshLineCaches).
   const [stateForCode, setStateForCode] = useState(code);
@@ -1593,6 +1596,7 @@ function QuoteQaPageBody() {
     setQaLineLoad({});
     setRndLineLoad({});
     setRndSavedSignatures({});
+    setEditedQaLines(new Set());
   }
 
   useEffect(() => {
@@ -1818,6 +1822,7 @@ function QuoteQaPageBody() {
   // Lưu bật khi có dòng khác bản đã lưu. Luật QA / R&D kiểm lúc bấm Lưu trên MỌI dòng (`prepareQaSave` / `prepareRndSave`).
   const canPersistQa = canEditQa && dirtyQaLines.length > 0;
   const canPersistRnd = canEditRnd && rndFormEditable && dirtyRndLines.length > 0;
+  useUnsavedChangesGuard((canPersistQa && dirtyQaLines.some((n) => editedQaLines.has(n))) || canPersistRnd);
   // Một task chung QA + R&D: chỉ R&D hoàn thành, khi báo giá ở qa_rnd_review (trong canEditRnd).
   // Backend kiểm QA hợp lệ mọi dòng, R&D đủ luật mọi dòng và mỗi SKU có ít nhất 1 tệp R&D.
   const canCompleteRnd = canEditRnd && rndFormEditable;
@@ -2049,7 +2054,10 @@ function QuoteQaPageBody() {
                         <QaLineFieldsBody
                           row={qaRow}
                           disabled={!qaFormEditable}
-                          onPatch={(patch) => setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch))}
+                          onPatch={(patch) => {
+                            setEditedQaLines((prev) => new Set(prev).add(line.lineNumber));
+                            setQaLineRows((prev) => patchQaLine(prev, line.lineNumber, patch));
+                          }}
                           sales={sales}
                           line={line}
                           load={qaLineLoad[line.lineNumber] ?? { state: "loading" }}
@@ -2212,6 +2220,7 @@ function QuoteConsolidationPageBody() {
   const dirtyLines = lines.filter((l) => executorLineSignature(l) !== savedLineSigs[l.lineNumber]).map((l) => l.lineNumber);
   const headerDirty = executorHeaderSignature(header) !== savedHeaderSig;
   const dirty = dirtyLines.length > 0 || headerDirty;
+  useUnsavedChangesGuard(Boolean(canEdit) && dirty);
   const completeErrors = executorCompleteErrors(header, lines);
   // Landing (`GET /quotations/{code}`) không trả `tasks`: không có task trong detail thì quyền sửa đã đủ (backend kiểm task mở).
   const canComplete = Boolean(canEdit && (!task || task.taskStatus === "in_progress"));

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationDetailResponse } from "../../api/quotations";
 
@@ -145,6 +145,33 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     state.getLine.mockImplementation(async (_code: string, n: number) => lineRow(n, n === 1 ? { unitPrice: 12 } : {}));
     state.getDetail.mockResolvedValue(detail());
     state.complete.mockResolvedValue(detail());
+  });
+
+  it("chưa lưu mà bấm link khác: hỏi xác nhận, ở lại thì giữ dữ liệu; lưu xong thì không hỏi", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    state.save.mockResolvedValue({ lineItems: [lineRow(1, { unitPrice: 15 })], consolidation: { vatRate: 8, paymentTerms: "Net 30" } });
+    state.getDetail.mockResolvedValue(detail([{ lineNumber: 1, unitPrice: 15 }]));
+    render(
+      <MemoryRouter initialEntries={["/quotations/QUO-261201-963-001/consolidation"]}>
+        <Link to="/quotations">Tab khác</Link>
+        <Routes>
+          <Route path="/quotations/:code/consolidation" element={<QuoteConsolidationPage />} />
+          <Route path="/quotations" element={<p data-testid="quote-list-page">Danh sách</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(input("executor-unit-price-1"), { target: { value: "15" } });
+    fireEvent.click(screen.getByRole("link", { name: "Tab khác" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("quote-list-page")).not.toBeInTheDocument();
+    expect(input("executor-unit-price-1").value).toBe("15");
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(state.applyDetail).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("link", { name: "Tab khác" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("quote-list-page")).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it("chi phí bản in / khuôn bế hiện trên hàng SKU khi mở tab, không GET SKU nào", () => {
