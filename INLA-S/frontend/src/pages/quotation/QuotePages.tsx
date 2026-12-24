@@ -1977,18 +1977,21 @@ function QuoteQaPageBody() {
     }
   };
 
-  /** R&D hoàn thành task chung: kiểm + lưu R&D (nếu có thay đổi), rồi `complete`; backend kiểm lại QA, R&D, tệp. */
+  /** R&D hoàn thành task chung: kiểm + lưu R&D (và QA nếu người dùng sửa được, có thay đổi), rồi `complete`; backend kiểm lại QA, R&D, tệp. */
   const complete = async () => {
     if (!canCompleteRnd) return;
     setPending(true);
     setError(null);
     try {
-      const prepared = await prepareRndSave();
-      if (prepared.errors) {
-        setError(prepared.errors.join("\n"));
+      const preparedQa = canPersistQa ? await prepareQaSave() : undefined;
+      const preparedRnd = await prepareRndSave();
+      const errors = [...(preparedQa?.errors ?? []), ...(preparedRnd.errors ?? [])];
+      if (errors.length > 0 || preparedRnd.errors) {
+        setError(errors.join("\n"));
         return;
       }
-      await persistRnd(prepared);
+      if (preparedQa && !preparedQa.errors) await persistQa(preparedQa);
+      await persistRnd(preparedRnd);
       await completeQaRndTask(code);
       // Hoàn thành xong R&D không còn việc trên báo giá này: về danh sách báo giá.
       navigate("/quotations");
