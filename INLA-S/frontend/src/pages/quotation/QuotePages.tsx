@@ -1271,16 +1271,22 @@ function LineAttachmentsBlock({
     if (!canUpload || incoming.length === 0) return;
     setUploading(true);
     setError(null);
-    try {
-      for (const file of incoming) {
+    // Một tệp lỗi không chặn các tệp còn lại.
+    const failed: { name: string; reason: string }[] = [];
+    for (const file of incoming) {
+      try {
         await uploadAttachmentFile(code, file, section, lineNumber);
+      } catch (uploadError: unknown) {
+        failed.push({ name: file.name, reason: quotationsErrorMessage(uploadError) });
       }
-      await reload();
-    } catch (uploadError: unknown) {
-      setError(quotationsErrorMessage(uploadError));
-    } finally {
-      setUploading(false);
     }
+    // Đọc lại cả khi có lỗi (tệp đã lên vẫn phải hiện); báo lỗi tải lên đặt sau để `reload` không ghi đè.
+    await reload();
+    if (failed.length > 0) {
+      const reasons = [...new Set(failed.map((f) => f.reason))].join(" ");
+      setError(`Chưa tải lên được: ${failed.map((f) => f.name).join(", ")}. ${reasons}`);
+    }
+    setUploading(false);
   };
 
   const onDelete = async (attachmentId: string) => {

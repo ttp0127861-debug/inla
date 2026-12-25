@@ -276,6 +276,21 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(state.getLine).not.toHaveBeenCalled();
   });
 
+  it("tệp EXECUTOR: tải nhiều tệp lỗi giữa chừng → tệp đã lên vẫn hiện, báo tên tệp lỗi, tệp sau vẫn tải", async () => {
+    renderPage();
+    await openLine(2);
+    state.upload.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(undefined);
+    state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 2, name: "a.pdf" }, { lineNumber: 2, name: "c.pdf" }]));
+    const picked = ["a.pdf", "b.pdf", "c.pdf"].map((name) => new File(["x"], name, { type: "application/pdf" }));
+    const box = screen.getByTestId("executor-attachments-2");
+    fireEvent.change(box.querySelector('input[type="file"]')!, { target: { files: picked } });
+
+    await waitFor(() => expect(within(box).getAllByTestId("executor-file-2")).toHaveLength(2));
+    expect(state.upload).toHaveBeenCalledTimes(3);
+    expect(box).toHaveTextContent("a.pdf");
+    expect(box).toHaveTextContent("Chưa tải lên được: b.pdf.");
+  });
+
   it("tệp EXECUTOR: role khác EXECUTOR chỉ xem tệp, không có nút Xóa", async () => {
     state.groups = ["SALES"];
     state.listFiles.mockResolvedValue(filesResponse([{ lineNumber: 1, name: "a.pdf" }]));
