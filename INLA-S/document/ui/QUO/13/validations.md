@@ -35,7 +35,7 @@
 ## `rejected` — Sales chủ
 
 - Chỉ xem SKU và lý do từ chối.
-- «Báo giá lại»: hiện, tắt (tooltip «Sắp có»).
+- «Báo giá lại»: hộp thoại «Lý do gửi lại» (bắt buộc, không chỉ khoảng trắng, tối đa 2000 ký tự) → `POST …/resubmit/prepare` → mở `/quotations/{code}/edit`. Lỗi API hiện trong hộp, hộp không đóng. Đường dẫn cũ `/quotations/resubmit?source=` chuyển về tab Kết quả.
 - «Kết thúc báo giá»: hộp xác nhận, không lý do → `POST …/close` body rỗng → `closed`, kết quả giữ «Chưa có kết quả».
 
 ## `closed`

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { closeQuotation, quotationsErrorMessage, type WorkflowStatus } from "../../api/quotations";
+import { useNavigate } from "react-router-dom";
+import { closeQuotation, prepareResubmit, quotationsErrorMessage, type WorkflowStatus } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
 import { canViewExecutorPrice } from "../../auth/routeAccess";
 import { Badge } from "../../components/ui/Badge";
@@ -13,12 +14,13 @@ import {
   closingLineError,
   closingLinesFromItems,
   initialClosingState,
+  resubmitReasonError,
   type ClosingLine,
   type ClosingLineState,
 } from "../../lib/closingForm";
 import { canCloseQuotation } from "../../lib/quotationAccess";
 import { businessOutcomeLabel, businessOutcomeTone } from "../../lib/quotationLabels";
-import { useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
+import { quoteHref, useQuotationContext, useQuotationDetail, useQuotationDetailWhenReady } from "./quotationContext";
 
 const formatVnd = (v: number | null | undefined) => (v == null ? "—" : `${v.toLocaleString("vi-VN")} VNĐ`);
 
@@ -53,6 +55,7 @@ function QuoteClosingPageBody() {
     setForm(initialClosingState(lines));
   }
   const [confirming, setConfirming] = useState(false);
+  const [requoting, setRequoting] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -139,12 +142,7 @@ function QuoteClosingPageBody() {
       ) : null}
       {status === "rejected" && canClose ? (
         <div className="mt-6 flex justify-end gap-3">
-          <Button
-            variant="secondary"
-            disabled
-            title="Sắp có"
-            testId="closing-resubmit"
-          >
+          <Button variant="secondary" disabled={pending} onClick={() => setRequoting(true)} testId="closing-resubmit">
             Báo giá lại
           </Button>
           <Button variant="error" disabled={pending} onClick={() => setConfirming(true)} testId="closing-end">
@@ -152,6 +150,8 @@ function QuoteClosingPageBody() {
           </Button>
         </div>
       ) : null}
+
+      {requoting ? <ResubmitDialog code={code} onCancel={() => setRequoting(false)} /> : null}
 
       {confirming ? (
         <ClosingConfirmDialog
@@ -280,6 +280,73 @@ function ClosingLineCard({
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** «Báo giá lại»: nhập lý do → `POST …/resubmit/prepare` → báo giá về nháp, mở form sửa để gửi duyệt lại. */
+function ResubmitDialog({ code, onCancel }: { code: string; onCancel: () => void }) {
+  const { applyDetail } = useQuotationContext();
+  const navigate = useNavigate();
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reasonError = resubmitReasonError(reason);
+
+  const submit = async () => {
+    setTouched(true);
+    if (reasonError) return;
+    setPending(true);
+    setError(null);
+    try {
+      applyDetail(await prepareResubmit(code, reason.trim()));
+      navigate(quoteHref(code, "edit"));
+    } catch (prepareError: unknown) {
+      setError(quotationsErrorMessage(prepareError));
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6" data-testid="resubmit-dialog">
+      <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
+        <header className="border-b border-[var(--color-border)] px-6 py-4">
+          <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
+            Báo giá lại
+          </h2>
+        </header>
+        <div className="px-6 py-5">
+          <p className="mb-4 text-sm">
+            Báo giá <span className="font-semibold">{code}</span> sẽ trở về Bản nháp để bạn sửa và gửi xử lý lại.
+          </p>
+          <Field
+            label="Lý do gửi lại"
+            iconKind="note"
+            as="textarea"
+            rows={4}
+            required
+            requiredInside
+            value={reason}
+            onChange={setReason}
+            error={touched ? (reasonError ?? undefined) : undefined}
+            testId="resubmit-reason"
+          />
+          {error ? (
+            <p className="mt-3 whitespace-pre-line text-sm text-[#b91c1c]" data-testid="resubmit-error">
+              {error}
+            </p>
+          ) : null}
+          <div className="mt-6 flex justify-end gap-3">
+            <Button variant="text" disabled={pending} onClick={onCancel} testId="resubmit-cancel">
+              Hủy
+            </Button>
+            <Button loading={pending} disabled={pending} onClick={() => void submit()} testId="resubmit-confirm">
+              Xác nhận
+            </Button>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 

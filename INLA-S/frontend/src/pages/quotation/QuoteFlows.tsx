@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   cloneQuotation,
   getCloneOptions,
   getQuotation,
   getRevision,
-  prepareResubmit,
-  resubmitSubmit,
   similarByCustomer,
   similarByProduct,
   quotationsErrorMessage,
@@ -15,15 +13,11 @@ import {
   type Quotation,
 } from "../../api/quotations";
 import { Badge } from "../../components/ui/Badge";
-import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { Button } from "../../components/ui/Button";
-import { Card } from "../../components/ui/DataTable";
-import { Field } from "../../components/ui/Field";
 import { ViewOnlyField } from "../../components/ui/ViewOnlyField";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import { Modal } from "../../components/ui/Modal";
 import { showToast } from "../../components/ui/toast";
-import { resolvedLineItems } from "../../lib/lineItems";
 import { isQuotationCode } from "../../lib/quotationCode";
 import { businessOutcomeLabel, businessOutcomeTone, workflowStatusLabel } from "../../lib/quotationLabels";
 import { quoteHref, useQuotationCode } from "./quotationContext";
@@ -169,79 +163,11 @@ export function QuoteClonePage() {
 
 class CloneRuleError extends Error {}
 
+/** Đường dẫn cũ `/quotations/resubmit?source=`: gửi lại bắt đầu từ nút «Báo giá lại» ở tab Kết quả. */
 export function QuoteResubmitPage() {
   const [search] = useSearchParams();
-  const navigate = useNavigate();
   const source = sourceFromQuery(search);
-  const [reason, setReason] = useState("");
-  const [detailCode, setDetailCode] = useState<string | null>(source);
-  const [customerName, setCustomerName] = useState("—");
-  const [spec, setSpec] = useState("—");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!source) return;
-    prepareResubmit(source)
-      .then((detail) => {
-        setDetailCode(detail.quotation.code);
-        const snap = detail.customerSnapshot;
-        setCustomerName(snap?.customerName ?? detail.quotation.customerName ?? "—");
-        {
-          const lines = resolvedLineItems(detail);
-          setSpec(
-            lines.length
-              ? lines.map((l) => `${l.itemName} (${l.quantity})`).join("; ")
-              : detail.salesData?.boxType ?? "—",
-          );
-        }
-      })
-      .catch((loadError: unknown) => setError(quotationsErrorMessage(loadError)));
-  }, [source]);
-
-  const submit = async () => {
-    if (!detailCode || !reason.trim()) {
-      setError("Nhập lý do gửi lại.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    try {
-      const next = await resubmitSubmit(detailCode, { resubmitReason: reason.trim() });
-      navigate(quoteHref(next.quotation.code));
-    } catch (submitError: unknown) {
-      setError(quotationsErrorMessage(submitError));
-      setPending(false);
-    }
-  };
-
-  return (
-    <>
-      <h1 className="mb-4 font-[family-name:var(--font-serif)] text-2xl font-bold text-[var(--color-brand-primary)]">
-        Chuẩn bị gửi lại báo giá {detailCode ? `— ${detailCode}` : ""}
-      </h1>
-      <Card className="mb-4">
-        <CycleTypeBadge cycleType="re_submit" />
-        <p className="mt-3 text-sm">Báo giá đã bị từ chối hoặc cần vòng xử lý mới. Hoàn tất lý do và gửi lại.</p>
-      </Card>
-      {error ? <p className="mb-3 text-sm text-[#b91c1c]">{error}</p> : null}
-      <Card>
-        <div className="form-grid">
-          <Field label="Lý do gửi lại" required as="textarea" value={reason} onChange={setReason} />
-          <ViewOnlyField label="Khách hàng" iconKind="customer" value={customerName} />
-          <ViewOnlyField label="Quy cách thùng" iconKind="dimension" value={spec} />
-        </div>
-        <div className="mt-6 flex justify-end gap-3">
-          <Button to={detailCode ? quoteHref(detailCode) : "/quotations"} variant="text">
-            Hủy
-          </Button>
-          <Button disabled={pending} onClick={() => void submit()}>
-            Gửi lại
-          </Button>
-        </div>
-      </Card>
-    </>
-  );
+  return <Navigate to={source ? quoteHref(source, "closing") : "/quotations"} replace />;
 }
 
 function SimilarList({ title, load }: { title: string; load: (code: string) => Promise<{ quotations: Quotation[] }> }) {

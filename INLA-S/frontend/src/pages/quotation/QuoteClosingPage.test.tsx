@@ -10,12 +10,19 @@ const state = vi.hoisted(() => ({
   close: vi.fn(),
   applyDetail: vi.fn(),
   getDetail: vi.fn(),
+  prepare: vi.fn(),
+  navigate: vi.fn(),
 }));
 
 vi.mock("../../api/quotations", async (original) => ({
   ...(await original<typeof import("../../api/quotations")>()),
   closeQuotation: state.close,
   getQuotation: state.getDetail,
+  prepareResubmit: state.prepare,
+}));
+vi.mock("react-router-dom", async (original) => ({
+  ...(await original<typeof import("react-router-dom")>()),
+  useNavigate: () => state.navigate,
 }));
 vi.mock("../../auth/AuthContext", () => ({
   useAuth: () => ({
@@ -161,17 +168,113 @@ describe("QUO-13 tab Kết quả", () => {
     expect(state.applyDetail).not.toHaveBeenCalled();
   });
 
-  it("rejected, Sales chủ: chỉ xem; Kết thúc báo giá (xác nhận) gọi close không kèm dòng; Báo giá lại tắt", async () => {
+  it("rejected, Sales chủ: chỉ xem; Kết thúc báo giá (xác nhận) gọi close không kèm dòng; Báo giá lại bật", async () => {
     state.detail = detail("rejected", [rejectedSku("Giá giấy tăng"), rejectedSku("Không đủ máy")]);
     state.close.mockResolvedValue(detail("closed"));
     renderPage();
     expect(maybe("closing-won-1")).toBeNull();
     expect(maybe("closing-submit")).toBeNull();
     expect(byId("closing-rejection-reason-1").textContent).toContain("Giá giấy tăng");
-    expect((byId("closing-resubmit") as HTMLButtonElement).disabled).toBe(true);
+    expect((byId("closing-resubmit") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(byId("closing-end"));
     fireEvent.click(byId("closing-confirm-submit"));
     await waitFor(() => expect(state.close).toHaveBeenCalledWith("QUO-261201-963-001", {}));
+  });
+
+  it("đang tải chi tiết: chỉ khung tiêu đề, chưa có nút", () => {
+    state.detail = null;
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Kết quả báo giá" })).toBeTruthy();
+    expect(maybe("closing-resubmit")).toBeNull();
+  });
+
+  it("chi tiết mới về (tải lại): form chốt kết quả làm lại từ đầu", () => {
+    state.detail = detail("approved");
+    const view = renderPage();
+    fireEvent.change(byId("closing-actual-price-1"), { target: { value: "5200" } });
+    state.detail = detail("approved");
+    view.rerender(
+      <MemoryRouter>
+        <QuoteClosingPage />
+      </MemoryRouter>,
+    );
+    expect((byId("closing-actual-price-1") as HTMLInputElement).value).toBe("");
+  });
+
+  it("hộp xác nhận kết thúc: Hủy đóng hộp, không gọi close", () => {
+    state.close.mockReset();
+    state.detail = detail("rejected", [rejectedSku("x")]);
+    renderPage();
+    fireEvent.click(byId("closing-end"));
+    fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(maybe("closing-confirm")).toBeNull();
+    expect(state.close).not.toHaveBeenCalled();
+  });
+
+  describe("Báo giá lại", () => {
+    const openDialog = () => {
+      state.prepare.mockReset();
+      state.navigate.mockReset();
+      state.applyDetail.mockReset();
+      state.detail = detail("rejected", [rejectedSku("Giá giấy tăng")]);
+      renderPage();
+      fireEvent.click(byId("closing-resubmit"));
+    };
+    const type = (value: string) => fireEvent.change(byId("resubmit-reason"), { target: { value } });
+    const confirm = () => fireEvent.click(byId("resubmit-confirm"));
+
+    it.each([
+      ["để trống", "", "Nhập lý do gửi lại"],
+      ["chỉ khoảng trắng", "   \n ", "Nhập lý do gửi lại"],
+      ["quá 2000 ký tự", "a".repeat(2001), "Lý do gửi lại tối đa 2000 ký tự"],
+    ])("lý do %s: báo lỗi, không gọi API", (_, value, message) => {
+      openDialog();
+      expect(screen.queryByText(message)).toBeNull();
+      type(value);
+      confirm();
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(state.prepare).not.toHaveBeenCalled();
+    });
+
+    it("lý do hợp lệ: gửi lý do đã cắt khoảng trắng, cập nhật chi tiết, mở form sửa nháp", async () => {
+      openDialog();
+      const draft = detail("draft");
+      state.prepare.mockResolvedValue(draft);
+      type("  Khách đổi giấy  ");
+      confirm();
+      await waitFor(() => expect(state.navigate).toHaveBeenCalledWith("/quotations/QUO-261201-963-001/edit"));
+      expect(state.prepare).toHaveBeenCalledWith("QUO-261201-963-001", "Khách đổi giấy");
+      expect(state.applyDetail).toHaveBeenCalledWith(draft);
+    });
+
+    it("lỗi API: hiện trong hộp, không chuyển trang, bấm lại được", async () => {
+      const { QuotationsApiError } = await import("../../api/quotations");
+      openDialog();
+      state.prepare.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Re-submit is only allowed from a rejected quotation."));
+      type("x");
+      confirm();
+      await waitFor(() => expect(byId("resubmit-error").textContent).toBeTruthy());
+      expect(state.navigate).not.toHaveBeenCalled();
+      expect(state.applyDetail).not.toHaveBeenCalled();
+      expect((byId("resubmit-confirm") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("đang gửi: bấm hai lần chỉ gọi API một lần", () => {
+      openDialog();
+      state.prepare.mockReturnValue(new Promise(() => {}));
+      type("x");
+      confirm();
+      confirm();
+      expect(state.prepare).toHaveBeenCalledTimes(1);
+      expect((byId("resubmit-cancel") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("Hủy: đóng hộp, không gọi API", () => {
+      openDialog();
+      fireEvent.click(byId("resubmit-cancel"));
+      expect(maybe("resubmit-dialog")).toBeNull();
+      expect(state.prepare).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

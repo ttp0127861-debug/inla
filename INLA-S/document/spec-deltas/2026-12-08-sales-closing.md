@@ -40,7 +40,7 @@ draft → qa_rnd_review → executor_consolidation → approved / rejected → c
 
 - Sales chỉ xem (đơn giá / lý do từ chối theo SKU).
 - «Kết thúc báo giá»: hộp xác nhận, không cần lý do → `closed`, `business_outcome` giữ `not_updated`.
-- «Báo giá lại»: hiện nhưng tắt, chưa có hành động (bàn sau).
+- «Báo giá lại» (user duyệt 2026-12-25): hộp thoại nhập lý do (bắt buộc, ≤ 2000 ký tự) → `POST …/resubmit/prepare` → báo giá về `draft`, mở form sửa; Sales gửi xử lý lại bằng «Lưu & xử lý».
 
 ## 6. API và dữ liệu
 
@@ -63,4 +63,4 @@ draft → qa_rnd_review → executor_consolidation → approved / rejected → c
 
 ## 9. Chưa bàn
 
-«Báo giá lại» từ tab Kết quả. Hiện API re-submit vẫn cho từ `rejected` (task `sales_closing` của chu kỳ cũ để mở) và từ `approved` + `lost` (sau thay đổi này không còn báo giá nào ở trạng thái đó).
+Không còn mục nào: «Báo giá lại» đã làm (mục 5), chỉ từ `rejected`.

@@ -8,6 +8,16 @@ import type { CloseLineItemInput, LineClosingData } from "../api/quotations";
  */
 export const LOST_REASON_MAX = 4000;
 
+/** «Báo giá lại» (báo giá rejected): lý do gửi lại bắt buộc, ≤ 2000 ký tự sau khi bỏ khoảng trắng hai đầu. */
+export const RESUBMIT_REASON_MAX = 2000;
+
+export function resubmitReasonError(reason: string): string | null {
+  const trimmed = reason.trim();
+  if (!trimmed) return "Nhập lý do gửi lại";
+  if (trimmed.length > RESUBMIT_REASON_MAX) return `Lý do gửi lại tối đa ${RESUBMIT_REASON_MAX} ký tự`;
+  return null;
+}
+
 export type ClosingLine = {
   lineNumber: number;
   itemName: string;

@@ -883,8 +883,8 @@ export function submitQuotation(code: string, body?: SubmitQuotationBody): Promi
   });
 }
 
-export function prepareResubmit(code: string): Promise<QuotationDetailResponse> {
-  return request(`${quotationPath(code)}/resubmit/prepare`, { method: "POST" });
+export function prepareResubmit(code: string, resubmitReason: string): Promise<QuotationDetailResponse> {
+  return request(`${quotationPath(code)}/resubmit/prepare`, { method: "POST", body: JSON.stringify({ resubmitReason }) });
 }
 
 export function resubmitSubmit(code: string, body: ResubmitSubmitBody): Promise<QuotationDetailResponse> {
