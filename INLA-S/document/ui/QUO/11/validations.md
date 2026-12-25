@@ -19,11 +19,11 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 - Mọi tệp đang sống (`deleted_at` NULL) của các phân vùng có tệp: Sales (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`). Tệp `qa` cũ không hiện.
 - Nhóm theo SKU: tiêu đề «Dòng n — Tên SP»; trong mỗi SKU theo thứ tự Sales → R&D → EXECUTOR, mới nhất trước.
-- Mỗi tệp: tên, phân vùng, dung lượng (B / KB / MB), người tải, thời gian tải; nút «Tải xuống».
+- Mỗi tệp: tên, phân vùng, dung lượng (B / KB / MB), người tải, thời gian tải; nút icon tải xuống (tên truy cập «Tải xuống»).
 - Góc phải tiêu đề: tổng số tệp («n tệp»). Báo giá chưa có tệp → «Báo giá chưa có tệp đính kèm».
 - Không phân trang (tối đa 5 + 10 + 3 = 18 tệp mỗi SKU).
 
 ## Tải xuống
 
-- Bấm «Tải xuống» → presign GET theo `storageKey` của tệp → tải về máy với đúng tên tệp (không điều hướng trang). Nút hiện «Đang tải…» trong lúc tải.
+- Bấm «Tải xuống» → presign GET theo `storageKey` của tệp → tải về máy với đúng tên tệp (không điều hướng trang). Trong lúc tải, nút bị khóa và hiện spinner thay icon.
 - Lỗi (tệp chưa lên S3, hết quyền) → thông báo lỗi trên tab, danh sách giữ nguyên.

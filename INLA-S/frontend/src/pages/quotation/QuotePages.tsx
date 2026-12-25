@@ -31,6 +31,7 @@ import { canViewExecutorPrice } from "../../auth/routeAccess";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { CircleIconButton } from "../../components/ui/CollapsibleSection";
 import { Button } from "../../components/ui/Button";
+import { DownloadButton } from "../../components/ui/DownloadButton";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import {
@@ -2627,14 +2628,11 @@ function QuoteFilesPageBody() {
                         {file.uploadedBy} · {formatDateTime(file.uploadedAt)}
                       </p>
                     </div>
-                    <Button
-                      variant="text"
+                    <DownloadButton
                       onClick={() => void download(file)}
-                      disabled={downloading === file.id}
+                      busy={downloading === file.id}
                       testId={`files-download-${file.id}`}
-                    >
-                      {downloading === file.id ? "Đang tải…" : "Tải xuống"}
-                    </Button>
+                    />
                   </li>
                 ))}
               </ul>

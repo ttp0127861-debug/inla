@@ -108,6 +108,22 @@ describe("QUO-11 tab File đính kèm", () => {
     );
   });
 
+  it("nút tải là icon, khóa và hiện spinner trong lúc lấy link, xong thì bấm lại được", async () => {
+    let done = () => {};
+    state.download.mockReturnValue(new Promise<void>((resolve) => (done = resolve)));
+    renderPage();
+    const button = (await screen.findByTestId("files-download-1:sales:ban-ve.pdf")) as HTMLButtonElement;
+    expect(button).toHaveAccessibleName("Tải xuống");
+    expect(button.textContent).toBe("");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(state.download).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(true);
+    expect(button.querySelector(".ui-spin")).not.toBeNull();
+    done();
+    await waitFor(() => expect(button.disabled).toBe(false));
+  });
+
   it("lỗi tải xuống hiện thông báo; báo giá chưa có tệp hiện trạng thái trống; lỗi API hiện lỗi", async () => {
     state.download.mockRejectedValue(new Error("Tệp chưa tải lên xong hoặc bị lỗi."));
     renderPage();

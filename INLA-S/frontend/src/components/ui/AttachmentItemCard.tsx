@@ -1,16 +1,9 @@
+import { DownloadButton } from "./DownloadButton";
 import { SkeletonBar } from "./Skeleton";
 import { resolveFieldIcon } from "./fieldIcons";
 import { formatAttachmentBytes, attachmentExtensionBadge } from "./attachmentFormat";
 
 export type AttachmentItemState = "default" | "uploading" | "read-only" | "error";
-
-function DownloadIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-5 w-5" aria-hidden>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0l4-4m-4 4l-4-4M4 19h16" />
-    </svg>
-  );
-}
 
 function TrashIcon() {
   return (
@@ -32,32 +25,17 @@ function formatAttachmentUploadedAt(iso: string): string {
   });
 }
 
-function IconActionButton({
-  label,
-  onClick,
-  disabled,
-  destructive,
-  testId,
-}: {
-  label: string;
-  onClick?: () => void;
-  disabled?: boolean;
-  destructive?: boolean;
-  testId?: string;
-}) {
+function DeleteButton({ onClick, testId }: { onClick: () => void; testId?: string }) {
   return (
     <button
       type="button"
       data-testid={testId}
-      aria-label={label}
-      title={label}
-      disabled={disabled || !onClick}
+      aria-label="Xóa"
+      title="Xóa"
       onClick={onClick}
-      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#374151] transition-colors hover:bg-[#f3f4f6] disabled:cursor-not-allowed disabled:opacity-40 ${
-        destructive ? "text-[var(--color-semantic-error)] hover:bg-[#fef2f2]" : ""
-      }`}
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--color-semantic-error)] transition-colors hover:bg-[#fef2f2]"
     >
-      {destructive ? <TrashIcon /> : <DownloadIcon />}
+      <TrashIcon />
     </button>
   );
 }
@@ -133,14 +111,9 @@ export function AttachmentItemCard({
     </div>
   ) : (
     <div className="flex shrink-0 items-center justify-end gap-2">
-      <IconActionButton
-        label={downloadTitle}
-        onClick={canDownload ? onDownload : undefined}
-        disabled={!canDownload}
-        testId={downloadTestId}
-      />
+      <DownloadButton label={downloadTitle} onClick={canDownload ? onDownload : undefined} testId={downloadTestId} />
       {!readOnly && onDelete ? (
-        <IconActionButton label="Xóa" onClick={onDelete} destructive testId={deleteTestId} />
+        <DeleteButton onClick={onDelete} testId={deleteTestId} />
       ) : null}
     </div>
   );

@@ -8,32 +8,13 @@ import {
 import { HoverTooltip } from "../../components/ui/HoverTooltip";
 import { showToast } from "../../components/ui/toast";
 import { downloadUrl } from "../../lib/downloadUrl";
+import { DownloadIcon } from "../../components/ui/DownloadButton";
 
 const FORM_LABEL: Record<QuotationPrintForm, string> = {
   sales: "In form Sales",
   qa: "In form QA",
   rnd: "In form R&D",
 };
-
-function PrinterIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M6 9V3h12v6" />
-      <path d="M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2" />
-      <rect x="6" y="14" width="12" height="7" rx="1" />
-    </svg>
-  );
-}
 
 /**
  * Nút in ở đầu mỗi form: gọi backend sinh PDF (S3) rồi tải file về. Đang gọi thì khóa nút (chặn bấm đúp).
@@ -97,7 +78,7 @@ export function PrintFormButton({
             <img src="/icons/button-spinner-secondary.svg" alt="" />
           </span>
         ) : (
-          <PrinterIcon size={compact ? 16 : 20} />
+          <DownloadIcon size={compact ? 16 : 20} />
         )}
       </button>
     </HoverTooltip>
@@ -212,7 +193,7 @@ export function PrintTechFormsMenu({
             <img src="/icons/button-spinner-secondary.svg" alt="" />
           </span>
         ) : (
-          <PrinterIcon size={compact ? 16 : 20} />
+          <DownloadIcon size={compact ? 16 : 20} />
         )}
       </button>
       {open && pos
