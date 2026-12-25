@@ -172,7 +172,7 @@ function formatDateTime(iso: string): string {
 
 function Notice({ tone, children, testId }: { tone: "error" | "info" | "ok"; children: string; testId?: string }) {
   const toneClass =
-    tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
+    tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[var(--color-action-soft)] text-[var(--color-text-body)]";
   return (
     <p className={`mb-4 whitespace-pre-line rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`} data-testid={testId}>
       {children}

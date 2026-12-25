@@ -1,13 +1,18 @@
 :root {
   --color-brand-primary: #5c3a21;
   --color-brand-title: #633517;
-  --color-action-primary: #1d4ed8;
-  --color-action-primary-hover: #1e40af;
-  --color-action-primary-active: #1e3a8a;
-  --color-action-primary-ring: rgba(29, 78, 216, 0.35);
+  --color-action-primary: #8c5530;
+  --color-action-primary-hover: #7b4826;
+  --color-action-primary-active: #693c1f;
+  --color-action-primary-ring: rgba(140, 85, 48, 0.35);
   /* Nền SKU đang xem (active SKU) — bảng SKU Sales và QA / R&D dùng chung. */
-  --color-sku-active: #d0e3ff;
-  --color-input-ring: rgba(29, 78, 216, 0.15);
+  --color-sku-active: #efe1d8;
+  --color-input-ring: rgba(140, 85, 48, 0.15);
+  --color-action-soft: #f5ebe6;
+  /* Độ bóng tông nâu (user duyệt 2026-12-25): nút chính, menu đang chọn, thẻ nổi bật, đầu bảng. */
+  --gradient-action: linear-gradient(180deg, #a2683d 0%, #8c5530 50%, #7b4826 100%);
+  --shadow-action: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 14px rgba(140, 85, 48, 0.27);
+  --gradient-table-head: linear-gradient(180deg, #fbf6f2 0%, #f1e6de 100%);
   --color-semantic-error: #ef4444;
   --color-semantic-error-hover: #dc2626;
   --color-semantic-error-soft: #fef2f2;
@@ -46,7 +51,7 @@
   --space-8: 8px;
   --space-s: 16px;
   --space-lg: 24px;
-  --shadow-card: 0 1px 2px rgba(37, 34, 31, 0.06);
+  --shadow-card: 0 1px 2px rgba(99, 53, 23, 0.06), 0 6px 16px rgba(99, 53, 23, 0.08);
   --shadow-lg: 0 18px 22px rgba(0, 0, 0, 0.24), 0 4px 6px rgba(0, 0, 0, 0.16);
   --header-height: 64px;
   --sidebar-width: 240px;

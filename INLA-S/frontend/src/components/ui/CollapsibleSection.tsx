@@ -63,7 +63,7 @@ export function CircleIconButton({
 }) {
   const tone =
     variant === "add"
-      ? "text-[var(--color-action-primary)] hover:bg-[#eff6ff] focus-visible:bg-[#eff6ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-action-primary)]/35"
+      ? "text-[var(--color-action-primary)] hover:bg-[var(--color-action-soft)] focus-visible:bg-[var(--color-action-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-action-primary)]/35"
       : "text-[var(--color-semantic-error)] hover:bg-[#fef2f2] focus-visible:bg-[#fef2f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-semantic-error)]/35";
   return (
     <button

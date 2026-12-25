@@ -92,7 +92,7 @@ export function workflowStatusVariantClass(status: WorkflowStatus): string {
   if (status === "cancelled" || status === "rejected") return "bg-[#fef2f2] text-[#b91c1c]";
   if (status === "approved") return "bg-[#ecfdf5] text-[#047857]";
   if (status === "closed") return "bg-[#f3f4f6] text-[#374151]";
-  return "bg-[#eff6ff] text-[var(--color-action-primary)]";
+  return "bg-[var(--color-action-soft)] text-[var(--color-action-primary)]";
 }
 
 export function taskTypeLabel(taskType: TaskType): string {

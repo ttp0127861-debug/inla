@@ -210,7 +210,7 @@ export function Combobox({
                   role="option"
                   aria-selected={index === highlight}
                   className={`w-full px-3 py-2 text-left text-sm ${
-                    index === highlight ? "bg-[#eff6ff] text-[var(--color-action-primary)]" : "text-[#111827] hover:bg-[#f9fafb]"
+                    index === highlight ? "bg-[var(--color-action-soft)] text-[var(--color-action-primary)]" : "text-[#111827] hover:bg-[#f9fafb]"
                   }`}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => selectOption(option)}

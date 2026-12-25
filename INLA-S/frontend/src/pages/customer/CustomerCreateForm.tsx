@@ -33,7 +33,7 @@ import {
 
 function Notice({ tone, children }: { tone: "error" | "info"; children: string }) {
   const toneClass =
-    tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
+    tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : "bg-[var(--color-action-soft)] text-[var(--color-text-body)]";
   return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
 }
 

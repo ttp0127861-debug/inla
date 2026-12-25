@@ -970,7 +970,7 @@ function Bm02BoxCategorySelect({
                       aria-selected={value === opt.value}
                       className={`w-full px-3 py-2 text-left text-xs leading-snug hover:bg-[#f9fafb] ${
                         value === opt.value || highlightIndex === index
-                          ? "bg-[#eff6ff] text-[var(--color-action-primary)]"
+                          ? "bg-[var(--color-action-soft)] text-[var(--color-action-primary)]"
                           : "text-[var(--color-text-body)]"
                       }`}
                       onMouseEnter={() => {

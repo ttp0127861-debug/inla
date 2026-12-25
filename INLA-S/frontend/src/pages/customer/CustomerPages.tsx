@@ -221,7 +221,7 @@ function formatDate(iso: string): string {
 }
 
 function Notice({ tone, children }: { tone: "error" | "info" | "ok"; children: string }) {
-  const toneClass = tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#eff6ff] text-[var(--color-text-body)]";
+  const toneClass = tone === "error" ? "bg-[#fef2f2] text-[#b91c1c]" : tone === "ok" ? "bg-[#f0fdf4] text-[#166534]" : "bg-[var(--color-action-soft)] text-[var(--color-text-body)]";
   return <p className={`mb-4 rounded-[var(--radius-sm)] p-3 text-sm ${toneClass}`}>{children}</p>;
 }
 

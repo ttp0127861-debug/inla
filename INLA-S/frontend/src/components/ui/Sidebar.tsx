@@ -46,7 +46,7 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
     "relative flex h-11 items-center gap-3 rounded-[var(--radius-md)] px-3 text-sm transition-colors",
     "focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_rgba(99,53,23,0.25)]",
     isActive
-      ? "bg-[var(--color-nav-active)] font-semibold text-[var(--color-brand-primary)]"
+      ? "bg-[var(--color-action-primary)] bg-[image:var(--gradient-action)] shadow-[var(--shadow-action)] font-semibold text-white"
       : "font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-background)] hover:text-[var(--color-text-strong)]",
   ].join(" ");
 
@@ -82,7 +82,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                     {isActive ? (
                       <span className="absolute top-2 left-0 h-7 w-1 rounded-r bg-[var(--color-brand-primary)]" />
                     ) : null}
-                    <img src={item.icon} alt="" width={20} height={20} />
+                    <img src={item.icon} alt="" width={20} height={20} className={isActive ? "brightness-0 invert" : undefined} />
                     <span>{item.label}</span>
                   </>
                 )}
@@ -129,7 +129,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                           "flex min-h-10 items-center md:min-h-9 rounded-[var(--radius-md)] px-3 py-1.5 text-sm transition-colors",
                           "focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_rgba(99,53,23,0.25)]",
                           isActive
-                            ? "bg-[var(--color-nav-active)] font-semibold text-[var(--color-brand-primary)]"
+                            ? "bg-[var(--color-action-primary)] bg-[image:var(--gradient-action)] shadow-[var(--shadow-action)] font-semibold text-white"
                             : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-background)] hover:text-[var(--color-text-strong)]",
                         ].join(" ")
                       }

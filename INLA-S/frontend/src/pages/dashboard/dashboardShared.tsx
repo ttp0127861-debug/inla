@@ -244,6 +244,7 @@ function DashboardKpiTile({
   hint,
   workflowStatus,
   badgeTone,
+  featured,
   loading,
 }: {
   label: string;
@@ -251,10 +252,14 @@ function DashboardKpiTile({
   hint?: string;
   workflowStatus?: WorkflowStatus;
   badgeTone?: BadgeToneKey;
+  /** Thẻ nổi bật (nền bóng tông nâu). */
+  featured?: boolean;
   loading?: boolean;
 }) {
-  const colored = Boolean(workflowStatus || badgeTone);
-  const surfaceClass = workflowStatus
+  const colored = Boolean(featured || workflowStatus || badgeTone);
+  const surfaceClass = featured
+    ? "bg-[var(--color-action-primary)] bg-[image:var(--gradient-action)] text-white"
+    : workflowStatus
     ? workflowStatusVariantClass(workflowStatus)
     : badgeTone
       ? badgeToneClass(badgeTone)
@@ -342,7 +347,7 @@ export function OperationsWorkflowKpiRow({
         <DashboardKpiTile
           label={PIPELINE_TILE_LABEL}
           value={String(pipelineTotal)}
-          workflowStatus="qa_rnd_review"
+          featured
           loading={loading}
         />
       ) : null}
@@ -389,7 +394,7 @@ export function SalesKpiRow({
 
   return (
     <div className="mb-2 grid gap-4 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-      <DashboardKpiTile label="Báo giá đang xử lý" value={String(inProgress)} badgeTone="warning" loading={loading} />
+      <DashboardKpiTile label="Báo giá đang xử lý" value={String(inProgress)} featured loading={loading} />
       <DashboardKpiTile label="Đã gửi khách hàng" value={String(sent)} badgeTone="info" loading={loading} />
       <DashboardKpiTile label="Thành công (Won)" value={String(won)} hint={wonHint} badgeTone="ok" loading={loading} />
       <DashboardKpiTile label="Thất bại (Lost)" value={String(lost)} hint={lostHint} badgeTone="danger" loading={loading} />

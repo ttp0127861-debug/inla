@@ -12,9 +12,10 @@ const base = [
 ].join(" ");
 
 const primary = [
-  "border border-transparent bg-[var(--color-action-primary)] text-white",
+  "border border-transparent bg-[var(--color-action-primary)] bg-[image:var(--gradient-action)] shadow-[var(--shadow-action)] text-white",
+  "hover:brightness-95 active:brightness-90 disabled:hover:brightness-100 disabled:active:brightness-100 aria-disabled:hover:brightness-100",
   "hover:bg-[var(--color-action-primary-hover)] hover:shadow-[0px_1px_1px_rgba(17,24,39,0.12),0px_1px_1.5px_rgba(17,24,39,0.08)]",
-  "focus-visible:bg-[var(--color-action-primary)] focus-visible:shadow-[0px_0px_0px_3px_rgba(29,78,216,0.35)]",
+  "focus-visible:bg-[var(--color-action-primary)] focus-visible:shadow-[0px_0px_0px_3px_rgba(140,85,48,0.35)]",
   "active:bg-[var(--color-action-primary-hover)] active:shadow-[0px_1px_1px_rgba(17,24,39,0.12),0px_1px_1.5px_rgba(17,24,39,0.08)]",
   "disabled:bg-[var(--color-action-primary)] disabled:opacity-60 disabled:shadow-none",
   "disabled:hover:bg-[var(--color-action-primary)] disabled:hover:shadow-none",

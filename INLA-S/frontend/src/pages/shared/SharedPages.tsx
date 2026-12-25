@@ -249,7 +249,7 @@ export function ToastPage() {
       <PageTitle title="Danh sách khách hàng" aside={<Button to="/customers/new">+ Tạo khách hàng</Button>} />
       <div className="fixed right-6 bottom-6 z-50 w-[320px] rounded-[var(--radius-md)] bg-[var(--color-text-strong)] px-4 py-3 text-sm text-white shadow-[var(--shadow-lg)]">
         Đã lưu khách hàng KH-000128.
-        <Link to="/customers" className="mt-2 block font-semibold text-[#bfdbfe]">Xem danh sách</Link>
+        <Link to="/customers" className="mt-2 block font-semibold text-[#f0d9c6]">Xem danh sách</Link>
       </div>
     </>
   );

@@ -64,7 +64,7 @@ export function Dropzone({
   const dropArea = onSelect ? (
     <label
       className={`grid h-[120px] place-items-center rounded-[var(--radius-md)] border-[1.5px] border-dashed text-center ${
-        disabled ? "pointer-events-none border-[#9ca3af] bg-[#f8f6f3] opacity-50" : dragOver ? "cursor-copy border-[var(--color-action-primary)] bg-[#eff6ff]" : "cursor-pointer border-[#9ca3af] bg-[#f8f6f3]"
+        disabled ? "pointer-events-none border-[#9ca3af] bg-[#f8f6f3] opacity-50" : dragOver ? "cursor-copy border-[var(--color-action-primary)] bg-[var(--color-action-soft)]" : "cursor-pointer border-[#9ca3af] bg-[#f8f6f3]"
       }`}
       onDragEnter={acceptDrop}
       onDragOver={(event) => {

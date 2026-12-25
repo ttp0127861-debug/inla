@@ -48,7 +48,7 @@ export function ReportTableFooter({ summary, page = 1, totalPages = 4 }: { summa
         </span>
         <div className="flex gap-1">
           <span className="rounded border border-[var(--color-border)] px-2 py-1 opacity-50">‹</span>
-          <span className="rounded border border-[var(--color-action-primary)] bg-[#eff6ff] px-2 py-1 font-semibold text-[var(--color-action-primary)]">
+          <span className="rounded border border-[var(--color-action-primary)] bg-[var(--color-action-soft)] px-2 py-1 font-semibold text-[var(--color-action-primary)]">
             {page}
           </span>
           {totalPages > 1 ? (

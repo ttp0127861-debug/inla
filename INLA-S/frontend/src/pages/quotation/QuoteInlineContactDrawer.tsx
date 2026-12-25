@@ -187,7 +187,7 @@ function ExistingContactsPanel({ contacts }: { contacts: ApiContact[] }) {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="font-semibold text-[var(--color-text-body)]">{contact.fullName}</span>
               {contact.isPrimary ? (
-                <span className="rounded bg-[#eff6ff] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-action-primary)]">
+                <span className="rounded bg-[var(--color-action-soft)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--color-action-primary)]">
                   Liên hệ chính
                 </span>
               ) : null}

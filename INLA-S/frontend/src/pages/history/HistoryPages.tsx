@@ -41,7 +41,7 @@ export function TaskListPage() {
                   onClick={() => setFilter(id)}
                   className={`rounded-[var(--radius-md)] border px-3 py-2 transition-colors ${
                     filter === id
-                      ? "border-[var(--color-action-primary)] bg-[#eff6ff] font-semibold text-[var(--color-action-primary)]"
+                      ? "border-[var(--color-action-primary)] bg-[var(--color-action-soft)] font-semibold text-[var(--color-action-primary)]"
                       : "border-[var(--color-border)] bg-white hover:bg-[#f9fafb]"
                   }`}
                 >

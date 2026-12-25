@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { HoverTooltip } from "./HoverTooltip";
 
 const variantClass = {
-  primary: "text-[var(--color-action-primary)] hover:bg-[#eff6ff] focus-visible:ring-[var(--color-action-primary)]",
+  primary: "text-[var(--color-action-primary)] hover:bg-[var(--color-action-soft)] focus-visible:ring-[var(--color-action-primary)]",
   danger: "text-[#b91c1c] hover:bg-[#fef2f2] focus-visible:ring-[#b91c1c]",
   muted: "text-[var(--color-text-muted)] hover:bg-[#f3f4f6] focus-visible:ring-[#9ca3af]",
 } as const;

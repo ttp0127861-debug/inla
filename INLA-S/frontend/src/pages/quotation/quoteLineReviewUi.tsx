@@ -44,7 +44,7 @@ export function LineItemsSummaryTable({ lines }: { lines: LineItem[] }) {
   return (
     <div className="mb-6 max-h-[min(40vh,280px)] overflow-auto rounded border border-[var(--color-border)]">
       <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-        <thead className="sticky top-0 z-10 bg-[#faf7f4] text-xs font-semibold text-[var(--color-text-muted)] shadow-[0_1px_0_0_var(--color-border)]">
+        <thead className="sticky top-0 z-10 bg-[#faf7f4] bg-[image:var(--gradient-table-head)] text-xs font-semibold text-[var(--color-text-muted)] shadow-[0_1px_0_0_var(--color-border)]">
           <tr>
             <th className="border-b px-3 py-2">#</th>
             <th className="border-b px-3 py-2">Tên SP</th>

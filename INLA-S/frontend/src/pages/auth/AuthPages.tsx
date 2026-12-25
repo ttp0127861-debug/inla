@@ -18,7 +18,7 @@ function AuthLoginBackground() {
   return (
     <>
       <div
-        className="absolute inset-0 bg-gradient-to-br from-[#dbeafe] via-[var(--color-surface-background)] to-[#e8e0d8]"
+        className="absolute inset-0 bg-gradient-to-br from-[#efe1d8] via-[var(--color-surface-background)] to-[#e8e0d8]"
         aria-hidden
       />
       <picture className="absolute inset-0" aria-hidden>
