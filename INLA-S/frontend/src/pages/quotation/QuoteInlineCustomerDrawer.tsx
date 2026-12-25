@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { ApiCustomer } from "../../api/customers";
 import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
 import { CustomerCreateForm } from "../customer/CustomerCreateForm";
@@ -15,7 +16,8 @@ export function QuoteInlineCustomerDrawer({
 }) {
   if (!open) return null;
 
-  return (
+  // Vẽ vào body (như `Overlay`) để thanh tab và header không đè lên; chừa sidebar, bấm nền thì đóng.
+  return createPortal(
     <div
       className={`fixed top-0 right-0 bottom-0 left-[var(--sidebar-width)] ${OVERLAY_BACKDROP_CLASS} bg-black/40`}
       role="presentation"
@@ -53,6 +55,7 @@ export function QuoteInlineCustomerDrawer({
           />
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

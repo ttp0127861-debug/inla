@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { Overlay } from "../../components/ui/Overlay";
 import { createPortal } from "react-dom";
 import { CircleIconButton, CollapseChevron } from "../../components/ui/CollapsibleSection";
 import { Button } from "../../components/ui/Button";
@@ -2887,7 +2888,7 @@ export function Bm02LineItemsEditor({
       ) : null}
 
       {removeTarget != null && rows[removeTarget] ? (
-        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+        <Overlay>
           <section
             role="dialog"
             aria-modal="true"
@@ -2913,7 +2914,7 @@ export function Bm02LineItemsEditor({
               </Button>
             </div>
           </section>
-        </div>
+        </Overlay>
       ) : null}
 
       {!disabled && collapsedDetailHint

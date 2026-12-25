@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Overlay } from "../../components/ui/Overlay";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   addSalesRelation,
@@ -537,7 +538,7 @@ export function CustomerListPage() {
         ])}
       />
       {deactivateTarget ? (
-        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+        <Overlay>
           <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
             <header className="border-b border-[var(--color-border)] px-6 py-4">
               <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -570,7 +571,7 @@ export function CustomerListPage() {
               </div>
             </div>
           </section>
-        </div>
+        </Overlay>
       ) : null}
     </>
   );
@@ -1098,7 +1099,7 @@ export function CustomerFormBody({ code }: { code: string }) {
         </div>
       </Card>
       {salesAssignConfirmOpen ? (
-        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+        <Overlay>
           <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
             <header className="border-b border-[var(--color-border)] px-6 py-4">
               <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -1126,10 +1127,10 @@ export function CustomerFormBody({ code }: { code: string }) {
               </div>
             </div>
           </section>
-        </div>
+        </Overlay>
       ) : null}
       {statusDeactivateConfirmOpen ? (
-        <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+        <Overlay>
           <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
             <header className="border-b border-[var(--color-border)] px-6 py-4">
               <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -1157,7 +1158,7 @@ export function CustomerFormBody({ code }: { code: string }) {
               </div>
             </div>
           </section>
-        </div>
+        </Overlay>
       ) : null}
     </>
   );

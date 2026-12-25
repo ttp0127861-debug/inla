@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Overlay } from "../../components/ui/Overlay";
 import { useNavigate } from "react-router-dom";
 import { closeQuotation, prepareResubmit, quotationsErrorMessage, type WorkflowStatus } from "../../api/quotations";
 import { useAuth } from "../../auth/AuthContext";
@@ -308,7 +309,7 @@ function ResubmitDialog({ code, onCancel }: { code: string; onCancel: () => void
   };
 
   return (
-    <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6" data-testid="resubmit-dialog">
+    <Overlay testId="resubmit-dialog">
       <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
         <header className="border-b border-[var(--color-border)] px-6 py-4">
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -326,6 +327,8 @@ function ResubmitDialog({ code, onCancel }: { code: string; onCancel: () => void
             rows={4}
             required
             requiredInside
+            labelOnHover={false}
+            showStaticLabel
             value={reason}
             onChange={setReason}
             error={touched ? (reasonError ?? undefined) : undefined}
@@ -346,7 +349,7 @@ function ResubmitDialog({ code, onCancel }: { code: string; onCancel: () => void
           </div>
         </div>
       </section>
-    </div>
+    </Overlay>
   );
 }
 
@@ -366,7 +369,7 @@ function ClosingConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6" data-testid="closing-confirm">
+    <Overlay testId="closing-confirm">
       <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
         <header className="border-b border-[var(--color-border)] px-6 py-4">
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -389,6 +392,6 @@ function ClosingConfirmDialog({
           </div>
         </div>
       </section>
-    </div>
+    </Overlay>
   );
 }

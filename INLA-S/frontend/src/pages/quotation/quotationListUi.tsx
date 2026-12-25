@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Overlay } from "../../components/ui/Overlay";
 import { Link } from "react-router-dom";
 import type { AuthUser } from "../../auth/cognito";
 import {
@@ -130,7 +131,7 @@ export function QuotationDeleteDraftDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+    <Overlay>
       <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
         <header className="border-b border-[var(--color-border)] px-6 py-4">
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -153,7 +154,7 @@ export function QuotationDeleteDraftDialog({
           </div>
         </div>
       </section>
-    </div>
+    </Overlay>
   );
 }
 
@@ -195,7 +196,7 @@ export function QuotationCancelDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[1200] grid place-items-center bg-black/40 p-6">
+    <Overlay>
       <section className="w-full max-w-[560px] rounded-[var(--radius-lg)] bg-white shadow-[var(--shadow-lg)]">
         <header className="border-b border-[var(--color-border)] px-6 py-4">
           <h2 className="font-[family-name:var(--font-serif)] text-xl font-bold text-[var(--color-brand-primary)]">
@@ -218,6 +219,6 @@ export function QuotationCancelDialog({
           </div>
         </div>
       </section>
-    </div>
+    </Overlay>
   );
 }

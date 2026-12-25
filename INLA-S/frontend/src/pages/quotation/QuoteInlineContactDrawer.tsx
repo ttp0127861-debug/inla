@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useState } from "react";
 import { createContact, customersErrorMessage, type ApiContact } from "../../api/customers";
 import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
@@ -27,7 +28,8 @@ export function QuoteInlineContactDrawer({
 }) {
   if (!open) return null;
 
-  return (
+  // Vẽ vào body (như `Overlay`) để thanh tab và header không đè lên; chừa sidebar, bấm nền thì đóng.
+  return createPortal(
     <div
       className={`fixed top-0 right-0 bottom-0 left-[var(--sidebar-width)] ${OVERLAY_BACKDROP_CLASS} bg-black/40`}
       role="presentation"
@@ -70,7 +72,8 @@ export function QuoteInlineContactDrawer({
           }}
         />
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
