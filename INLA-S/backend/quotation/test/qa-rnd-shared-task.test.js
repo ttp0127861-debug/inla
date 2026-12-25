@@ -133,7 +133,7 @@ test("completing the shared task checks QA and R&D data and moves to consolidati
   // QUO-07: version file R&D đang sống được ghi cho chu kỳ trong cùng transaction.
   const capture = state.statements.find((s) => /INSERT INTO quotation_cycle_attachments/.test(s.sql));
   assert.ok(capture, "có INSERT quotation_cycle_attachments");
-  assert.deepEqual(capture.params, ["QUO-261201-963-001", "c1", "R&D@example.com"]);
+  assert.deepEqual(capture.params, ["QUO-261201-963-001", "c1", "R&D@example.com", null]);
   assert.match(capture.sql, /section = 'rnd'::attachment_section_enum AND a\.deleted_at IS NULL/);
   assert.match(capture.sql, /max\(version\)[\s\S]*quotation_attachments_snapshot/);
 });

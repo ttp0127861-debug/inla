@@ -24,7 +24,8 @@ db.query = async (text) => {
   throw new Error(`Unexpected query: ${text.slice(0, 120)}`);
 };
 db.runWithRequestContext = async (_e, fn) => {
-  const stmts = fn({ query: (text, params) => ({ text, params }) });
+  // Câu đầu là khóa dòng `quotations` (bước còn mở); `txns` chỉ giữ các câu UPDATE.
+  const [, ...stmts] = fn({ query: (text, params) => ({ text, params }) });
   txns.push(stmts);
   // Áp UPDATE vào "DB" giả để response đọc lại đúng dữ liệu đã lưu.
   for (const { params } of stmts) {
@@ -35,7 +36,7 @@ db.runWithRequestContext = async (_e, fn) => {
     });
     qaRows.set(lineNumber, row);
   }
-  return [];
+  return [{ rows: [{}] }];
 };
 
 const { putQa } = require("../src/handlers/payloads");
