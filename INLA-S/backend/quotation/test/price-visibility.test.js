@@ -94,3 +94,21 @@ test("QA/R&D: audit old_data/new_data (snake_case unit_price) bị xóa; EXECUTO
   const res = json(200, body);
   assert.equal(applyPriceVisibility(eventFor(["EXECUTOR"]), res), res);
 });
+
+test("QA/R&D: giá bán thực tế (actualUnitPrice, sales_actual_unit_price) bị xóa, kể cả khi body chỉ có khóa đó", () => {
+  const bodies = [
+    [{ closingData: { actualUnitPrice: 5200 } }, (b) => b.closingData.actualUnitPrice],
+    [{ newData: { sales_actual_unit_price: 5200 } }, (b) => b.newData.sales_actual_unit_price],
+  ];
+  for (const [body, pick] of bodies) {
+    for (const g of ["QA", "R&D"]) {
+      const res = applyPriceVisibility(eventFor([g]), json(200, body));
+      assert.equal(pick(JSON.parse(res.body)), null, g);
+    }
+    for (const g of ["EXECUTOR", "SALES"]) {
+      const res = json(200, body);
+      assert.equal(applyPriceVisibility(eventFor([g]), res), res, g);
+      assert.equal(pick(JSON.parse(res.body)), 5200, g);
+    }
+  }
+});

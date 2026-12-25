@@ -332,6 +332,16 @@ describe("QUO-13 QA và R&D không xem đơn giá EXECUTOR", () => {
     expect(screen.queryByText(/Đơn giá EXECUTOR/)).toBeNull();
   });
 
+  it.each([["QA"], ["R&D"]])("%s: báo giá closed không hiện «Giá bán thực tế»", (group) => {
+    state.groups = [group];
+    state.email = "x@b.vn";
+    state.detail = detail("closed", [open(5200, { won: true, actualUnitPrice: 5200 })], "won");
+    renderPage();
+    expect(byId("closing-result-1").textContent).toBe("won");
+    expect(maybe("closing-actual-price-view-1")).toBeNull();
+    expect(screen.queryByText(/Giá bán thực tế/)).toBeNull();
+  });
+
   it("SALES chủ vẫn thấy đơn giá EXECUTOR", () => {
     state.groups = ["SALES"];
     state.email = "s@b.vn";
