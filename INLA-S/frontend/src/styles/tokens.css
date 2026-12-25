@@ -9,7 +9,9 @@
   --color-sku-active: #efe1d8;
   --color-input-ring: rgba(140, 85, 48, 0.15);
   --color-action-soft: #f5ebe6;
-  /* Độ bóng tông nâu (user duyệt 2026-12-25): nút chính, menu đang chọn, thẻ nổi bật, đầu bảng. */
+  --color-tile-info-bg: #eff6ff;
+  --color-tile-info-text: #1d4ed8;
+  /* Độ bóng tông nâu (user duyệt 2026-12-25): nút chính, menu đang chọn, đầu bảng; không áp cho tile. */
   --gradient-action: linear-gradient(180deg, #a2683d 0%, #8c5530 50%, #7b4826 100%);
   --shadow-action: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 14px rgba(140, 85, 48, 0.27);
   --gradient-table-head: linear-gradient(180deg, #fbf6f2 0%, #f1e6de 100%);
@@ -51,7 +53,7 @@
   --space-8: 8px;
   --space-s: 16px;
   --space-lg: 24px;
-  --shadow-card: 0 1px 2px rgba(99, 53, 23, 0.06), 0 6px 16px rgba(99, 53, 23, 0.08);
+  --shadow-card: 0 1px 2px rgba(37, 34, 31, 0.06);
   --shadow-lg: 0 18px 22px rgba(0, 0, 0, 0.24), 0 4px 6px rgba(0, 0, 0, 0.16);
   --header-height: 64px;
   --sidebar-width: 240px;
