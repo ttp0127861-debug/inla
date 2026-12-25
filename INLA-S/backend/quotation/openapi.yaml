@@ -702,6 +702,9 @@ paths:
         quotation goes back to its SALES owner: task `sales_closing` opens `in_progress` with SLA 24 h (`approved`) or
         2 h (`rejected`) (QUO-13, `059`).
 
+        **Concurrent save:** if the checked data changes between the check and the stage transition → 409, the quotation
+        stays at its stage (reload and complete again).
+
         **`sales_closing`:** → 409; the SALES owner closes with `POST /quotations/{code}/close`.
         **`sales_draft`:** → 409; the draft task closes on `POST /quotations/{code}/submit`.
       responses:
@@ -744,7 +747,8 @@ paths:
           and nothing is written. Valid saves run in one transaction.
         - **Unchanged lines** (`true` lines equal to the stored data after normalisation) are not updated, so the audit
           only records lines that really changed.
-        - **Concurrency:** last write wins (no version check).
+        - **Concurrency:** last write wins between saves (no version check). The stage is re-checked inside the write
+          transaction: closed by a concurrent Complete → 409, nothing written.
       requestBody:
         required: true
         content:
@@ -785,7 +789,8 @@ paths:
           ignores the other fields. `true` replaces the whole R&D part of the line (omitted fields → null; omitted
           print plates → empty) and the line must pass the rules in `RndLineItemData`.
         - **Atomic:** one failing line → 400 VALIDATION_ERROR naming the line and field, nothing written. Valid saves
-          run in one transaction. Unchanged `true` lines are not updated (clean audit). Last write wins.
+          run in one transaction. Unchanged `true` lines are not updated (clean audit). Last write wins between saves;
+          stage closed by a concurrent Complete → 409, nothing written.
       requestBody:
         required: true
         content:
@@ -825,7 +830,8 @@ paths:
           Only type and length limits → 400: numbers finite and |n| < 1e16, `rejected` boolean, `lineRemark` /
           `rejectionReason` / `consolidationNote` ≤ 4000, `deliveryTerms` / `paymentTerms` ≤ 500. The full rules run on
           `POST …/tasks/executor_consolidation/complete`.
-        - Atomic (one transaction, nothing written on 400); unchanged lines and header are not updated; last write wins.
+        - Atomic (one transaction, nothing written on 400); unchanged lines and header are not updated; last write wins
+          between saves. Stage or task closed by a concurrent Complete → 409, nothing written.
       requestBody:
         required: true
         content:

@@ -1,4 +1,4 @@
-const { query, runWithRequestContext } = require("inla-s-db");
+const { query } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal } = require("../middleware/auth");
 const { buildQuotationDetail } = require("./aggregate");
@@ -17,7 +17,7 @@ const { parseQaPayload, parseRndSavePayload } = require("./validation");
 const { qaLineUpdateAssignments, qaLineUpdateParams } = require("./qaLineColumns");
 const { rndLineUpdateAssignments, rndLineUpdateParams } = require("./rndLineColumns");
 const { quotationCode } = require("../lib/quotationKey");
-const { assertRolePayloadEditable } = require("./rolePayloadGate");
+const { assertRolePayloadEditable, openStageGuardSql, saveInOpenStage } = require("./rolePayloadGate");
 const { mapExecutorConsolidation } = require("./mappers");
 const {
   fetchExecutorLinesForQuotation,
@@ -30,6 +30,7 @@ const {
  * `PUT /quotations/{code}/qa` — QA lưu mọi dòng trong một lần (khuôn chung của các node workflow).
  * Thứ tự: cổng trạng thái (409) → body (400) → tập dòng + luật dòng `includesQaDetail: true` (400) → ghi.
  * Chỉ UPDATE dòng `true` có dữ liệu khác DB, mọi UPDATE trong một transaction. Người lưu sau thắng.
+ * Bước đóng trước khi ghi → 409, không ghi gì (cả R&D và EXECUTOR).
  * Trả `{ lineItems }`: dữ liệu QA đã lưu của các dòng gửi `includesQaDetail: true`.
  */
 async function updateQa(event, row, body) {
@@ -48,17 +49,18 @@ async function updateQa(event, row, body) {
   );
   const { setSql } = qaLineUpdateAssignments(3);
   if (changed.length) {
-    await runWithRequestContext(event, (txn) =>
+    const closed = await saveInOpenStage(event, qc, "qa_rnd_review", (txn) =>
       changed.map((line) =>
         txn.query(
           `UPDATE quotation_line_items_qa SET
              ${setSql},
              updated_at = now()
-           WHERE quotation_code = $1 AND line_number = $2`,
+           WHERE quotation_code = $1 AND line_number = $2 AND ${openStageGuardSql("qa_rnd_review")}`,
           [qc, line.lineNumber, ...qaLineUpdateParams(line)]
         )
       )
     );
+    if (closed) return closed;
   }
   const sent = new Set(check.detailLines.map((l) => l.lineNumber));
   const saved = changed.length ? await fetchQaLinesForQuotation(qc) : [...current.values()];
@@ -86,13 +88,13 @@ async function updateRnd(event, row, body) {
   );
   if (changed.length) {
     const { setSql } = rndLineUpdateAssignments(3);
-    await runWithRequestContext(event, (txn) =>
+    const closed = await saveInOpenStage(event, qc, "qa_rnd_review", (txn) =>
       changed.flatMap((line) => [
         txn.query(
           `UPDATE quotation_line_items_rnd SET
              ${setSql},
              updated_at = now()
-           WHERE quotation_code = $1 AND line_number = $2`,
+           WHERE quotation_code = $1 AND line_number = $2 AND ${openStageGuardSql("qa_rnd_review")}`,
           [qc, line.lineNumber, ...rndLineUpdateParams(line)]
         ),
         txn.query(
@@ -108,11 +110,13 @@ async function updateRnd(event, row, body) {
            )
            WHERE p.quotation_code = $1 AND p.line_number = $2 AND p.plate_no = v.plate_no
              AND (p.color_system, p.formula_composition, p.quota, p.trame, p.anilox)
-               IS DISTINCT FROM (v.color_system, v.formula_composition, v.quota, v.trame, v.anilox)`,
+               IS DISTINCT FROM (v.color_system, v.formula_composition, v.quota, v.trame, v.anilox)
+             AND ${openStageGuardSql("qa_rnd_review")}`,
           [qc, line.lineNumber, JSON.stringify(printPlatesToDb(line.printPlates))]
         ),
       ])
     );
+    if (closed) return closed;
   }
   const sent = new Set(check.detailLines.map((l) => l.lineNumber));
   const saved = changed.length ? await fetchRndLinesForQuotation(qc) : [...current.values()];
@@ -157,7 +161,7 @@ async function updateExecutorConsolidation(event, row, body) {
     executorHeaderCompareKey(header) !== executorHeaderCompareKey(mapExecutorConsolidation(currentHeaderRow));
 
   if (changed.length || headerChanged) {
-    await runWithRequestContext(event, (txn) => {
+    const closed = await saveInOpenStage(event, qc, "executor_consolidation", (txn) => {
       const stmts = changed.map((line) =>
         txn.query(
           `UPDATE quotation_line_execution SET
@@ -166,7 +170,7 @@ async function updateExecutorConsolidation(event, row, body) {
              executor_rejected = $5,
              executor_rejection_reason = $6,
              updated_at = now()
-           WHERE quotation_code = $1 AND line_number = $2`,
+           WHERE quotation_code = $1 AND line_number = $2 AND ${openStageGuardSql("executor_consolidation")}`,
           [qc, line.lineNumber, line.unitPrice, line.lineRemark, line.rejected, line.rejectionReason]
         )
       );
@@ -178,13 +182,15 @@ async function updateExecutorConsolidation(event, row, body) {
                consolidation_note = $4,
                payment_terms = $5,
                vat_rate = $6
-             WHERE workflow_cycle_id = $1 AND quotation_code = $2`,
+             WHERE workflow_cycle_id = $1 AND quotation_code = $2
+               AND ${openStageGuardSql("executor_consolidation", 2)}`,
             [row.current_cycle_id, qc, header.deliveryTerms, header.consolidationNote, header.paymentTerms, header.vatRate]
           )
         );
       }
       return stmts;
     });
+    if (closed) return closed;
   }
 
   const sent = new Set(detailLines.map((l) => l.lineNumber));

@@ -51,7 +51,7 @@ async function linesWithoutRndAttachment(code) {
  * Ghi version file `rnd` đang sống cho chu kỳ hiện tại (`quotation_cycle_attachments`, `053`), trong transaction
  * hoàn thành task chung: version mới nhất của mỗi file trong `quotation_attachments_snapshot` (`045`).
  */
-function captureCycleRndAttachments(txn, code, cycleId, username) {
+function captureCycleRndAttachments(txn, code, cycleId, username, checkedHash) {
   return txn.query(
     `INSERT INTO quotation_cycle_attachments (
        cycle_id, quotation_code, line_number, section, attachment, version, captured_by
@@ -64,8 +64,9 @@ function captureCycleRndAttachments(txn, code, cycleId, username) {
          AND s.section = a.section AND s.attachment = a.attachment
      ) s ON s.version IS NOT NULL
      WHERE a.quotation_code = $1 AND a.section = 'rnd'::attachment_section_enum AND a.deleted_at IS NULL
+       AND ${checkedDataHashSql("qa_rnd_review", 1)} = $4
      ON CONFLICT DO NOTHING`,
-    [code, cycleId, username]
+    [code, cycleId, username, checkedHash]
   );
 }
 
@@ -155,6 +156,33 @@ async function validateComplete(row, taskType) {
   return {};
 }
 
+/** Bảng dữ liệu mà `validateComplete` kiểm, theo task. */
+const CHECKED_ROWS = {
+  qa_rnd_review: [
+    ["quotation_line_items_qa", "d.line_number"],
+    ["quotation_line_items_rnd", "d.line_number"],
+    ["quotation_line_items_rnd_print_plates", "d.line_number, d.plate_no"],
+  ],
+  executor_consolidation: [
+    ["quotation_line_execution", "d.line_number"],
+    ["quotation_executor_consolidation", "d.workflow_cycle_id"],
+  ],
+};
+
+/** Dấu vân tay dữ liệu được kiểm của một báo giá (`codeParam` = số tham số chứa quotation_code). */
+function checkedDataHashSql(taskType, codeParam) {
+  const parts = CHECKED_ROWS[taskType].map(
+    ([table, order]) =>
+      `(SELECT jsonb_agg(to_jsonb(d) ORDER BY ${order})::text FROM ${table} d WHERE d.quotation_code = $${codeParam})`
+  );
+  return `md5(concat(${parts.join(", ")}))`;
+}
+
+async function fetchCheckedDataHash(code, taskType) {
+  const result = await query(`SELECT ${checkedDataHashSql(taskType, 1)} AS checked_hash`, [code]);
+  return result.rows[0]?.checked_hash ?? null;
+}
+
 /** Created `in_progress` on entry (task and SLA start together), like the shared QA + R&D task (`054`). */
 const IN_PROGRESS_ON_ENTRY = new Set(["executor_consolidation"]);
 
@@ -206,6 +234,8 @@ async function completeTask(event, row, taskType) {
   const completedErr = assertTaskNotCompleted(task.task_status);
   if (completedErr) return completedErr;
 
+  // Đọc dấu vân tay TRƯỚC khi kiểm: có lần lưu chen vào sau đó thì các câu ghi bên dưới không khớp.
+  const checkedHash = await fetchCheckedDataHash(quotationCode(row), taskType);
   const validation = await validateComplete(row, taskType);
   if (validation.error) return validation.error;
 
@@ -229,6 +259,7 @@ async function completeTask(event, row, taskType) {
                sla_completed_at = now(),
                sla_alert_state = $3::sla_alert_state_enum
            WHERE id = $1 AND cycle_id = $2 AND task_status != 'completed'::task_status_enum
+             AND ${checkedDataHashSql(taskType, 4)} = $8
            RETURNING id
          ),
          ev AS (
@@ -241,12 +272,12 @@ async function completeTask(event, row, taskType) {
            RETURNING 1
          )
          SELECT id FROM done`,
-        [task.id, row.current_cycle_id, alert, quotationCode(row), fromStatus, username, role]
+        [task.id, row.current_cycle_id, alert, quotationCode(row), fromStatus, username, role, checkedHash]
       ),
     ];
 
     if (taskType === "qa_rnd_review") {
-      stmts.push(captureCycleRndAttachments(txn, quotationCode(row), row.current_cycle_id, username));
+      stmts.push(captureCycleRndAttachments(txn, quotationCode(row), row.current_cycle_id, username, checkedHash));
       stmts.push(
         txn.query(
           `WITH moved AS (
@@ -254,6 +285,7 @@ async function completeTask(event, row, taskType) {
                workflow_status = 'executor_consolidation'::workflow_status_enum
              WHERE q.quotation_code = $1
                AND q.workflow_status = 'qa_rnd_review'::workflow_status_enum
+               AND ${checkedDataHashSql("qa_rnd_review", 1)} = $6
              RETURNING q.quotation_code AS quotation_code
            ),
            ${nextTaskCte("executor_consolidation", 3, 5)}
@@ -263,7 +295,7 @@ async function completeTask(event, row, taskType) {
            SELECT $1, $3, 'qa_rnd_review'::workflow_status_enum, 'executor_consolidation'::workflow_status_enum,
              'task_complete'::workflow_action_type_enum, $2, $4
            FROM moved`,
-          [quotationCode(row), username, row.current_cycle_id, role, row.cycle_type]
+          [quotationCode(row), username, row.current_cycle_id, role, row.cycle_type, checkedHash]
         )
       );
     } else if (taskType === "executor_consolidation") {
@@ -280,6 +312,7 @@ async function completeTask(event, row, taskType) {
                  ELSE q.business_outcome END
              WHERE q.quotation_code = $1
                AND q.workflow_status = 'executor_consolidation'::workflow_status_enum
+               AND ${checkedDataHashSql("executor_consolidation", 1)} = $9
              RETURNING q.quotation_code AS quotation_code
            ),
            ${salesClosingTaskCte(4, 8)}
@@ -298,6 +331,7 @@ async function completeTask(event, row, taskType) {
             role,
             firstRejectionReason,
             salesClosingHours(outcome),
+            checkedHash,
           ]
         )
       );
@@ -334,7 +368,11 @@ async function completeTask(event, row, taskType) {
 
   const taskUpdate = results[1];
   if (!taskUpdate?.rows?.[0]) {
-    return fail(409, "CONFLICT", "Task is already completed.");
+    const latest = await loadTask(row.current_cycle_id, taskType);
+    return (
+      assertTaskNotCompleted(latest?.task_status) ||
+      fail(409, "CONFLICT", "Data changed while completing the task. Reload and try again.")
+    );
   }
 
   if (taskType === "qa_rnd_review") return loadQaRndCompleteResponse(quotationCode(row));

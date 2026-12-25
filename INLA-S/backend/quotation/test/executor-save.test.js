@@ -19,7 +19,7 @@ const stub = {
     const calls = [];
     fn({ query: (text, params) => (calls.push({ text, params }), { text, params }) });
     rwrCalls.push(calls);
-    return calls.map(() => ({ rowCount: 1 }));
+    return calls.map(() => ({ rowCount: 1, rows: [{}] }));
   },
   isDatabaseConfigured: () => true,
 };
@@ -27,7 +27,7 @@ require("./stub-external");
 Object.assign(require("inla-s-db"), stub);
 const original = Module.prototype.require;
 Module.prototype.require = function (id) {
-  if (id === "./rolePayloadGate") return { assertRolePayloadEditable: async () => gate };
+  if (id === "./rolePayloadGate") return { ...original.call(this, id), assertRolePayloadEditable: async () => gate };
   return original.apply(this, arguments);
 };
 const { updateExecutorConsolidation } = require("../src/services/payloads");
@@ -290,6 +290,6 @@ test("route GET …/line-items/{lineNumber}/executor có trong bảng route", ()
       [3, 100, null, true, null],
     ]);
     assert.equal(calls.find((c) => /UPDATE quotation_executor_consolidation/.test(c.text)).params[5], 500);
-    assert.equal(calls.some((c) => /workflow_status|quotation_workflow_events|quotation_tasks/.test(c.text)), false, "Lưu không đổi trạng thái / task");
+    assert.equal(calls.some((c) => /(UPDATE|INSERT INTO)\s+(quotations|quotation_workflow_events|quotation_tasks)\b/.test(c.text)), false, "Lưu không đổi trạng thái / task");
   });
 }
