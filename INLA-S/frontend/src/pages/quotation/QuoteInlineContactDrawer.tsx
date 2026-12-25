@@ -1,10 +1,11 @@
 import { createPortal } from "react-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createContact, customersErrorMessage, type ApiContact } from "../../api/customers";
+import { useDrawerCloseGuard, type DrawerFormState } from "../../lib/useDrawerCloseGuard";
 import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
 import { Button } from "../../components/ui/Button";
 import { ContactFormFields, type ContactFormFieldKey } from "../customer/customerContactForm";
-import { validateContactForm } from "../customer/customerContactValidation";
+import { contactFormTouched, validateContactForm } from "../customer/customerContactValidation";
 import { contactPayloadFromRow, newInlineContactRow, type InlineContactRow } from "../customer/customerFormShared";
 
 export function QuoteInlineContactDrawer({
@@ -26,14 +27,16 @@ export function QuoteInlineContactDrawer({
   formKey: number;
   onCreated: (contact: ApiContact) => void;
 }) {
+  const { requestClose, onFormStateChange } = useDrawerCloseGuard(onClose);
+
   if (!open) return null;
 
-  // Vẽ vào body (như `Overlay`) để thanh tab và header không đè lên; chừa sidebar, bấm nền thì đóng.
+  // Vẽ vào body (như `Overlay`) để thanh tab và header không đè lên; chừa sidebar, bấm nền thì đóng (hỏi nếu đã nhập).
   return createPortal(
     <div
       className={`fixed top-0 right-0 bottom-0 left-[var(--sidebar-width)] ${OVERLAY_BACKDROP_CLASS} bg-black/40`}
       role="presentation"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <aside
         className={`absolute top-0 right-0 flex h-full w-[min(100%,40rem)] flex-col bg-white shadow-[var(--shadow-lg)] ${OVERLAY_PANEL_CLASS}`}
@@ -55,7 +58,7 @@ export function QuoteInlineContactDrawer({
             type="button"
             className="grid h-10 w-10 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)] hover:bg-[#f3f4f6]"
             aria-label="Đóng"
-            onClick={onClose}
+            onClick={requestClose}
           >
             ×
           </button>
@@ -65,7 +68,8 @@ export function QuoteInlineContactDrawer({
           customerCode={customerCode}
           existingContacts={existingContacts}
           existingContactCount={existingContactCount}
-          onCancel={onClose}
+          onCancel={requestClose}
+          onFormStateChange={onFormStateChange}
           onCreated={(contact) => {
             onCreated(contact);
             onClose();
@@ -83,12 +87,14 @@ function QuoteInlineContactDrawerBody({
   existingContactCount,
   onCancel,
   onCreated,
+  onFormStateChange,
 }: {
   customerCode: string;
   existingContacts: ApiContact[];
   existingContactCount: number;
   onCancel: () => void;
   onCreated: (contact: ApiContact) => void;
+  onFormStateChange: (state: DrawerFormState) => void;
 }) {
   const [row, setRow] = useState<InlineContactRow>(() =>
     newInlineContactRow(existingContactCount === 0),
@@ -96,6 +102,14 @@ function QuoteInlineContactDrawerBody({
   const [errors, setErrors] = useState<Partial<Record<ContactFormFieldKey, string>>>({});
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // `isPrimary` mặc định theo số liên hệ sẵn có; đổi ô này cũng là dữ liệu đã nhập.
+  const dirty = contactFormTouched(row) || row.isPrimary !== (existingContactCount === 0);
+
+  useEffect(() => {
+    onFormStateChange({ dirty, saving: pending });
+    return () => onFormStateChange({ dirty: false, saving: false });
+  }, [dirty, pending, onFormStateChange]);
 
   const save = async () => {
     const nextErrors = validateContactForm(

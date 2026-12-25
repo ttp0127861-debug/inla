@@ -13,6 +13,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { Button } from "../../components/ui/Button";
 import { Combobox } from "../../components/ui/Combobox";
 import { Field } from "../../components/ui/Field";
+import type { DrawerFormState } from "../../lib/useDrawerCloseGuard";
 import { provinceComboboxOptions, useDistinctProvinces } from "../../lib/useDistinctProvinces";
 import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
 import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
@@ -43,9 +44,11 @@ export type CustomerCreateFormProps = {
   embedded?: boolean;
   onSuccess: (customer: ApiCustomer, primaryContactId?: string, options?: CustomerCreateSuccessOptions) => void;
   onCancel: () => void;
+  /** Cho khung chứa (drawer) biết form đã nhập / đang lưu để chặn đóng nhầm. */
+  onFormStateChange?: (state: DrawerFormState) => void;
 };
 
-export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCreateFormProps) {
+export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateChange }: CustomerCreateFormProps) {
   const { user } = useAuth();
   const isAdmin = Boolean(user?.groups.includes("ADMIN"));
   const isSales = Boolean(user?.role === "SALES" || user?.groups.includes("SALES"));
@@ -94,6 +97,19 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel }: CustomerCr
       active = false;
     };
   }, [isAdmin]);
+
+  const dirty =
+    (Object.keys(emptyCustomerForm) as (keyof CustomerFormState)[]).some(
+      (key) => key !== "customerType" && (form[key] ?? "") !== emptyCustomerForm[key],
+    ) ||
+    inlineContacts.length > 1 ||
+    inlineContacts.some(contactFormTouched) ||
+    selectedSales.size > 0;
+
+  useEffect(() => {
+    onFormStateChange?.({ dirty, saving });
+    return () => onFormStateChange?.({ dirty: false, saving: false });
+  }, [dirty, saving, onFormStateChange]);
 
   const setField = (key: keyof CustomerFormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));

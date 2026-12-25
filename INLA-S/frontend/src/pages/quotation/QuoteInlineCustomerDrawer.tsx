@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import type { ApiCustomer } from "../../api/customers";
+import { useDrawerCloseGuard } from "../../lib/useDrawerCloseGuard";
 import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
 import { CustomerCreateForm } from "../customer/CustomerCreateForm";
 
@@ -14,14 +15,16 @@ export function QuoteInlineCustomerDrawer({
   onCreated: (customer: ApiCustomer, primaryContactId?: string) => void;
   formKey: number;
 }) {
+  const { requestClose, onFormStateChange } = useDrawerCloseGuard(onClose);
+
   if (!open) return null;
 
-  // Vẽ vào body (như `Overlay`) để thanh tab và header không đè lên; chừa sidebar, bấm nền thì đóng.
+  // Vẽ vào body (như `Overlay`) để thanh tab và header không đè lên; chừa sidebar, bấm nền thì đóng (hỏi nếu đã nhập).
   return createPortal(
     <div
       className={`fixed top-0 right-0 bottom-0 left-[var(--sidebar-width)] ${OVERLAY_BACKDROP_CLASS} bg-black/40`}
       role="presentation"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <aside
         className={`absolute top-0 right-0 flex h-full w-[min(100%,40rem)] flex-col bg-white shadow-[var(--shadow-lg)] ${OVERLAY_PANEL_CLASS}`}
@@ -38,7 +41,7 @@ export function QuoteInlineCustomerDrawer({
             type="button"
             className="grid h-10 w-10 place-items-center rounded-[var(--radius-sm)] text-xl text-[var(--color-text-muted)] hover:bg-[#f3f4f6]"
             aria-label="Đóng"
-            onClick={onClose}
+            onClick={requestClose}
           >
             ×
           </button>
@@ -47,7 +50,8 @@ export function QuoteInlineCustomerDrawer({
           <CustomerCreateForm
             key={formKey}
             embedded
-            onCancel={onClose}
+            onCancel={requestClose}
+            onFormStateChange={onFormStateChange}
             onSuccess={(customer, primaryContactId) => {
               onCreated(customer, primaryContactId);
               onClose();
