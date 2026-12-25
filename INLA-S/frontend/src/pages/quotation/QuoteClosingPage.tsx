@@ -184,7 +184,7 @@ function ClosingLineCard({
   status: WorkflowStatus;
   editable: boolean;
   state: ClosingLineState | undefined;
-  /** QA và R&D không xem đơn giá EXECUTOR. */
+  /** QA và R&D không xem đơn giá EXECUTOR và giá bán thực tế. */
   showExecutorPrice: boolean;
   closingData: { won: boolean | null; actualUnitPrice: number | null; lostReason: string | null } | null;
   onChange: (update: Partial<ClosingLineState>) => void;
@@ -270,7 +270,7 @@ function ClosingLineCard({
         </div>
       ) : null}
 
-      {status === "closed" && closingData?.won === true ? (
+      {showExecutorPrice && status === "closed" && closingData?.won === true ? (
         <p className="mt-2 text-sm" data-testid={`closing-actual-price-view-${n}`}>
           Giá bán thực tế: {formatVnd(closingData.actualUnitPrice)}
         </p>

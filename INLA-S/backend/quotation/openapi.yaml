@@ -167,7 +167,8 @@ paths:
         FGCODE (`fgCode`) was removed from the product (migration 062).
 
         **Executor price visibility (2026-12-11):** every successful JSON response of this API (landing, detail, line
-        `executor`, task start/complete, ...) has each `unitPrice` set to `null` for a caller who is in none of the groups
+        `executor`, task start/complete, history, ...) has each `unitPrice` and `actualUnitPrice` (and `unit_price` /
+        `sales_actual_unit_price` inside history `oldData` / `newData`) set to `null` for a caller who is in none of the groups
         ADMIN, DIRECTOR, EXECUTOR, SALES, ACCOUNTING (i.e. QA and R&D alone). Rights are the union of the caller's groups.
       responses:
         "200":
@@ -2488,7 +2489,7 @@ components:
         actualUnitPrice:
           type: number
           nullable: true
-          description: Actual selling price (VNĐ per box) when won.
+          description: Actual selling price (VNĐ per box) when won. `null` for QA / R&D (price visibility).
         lostReason:
           type: string
           nullable: true
