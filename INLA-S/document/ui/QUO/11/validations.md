@@ -19,7 +19,7 @@ Lớp route trước khi render: [access-and-routing.md](../_shared/access-and-r
 
 - Mọi tệp đang sống (`deleted_at` NULL) của các phân vùng có tệp: Sales (`sales`), R&D (`rnd`), EXECUTOR (`executor_consolidation`). Tệp `qa` cũ không hiện.
 - Nhóm theo SKU: tiêu đề «Dòng n — Tên SP»; trong mỗi SKU theo thứ tự Sales → R&D → EXECUTOR, mới nhất trước.
-- Mỗi tệp: tên, phân vùng, dung lượng (B / KB / MB), người tải, thời gian tải; nút icon tải xuống (tên truy cập «Tải xuống»).
+- Mỗi tệp là một thẻ tệp như ở các form (`AttachmentItemCard`): ô icon tệp kèm nhãn đuôi (PDF…), tên, dòng phụ «phân vùng · người tải», dung lượng (B / KB / MB) và thời gian tải (cột phải; khung hẹp thì xuống dưới tên), nút icon tải xuống (tên truy cập «Tải xuống»).
 - Góc phải tiêu đề: tổng số tệp («n tệp»). Báo giá chưa có tệp → «Báo giá chưa có tệp đính kèm».
 - Không phân trang (tối đa 5 + 10 + 3 = 18 tệp mỗi SKU).
 

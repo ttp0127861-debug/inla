@@ -42,6 +42,10 @@ function DeleteButton({ onClick, testId }: { onClick: () => void; testId?: strin
 
 type Props = {
   fileName: string;
+  /** Dòng phụ dưới tên tệp (tab «File đính kèm»: phân vùng · người tải). */
+  subtitle?: string;
+  /** Đang lấy link tải: nút tải hiện spinner và bị khóa. */
+  downloading?: boolean;
   fileSizeBytes?: number;
   /** Có giá trị (kể cả chuỗi rỗng) → layout view: cột dung lượng + thời gian upload. */
   uploadedAt?: string;
@@ -61,6 +65,8 @@ type Props = {
 
 export function AttachmentItemCard({
   fileName,
+  subtitle,
+  downloading,
   fileSizeBytes,
   uploadedAt,
   mimeType = "",
@@ -111,12 +117,23 @@ export function AttachmentItemCard({
     </div>
   ) : (
     <div className="flex shrink-0 items-center justify-end gap-2">
-      <DownloadButton label={downloadTitle} onClick={canDownload ? onDownload : undefined} testId={downloadTestId} />
+      <DownloadButton
+        label={downloadTitle}
+        onClick={canDownload ? onDownload : undefined}
+        busy={downloading}
+        testId={downloadTestId}
+      />
       {!readOnly && onDelete ? (
         <DeleteButton onClick={onDelete} testId={deleteTestId} />
       ) : null}
     </div>
   );
+
+  const subtitleLine = subtitle ? (
+    <p className="truncate text-xs text-[#6b7280]" title={subtitle}>
+      {subtitle}
+    </p>
+  ) : null;
 
   if (viewMeta) {
     return (
@@ -127,6 +144,7 @@ export function AttachmentItemCard({
             <p className="truncate text-sm font-semibold text-[#111827]" title={fileName}>
               {fileName}
             </p>
+            {subtitleLine}
             <p className="mt-0.5 flex min-w-0 gap-3 text-xs text-[#6b7280] @min-[32rem]:hidden">
               <span className="shrink-0 tabular-nums">{sizeLabel}</span>
               <span className="min-w-0 truncate tabular-nums" title={timeLabel}>
@@ -157,6 +175,7 @@ export function AttachmentItemCard({
           <p className="truncate text-sm font-semibold text-[#111827]" title={fileName}>
             {fileName}
           </p>
+          {subtitleLine}
           <p className="text-xs text-[#6b7280]">{sizeLabel}</p>
         </div>
       </div>

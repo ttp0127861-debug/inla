@@ -54,6 +54,24 @@ describe("AttachmentItemCard view list", () => {
     expect(screen.queryByText("not-a-date")).not.toBeInTheDocument();
   });
 
+  it("shows the optional subtitle in both layouts", () => {
+    const { rerender } = render(
+      <AttachmentItemCard fileName="a.pdf" subtitle="Sales · s@b.vn" uploadedAt={UPLOADED_AT} state="read-only" />,
+    );
+    expect(screen.getByText("Sales · s@b.vn")).toBeInTheDocument();
+
+    rerender(<AttachmentItemCard fileName="a.pdf" subtitle="Sales · s@b.vn" />);
+    expect(screen.getByText("Sales · s@b.vn")).toBeInTheDocument();
+  });
+
+  it("locks the download button and shows a spinner while downloading", () => {
+    render(<AttachmentItemCard fileName="a.pdf" onDownload={() => undefined} downloading />);
+
+    const button = screen.getByRole("button", { name: "Tải xuống" });
+    expect(button).toBeDisabled();
+    expect(button.querySelector(".ui-spin")).not.toBeNull();
+  });
+
   it("keeps the edit card to the file name and size", () => {
     render(<AttachmentItemCard fileName="yeu-cau-khach.pdf" fileSizeBytes={24 * 1024} />);
 

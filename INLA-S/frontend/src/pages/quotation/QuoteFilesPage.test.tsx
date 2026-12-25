@@ -77,12 +77,12 @@ describe("QUO-11 tab File đính kèm", () => {
       const line1 = screen.getByTestId("files-line-1");
       expect(line1).toHaveTextContent("Dòng 1 — Thùng nắp đối khẩu");
       expect(within(line1).getAllByTestId("files-item").map((li) => li.textContent)).toEqual([
-        expect.stringContaining("ban-ve.pdfSales · 2 KB"),
-        expect.stringContaining("rnd.pdfR&D · 1,5 MB"),
+        expect.stringContaining("ban-ve.pdfSales · sales@b.vn2.0 KB"),
+        expect.stringContaining("rnd.pdfR&D · rnd@b.vn1.5 MB"),
       ]);
       const line2 = screen.getByTestId("files-line-2");
       expect(line2).toHaveTextContent("Dòng 2 — Thùng L2");
-      expect(line2).toHaveTextContent("gia.pdfEXECUTOR · 512 B");
+      expect(line2).toHaveTextContent("gia.pdfEXECUTOR · executor_consolidation@b.vn512 B");
       expect(screen.queryByText("qa-cu.pdf")).toBeNull();
       expect(screen.queryByText("da-xoa.pdf")).toBeNull();
       expect(screen.queryByText("Xóa")).toBeNull();
@@ -96,6 +96,13 @@ describe("QUO-11 tab File đính kèm", () => {
     rerender(<MemoryRouter><QuoteFilesPage /></MemoryRouter>);
     await waitFor(() => expect(state.list).toHaveBeenCalledTimes(1));
     expect(state.list).toHaveBeenCalledWith("QUO-261208-247-054");
+  });
+
+  it("mỗi tệp dùng thẻ tệp chung: nhãn đuôi tệp và thời gian tải", async () => {
+    renderPage();
+    const [item] = await screen.findAllByTestId("files-item");
+    expect(within(item).getByText("PDF")).toBeInTheDocument();
+    expect(within(item).getAllByText(/08\/12\/2026/).length).toBeGreaterThan(0);
   });
 
   it("Tải xuống gọi presign GET qua storageKey của tệp", async () => {

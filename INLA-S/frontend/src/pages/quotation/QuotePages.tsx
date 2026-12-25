@@ -31,7 +31,6 @@ import { canViewExecutorPrice } from "../../auth/routeAccess";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { CircleIconButton } from "../../components/ui/CollapsibleSection";
 import { Button } from "../../components/ui/Button";
-import { DownloadButton } from "../../components/ui/DownloadButton";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import {
@@ -2520,13 +2519,6 @@ const ATTACHMENT_SECTION_LABEL: Record<string, string> = {
   executor_consolidation: "EXECUTOR",
 };
 
-function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} KB`;
-  return `${(bytes / (1024 * 1024)).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} MB`;
-}
-
 /**
  * QUO-11 — tab «File đính kèm»: mọi tệp đang sống của báo giá (`GET /quotations/{code}/attachments`, các phân vùng
  * Sales, R&D, EXECUTOR), nhóm theo SKU. Ai mở được báo giá thì xem và tải xuống được (presign GET). Chỉ xem:
@@ -2616,22 +2608,18 @@ function QuoteFilesPageBody() {
               </p>
               <ul className="space-y-2">
                 {files.map((file) => (
-                  <li
-                    key={file.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded border px-3 py-2 text-sm"
-                    data-testid="files-item"
-                  >
-                    <div className="min-w-0">
-                      <p className="break-all font-semibold">{file.fileName}</p>
-                      <p className="text-xs text-[var(--color-text-muted)]">
-                        {ATTACHMENT_SECTION_LABEL[file.section] ?? file.section} · {formatFileSize(file.fileSizeBytes)} ·{" "}
-                        {file.uploadedBy} · {formatDateTime(file.uploadedAt)}
-                      </p>
-                    </div>
-                    <DownloadButton
-                      onClick={() => void download(file)}
-                      busy={downloading === file.id}
-                      testId={`files-download-${file.id}`}
+                  <li key={file.id} data-testid="files-item">
+                    <AttachmentItemCard
+                      fileName={file.fileName}
+                      subtitle={`${ATTACHMENT_SECTION_LABEL[file.section] ?? file.section} · ${file.uploadedBy}`}
+                      fileSizeBytes={file.fileSizeBytes}
+                      uploadedAt={file.uploadedAt}
+                      mimeType={file.mimeType}
+                      fileExtension={file.fileExtension}
+                      state="read-only"
+                      onDownload={() => void download(file)}
+                      downloading={downloading === file.id}
+                      downloadTestId={`files-download-${file.id}`}
                     />
                   </li>
                 ))}
