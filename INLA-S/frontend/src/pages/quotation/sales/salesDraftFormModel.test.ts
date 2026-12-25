@@ -97,3 +97,19 @@ describe("salesDraftFormModel", () => {
     expect(notLoaded.lineItems[0]).not.toHaveProperty("attachments");
   });
 });
+describe("lý do gửi lại trong body nháp", () => {
+  const base = { customerId: "c1", contactId: "k1", lineItems: [] };
+
+  it("nháp thường không gửi field resubmitReason", () => {
+    expect("resubmitReason" in salesBodyFromForm(base)).toBe(false);
+  });
+
+  it("nháp gửi lại gửi lý do đã bỏ khoảng trắng; rỗng thành null", () => {
+    expect(salesBodyFromForm({ ...base, resubmitReason: "  Đổi giá  " }).resubmitReason).toBe("Đổi giá");
+    expect(salesBodyFromForm({ ...base, resubmitReason: "   " }).resubmitReason).toBeNull();
+  });
+
+  it("sửa lý do làm form tính là đã sửa", () => {
+    expect(salesFormCanonical({ ...base, resubmitReason: "a" })).not.toBe(salesFormCanonical({ ...base, resubmitReason: "b" }));
+  });
+});

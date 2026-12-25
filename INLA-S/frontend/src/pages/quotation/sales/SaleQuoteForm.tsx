@@ -44,6 +44,7 @@ import {
   bm02InnerDimFormatMessage,
   type LineItemDraft,
 } from "../../../lib/lineItems";
+import { RESUBMIT_REASON_MAX, resubmitReasonError } from "../../../lib/closingForm";
 import { fetchQuotationLineSalesCached } from "../../../lib/quotationLineSalesCache";
 import { deleteObjectFromS3, putObjectToS3 } from "../../../api/storage";
 import { clearQuotationLineSalesCache } from "../../../lib/quotationLineSalesCache";
@@ -240,6 +241,9 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
           customerId: detail.quotation.customerId ?? "",
           contactId: detail.quotation.contactId ?? "",
           lineItems: lineItemsFromDetail(detail),
+          ...(detail.quotation.currentCycleType === "re_submit" && detail.resubmitReason !== undefined
+            ? { resubmitReason: detail.resubmitReason ?? "" }
+            : {}),
         };
         setForm(loadedForm);
         setMaxSavedLineNumber(Math.max(0, ...loadedForm.lineItems.map((r) => r.lineNumber)));
@@ -413,11 +417,12 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
     ) : undefined;
   const lineErrors = useMemo(() => validateLineItemDrafts(form.lineItems), [form.lineItems]);
   const contactRuleOk = Boolean(form.contactId.trim());
+  const reasonError = form.resubmitReason === undefined ? null : resubmitReasonError(form.resubmitReason);
   const canSaveDraft = Boolean(
     canMutate && form.customerId && contactRuleOk && formDirty,
   );
   const canSubmitSales = Boolean(
-    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0,
+    canMutate && form.customerId && contactRuleOk && form.lineItems.length >= 1 && lineErrors.length === 0 && !reasonError,
   );
   const salesSubmitBlockedTooltip = "Bạn không thể submit báo giá khi chưa đủ thông tin!";
 
@@ -450,6 +455,11 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
     const formatError = bm02InnerDimFormatMessage(form.lineItems);
     if (formatError) {
       setError(formatError);
+      return;
+    }
+    // Để trống vẫn lưu được (submit sẽ đòi lại); quá dài thì server từ chối cả nháp.
+    if ((form.resubmitReason?.trim().length ?? 0) > RESUBMIT_REASON_MAX) {
+      setError(reasonError);
       return;
     }
     setError(null);
@@ -625,6 +635,25 @@ function SaleQuoteFormBody({ mode, initialCustomerCode, restoreId }: SaleQuoteFo
           <p role="status" className="text-sm text-[var(--color-text-muted)]">
             Đang lưu bản nháp… Vui lòng chờ.
           </p>
+        ) : null}
+        {!formHydrating && form.resubmitReason !== undefined ? (
+          <Card>
+            <Field
+              label="Lý do gửi lại"
+              iconKind="note"
+              as="textarea"
+              rows={3}
+              required
+              requiredInside
+              labelOnHover={false}
+              showStaticLabel
+              value={form.resubmitReason}
+              onChange={(value) => setForm((f) => ({ ...f, resubmitReason: value }))}
+              error={reasonError ?? undefined}
+              disabled={!canMutate || pending}
+              testId="quote-resubmit-reason"
+            />
+          </Card>
         ) : null}
         <Card>
           <CollapsibleSection

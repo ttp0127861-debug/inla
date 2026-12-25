@@ -598,6 +598,8 @@ export type CustomerSnapshot = {
 
 export type QuotationDetailResponse = {
   quotation: Quotation;
+  /** GET landing: chỉ có khi chu kỳ hiện tại là `re_submit`. */
+  resubmitReason?: string | null;
   currentCycle: WorkflowCycle | null;
   salesData: SalesData | null;
   qaData: QaData | null;
@@ -720,6 +722,8 @@ export type QuotationDraftSaveBody = {
   customerId: string;
   contactId: string;
   lineItems: DraftLineItemInput[];
+  /** Chỉ PUT nháp gửi lại (chu kỳ `re_submit`); null/rỗng xóa lý do đã lưu. */
+  resubmitReason?: string | null;
   /** Chỉ POST: UUID chống tạo trùng; gửi lại đúng giá trị khi Thử lại → backend trả nháp đã tạo. */
   clientRequestId?: string;
 };

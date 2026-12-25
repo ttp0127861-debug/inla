@@ -259,14 +259,10 @@ function DashboardKpiTile({
     : badgeTone
       ? badgeToneClass(badgeTone)
       : "border border-[var(--color-border)] bg-white text-[var(--color-text-strong)]";
-  // Tile giữ màu trạng thái xanh, không theo tông nâu của nút và menu.
-  const surfaceClass = toneClass.includes("--color-action-soft")
-    ? "bg-[var(--color-tile-info-bg)] text-[var(--color-tile-info-text)]"
-    : toneClass;
 
   return (
     <article
-      className={`flex h-full min-h-[7.75rem] flex-col rounded-[var(--radius-md)] p-5 shadow-[var(--shadow-card)] ${surfaceClass}`}
+      className={`flex h-full min-h-[7.75rem] flex-col rounded-[var(--radius-md)] p-5 shadow-[var(--shadow-card)] ${toneClass}`}
       aria-busy={loading || undefined}
     >
       <p

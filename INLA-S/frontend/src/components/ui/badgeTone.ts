@@ -1,7 +1,7 @@
 export const badgeToneClasses = {
   neutral: "bg-[#f3f4f6] text-[#4b5563]",
   brand: "bg-[#f5ebe6] text-[var(--color-brand-primary)] tracking-[0.36px]",
-  info: "bg-[var(--color-action-soft)] text-[var(--color-action-primary)]",
+  info: "bg-[var(--color-tile-info-bg)] text-[var(--color-tile-info-text)]",
   ok: "bg-[#ecfdf5] text-[#047857]",
   warning: "bg-[#fff7ed] text-[#c2410c] font-bold",
   danger: "bg-[#fef2f2] text-[#b91c1c]",

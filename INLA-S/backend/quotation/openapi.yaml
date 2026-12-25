@@ -2329,6 +2329,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuotationLineItemSummary"
+        resubmitReason:
+          type: string
+          nullable: true
+          maxLength: 2000
+          description: Lý do gửi lại đang lưu; chỉ có field khi chu kỳ hiện tại là `re_submit`.
         executorConsolidation:
           allOf:
             - $ref: "#/components/schemas/ExecutorConsolidationData"

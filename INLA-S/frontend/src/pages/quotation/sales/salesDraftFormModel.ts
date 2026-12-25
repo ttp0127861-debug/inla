@@ -8,6 +8,8 @@ export type SalesFormState = {
   customerId: string;
   contactId: string;
   lineItems: LineItemDraft[];
+  /** Chỉ nháp gửi lại (`re_submit`); không có field = không gửi lên PUT. */
+  resubmitReason?: string;
 };
 
 export const emptySalesForm: SalesFormState = {
@@ -34,6 +36,7 @@ export function salesBodyFromForm(form: SalesFormState): QuotationDraftSaveBody 
   return {
     customerId,
     contactId,
+    ...(form.resubmitReason === undefined ? {} : { resubmitReason: nullIfBlank(form.resubmitReason) }),
     lineItems: lineItemsToDraftInput(form.lineItems).map((input, i) => {
       const row = form.lineItems[i]!;
       const attachments = row.salesDetailLoaded ? lineAttachmentsBody(row) : undefined;
@@ -47,6 +50,7 @@ export function salesFormCanonical(form: SalesFormState): string {
   return JSON.stringify({
     customerId: form.customerId.trim(),
     contactId: form.contactId.trim(),
+    resubmitReason: form.resubmitReason?.trim(),
     lineItems: lineItemsToDraftInput(form.lineItems),
     // Body đọc «300mm» thành null, «1.200» thành 1.2: thêm chuỗi gốc để form vẫn tính là đã sửa.
     invalidInner: bm02InnerDimFormatMessage(form.lineItems) ?? undefined,

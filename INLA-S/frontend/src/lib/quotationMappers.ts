@@ -348,6 +348,7 @@ export function mapQuotationDetailResponse(raw: unknown): QuotationDetailRespons
     : undefined;
   return {
     quotation: mapQuotationFromApi(quotationRaw),
+    ...(r.resubmitReason !== undefined ? { resubmitReason: r.resubmitReason as string | null } : {}),
     currentCycle: (r.currentCycle as WorkflowCycle | null) ?? (r.current_cycle as WorkflowCycle | null) ?? null,
     salesData: (r.salesData as SalesData | null) ?? (r.sales_data as SalesData | null) ?? null,
     qaData: (r.qaData as QaData | null) ?? (r.qa_data as QaData | null) ?? null,

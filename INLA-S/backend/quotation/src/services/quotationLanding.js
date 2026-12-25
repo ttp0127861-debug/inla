@@ -45,6 +45,7 @@ const LINE_ITEMS_SUMMARY_SQL = `
  * GET `/quotations/{code}` landing — line-items summary plus the consolidation header (price, VAT, terms).
  * Gửi lại (2026-12-09): `quotation.currentCycleType`, cờ `carriedFromPreviousCycle` từng SKU và
  * `previousCycleResult` (kết quả vòng trước, null khi chu kỳ hiện tại không phải `re_submit`).
+ * Nháp gửi lại: `resubmitReason` đang lưu, để form sửa nháp hiện và cho sửa; chu kỳ khác không có field.
  */
 async function loadQuotationLanding(quotationRow) {
   const qc = quotationCode(quotationRow);
@@ -66,6 +67,7 @@ async function loadQuotationLanding(quotationRow) {
   if (cycle) quotation.currentCycleType = cycle.cycle_type;
   return {
     quotation,
+    ...(cycle?.cycle_type === "re_submit" ? { resubmitReason: cycle.resubmit_reason ?? null } : {}),
     lineItems: lines.rows.map((row) => ({
       ...mapLineItemSummaryRow(row),
       carriedFromPreviousCycle: isCarriedFromPreviousCycle(row.created_at, cycle),

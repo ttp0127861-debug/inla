@@ -50,6 +50,13 @@ Effect load hủy khi unmount (`active = false`).
 - Có `clonedFromCode` (bản sao từ clone) thì hiện **Sao chép từ** kèm **mã báo giá nguồn**, không hiện UUID.
 - Section khách hàng và BM02 hiện ngay (`showSalesSections` vì mode edit), kể cả khi chưa hydrate xong (lúc đó là skeleton).
 
+## Lý do gửi lại (nháp gửi lại)
+
+- Ô **Lý do gửi lại** (nhiều dòng) đứng đầu form, chỉ hiện khi `currentCycleType = re_submit`; điền sẵn `resubmitReason` từ `GET /quotations/{code}`. Nháp thường không hiện và `PUT` không gửi field.
+- **Lưu nháp**: được để trống (server lưu NULL); quá 2000 ký tự (đã bỏ khoảng trắng hai đầu) thì banner lỗi, không lưu.
+- **Lưu & xử lý**: khóa khi lý do trống hoặc quá 2000 ký tự; lỗi hiện dưới ô.
+- Sửa lý do làm form tính là đã sửa (dirty).
+
 ## Lưu nháp trên edit
 
 Cùng các check và hàng đợi với create ([QUO-02](../02/validations.md), mục «Lưu nháp»): không kiểm giá trị nào (chỉ khách + liên hệ), không dùng catalog submit. Khác ở bước ghi:

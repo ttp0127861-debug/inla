@@ -30,6 +30,7 @@ test.describe("RSB-S. Báo giá lại (F-28, F-29)", () => {
 
     await expect(page).toHaveURL(new RegExp(`/quotations/${code}/edit$`), { timeout: 30_000 });
     await expect(page.getByText(`${code} · Bản nháp`)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("quote-resubmit-reason")).toHaveValue(`${RUN_TAG} khách đổi giấy`);
 
     expect(await submitAndWait(page)).toBe(code);
     const detail = await readDetail(await rolePage(browser, "sales"), code);

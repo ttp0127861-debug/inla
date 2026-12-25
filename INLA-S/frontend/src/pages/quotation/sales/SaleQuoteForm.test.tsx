@@ -831,3 +831,78 @@ describe("SaleQuoteForm", () => {
     });
   });
 });
+describe("SaleQuoteForm — lý do gửi lại trên nháp", () => {
+  const customer = { id: "c1", code: "KH001", name: "Công ty A", status: 1 };
+
+  beforeEach(() => {
+    getQuotation.mockReset();
+    enqueueDraftSave.mockReset();
+    pendingDraftSaveFor.mockReset();
+    pendingDraftSaveFor.mockReturnValue(null);
+    listCustomers.mockResolvedValue({ customers: [] });
+    getCustomer.mockResolvedValue({ customer });
+    listContacts.mockResolvedValue({ contacts: [{ id: "ct1", fullName: "Liên hệ A", status: 1 }] });
+  });
+
+  afterEach(() => cleanup());
+
+  async function renderDraft(cycleType: "new" | "re_submit", resubmitReason?: string | null) {
+    getQuotation.mockResolvedValue({
+      quotation: {
+        workflowStatus: "draft",
+        salesOwnerUsername: "sales.user@x.vn",
+        currentCycleType: cycleType,
+        customerId: "c1",
+        customerCode: "KH001",
+        contactId: "ct1",
+      },
+      ...(resubmitReason === undefined ? {} : { resubmitReason }),
+      lineItems: [{ lineNumber: 1, itemName: "Thùng A", quantity: 1000, layerCount: 3, fluteType: "B" }],
+    });
+    render(
+      <MemoryRouter initialEntries={["/quotations/QUO-261201-963-01/edit"]}>
+        <Routes>
+          <Route path="/quotations/:code/edit" element={<SaleQuoteForm mode="edit" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByText("Liên hệ A");
+  }
+
+  const reasonBox = () => screen.getByTestId("quote-resubmit-reason");
+  const type = (value: string) => fireEvent.change(reasonBox(), { target: { value } });
+  const draftButton = () => screen.getByRole("button", { name: "Lưu nháp" });
+  const submitButton = () => screen.getByRole("button", { name: "Lưu & xử lý" });
+
+  it("nháp thường: không có ô «Lý do gửi lại»", async () => {
+    await renderDraft("new");
+    expect(screen.queryByTestId("quote-resubmit-reason")).not.toBeInTheDocument();
+  });
+
+  it("nháp gửi lại: điền sẵn lý do, sửa rồi Lưu nháp gửi lý do mới", async () => {
+    await renderDraft("re_submit", "Đổi giấy");
+    expect(reasonBox()).toHaveValue("Đổi giấy");
+    expect(draftButton()).toBeDisabled();
+    type("  Đổi số lượng ");
+    fireEvent.click(draftButton());
+    expect(enqueueDraftSave.mock.calls[0]![0].body.resubmitReason).toBe("Đổi số lượng");
+  });
+
+  it("để trống: khóa «Lưu & xử lý», vẫn Lưu nháp được với null", async () => {
+    await renderDraft("re_submit", "Đổi giấy");
+    type("   ");
+    expect(screen.getByText("Nhập lý do gửi lại")).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    fireEvent.click(draftButton());
+    expect(enqueueDraftSave.mock.calls[0]![0].body.resubmitReason).toBeNull();
+  });
+
+  it("quá 2000 ký tự: khóa «Lưu & xử lý», Lưu nháp báo lỗi và không lưu", async () => {
+    await renderDraft("re_submit", null);
+    type("a".repeat(2001));
+    expect(submitButton()).toBeDisabled();
+    fireEvent.click(draftButton());
+    expect(screen.getByTestId("quote-error")).toHaveTextContent("Lý do gửi lại tối đa 2000 ký tự");
+    expect(enqueueDraftSave).not.toHaveBeenCalled();
+  });
+});
