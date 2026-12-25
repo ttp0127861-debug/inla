@@ -307,6 +307,26 @@ describe("form QA (QUO-06)", () => {
     expect(screen.queryByRole("button", { name: "Xóa" })).toBeNull();
   });
 
+  it("Xóa kết cấu có dữ liệu thì hỏi xác nhận; Hủy giữ nguyên; kết cấu trống xóa ngay", async () => {
+    await openLine();
+    fireEvent.click(screen.getByTestId("qa-paper-add-1"));
+    fireEvent.click(screen.getByTestId("qa-paper-remove-1-2"));
+    expect(screen.queryByTestId("confirm-remove-ok")).toBeNull();
+    expect(screen.queryByTestId("qa-paper-set-1-2")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("qa-paper-add-1"));
+    fireEvent.click(screen.getByTestId("qa-paper-remove-1-1"));
+    fireEvent.click(screen.getByTestId("confirm-remove-cancel"));
+    expect(screen.queryByTestId("confirm-remove-ok")).toBeNull();
+    expect(screen.getByTestId("qa-paper-type-1-1-1")).toHaveValue("K");
+    expect(screen.getByTestId("qa-paper-set-1-2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("qa-paper-remove-1-1"));
+    fireEvent.click(screen.getByTestId("confirm-remove-ok"));
+    expect(screen.queryByTestId("qa-paper-set-1-2")).toBeNull();
+    expect(screen.getByTestId("qa-paper-type-1-1-1")).toHaveValue("");
+  });
+
   it("không còn ô Kết quả đánh giá, Yêu cầu chất lượng, KCG; QA không có nút Hoàn thành", async () => {
     await openLine();
     expect(screen.queryByText(/Kết quả đánh giá chất lượng/)).toBeNull();

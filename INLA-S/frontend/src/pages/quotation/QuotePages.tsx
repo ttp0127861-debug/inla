@@ -31,6 +31,7 @@ import { canViewExecutorPrice } from "../../auth/routeAccess";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { CircleIconButton } from "../../components/ui/CollapsibleSection";
 import { Button } from "../../components/ui/Button";
+import { Modal } from "../../components/ui/Modal";
 import { Card, DataTable, PageTitle } from "../../components/ui/DataTable";
 import { ListEmptyState, ListSkeleton } from "../../components/ui/ListPanelState";
 import {
@@ -102,6 +103,7 @@ import {
   type RndPlateField,
   RND_PLATE_COUNT,
   rndClearPlate,
+  rndPlateHasData,
   rndInitialPlateCount,
   emptyRunPaperStructure,
   buildQaFormLineState,
@@ -410,6 +412,33 @@ function RoleActionBar({
   );
 }
 
+/** Hỏi trước khi xóa dữ liệu đã nhập (bảng in R&D, kết cấu giấy QA). */
+function ConfirmRemoveDialog({
+  title,
+  message,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  message: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onCancel}>
+      <p className="text-sm">{message}</p>
+      <div className="mt-6 flex justify-end gap-3">
+        <Button variant="text" onClick={onCancel} testId="confirm-remove-cancel">
+          Hủy
+        </Button>
+        <Button variant="error" onClick={onConfirm} testId="confirm-remove-ok">
+          Xóa
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function QaRunPaperStructures({
   lineNumber,
   sets,
@@ -436,6 +465,17 @@ function QaRunPaperStructures({
   const layers = qaLayerCount(layerCount) ?? 7;
   const atMax = sets.length >= QA_MAX_PAPER_STRUCTURES;
   const gridStyle = { gridTemplateColumns: `repeat(${layers}, minmax(0, 1fr))` };
+  /** Kết cấu (đã có dữ liệu) đang chờ xác nhận xóa. */
+  const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
+  const removeSet = (setIndex: number) => {
+    setConfirmIndex(null);
+    onChange(sets.filter((_, index) => index !== setIndex));
+  };
+  const requestRemove = (setIndex: number) => {
+    const { paperTypes, basisWeights } = sets[setIndex];
+    if ([...paperTypes, ...basisWeights].some((value) => value.trim() !== "")) setConfirmIndex(setIndex);
+    else removeSet(setIndex);
+  };
   if (loading) {
     return (
       <div className="form-stack">
@@ -484,7 +524,7 @@ function QaRunPaperStructures({
                 className="cursor-pointer text-sm font-semibold text-[var(--color-action-primary)] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={disabled}
                 data-testid={`qa-paper-remove-${lineNumber}-${setIndex + 1}`}
-                onClick={() => onChange(sets.filter((_, index) => index !== setIndex))}
+                onClick={() => requestRemove(setIndex)}
               >
                 Xóa
               </button>
@@ -537,6 +577,14 @@ function QaRunPaperStructures({
             </svg>
           </button>
         </HoverTooltip>
+      ) : null}
+      {!disabled && confirmIndex !== null ? (
+        <ConfirmRemoveDialog
+          title="Xác nhận xóa kết cấu giấy"
+          message={`Loại giấy và định lượng đã nhập của Kết cấu giấy ${confirmIndex + 1} sẽ bị xóa. Thao tác này không thể hoàn tác.`}
+          onCancel={() => setConfirmIndex(null)}
+          onConfirm={() => removeSet(confirmIndex)}
+        />
       ) : null}
     </div>
   );
@@ -878,10 +926,18 @@ function RndTechnicalFields({
   const plateCount = plateCountOverride ?? rndInitialPlateCount(row.printPlates, salesColorCount);
   const shownPlates = row.printPlates.filter((plate) => plate.plateNo <= plateCount);
   const addPlate = () => setPlateCountOverride(Math.min(plateCount + 1, RND_PLATE_COUNT));
+  /** Bảng in cuối (đã có dữ liệu) đang chờ xác nhận xóa. */
+  const [confirmPlateRemove, setConfirmPlateRemove] = useState(false);
   const removePlate = () => {
-    if (plateCount <= 0) return;
+    setConfirmPlateRemove(false);
     setPlateCountOverride(plateCount - 1);
     onPatch({ printPlates: rndClearPlate(row.printPlates, plateCount) });
+  };
+  const requestRemovePlate = () => {
+    if (plateCount <= 0) return;
+    const plate = row.printPlates.find((item) => item.plateNo === plateCount);
+    if (plate && rndPlateHasData(plate)) setConfirmPlateRemove(true);
+    else removePlate();
   };
   const fluteShown = fluteOpen;
   const platesShown = platesOpen;
@@ -958,7 +1014,7 @@ function RndTechnicalFields({
                   data-testid={`rnd-plate-remove-${n}`}
                   className="h-8 w-8 rounded border border-[#d1d5db] text-base leading-none disabled:cursor-not-allowed disabled:opacity-40"
                   disabled={plateCount <= 0}
-                  onClick={removePlate}
+                  onClick={requestRemovePlate}
                 >
                   −
                 </button>
@@ -1106,6 +1162,14 @@ function RndTechnicalFields({
               onChange={(v) => onPatch({ printOtherNotes: v })}
             />
           </div>
+        ) : null}
+        {!disabled && confirmPlateRemove ? (
+          <ConfirmRemoveDialog
+            title="Xác nhận xóa bảng in"
+            message={`Dữ liệu đã nhập của bảng in P${plateCount} sẽ bị xóa. Thao tác này không thể hoàn tác.`}
+            onCancel={() => setConfirmPlateRemove(false)}
+            onConfirm={removePlate}
+          />
         ) : null}
       </div>
       <div>
