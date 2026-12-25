@@ -52,96 +52,104 @@ export function PalletDiagramBlock({
   return (
     <div className="form-stack border-t border-[var(--color-border)] pt-4 mt-2">
       <p className={qaRndFakeLinkLabelClass}>Xếp pallet</p>
-      {loading ? (
-        <div className="form-grid form-grid--tight md:grid-cols-3" aria-busy>
-          {(
-            [
-              ["palletCartonsPerLayer", "Số thùng/lớp"],
-              ["palletLayers", "Số lớp"],
-              ["palletWrapRounds", "Số vòng màng phim"],
-            ] as const
-          ).map(([key, label]) => (
-            <div key={key} className="min-w-0 w-full" data-testid={tid(key)}>
-              <ViewOnlyFieldValueLoading label={label} />
+      {/* Màn từ md: chữ bên trái, sơ đồ bên phải; màn hẹp xếp dọc. */}
+      <div className="flex flex-col gap-4 md:flex-row md:items-start">
+        <div className="form-stack min-w-0 md:w-64 md:shrink-0">
+          {loading ? (
+            <div className="form-stack" aria-busy>
+              {(
+                [
+                  ["palletCartonsPerLayer", "Số thùng/lớp"],
+                  ["palletLayers", "Số lớp"],
+                  ["palletWrapRounds", "Số vòng màng phim"],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key} className="min-w-0 w-full" data-testid={tid(key)}>
+                  <ViewOnlyFieldValueLoading label={label} />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ) : disabled ? (
-        <div className="form-grid form-grid--tight md:grid-cols-3">
-          <p className="text-sm text-[var(--color-text-body)]">
-            <span className="text-[var(--color-text-muted)]">Số thùng/lớp: </span>
-            <span data-testid={tid("palletCartonsPerLayer")}>
-              {cartonsPerLayer != null ? `${cartonsPerLayer} thùng/lớp` : "—"}
-            </span>
-          </p>
-          <p className="text-sm text-[var(--color-text-body)]">
-            <span className="text-[var(--color-text-muted)]">Số lớp: </span>
-            <span data-testid={tid("palletLayers")}>{palletLayers != null ? `${palletLayers} lớp` : "—"}</span>
-          </p>
-          <p className="text-sm text-[var(--color-text-body)]">
-            <span className="text-[var(--color-text-muted)]">Số vòng màng phim: </span>
-            <span data-testid={tid("palletWrapRounds")}>{palletWrapRounds}</span>
-          </p>
-        </div>
-      ) : (
-        <div className="form-grid form-grid--tight md:grid-cols-3">
-          <Field
-            label="Số thùng/lớp"
-            testId={tid("palletCartonsPerLayer")}
-            required
-            requiredInside
-            as="select"
-            allowEmpty
-            value={formatSelectValue(cartonsPerLayer)}
-            options={PALLET_CARTONS.map((n) => ({ value: String(n), label: `${n} thùng/lớp` }))}
-            onChange={(value) =>
-              onPatch({ palletCartonsPerLayer: value === "" ? null : Number(value) })
-            }
-          />
-          <Field
-            label="Số lớp"
-            testId={tid("palletLayers")}
-            required
-            requiredInside
-            as="select"
-            allowEmpty
-            value={formatSelectValue(palletLayers)}
-            options={PALLET_LAYERS.map((n) => ({ value: String(n), label: `${n} lớp` }))}
-            onChange={(value) => onPatch({ palletLayers: value === "" ? null : Number(value) })}
-          />
-          <Field
-            label="Số vòng màng phim"
-            testId={tid("palletWrapRounds")}
-            as="select"
-            value={String(palletWrapRounds)}
-            options={PALLET_WRAP_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
-            onChange={(value) => onPatch({ palletWrapRounds: Number(value) })}
-          />
-        </div>
-      )}
+          ) : disabled ? (
+            <div className="form-stack">
+              <p className="text-sm text-[var(--color-text-body)]">
+                <span className="text-[var(--color-text-muted)]">Số thùng/lớp: </span>
+                <span data-testid={tid("palletCartonsPerLayer")}>
+                  {cartonsPerLayer != null ? `${cartonsPerLayer} thùng/lớp` : "—"}
+                </span>
+              </p>
+              <p className="text-sm text-[var(--color-text-body)]">
+                <span className="text-[var(--color-text-muted)]">Số lớp: </span>
+                <span data-testid={tid("palletLayers")}>{palletLayers != null ? `${palletLayers} lớp` : "—"}</span>
+              </p>
+              <p className="text-sm text-[var(--color-text-body)]">
+                <span className="text-[var(--color-text-muted)]">Số vòng màng phim: </span>
+                <span data-testid={tid("palletWrapRounds")}>{palletWrapRounds}</span>
+              </p>
+            </div>
+          ) : (
+            <div className="form-stack">
+              <Field
+                label="Số thùng/lớp"
+                testId={tid("palletCartonsPerLayer")}
+                required
+                requiredInside
+                as="select"
+                allowEmpty
+                value={formatSelectValue(cartonsPerLayer)}
+                options={PALLET_CARTONS.map((n) => ({ value: String(n), label: `${n} thùng/lớp` }))}
+                onChange={(value) =>
+                  onPatch({ palletCartonsPerLayer: value === "" ? null : Number(value) })
+                }
+              />
+              <Field
+                label="Số lớp"
+                testId={tid("palletLayers")}
+                required
+                requiredInside
+                as="select"
+                allowEmpty
+                value={formatSelectValue(palletLayers)}
+                options={PALLET_LAYERS.map((n) => ({ value: String(n), label: `${n} lớp` }))}
+                onChange={(value) => onPatch({ palletLayers: value === "" ? null : Number(value) })}
+              />
+              <Field
+                label="Số vòng màng phim"
+                testId={tid("palletWrapRounds")}
+                as="select"
+                value={String(palletWrapRounds)}
+                options={PALLET_WRAP_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
+                onChange={(value) => onPatch({ palletWrapRounds: Number(value) })}
+              />
+            </div>
+          )}
 
-      {loading ? null : <p className="text-sm text-[var(--color-text-body)]">{wrapCaption}</p>}
+          {loading ? null : <p className="text-sm text-[var(--color-text-body)]">{wrapCaption}</p>}
 
-      {!loading && showDiagram && cartonsPerLayer != null && palletLayers != null ? (
-        <div className="form-stack items-start">
-          <p className="text-sm font-medium text-[var(--color-text-strong)]">
-            {palletStackTotalCaption(cartonsPerLayer, palletLayers)}
-          </p>
-          {!imgError ? (
-            <img
-              key={`${cartonsPerLayer}-${palletLayers}`}
-              src={palletDiagramImageSrc(cartonsPerLayer, palletLayers)}
-              alt="Sơ đồ xếp pallet"
-              className="max-h-64 w-full max-w-2xl rounded border border-[var(--color-border)] bg-white object-contain"
-              onError={() => setFailedImgKey(imgKey)}
-            />
-          ) : import.meta.env.DEV ? (
-            <p className="text-sm text-amber-800">
-              Thiếu file ảnh pallet_{cartonsPerLayer}_thung_{palletLayers}_lop.png
+          {!loading && showDiagram && cartonsPerLayer != null && palletLayers != null ? (
+            <p className="text-sm font-medium text-[var(--color-text-strong)]">
+              {palletStackTotalCaption(cartonsPerLayer, palletLayers)}
             </p>
           ) : null}
         </div>
-      ) : null}
+
+        {!loading && showDiagram && cartonsPerLayer != null && palletLayers != null ? (
+          <div className="min-w-0 md:flex-1">
+            {!imgError ? (
+              <img
+                key={`${cartonsPerLayer}-${palletLayers}`}
+                src={palletDiagramImageSrc(cartonsPerLayer, palletLayers)}
+                alt="Sơ đồ xếp pallet"
+                className="max-h-64 w-full max-w-2xl rounded border border-[var(--color-border)] bg-white object-contain"
+                onError={() => setFailedImgKey(imgKey)}
+              />
+            ) : import.meta.env.DEV ? (
+              <p className="text-sm text-amber-800">
+                Thiếu file ảnh pallet_{cartonsPerLayer}_thung_{palletLayers}_lop.png
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
