@@ -156,7 +156,7 @@ export type RndLinePayload = { lineNumber: number; printingPlateCost: string; di
     printPlates: RndPlatePayload[];
   };
 
-const plateHasData = (plate: RndPlatePayload): boolean => RND_PLATE_FIELDS.some((field) => plate[field].trim() !== "");
+export const rndPlateHasData = (plate: RndPlatePayload): boolean => RND_PLATE_FIELDS.some((field) => plate[field].trim() !== "");
 
 /**
  * Số bảng in (P1..Pn) form R&D hiện lúc đầu: thừa hưởng «Số màu mực» của Sales, nhưng không bao giờ giấu bảng đã có dữ liệu
@@ -166,7 +166,7 @@ export function rndInitialPlateCount(printPlates: RndPlatePayload[], salesColorC
   const fromSales =
     salesColorCount != null && Number.isInteger(salesColorCount) ? Math.min(Math.max(salesColorCount, 0), RND_PLATE_COUNT) : 0;
   let highestFilled = 0;
-  for (const plate of printPlates) if (plateHasData(plate)) highestFilled = Math.max(highestFilled, plate.plateNo);
+  for (const plate of printPlates) if (rndPlateHasData(plate)) highestFilled = Math.max(highestFilled, plate.plateNo);
   return Math.max(fromSales, highestFilled);
 }
 

@@ -209,6 +209,7 @@ describe("form R&D (QUO-06/07)", () => {
       expect(screen.getByTestId("rnd-plate-add-1")).toBeDisabled();
       fireEvent.change(screen.getByTestId("rnd-plate-1-7-anilox"), { target: { value: "600" } });
       fireEvent.click(screen.getByTestId("rnd-plate-remove-1"));
+      fireEvent.click(screen.getByTestId("confirm-remove-ok"));
       expect(plateRows()).toEqual([1, 2, 3, 4, 5, 6]);
       expect(screen.getByTestId("rnd-plate-add-1")).toBeEnabled();
       // P7 bị bớt thì dữ liệu P7 bị xóa: lưu gửi P7 trống, thêm lại cũng trống.
@@ -218,6 +219,24 @@ describe("form R&D (QUO-06/07)", () => {
       fireEvent.click(screen.getByTestId("rnd-save"));
       await waitFor(() => expect(state.saveRnd).toHaveBeenCalledTimes(1));
       expect(sentBody().lineItems[0].printPlates?.[6]).toMatchObject({ plateNo: 7, anilox: null });
+    });
+
+    it("− trên bảng có dữ liệu thì hỏi xác nhận; Hủy giữ nguyên, Xóa mới xóa; bảng trống xóa ngay", async () => {
+      withColors(2);
+      await openPlates();
+      fireEvent.click(screen.getByTestId("rnd-plate-remove-1"));
+      expect(screen.queryByTestId("confirm-remove-ok")).toBeNull();
+      expect(plateRows()).toEqual([1]);
+
+      fireEvent.change(screen.getByTestId("rnd-plate-1-1-formulaComposition"), { target: { value: "Đỏ 70% + Vàng 30%" } });
+      fireEvent.click(screen.getByTestId("rnd-plate-remove-1"));
+      fireEvent.click(screen.getByTestId("confirm-remove-cancel"));
+      expect(screen.queryByTestId("confirm-remove-ok")).toBeNull();
+      expect(screen.getByTestId("rnd-plate-1-1-formulaComposition")).toHaveValue("Đỏ 70% + Vàng 30%");
+
+      fireEvent.click(screen.getByTestId("rnd-plate-remove-1"));
+      fireEvent.click(screen.getByTestId("confirm-remove-ok"));
+      expect(plateRows()).toEqual([]);
     });
 
     it("bảng đã có dữ liệu không bị giấu dù Sales ít màu hơn (P2 có dữ liệu, Sales 1 màu → vẫn P1, P2)", async () => {
