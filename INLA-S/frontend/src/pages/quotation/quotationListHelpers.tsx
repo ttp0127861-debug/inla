@@ -17,16 +17,12 @@ export function businessOutcomeListCell(
 ): ReactNode {
   const label = businessOutcomeLabel(q.businessOutcome);
   const badge = <Badge tone={businessOutcomeTone(q.businessOutcome)}>{label}</Badge>;
-  if (q.businessOutcome !== "lost") {
+  const reason = q.businessOutcome === "lost" ? lostReasonFromQuotation(q) : null;
+  if (!reason) {
     return badge;
   }
-  const reason = lostReasonFromQuotation(q);
-  const title = reason ?? "Chưa có lý do từ máy chủ (TODO: API businessOutcomeReason / lostReason)";
   return (
-    <HoverTooltip
-      title={title}
-      lines={reason ? [title] : ["Chưa có lý do từ máy chủ", "TODO backend: businessOutcomeReason / lostReason trên list."]}
-    >
+    <HoverTooltip title={reason}>
       <span className="inline-flex cursor-help">{badge}</span>
     </HoverTooltip>
   );
