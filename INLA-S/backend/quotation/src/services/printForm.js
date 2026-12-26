@@ -81,9 +81,10 @@ function mm(v) {
   return Number.isFinite(n) ? String(n) : text(v);
 }
 
+/** Kích thước form R&D: nối các cạnh có giá trị; ít hơn 2 cạnh → "". */
 function dimsText(a, b, c) {
-  const parts = [mm(a), mm(b), mm(c)];
-  return parts.every(Boolean) ? parts.join("x") : "";
+  const parts = [mm(a), mm(b), mm(c)].filter(Boolean);
+  return parts.length >= 2 ? parts.join("x") : "";
 }
 
 /** "KT150-3M125-KT150": loại giấy + định lượng của từng lớp, chỉ lớp có dữ liệu. */
