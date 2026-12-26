@@ -1,7 +1,10 @@
 const { json, fail } = require("../lib/http");
-const { isSales } = require("../middleware/auth");
+const { hasGroup } = require("../middleware/auth");
 const { parseReportFilters } = require("../services/validation");
 const reports = require("../services/reports");
+
+/** Các nhóm được xem báo cáo (cùng `reportPatterns` của frontend `routeAccess.ts`). */
+const REPORT_GROUPS = ["ADMIN", "DIRECTOR", "EXECUTOR", "ACCOUNTING"];
 
 async function operations(event) {
   const filters = parseReportFilters(event.queryStringParameters || {});
@@ -14,8 +17,8 @@ async function business(event) {
 }
 
 async function departments(event) {
-  if (isSales(event)) {
-    return fail(403, "FORBIDDEN", "Department performance reports are not available for SALES.");
+  if (!REPORT_GROUPS.some((group) => hasGroup(event, group))) {
+    return fail(403, "FORBIDDEN", "Department performance reports are not available for your role.");
   }
   const filters = parseReportFilters(event.queryStringParameters || {});
   return json(200, await reports.getDepartmentsReport(event, filters));

@@ -1,9 +1,9 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
-const { getPrincipal, claimsOf, isSales, isAdmin } = require("../middleware/auth");
+const { getPrincipal, claimsOf } = require("../middleware/auth");
 const { hasActiveSalesRelation } = require("./references");
 const { mapQuotation, mapQuotationTableRow } = require("./mappers");
-const { SELECT_QUOTATION, fetchQuotationRow, appendReadScopeWhere } = require("./access");
+const { SELECT_QUOTATION, fetchQuotationRow, appendReadScopeWhere, readScopeOf } = require("./access");
 const { assertCustomerAndContactForSales } = require("./references");
 const {
   SALES_DATA_COPY_COLUMN_LIST,
@@ -106,7 +106,8 @@ async function listQuotationsForCustomer(event, customerCode, pagination) {
   if (!customer.rows[0]) return fail(404, "NOT_FOUND", "Customer not found.");
   const customerId = customer.rows[0].id;
 
-  if (isSales(event) && !isAdmin(event)) {
+  // Có nhóm đọc mọi báo giá thì không đòi quan hệ Sales–khách; phạm vi dòng do appendReadScopeWhere lo.
+  if (!readScopeOf(event).reader) {
     const allowed = await hasActiveSalesRelation(customerId, getPrincipal(event).username);
     if (!allowed) return fail(404, "NOT_FOUND", "Customer not found.");
   }
