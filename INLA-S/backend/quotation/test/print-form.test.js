@@ -344,3 +344,12 @@ test("buildRndLine: Quy cách = «<phủ bì> (phủ bì)», không có phủ b�
   assert.equal(buildRndLine({ line_number: 1, inner_length_mm: "417", inner_width_mm: "310", inner_height_mm: "277" }, [], 0).spec, "417x310x277 (lọt lòng)");
   assert.equal(buildRndLine({ line_number: 1 }, [], 0).spec, "");
 });
+
+test("buildRndLine: SKU chỉ có 2 cạnh vẫn in Quy cách và kích thước trong tên sản phẩm", () => {
+  const { buildRndLine } = require("../src/services/printForm");
+  const outer = buildRndLine({ line_number: 1, item_name: "Tấm", outer_length_mm: "800.00", outer_width_mm: "600.00" }, [], 0);
+  assert.equal(outer.spec, "800x600 (phủ bì)");
+  assert.equal(outer.productText, "Tấm (800x600)");
+  assert.equal(buildRndLine({ line_number: 1, inner_length_mm: "800", inner_width_mm: "600" }, [], 0).spec, "800x600 (lọt lòng)");
+  assert.equal(buildRndLine({ line_number: 1, outer_length_mm: "800" }, [], 0).spec, "");
+});
