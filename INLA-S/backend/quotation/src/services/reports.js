@@ -209,7 +209,12 @@ async function getBusinessReport(event, filters) {
 }
 
 async function getDepartmentsReport(event, filters) {
-  const { whereSql, params } = buildQuotationScope(event, filters, { anchorOnCreatedAt: false });
+  // Phòng ban chỉ lọc theo loại task: task đã xong ở vòng trước vẫn tính, dù vòng hiện tại chưa có task loại đó.
+  const { whereSql, params } = buildQuotationScope(
+    event,
+    { ...filters, department: undefined },
+    { anchorOnCreatedAt: false }
+  );
   const taskParams = [...params];
 
   let taskTypeSql = "";

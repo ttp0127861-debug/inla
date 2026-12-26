@@ -104,7 +104,13 @@ test("RPT-03 chỉ lọc task hoàn thành trong kỳ, không theo ngày tạo b
   assert.doesNotMatch(sql, /q\.created_at/);
   assert.match(sql, /t\.completed_at >= \$1::date/);
   assert.match(sql, /t\.completed_at < \(\$2::date \+ interval '1 day'\)/);
-  assert.match(sql, /t\.task_type = \$3::task_type_enum\s*\)/);
-  assert.match(sql, /t\.task_type = \$4::task_type_enum/);
-  assert.deepEqual(params, ["2026-11-01", "2026-11-30", "qa_rnd_review", "qa_rnd_review"]);
+  assert.match(sql, /t\.task_type = \$3::task_type_enum/);
+  assert.deepEqual(params, ["2026-11-01", "2026-11-30", "qa_rnd_review"]);
+});
+
+test("RPT-03 lọc phòng ban vẫn đếm task của vòng trước (báo giá đã gửi lại)", async () => {
+  calls.length = 0;
+  replies = [{ rows: [] }];
+  await getDepartmentsReport(eventFor("DIRECTOR"), { ...FILTERS, department: "qa_rnd_review" });
+  assert.doesNotMatch(calls[0].sql, /current_cycle_id/);
 });
