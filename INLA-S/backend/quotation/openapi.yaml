@@ -1072,7 +1072,11 @@ paths:
     get:
       operationId: listCustomerQuotations
       tags: [CustomerTab]
-      summary: Quotations for customer (SALES = own only)
+      summary: Quotations for customer (SALES-only = own only)
+      description: |
+        Permissions are the union of the caller's groups. A SALES-only caller needs an active Sales relation with the
+        customer (else **404**) and sees own quotations. A caller with a reader group (ADMIN, DIRECTOR, EXECUTOR,
+        QA, R&D, ACCOUNTING) needs no relation and sees every non-draft quotation, plus own drafts if also SALES.
       responses:
         "200":
           content:
@@ -1146,7 +1150,8 @@ paths:
         joined to quotations in scope. **`avgDurationHours`** uses `completedAt - startedAt`;
         **`avgSlaHours`** uses snapshotted `slaDurationHours`.
 
-        **SALES → 403** (matches frontend `canAccessReportTab`). Optional `department` filters to one `taskType`.
+        Only callers in ADMIN, DIRECTOR, EXECUTOR or ACCOUNTING (any of their groups) may read it; others
+        (e.g. SALES only) → **403** (matches frontend `routeAccess.ts`). Optional `department` filters to one `taskType`.
       parameters:
         - $ref: "#/components/parameters/ReportFromDate"
         - $ref: "#/components/parameters/ReportToDate"
