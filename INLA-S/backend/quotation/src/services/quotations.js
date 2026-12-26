@@ -113,12 +113,16 @@ async function listQuotationsForCustomer(event, customerCode, pagination) {
   }
 
   const params = [customerId];
-  const where = [`q.customer_id = $1`];
+  // Rời `draft` thì `q.customer_id` = NULL, khách nằm ở snapshot.
+  const where = [`COALESCE(q.customer_id, qci.source_customer_id) = $1`];
   appendReadScopeWhere(event, where, params);
 
   const whereSql = where.join(" AND ");
   const countResult = await query(
-    `SELECT count(*)::int AS total FROM quotations q WHERE ${whereSql}`,
+    `SELECT count(*)::int AS total
+     FROM quotations q
+     LEFT JOIN quotation_customer_snapshot qci ON qci.id = q.customer_snapshot_id
+     WHERE ${whereSql}`,
     params
   );
   params.push(pagination.pageSize);
