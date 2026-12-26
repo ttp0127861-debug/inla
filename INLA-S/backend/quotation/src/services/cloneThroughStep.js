@@ -50,8 +50,11 @@ async function reachableSteps(sourceRow) {
   const status = sourceRow.workflow_status;
 
   const done = await query(
-    `SELECT task_type::text AS task_type FROM quotation_tasks
-     WHERE cycle_id = $1 AND task_status = 'completed'::task_status_enum`,
+    // Task bị đóng do hủy báo giá (completed_at = cancelled_at) không phải bước đã qua.
+    `SELECT t.task_type::text AS task_type FROM quotation_tasks t
+     JOIN quotations q ON q.quotation_code = t.quotation_code
+     WHERE t.cycle_id = $1 AND t.task_status = 'completed'::task_status_enum
+       AND t.completed_at IS DISTINCT FROM q.cancelled_at`,
     [sourceRow.current_cycle_id]
   );
   const completed = new Set(done.rows.map((r) => r.task_type));

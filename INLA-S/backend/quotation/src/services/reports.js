@@ -241,6 +241,8 @@ async function getDepartmentsReport(event, filters) {
        AND t.task_status = 'completed'::task_status_enum
        -- Thời gian soạn nháp không tính vào thời gian xử lý (061, user decision 2026-12-08).
        AND t.task_type <> 'sales_draft'::task_type_enum
+       -- Task bị đóng do hủy báo giá (completed_at = cancelled_at) không tính là hoàn thành.
+       AND t.completed_at IS DISTINCT FROM q.cancelled_at
        AND t.completed_at >= $1::date
        AND t.completed_at < ($2::date + interval '1 day')
        ${taskTypeSql}

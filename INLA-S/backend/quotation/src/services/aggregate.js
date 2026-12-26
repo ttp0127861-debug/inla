@@ -54,18 +54,17 @@ async function loadCustomerSnapshot(row) {
   return mapCustomerSnapshot(result.rows[0]);
 }
 
-async function loadTasks(cycleId) {
+/** `cancelled`: báo giá đã hủy → mọi task `normal`, kể cả task còn mở của dữ liệu hủy trước đây. */
+async function loadTasks(cycleId, { cancelled = false } = {}) {
   const result = await query(
     `SELECT * FROM quotation_tasks WHERE cycle_id = $1 ORDER BY task_type`,
     [cycleId]
   );
   return result.rows.map((row) => {
     const task = mapTask(row);
-    task.slaAlertState = computeSlaAlertState(
-      row.sla_started_at,
-      row.sla_deadline_at,
-      row.sla_completed_at
-    );
+    task.slaAlertState = cancelled
+      ? "normal"
+      : computeSlaAlertState(row.sla_started_at, row.sla_deadline_at, row.sla_completed_at);
     return task;
   });
 }
@@ -84,7 +83,7 @@ async function buildQuotationDetail(row) {
     const cycleRow = cycleResult.rows[0];
     currentCycle = mapCycle(cycleRow);
     payloads = await loadCyclePayloads(row.current_cycle_id);
-    tasks = await loadTasks(row.current_cycle_id);
+    tasks = await loadTasks(row.current_cycle_id, { cancelled: row.workflow_status === "cancelled" });
     // Gửi lại (2026-12-09): SKU tạo trước chu kỳ `re_submit` = mang từ vòng trước.
     lineItems = (await fetchLineItemRows(qc)).map((lineRow) => ({
       ...mapLineItem(lineRow),

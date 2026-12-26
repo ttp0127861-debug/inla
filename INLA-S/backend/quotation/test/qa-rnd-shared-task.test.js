@@ -254,8 +254,16 @@ test("task_start: sự kiện chỉ lấy từ CTE `started`, UPDATE có điều
 test("cancel: sự kiện chỉ lấy từ CTE `upd`, UPDATE chỉ khi chưa cancelled", async () => {
   state.statements = [];
   await cancelQuotation(eventFor("ADMIN"), row("qa_rnd_review"));
-  assert.equal(state.statements.length, 1);
-  const { sql } = state.statements[0];
+  assert.equal(state.statements.length, 3);
+  const [{ sql }, closeTasks, endCycle] = state.statements;
+  // Đóng task mở + kết thúc chu kỳ, chỉ khi câu đầu vừa hủy báo giá (cùng transaction).
+  assert.match(closeTasks.sql, /UPDATE quotation_tasks t SET[\s\S]*completed_at = now\(\),\s*sla_completed_at = now\(\),\s*sla_alert_state =/);
+  assert.match(closeTasks.sql, /t\.task_status <> 'completed'::task_status_enum/);
+  assert.match(endCycle.sql, /UPDATE workflow_cycles wc SET ended_at = now\(\)[\s\S]*wc\.ended_at IS NULL/);
+  for (const stmt of [closeTasks, endCycle]) {
+    assert.match(stmt.sql, /q\.cancelled_at = now\(\)/);
+    assert.deepEqual(stmt.params, ["QUO-261201-963-001"]);
+  }
   assert.match(sql, /WITH upd AS \(\s*UPDATE quotations/);
   assert.match(sql, /workflow_status <> 'cancelled'::workflow_status_enum/);
   assert.match(sql, /'cancel'::workflow_action_type_enum[\s\S]*FROM upd/);
