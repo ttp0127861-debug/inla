@@ -10,6 +10,7 @@ const {
   salesDataCopySelectList,
 } = require("./sqlHelpers");
 const { computeSlaAlertState } = require("./sla");
+const { slaStateSql } = require("./taskInbox");
 const {
   captureUsername,
   captureHeaderSnapshotsTxn,
@@ -343,6 +344,9 @@ async function cancelQuotation(event, row) {
   const cancelledBy = captureUsername(getPrincipal(event).username);
   const fromStatus = row.workflow_status;
   const { role } = getPrincipal(event);
+  const qc = quotationCode(row);
+  // `now()` cố định trong transaction: chỉ đúng khi câu UPDATE đầu vừa hủy báo giá này.
+  const cancelledNow = `q.quotation_code = $1 AND q.cancelled_at = now()`;
 
   await runWithRequestContext(event, (txn) => [
     txn.query(
@@ -358,11 +362,29 @@ async function cancelQuotation(event, row) {
        SELECT $2, $3, $4::workflow_status_enum, 'cancelled'::workflow_status_enum,
          'cancel'::workflow_action_type_enum, $1, $5
        FROM upd`,
-      [cancelledBy, quotationCode(row), row.current_cycle_id, fromStatus, role]
+      [cancelledBy, qc, row.current_cycle_id, fromStatus, role]
+    ),
+    // Câu riêng (không gộp CTE) để thấy cả task do bước vừa hoàn thành song song tạo ra.
+    txn.query(
+      `UPDATE quotation_tasks t SET
+         task_status = 'completed'::task_status_enum,
+         completed_at = now(),
+         sla_completed_at = now(),
+         sla_alert_state = (${slaStateSql("t")})::sla_alert_state_enum
+       FROM quotations q
+       WHERE ${cancelledNow} AND t.cycle_id = q.current_cycle_id
+         AND t.task_status <> 'completed'::task_status_enum`,
+      [qc]
+    ),
+    txn.query(
+      `UPDATE workflow_cycles wc SET ended_at = now()
+       FROM quotations q
+       WHERE ${cancelledNow} AND wc.id = q.current_cycle_id AND wc.ended_at IS NULL`,
+      [qc]
     ),
   ]);
 
-  return buildQuotationDetail(await fetchQuotationRow(quotationCode(row)));
+  return buildQuotationDetail(await fetchQuotationRow(qc));
 }
 
 /**

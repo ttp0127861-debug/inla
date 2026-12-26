@@ -343,6 +343,8 @@ paths:
       description: |
         Sets `workflow_status = cancelled`, `cancelledAt`, `cancelledBy`. Does not delete the row. No body.
         - **ADMIN**: any non-draft status; already `cancelled` → **409**. A draft is **404** for ADMIN (not readable).
+          Completes every open task of the current cycle (not counted as completed in RPT-03) and sets the cycle's `endedAt`.
+          Tasks of a `cancelled` quotation always have SLA state `normal`.
         - **SALES owner** (user decision 2026-12-09): only a re-submit draft (`draft` + current cycle `re_submit`), which can no
           longer be hard deleted. Captures the customer / contact snapshot in the same UPDATE (draft → non-draft), completes the
           `sales_draft` task, sets the cycle's `endedAt` and writes a `cancel` event. A never-submitted (`new`) draft or a
