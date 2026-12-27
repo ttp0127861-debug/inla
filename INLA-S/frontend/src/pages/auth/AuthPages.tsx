@@ -2,7 +2,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
-import { authErrorMessage, destinationFor } from "../../auth/cognito";
+import { authErrorMessage, cognitoConfirmReset, destinationFor, resetErrorMessage } from "../../auth/cognito";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
 import { fieldIcons } from "../../components/ui/fieldIcons";
@@ -85,7 +85,8 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const from = (location.state as { from?: string } | null)?.from;
+  const routeState = location.state as { from?: string; passwordReset?: boolean } | null;
+  const from = routeState?.from;
 
   if (status === "authenticated" && user) {
     return <Navigate to={destinationFor(user.groups, from)} replace />;
@@ -110,6 +111,10 @@ export function LoginPage() {
         navigate("/reset", { state: { newPasswordRequired: true, from } });
         return;
       }
+      if (step.step === "reset-password") {
+        navigate("/reset", { state: { email: emailValue.trim(), from } });
+        return;
+      }
       navigate(destinationFor(step.groups, from), { replace: true });
     } catch (caught) {
       setError(authErrorMessage(caught));
@@ -121,6 +126,11 @@ export function LoginPage() {
   return (
     <AuthCard title="Đăng nhập hệ thống">
       <form className="isolate flex w-full flex-col gap-5" onSubmit={onSubmit}>
+        {routeState?.passwordReset ? (
+          <p role="status" className="text-center text-sm text-[var(--color-text-body)]">
+            Đã đặt mật khẩu mới. Vui lòng đăng nhập.
+          </p>
+        ) : null}
         <Field
           label="Email"
           required
@@ -303,14 +313,93 @@ export function ResetPasswordPage() {
     );
   }
 
+  return <ConfirmResetForm />;
+}
+
+/** Đặt mật khẩu mới bằng mã xác nhận gửi qua email. */
+function ConfirmResetForm() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const routeState = location.state as { email?: string; from?: string } | null;
+  const [email, setEmail] = useState(routeState?.email ?? "");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    if (!email.trim() || !code.trim() || !password || !confirm) {
+      setError("Nhập email, mã xác nhận, mật khẩu mới và xác nhận mật khẩu.");
+      return;
+    }
+    if (password !== confirm) {
+      setError("Mật khẩu xác nhận không khớp.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await cognitoConfirmReset(email, code, password);
+      navigate("/", { replace: true, state: { passwordReset: true, from: routeState?.from } });
+    } catch (caught) {
+      setError(resetErrorMessage(caught));
+      setPending(false);
+    }
+  }
+
   return (
     <AuthCard title="Đặt lại mật khẩu">
-      <form className="flex w-full flex-col gap-5">
-        <Field label="Mã xác nhận" required placeholder="Nhập mã xác nhận" />
-        <Field label="Mật khẩu mới" required type="password" autoComplete="new-password" placeholder="Nhập mật khẩu mới" />
-        <Field label="Xác nhận mật khẩu mới" required type="password" autoComplete="new-password" placeholder="Nhập lại mật khẩu mới" />
-        <Button to="/" block>
-          Lưu mật khẩu mới
+      <form className="flex w-full flex-col gap-5" onSubmit={onSubmit} noValidate>
+        <p className="text-center text-sm text-[var(--color-text-muted)]">
+          Nhập mã xác nhận đã gửi tới email của bạn và mật khẩu mới.
+        </p>
+        <Field
+          label="Email"
+          required
+          requiredInside
+          type="email"
+          name="email"
+          icon={fieldIcons.email}
+          autoComplete="username"
+          placeholder="nhapemail@inla.vn"
+          value={email}
+          disabled={pending}
+          onChange={setEmail}
+        />
+        <Field
+          label="Mã xác nhận"
+          required
+          requiredInside
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          placeholder="Nhập mã xác nhận"
+          value={code}
+          disabled={pending}
+          onChange={setCode}
+        />
+        <PasswordField
+          label="Mật khẩu mới"
+          value={password}
+          onChange={setPassword}
+          placeholder="Nhập mật khẩu mới"
+          autoComplete="new-password"
+          disabled={pending}
+        />
+        <PasswordField
+          label="Xác nhận mật khẩu mới"
+          value={confirm}
+          onChange={setConfirm}
+          placeholder="Nhập lại mật khẩu mới"
+          autoComplete="new-password"
+          disabled={pending}
+        />
+        {error ? <p role="alert" className="text-sm text-[var(--color-semantic-error)]">{error}</p> : null}
+        <Button type="submit" block loading={pending}>
+          {pending ? "Đang lưu" : "Lưu mật khẩu mới"}
         </Button>
         <Link to="/" className={textLinkClass}>
           Quay lại đăng nhập
