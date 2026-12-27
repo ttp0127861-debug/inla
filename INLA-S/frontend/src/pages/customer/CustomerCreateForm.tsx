@@ -148,8 +148,8 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
     });
   };
 
-  const toggleSales = (username: string) => {
-    const key = username.toLowerCase();
+  const toggleSales = (email: string) => {
+    const key = email.trim().toLowerCase();
     setSelectedSales((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -181,7 +181,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
     try {
       const { customer } = await createCustomer(payload);
       if (isAdmin && selectedSales.size > 0) {
-        await Promise.all([...selectedSales].map((username) => addSalesRelation(customer.code, username)));
+        await Promise.all([...selectedSales].map((email) => addSalesRelation(customer.code, email)));
       }
       // Chỉ form nhúng (drawer báo giá) cần biết contact primary vừa tạo; lỗi tra cứu không chặn việc tạo KH.
       let primaryContactId: string | undefined;
@@ -402,8 +402,8 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
                 <label key={account.username} className="flex items-center gap-2">
                   <input
                     type="checkbox"
-                    checked={selectedSales.has(account.username.toLowerCase())}
-                    onChange={() => toggleSales(account.username)}
+                    checked={selectedSales.has(account.email.trim().toLowerCase())}
+                    onChange={() => toggleSales(account.email)}
                   />{" "}
                   {account.name}
                 </label>
