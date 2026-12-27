@@ -31,6 +31,8 @@ import { listAllUsers, type ApiUser } from "../../api/users";
 import { businessOutcomeLabel } from "../../lib/quotationLabels";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { QuotationCodeLink } from "../quotation/quotationListUi";
+import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
+import { useInfinitePages } from "../dashboard/useInfinitePages";
 import { useAuth } from "../../auth/AuthContext";
 import { Badge } from "../../components/ui/Badge";
 import { statusTone } from "../../components/ui/badgeTone";
@@ -1629,37 +1631,30 @@ export function CustomerSalesPage() {
 export function CustomerQuotesPage() {
   const code = useCustomerCode();
   const { user } = useAuth();
-  const [rows, setRows] = useState<Quotation[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    listCustomerQuotations(code, { pageSize: 50 })
-      .then((result) => {
-        if (!active) return;
-        setRows(result.quotations);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [code]);
+  const list = useInfinitePages<Quotation>({
+    fetchPage: (page, pageSize) =>
+      listCustomerQuotations(code, { page, pageSize }).then((listed) => ({
+        items: listed.quotations,
+        page: listed.page,
+        pageSize: listed.pageSize,
+        total: listed.total,
+      })),
+    getKey: (row) => row.code,
+    toErrorMessage: quotationsErrorMessage,
+    reloadKey: code,
+    resetOnReload: true,
+    pageSize: 50,
+  });
 
   return (
     <>
       <h2 className="mb-4 text-base font-semibold">Danh sách báo giá của khách hàng</h2>
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {list.error ? <Notice tone="error">{list.error}</Notice> : null}
       <DataTable
-        loading={loading}
+        loading={list.initialLoading}
         skeletonCells={["link", "pill", "bar", "barNarrow", "barNarrow"]}
         columns={["Mã Báo giá", "Trạng thái quy trình", "Kết quả", "Sales phụ trách", "Ngày tạo"]}
-        rows={(rows ?? []).map((row) => [
+        rows={list.rows.map((row) => [
           // Cùng đích với Danh sách báo giá: Sales chủ + nháp → form, + approved / rejected → tab Kết quả.
           <QuotationCodeLink key={row.code} quotation={row} user={user} />,
           <WorkflowStatusBadge key={`${row.code}-status`} status={row.workflowStatus} />,
@@ -1667,6 +1662,14 @@ export function CustomerQuotesPage() {
           row.salesOwnerUsername,
           formatDate(row.createdAt),
         ])}
+      />
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="customer-quotes-more"
       />
     </>
   );
