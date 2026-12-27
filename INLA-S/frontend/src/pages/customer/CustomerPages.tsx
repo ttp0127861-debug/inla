@@ -723,7 +723,7 @@ export function CustomerFormBody({ code }: { code: string }) {
         return selectedSalesWithoutAccount(prev, account);
       }
       const next = new Set(prev);
-      next.add(account.username.toLowerCase());
+      next.add(account.email.trim().toLowerCase());
       return next;
     });
   };
@@ -1511,7 +1511,7 @@ export function CustomerSalesPage() {
     () =>
       accounts
         .filter((account) => account.role === "SALES" && account.enabled)
-        .map((account) => ({ value: account.username, label: account.name })),
+        .map((account) => ({ value: account.email.trim().toLowerCase(), label: account.name })),
     [accounts],
   );
 
