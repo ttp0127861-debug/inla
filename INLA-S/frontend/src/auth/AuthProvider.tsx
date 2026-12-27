@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSession,
       async signInWithPassword(email, password) {
         const result = await cognitoSignIn(email, password);
-        if (result.step === "new-password") return { step: "new-password" };
+        if (result.step !== "done") return { step: result.step };
         const hydrated = await hydrateAuthUser(result.user);
         setUser(hydrated);
         setStatus("authenticated");

@@ -1,5 +1,6 @@
 import { Amplify } from "aws-amplify";
 import {
+  confirmResetPassword,
   confirmSignIn,
   fetchAuthSession,
   fetchUserAttributes,
@@ -44,7 +45,8 @@ export type AuthUser = {
 
 export type SignInStep =
   | { step: "done"; user: AuthUser }
-  | { step: "new-password" };
+  | { step: "new-password" }
+  | { step: "reset-password" };
 
 Amplify.configure({
   Auth: {
@@ -133,6 +135,7 @@ export async function cognitoSignIn(email: string, password: string): Promise<Si
       const user = await currentUser();
       if (user) return { step: "done", user };
     }
+    if (errorName(error) === "PasswordResetRequiredException") return { step: "reset-password" };
     throw error;
   }
 }
@@ -145,6 +148,11 @@ export async function cognitoConfirmPassword(password: string): Promise<AuthUser
   const user = await currentUser();
   if (!user) throw new Error("Signed in, but the session has no ID token.");
   return user;
+}
+
+/** Đặt mật khẩu mới bằng mã trong email (sau AdminResetUserPassword). */
+export async function cognitoConfirmReset(email: string, code: string, newPassword: string): Promise<void> {
+  await confirmResetPassword({ username: email.trim(), confirmationCode: code.trim(), newPassword });
 }
 
 export async function cognitoSignOut(): Promise<void> {
@@ -174,9 +182,35 @@ export function authErrorMessage(error: unknown): string {
   return "Không thể đăng nhập. Vui lòng thử lại.";
 }
 
+export function resetErrorMessage(error: unknown): string {
+  const name = errorName(error);
+  if (name === "CodeMismatchException" || name === "UserNotFoundException") {
+    return "Mã xác nhận không đúng. Kiểm tra lại email và mã.";
+  }
+  if (name === "ExpiredCodeException") {
+    return "Mã xác nhận đã hết hạn. Liên hệ quản trị viên để được gửi mã mới.";
+  }
+  if (name === "InvalidPasswordException") {
+    return "Mật khẩu mới cần tối thiểu 12 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.";
+  }
+  if (name === "InvalidParameterException") {
+    return "Mã xác nhận hoặc mật khẩu mới không hợp lệ.";
+  }
+  if (name === "NotAuthorizedException") {
+    return "Không thể đặt lại mật khẩu cho tài khoản này. Liên hệ quản trị viên.";
+  }
+  if (name === "TooManyRequestsException" || name === "TooManyFailedAttemptsException" || name === "LimitExceededException") {
+    return "Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.";
+  }
+  return "Không thể đặt lại mật khẩu. Vui lòng thử lại.";
+}
+
 async function stepFromSignIn(isSignedIn: boolean, signInStep: string): Promise<SignInStep> {
   if (signInStep === "CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED") {
     return { step: "new-password" };
+  }
+  if (signInStep === "RESET_PASSWORD") {
+    return { step: "reset-password" };
   }
   if (isSignedIn || signInStep === "DONE") {
     const user = await currentUser();

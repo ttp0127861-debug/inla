@@ -4,7 +4,7 @@ import { type AuthUser } from "./cognito";
 
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
-type PasswordSignInResult = { step: "done"; groups: string[] } | { step: "new-password" };
+type PasswordSignInResult = { step: "done"; groups: string[] } | { step: "new-password" } | { step: "reset-password" };
 
 export type AuthContextValue = {
   status: AuthStatus;
