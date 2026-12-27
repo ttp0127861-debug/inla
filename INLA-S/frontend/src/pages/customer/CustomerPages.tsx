@@ -647,12 +647,13 @@ export function CustomerFormBody({ code }: { code: string }) {
         setSalesUsers(users.users.filter((account) => account.role === "SALES" && account.enabled));
         const activeContacts = contactList.contacts.filter((item) => item.status === 1);
         setInitialContactIds(activeContacts.map((item) => item.id));
-        if (detail.customer.customerType === "business") {
-          setInlineContacts(
-            activeContacts.length > 0 ? activeContacts.map(contactRowFromApi) : [newInlineContactRow(true)],
-          );
-          setInlineContactErrors({});
-        }
+        const contactRows =
+          activeContacts.length > 0 ? activeContacts.map(contactRowFromApi) : [newInlineContactRow(true)];
+        // Khách cá nhân vẫn giữ liên hệ đã có, để chuyển sang doanh nghiệp không làm ngưng chúng khi lưu.
+        const isBusiness = detail.customer.customerType === "business";
+        setInlineContacts(isBusiness ? contactRows : [newInlineContactRow(true)]);
+        setStashedBusinessContacts(isBusiness ? null : contactRows);
+        setInlineContactErrors({});
         setLoading(false);
       })
       .catch((loadError: unknown) => {
