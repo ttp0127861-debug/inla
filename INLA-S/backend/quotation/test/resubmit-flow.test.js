@@ -7,10 +7,11 @@ const Module = require("module");
  * đóng sales_closing cũ; Sales chủ hủy nháp gửi lại; cờ SKU mang từ vòng trước.
  * DB giả: ghi lại SQL và tham số, không chạy SQL thật.
  */
-const state = { queries: [], txn: [], txResult: null, closingTask: null };
+const state = { queries: [], txn: [], txResult: null, closingTask: null, salesRelation: true };
 const inlaDb = {
   async query(text, params) {
     state.queries.push({ text, params });
+    if (/FROM customer_sales_relations/.test(text)) return { rows: state.salesRelation ? [{}] : [] };
     if (/FROM quotation_tasks/.test(text)) return { rows: state.closingTask ? [state.closingTask] : [] };
     if (/max\(cycle_number\)/.test(text)) return { rows: [{ n: 2 }] };
     // resolveLivingIdsForResubmit: snapshot nguồn, khách, liên hệ.
@@ -66,6 +67,7 @@ function reset({ txRows = [{ cycle_id: "cyc-2" }], closingTask = null } = {}) {
   state.queries = [];
   state.txn = [];
   state.closingTask = closingTask;
+  state.salesRelation = true;
   state.txResult = () => [{ rows: txRows }];
 }
 
@@ -123,6 +125,18 @@ test("prepare: câu SQL không đổi dòng nào (đã có người mở trướ
   const res = await prepareResubmit(SALES, rejectedRow(), { resubmitReason: "x" });
   assert.equal(res.statusCode, 409);
   assert.match(errorOf(res).message, /no longer rejected/);
+});
+
+test("prepare: Sales chủ đã bị gỡ khỏi khách → 400 CUSTOMER_NOT_ASSIGNED, không mở transaction", async () => {
+  reset();
+  state.salesRelation = false;
+  const res = await prepareResubmit(SALES, rejectedRow({ sales_owner_username: "owner-sub" }), { resubmitReason: "x" });
+  assert.equal(res.statusCode, 400);
+  assert.equal(errorOf(res).code, "CUSTOMER_NOT_ASSIGNED");
+  // Không có transaction: báo giá vẫn rejected, không có chu kỳ mới.
+  assert.equal(state.txn.length, 0);
+  const relation = state.queries.find((q) => /FROM customer_sales_relations/.test(q.text));
+  assert.deepEqual(relation.params, ["c1", "owner-sub"]);
 });
 
 // ——— parser ———

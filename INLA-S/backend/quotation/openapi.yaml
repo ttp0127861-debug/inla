@@ -425,6 +425,7 @@ paths:
         execution values, sets `endedAt` on the cycle that ended, completes its `sales_closing` task (event `task_complete`),
         moves to `draft` with the living customer / contact, opens a `sales_draft` task and writes `resubmit_open` (note = reason).
         Sales data and QA / R&D data per SKU are kept.
+        Quan hệ Sales chủ – khách không còn active (ADMIN đã gỡ) → 400 `CUSTOMER_NOT_ASSIGNED`, không mở chu kỳ, báo giá vẫn `rejected`.
       requestBody:
         required: true
         content:
@@ -3581,7 +3582,7 @@ components:
                 (submit, re-submit, task complete); the whole transition rolls back. Message:
                 `Không thể tạo công việc vì cấu hình SLA chưa đầy đủ. Vui lòng liên hệ Quản trị viên.`
                 `CUSTOMER_NOT_ASSIGNED` (400): khách không gán cho Sales (không có `customer_sales_relations` active) khi tạo nháp,
-                lưu nháp hoặc submit. Message: `Customer not found or not assigned to you.`
+                lưu nháp, submit hoặc `resubmit/prepare`. Message: `Customer not found or not assigned to you.`
             message:
               type: string
   responses:

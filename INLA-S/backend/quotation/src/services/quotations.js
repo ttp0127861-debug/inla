@@ -1,7 +1,7 @@
 const { query, runWithRequestContext } = require("inla-s-db");
 const { fail } = require("../lib/http");
 const { getPrincipal, claimsOf } = require("../middleware/auth");
-const { hasActiveSalesRelation } = require("./references");
+const { hasActiveSalesRelation, customerNotAssigned } = require("./references");
 const { mapQuotation, mapQuotationTableRow } = require("./mappers");
 const { SELECT_QUOTATION, fetchQuotationRow, appendReadScopeWhere, readScopeOf } = require("./access");
 const { assertCustomerAndContactForSales } = require("./references");
@@ -447,6 +447,10 @@ async function prepareResubmit(event, row, { resubmitReason }) {
   const living = await resolveLivingIdsForResubmit(row);
   if (living.statusCode) return living;
   const { customerId, contactId } = living;
+  // Kiểm trước khi mở chu kỳ: mất quan hệ thì nháp không lưu / gửi được mà cũng không quay lại `rejected`.
+  if (!(await hasActiveSalesRelation(customerId, row.sales_owner_username))) {
+    return customerNotAssigned();
+  }
 
   const prevCycleId = row.current_cycle_id;
   const [cycleNumber, closingTask] = await Promise.all([
