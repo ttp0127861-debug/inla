@@ -8,7 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+// realpathSync.native trả đúng hoa/thường của Windows: «c:» và «C:» lẫn nhau thì Vitest đếm mỗi file hai lần.
+const ROOT = fs.realpathSync.native(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../.."));
 const APP = path.join(ROOT, "INLA-S");
 const BACKEND = ["users", "customer", "quotation", "configuration", "s3", "file-generator"];
 const API_MODULES = ["users", "customer", "quotation", "configuration", "s3"];
