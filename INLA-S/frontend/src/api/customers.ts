@@ -238,16 +238,25 @@ export function listCustomerHistory(
   return request(`${customerPath(code)}/history${queryString(params)}`);
 }
 
+/** Thông điệp 409 của API customer (backend viết tiếng Anh) → tiếng Việt. */
+const CONFLICT_MESSAGE_VI: Record<string, string> = {
+  "A customer with this tax ID (MST) already exists.": "Mã số thuế này đã tồn tại.",
+  "Contact is used by a draft quotation; remove or change it on the draft before moving.":
+    "Người liên hệ đang dùng trong báo giá nháp. Hãy gỡ hoặc đổi trên nháp trước khi chuyển.",
+  "Target customer already has a primary contact.": "Khách hàng đích đã có người liên hệ chính.",
+  "This customer already has a primary contact.": "Khách hàng này đã có người liên hệ chính.",
+  "This sales user is already linked to the customer.": "Sales này đã được gán cho khách hàng.",
+};
+
 export function customersErrorMessage(error: unknown): string {
   if (!(error instanceof CustomersApiError)) return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
-  if (error.message === "A customer with this tax ID (MST) already exists.") return "Mã số thuế này đã tồn tại.";
   if (error.message === "Customer not found.") return "Không tìm thấy khách hàng.";
   if (error.message === "Contact not found.") return "Không tìm thấy người liên hệ.";
   if (error.code === "VALIDATION_ERROR") return "Dữ liệu không hợp lệ. Kiểm tra các trường bắt buộc.";
   if (error.code === "FORBIDDEN") return "Bạn không có quyền thực hiện thao tác này.";
   if (error.code === "UNAUTHORIZED") return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (error.code === "NOT_FOUND") return "Không tìm thấy dữ liệu.";
-  if (error.code === "CONFLICT") return error.message || "Dữ liệu đã tồn tại.";
+  if (error.code === "CONFLICT") return CONFLICT_MESSAGE_VI[error.message] ?? "Dữ liệu đã thay đổi. Vui lòng tải lại.";
   if (error.code === "NETWORK") return error.message;
   return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
 }
