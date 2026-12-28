@@ -1117,6 +1117,56 @@ function localizeQuotationValidationMessage(message: string): string {
   return trimmed;
 }
 
+/** Thông điệp 409 của API quotation (backend viết tiếng Anh) → tiếng Việt. */
+const CONFLICT_MESSAGE_VI: Record<string, string> = {
+  "A conflicting record already exists.": "Dữ liệu này đã tồn tại.",
+  "A re-submit draft cannot be deleted; cancel it instead.": "Không xóa được nháp gửi lại; hãy hủy báo giá.",
+  "Current cycle was already submitted.": "Báo giá đã được gửi xử lý.",
+  "Current cycle was submitted; sales data is locked.": "Báo giá đã gửi xử lý, dữ liệu Sales đã khóa.",
+  "Customer or contact no longer exists.": "Khách hàng hoặc người liên hệ không còn tồn tại.",
+  "Data changed while completing the task. Reload and try again.":
+    "Dữ liệu đã thay đổi khi đang hoàn thành công việc. Vui lòng tải lại và thử lại.",
+  "EXECUTOR attachments can only change while the quotation is in executor_consolidation.":
+    "Chỉ thêm hoặc xóa được tệp EXECUTOR khi báo giá đang ở bước tổng hợp.",
+  "No workflow cycle.": "Báo giá chưa có chu kỳ xử lý.",
+  "Only approved or rejected quotations can be closed.": "Chỉ đóng được báo giá đã duyệt hoặc bị từ chối.",
+  "Only draft quotations can be deleted.": "Chỉ xóa được báo giá nháp.",
+  "Only draft quotations can be updated.": "Chỉ sửa được báo giá nháp.",
+  "Quotation is already cancelled.": "Báo giá đã được hủy.",
+  "Quotation is closed; attachments cannot be changed.": "Báo giá đã đóng, không thay đổi được tệp đính kèm.",
+  "Quotation is no longer a draft.": "Báo giá không còn là nháp.",
+  "Quotation is no longer open for closing.": "Báo giá không còn ở trạng thái chờ đóng.",
+  "Quotation is no longer rejected.": "Báo giá không còn ở trạng thái bị từ chối.",
+  "Quotation must be in draft to submit.": "Chỉ gửi xử lý được báo giá nháp.",
+  "Quotation status does not allow printing this form.": "Trạng thái báo giá hiện tại không cho in biểu mẫu này.",
+  "R&D attachments can only change while the quotation is in qa_rnd_review.":
+    "Chỉ thêm hoặc xóa được tệp R&D khi báo giá đang ở bước QA / R&D đánh giá.",
+  "Re-submit is only allowed from a rejected quotation.": "Chỉ gửi lại được báo giá bị từ chối.",
+  "Role data is not editable at this workflow stage.": "Không sửa được dữ liệu ở bước quy trình hiện tại.",
+  "Sales attachments can only change while the quotation is a draft.":
+    "Chỉ thêm hoặc xóa được tệp Sales khi báo giá là nháp.",
+  "Sales can only cancel a re-submit draft; delete a new draft instead.":
+    "Sales chỉ hủy được nháp gửi lại; với nháp mới hãy xóa.",
+  "Sales closing task is not open.": "Công việc đóng báo giá chưa mở hoặc đã hoàn thành.",
+  "Task is already completed.": "Công việc đã được hoàn thành.",
+  "Task is completed; role data is read-only.": "Công việc đã hoàn thành, dữ liệu chỉ được xem.",
+  "Task is not active for the current workflow stage.": "Công việc không thuộc bước quy trình hiện tại.",
+  "Task is not open for this workflow stage.": "Công việc chưa mở ở bước quy trình này.",
+  "The Sales owner is no longer assigned to this customer.": "Sales phụ trách không còn được gán cho khách hàng này.",
+  "The source quotation has not completed this step.": "Bước nguồn chưa hoàn tất.",
+  "Use POST /quotations/{code}/close to close the quotation.": "Hãy dùng chức năng đóng báo giá.",
+  "Use POST /quotations/{code}/submit to finish the draft.": "Hãy dùng chức năng gửi xử lý để hoàn tất nháp.",
+  "clientRequestId is already used.": "Yêu cầu tạo báo giá bị trùng. Vui lòng tải lại.",
+};
+
+function localizeQuotationConflictMessage(message: string): string {
+  const trimmed = message.trim();
+  if (CONFLICT_MESSAGE_VI[trimmed]) return CONFLICT_MESSAGE_VI[trimmed]!;
+  const max = /^Maximum (\d+) attachments per line and section\.$/.exec(trimmed);
+  if (max) return `Mỗi dòng và mục chỉ được tối đa ${max[1]} tệp đính kèm.`;
+  return "Dữ liệu đã thay đổi. Vui lòng tải lại.";
+}
+
 /** Backend trả `CUSTOMER_NOT_ASSIGNED` (400) khi quan hệ Sales–khách không còn hiệu lực (tạo, lưu nháp, submit). */
 export function isCustomerNotAssignedError(error: unknown): boolean {
   return error instanceof QuotationsApiError && error.code === "CUSTOMER_NOT_ASSIGNED";
@@ -1140,7 +1190,8 @@ export function quotationsErrorMessage(error: unknown): string {
   if (error.code === "FORBIDDEN") return "Bạn không có quyền thực hiện thao tác này.";
   if (error.code === "UNAUTHORIZED") return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (error.code === "NOT_FOUND") return "Không tìm thấy báo giá.";
-  if (error.code === "CONFLICT") return error.message || "Dữ liệu đã thay đổi. Vui lòng tải lại.";
+  if (error.code === "CONFLICT") return localizeQuotationConflictMessage(error.message);
+  if (error.code === "INTERNAL_ERROR") return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
   if (error.code === "NETWORK") return error.message;
   return error.message || "Không thể hoàn tất thao tác. Vui lòng thử lại.";
 }

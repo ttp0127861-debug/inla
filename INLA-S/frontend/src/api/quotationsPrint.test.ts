@@ -27,10 +27,10 @@ describe("printQuotationForm", () => {
   });
 
   it("lỗi HTTP thành QuotationsApiError, thông báo qua quotationsErrorMessage; không retry", async () => {
-    apiJsonRequest.mockRejectedValueOnce(new HttpRequestError(409, "CONFLICT", "Báo giá ở trạng thái không thể in."));
+    apiJsonRequest.mockRejectedValueOnce(new HttpRequestError(409, "CONFLICT", "Quotation status does not allow printing this form."));
     const err = await printQuotationForm("Q1", "sales").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(QuotationsApiError);
-    expect(quotationsErrorMessage(err)).toBe("Báo giá ở trạng thái không thể in.");
+    expect(quotationsErrorMessage(err)).toBe("Trạng thái báo giá hiện tại không cho in biểu mẫu này.");
     expect(apiJsonRequest).toHaveBeenCalledTimes(1);
   });
 });

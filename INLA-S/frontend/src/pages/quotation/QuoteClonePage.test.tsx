@@ -213,7 +213,7 @@ describe("QuoteClonePage — Sales", () => {
   });
 
   it.each([
-    ["409", new QuotationsApiError(409, "CONFLICT", "Khách hàng đã bị xóa."), "Khách hàng đã bị xóa."],
+    ["409", new QuotationsApiError(409, "CONFLICT", "Customer or contact no longer exists."), "Khách hàng hoặc người liên hệ không còn tồn tại."],
     ["403", new QuotationsApiError(403, "FORBIDDEN", "x"), "Bạn không có quyền thực hiện thao tác này."],
     ["400", new QuotationsApiError(400, "VALIDATION_ERROR", ""), "Dữ liệu không hợp lệ. Kiểm tra các trường bắt buộc."],
     ["mạng", new QuotationsApiError(0, "NETWORK", "Không kết nối được máy chủ báo giá."), "Không kết nối được máy chủ báo giá."],
@@ -293,7 +293,7 @@ describe("QuoteClonePage — ADMIN", () => {
 
   it("F-018 clone lỗi 409 (bước chưa qua) thì hiện thông điệp, giữ lựa chọn, bật lại nút", async () => {
     asAdmin();
-    state.clone.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Bước nguồn chưa hoàn tất."));
+    state.clone.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "The source quotation has not completed this step."));
     const user = userEvent.setup();
     renderAt(`/quotations/clone?source=${SRC}`);
     await user.click((await screen.findAllByRole("radio"))[2]);
