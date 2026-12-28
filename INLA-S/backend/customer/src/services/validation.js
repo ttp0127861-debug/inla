@@ -3,6 +3,8 @@ const { PROVINCE_SET } = require("../lib/vietnamProvinces");
 const CUSTOMER_TYPES = ["business", "individual"];
 const TAX_ID_RE = /^\d{10}$|^\d{13}$/;
 const CUSTOMER_PHONE_RE = /^[0-9]{1,16}$/;
+// Control characters except \t, \n, \r (multi-line textarea fields).
+const MULTILINE_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/;
 
 const CUSTOMER_READ_ONLY_FIELDS = ["id", "code", "createdAt", "createdBy", "updatedAt", "updatedBy"];
 
@@ -25,11 +27,11 @@ function cleanOptionalText(value, maxLen) {
   return text;
 }
 
-function cleanNullablePreserveWhitespace(value, maxLen) {
+function cleanNullablePreserveWhitespace(value, maxLen, controlRe = /[\u0000-\u001F]/) {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
   const text = String(value);
-  if (text.length > maxLen || /[\u0000-\u001F]/.test(text)) return null;
+  if (text.length > maxLen || controlRe.test(text)) return null;
   return text;
 }
 
@@ -128,10 +130,10 @@ function parseCreateCustomer(body) {
   const taxId = cleanTaxId(body.taxId);
   const phone = cleanCustomerPhone(body.phone);
   const email = cleanCustomerEmail(body.email);
-  const addressLine = cleanNullablePreserveWhitespace(body.addressLine, 4000);
+  const addressLine = cleanNullablePreserveWhitespace(body.addressLine, 4000, MULTILINE_CONTROL_RE);
   const province = cleanProvince(body.province);
   const website = cleanWebsiteUrl(body.website, 256);
-  const notes = cleanNullablePreserveWhitespace(body.notes, 4000);
+  const notes = cleanNullablePreserveWhitespace(body.notes, 4000, MULTILINE_CONTROL_RE);
 
   if (!customerType) throw invalid("customerType");
   if (!name) throw invalid("name", "Nhập tên khách hàng.");
@@ -197,13 +199,13 @@ function parseUpdateCustomer(body) {
     body.addressLine === null
       ? null
       : body.addressLine !== undefined
-        ? cleanNullablePreserveWhitespace(body.addressLine, 4000)
+        ? cleanNullablePreserveWhitespace(body.addressLine, 4000, MULTILINE_CONTROL_RE)
         : undefined;
   const province = body.province !== undefined ? cleanProvince(body.province) : undefined;
   const website =
     body.website === null ? null : body.website !== undefined ? cleanWebsiteUrl(body.website, 256) : undefined;
   const notes =
-    body.notes === null ? null : body.notes !== undefined ? cleanNullablePreserveWhitespace(body.notes, 4000) : undefined;
+    body.notes === null ? null : body.notes !== undefined ? cleanNullablePreserveWhitespace(body.notes, 4000, MULTILINE_CONTROL_RE) : undefined;
 
   if (body.customerType !== undefined && !customerType) throw invalid("customerType");
   if (body.name !== undefined && !name) throw invalid("name", "Nhập tên khách hàng.");
@@ -284,7 +286,7 @@ function cleanContactNotes(value) {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
   const text = String(value);
-  if (/[\u0000-\u001F]/.test(text)) return null;
+  if (MULTILINE_CONTROL_RE.test(text)) return null;
   return text;
 }
 

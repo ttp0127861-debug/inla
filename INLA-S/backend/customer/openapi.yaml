@@ -1004,6 +1004,7 @@ components:
           maxLength: 254
           description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
+          description: Cho phép xuống dòng và tab (`\n`, `\r`, `\t`); các ký tự điều khiển khác trả 400.
           type: string
           maxLength: 4000
         province:
@@ -1017,6 +1018,7 @@ components:
           pattern: '^https?://[^\s/$.?#][^\s]*$'
           description: Phải là URL http/https; null hoặc rỗng nếu không nhập.
         notes:
+          description: Cho phép xuống dòng và tab (`\n`, `\r`, `\t`); các ký tự điều khiển khác trả 400.
           type: string
           maxLength: 4000
         contacts:
@@ -1051,6 +1053,7 @@ components:
           maxLength: 254
           description: Trimmed and lowercased; 400 if not a valid email format.
         addressLine:
+          description: Cho phép xuống dòng và tab (`\n`, `\r`, `\t`); các ký tự điều khiển khác trả 400.
           type: string
           nullable: true
           maxLength: 4000
@@ -1066,6 +1069,7 @@ components:
           pattern: '^https?://[^\s/$.?#][^\s]*$'
           description: Phải là URL http/https; null hoặc rỗng nếu không nhập.
         notes:
+          description: Cho phép xuống dòng và tab (`\n`, `\r`, `\t`); các ký tự điều khiển khác trả 400.
           type: string
           nullable: true
           maxLength: 4000
@@ -1091,6 +1095,7 @@ components:
           type: string
           pattern: "^[0-9]{1,16}$"
         notes:
+          description: Cho phép xuống dòng và tab (`\n`, `\r`, `\t`); các ký tự điều khiển khác trả 400.
           type: string
         isPrimary:
           type: boolean
@@ -1125,6 +1130,7 @@ components:
           type: string
           pattern: "^[0-9]{1,16}$"
         notes:
+          description: Cho phép xuống dòng và tab (`\n`, `\r`, `\t`); các ký tự điều khiển khác trả 400.
           type: string
           nullable: true
         isPrimary:
