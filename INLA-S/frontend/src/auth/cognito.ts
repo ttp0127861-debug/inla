@@ -74,8 +74,10 @@ const sectionsByRole: Record<string, string[]> = {
   ACCOUNTING: ["overview", "reports"],
 };
 
-export function sectionsFor(role: string): string[] {
-  return sectionsByRole[role] ?? sectionsByRole.SALES;
+/** Hợp menu của mọi nhóm (cùng luật với `mapPermittedURLs`); không có nhóm nào đã biết → như SALES. */
+export function sectionsFor(groups: readonly string[]): string[] {
+  const sections = new Set(groups.flatMap((group) => sectionsByRole[group] ?? []));
+  return sections.size > 0 ? [...sections] : sectionsByRole.SALES;
 }
 
 /** Error and demo shells are allow-listed so the redirect does not loop. They are not a place to resume after login. */

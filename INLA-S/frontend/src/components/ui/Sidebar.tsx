@@ -19,7 +19,7 @@ function adminChildIsActive(pathname: string, to: string): boolean {
   return pathname === "/admin" || (pathname.startsWith("/admin/") && !pathname.startsWith("/admin/sla"));
 }
 
-function navItemsForRole(role: string, home: string): NavItem[] {
+function navItemsFor(groups: string[], home: string): NavItem[] {
   const items: NavItem[] = [
     { kind: "single", id: "overview", label: "Tổng quan", icon: "/icons/nav-overview.svg", end: true, to: home },
     { kind: "single", id: "quotations", label: "Báo giá", icon: "/icons/nav-quote.svg", end: false, to: "/quotations" },
@@ -37,7 +37,7 @@ function navItemsForRole(role: string, home: string): NavItem[] {
       ],
     },
   ];
-  const allowed = new Set(sectionsFor(role));
+  const allowed = new Set(sectionsFor(groups));
   return items.filter((item) => allowed.has(item.id));
 }
 
@@ -52,10 +52,9 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { user } = useAuth();
-  const role = user?.role || "SALES";
   const home = homeFor(user?.groups ?? []);
   const location = useLocation();
-  const items = navItemsForRole(role, home);
+  const items = navItemsFor(user?.groups ?? [], home);
 
   const adminChildActive = items.some(
     (i) => i.kind === "group" && i.id === "admin" && i.children.some((c) => adminChildIsActive(location.pathname, c.to)),
