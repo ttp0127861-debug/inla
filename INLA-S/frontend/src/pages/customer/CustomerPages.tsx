@@ -64,6 +64,7 @@ import { customerTabs } from "../../components/ui/tabLinks";
 import { CustomerCreateForm } from "./CustomerCreateForm";
 import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
 import {
+  isActiveSalesUser,
   buildCustomerPayload,
   contactPayloadFromRow,
   contactRowFromApi,
@@ -644,7 +645,7 @@ export function CustomerFormBody({ code }: { code: string }) {
         );
         setSelectedSales(activeSales);
         setInitialSales(new Set(activeSales));
-        setSalesUsers(users.users.filter((account) => account.role === "SALES" && account.enabled));
+        setSalesUsers(users.users.filter(isActiveSalesUser));
         const activeContacts = contactList.contacts.filter((item) => item.status === 1);
         setInitialContactIds(activeContacts.map((item) => item.id));
         const contactRows =
@@ -673,7 +674,7 @@ export function CustomerFormBody({ code }: { code: string }) {
     listAllUsers()
       .then((result) => {
         if (!active) return;
-        setSalesUsers(result.users.filter((account) => account.role === "SALES" && account.enabled));
+        setSalesUsers(result.users.filter(isActiveSalesUser));
       })
       .catch(() => {});
     return () => {
@@ -1511,7 +1512,7 @@ export function CustomerSalesPage() {
   const salesOptions = useMemo(
     () =>
       accounts
-        .filter((account) => account.role === "SALES" && account.enabled)
+        .filter(isActiveSalesUser)
         .map((account) => ({ value: account.email.trim().toLowerCase(), label: account.name })),
     [accounts],
   );
