@@ -8,6 +8,12 @@ import {
 } from "./customerValidation";
 import type { ContactFormFieldKey } from "./customerContactForm";
 import type { ApiContact } from "../../api/customers";
+import type { ApiUser } from "../../api/users";
+
+/** `role` chỉ là nhóm đầu; tài khoản nhiều vai trò phải xét cả `roles`. */
+export function isActiveSalesUser(account: ApiUser): boolean {
+  return account.enabled && (account.roles ?? [account.role]).includes("SALES");
+}
 
 function customerOptionalEmptyToNull(value: string): string | null {
   return value === "" ? null : value;

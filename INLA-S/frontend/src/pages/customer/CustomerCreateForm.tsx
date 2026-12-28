@@ -24,6 +24,7 @@ import { CircleIconButton, CollapsibleSection } from "../../components/ui/Collap
 import {
   buildCreateCustomerPayload,
   emptyCustomerForm,
+  isActiveSalesUser,
   newInlineContactRow,
   contactPayloadFromRow,
   validateCustomerForm,
@@ -90,7 +91,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
     listAllUsers()
       .then((result) => {
         if (!active) return;
-        setSalesUsers(result.users.filter((account) => account.role === "SALES" && account.enabled));
+        setSalesUsers(result.users.filter(isActiveSalesUser));
       })
       .catch(() => {});
     return () => {
