@@ -14,6 +14,7 @@ import { CycleTypeBadge } from "../../components/ui/CycleTypeBadge";
 import { SlaIndicatorBadge } from "../../components/ui/SlaIndicatorBadge";
 import { WorkflowStatusBadge } from "../../components/ui/WorkflowStatusBadge";
 import { activeSlaTask, businessOutcomeLabel, businessOutcomeTone, slaAlertLabel } from "../../lib/quotationLabels";
+import { formatDeadline } from "../../lib/taskInbox";
 import { useQuotationCode, type QuotationCtx, QuotationContext } from "./quotationContext";
 
 function formatDate(iso: string): string {
@@ -88,7 +89,11 @@ export function QuotationLayout({ children, code: codeOverride }: { children: Re
   if (!loading && quotation && !canViewQuotationDetail(quotation, user)) {
     return <Navigate to="/shared/forbidden" replace />;
   }
-  const slaTask = detail ? activeSlaTask(detail.tasks) : null;
+  // Nháp, đã hủy, đã kết thúc: không còn hạn xử lý → không hiện chỉ báo SLA.
+  const slaTask =
+    quotation && !["draft", "cancelled", "closed"].includes(quotation.workflowStatus)
+      ? activeSlaTask(detail.tasks)
+      : null;
   const snap = detail?.customerSnapshot;
   const headerCustomerName = quotation?.customerName?.trim() || "";
   const headerCustomerCode = quotation?.customerCode?.trim() || "";
@@ -160,10 +165,14 @@ export function QuotationLayout({ children, code: codeOverride }: { children: Re
                 <Badge tone={businessOutcomeTone(quotation.businessOutcome)}>
                   {businessOutcomeLabel(quotation.businessOutcome)}
                 </Badge>
-                <SlaIndicatorBadge
-                  state={slaTask?.slaAlertState && slaTask.slaAlertState !== "none" ? slaTask.slaAlertState : "normal"}
-                  label={`${formatDate(quotation.createdAt)} · ${slaAlertLabel(slaTask?.slaAlertState) ?? "Trong hạn"}`}
-                />
+                {slaTask?.slaDeadlineAt ? (
+                  <SlaIndicatorBadge
+                    state={slaTask.slaAlertState}
+                    label={`Hạn: ${formatDeadline(slaTask.slaDeadlineAt)} · ${slaAlertLabel(slaTask.slaAlertState) ?? "Trong hạn"}`}
+                  />
+                ) : (
+                  <span className="text-xs text-[var(--color-text-muted)]">Tạo ngày {formatDate(quotation.createdAt)}</span>
+                )}
                 {viewerIsAdmin(user) && canAdminCancelQuotation(quotation.workflowStatus) ? (
                   <Button variant="error-outline" onClick={() => setCancelTarget({ code: quotation.code })}>
                     Hủy báo giá

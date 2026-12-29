@@ -21,6 +21,8 @@ export function mapQuotationTableRowToWorkRow(q: QuotationTableRow, user?: AuthU
     deadlineLabel: "—",
     slaBadge: "—",
     slaState: "normal",
+    // GET `/quotations` không trả SLA — không được khẳng định «Trong hạn».
+    hasSla: false,
     actionHref: quotationDetailLinkForViewer(q.code, q, user),
   };
 }

@@ -468,6 +468,8 @@ export type LineClosingData = {
 /** GET `/quotations/{code}` wire envelope. Mapped to `QuotationDetailResponse` in the client. */
 export type QuotationLandingResponse = {
   quotation: Quotation;
+  currentCycle?: WorkflowCycle | null;
+  tasks: QuotationTask[];
   lineItems: QuotationLineItemSummary[];
 };
 

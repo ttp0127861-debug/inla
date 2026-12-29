@@ -143,6 +143,20 @@ describe("Sửa cấu hình SLA (ADM-07)", () => {
     expect(screen.getByText("Sửa cấu hình SLA — QA / R&D đánh giá")).toBeTruthy();
   });
 
+  it("tải cấu hình lỗi → modal hiện thông báo và «Thử lại»; thử lại thành công thì hiện form", async () => {
+    fetchList.mockRejectedValueOnce(new HttpRequestError(500, "INTERNAL_ERROR", "Lỗi máy chủ.")).mockResolvedValue(LIST);
+    renderAt("/admin/sla/edit?taskType=qa_rnd_review");
+    const retry = await screen.findByTestId("sla-retry");
+    const modal = retry.closest("section") as HTMLElement;
+    expect(within(modal).getByRole("alert").textContent).toBeTruthy();
+    expect(within(modal).queryByText("Đang tải cấu hình...")).toBeNull();
+    fireEvent.click(retry);
+    const newHours = (await screen.findByTestId("sla-new-hours")) as HTMLInputElement;
+    expect(newHours.value).toBe("5");
+    expect(screen.queryByTestId("sla-retry")).toBeNull();
+    expect(fetchList).toHaveBeenCalledTimes(2);
+  });
+
   it("taskType sai trên URL → báo không tìm thấy công đoạn", async () => {
     fetchList.mockResolvedValue(LIST);
     renderAt("/admin/sla/edit?taskType=director_review");
