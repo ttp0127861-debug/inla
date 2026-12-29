@@ -34,7 +34,7 @@ export default defineConfig({
     {
       name: "draft",
       testDir: "tests",
-      testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/executor/**", "**/sla/**", "**/ux/**"],
+      testIgnore: ["**/sale-submit/**", "**/qa/**", "**/rnd/**", "**/executor/**", "**/sla/**", "**/ux/**", "**/slides/**"],
       grepInvert: process.env.SIT_SLOW ? undefined : /@slow/,
       use: browser,
     },
@@ -64,5 +64,7 @@ export default defineConfig({
     { name: "sla", testDir: "tests/sla", timeout: 20_000, use: browser },
     // Mỗi test chụp mọi màn của một role ở một cỡ màn hình nên cho 5 phút.
     { name: "ux", testDir: "tests/ux", timeout: 300_000, use: browser },
+    // Không phải SIT: chụp màn hình cho slide trình khách (workflow Slide Capture), chỉ chạy khi gọi `--project slides`.
+    { name: "slides", testDir: "tests/slides", timeout: 180_000, use: browser },
   ],
 });

@@ -1,0 +1,50 @@
+name: Slide Capture
+
+# Chụp vài màn hình trên môi trường dev cho slide trình khách (INLA-S/sit, project slides).
+# Chỉ mở trang và mở dòng, không lưu, không gửi. Ảnh có dữ liệu dev: artifact chỉ giữ 3 ngày.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Dùng chung tài khoản test với SIT: không chạy song song.
+concurrency:
+  group: inla-s-dev-tests
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: INLA-S/sit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Capture screens
+        env:
+          SIT_API_URL: ${{ vars.SIT_API_URL }}
+          SIT_USER_PWD: ${{ secrets.SIT_USER_PWD }}
+          SLIDE_SHOTS_DIR: ${{ runner.temp }}/slide-shots
+        run: npx playwright test --project slides
+      - name: Remove sessions
+        if: always()
+        run: rm -rf .auth
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: slide-shots
+          path: ${{ runner.temp }}/slide-shots
+          retention-days: 3
+          if-no-files-found: error
