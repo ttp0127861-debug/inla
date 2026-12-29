@@ -2295,7 +2295,7 @@ function QuoteConsolidationPageBody() {
   const dirty = dirtyLines.length > 0 || headerDirty;
   useUnsavedChangesGuard(Boolean(canEdit) && dirty);
   const completeErrors = executorCompleteErrors(header, lines);
-  // Landing (`GET /quotations/{code}`) không trả `tasks`: không có task trong detail thì quyền sửa đã đủ (backend kiểm task mở).
+  // Không có task trong detail thì quyền sửa đã đủ (backend kiểm task mở).
   const canComplete = Boolean(canEdit && (!task || task.taskStatus === "in_progress"));
 
   /** Lưu thay đổi (nếu có). Trả `true` khi đã lưu hoặc không có gì để lưu. */

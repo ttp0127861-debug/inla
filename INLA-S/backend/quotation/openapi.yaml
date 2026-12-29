@@ -163,7 +163,7 @@ paths:
       tags: [Quotations]
       summary: Landing tab (Sales request) — header + line summary only
       description: |
-        Two-table read (`quotations`, `quotation_line_items`). No cycle payloads, tasks, or nested BM02 regions.
+        Header + line summary, plus the current cycle and its tasks (SLA). No cycle payloads or nested BM02 regions.
         FGCODE (`fgCode`) was removed from the product (migration 062).
 
         **Executor price visibility (2026-12-11):** every successful JSON response of this API (landing, detail, line
@@ -2334,11 +2334,20 @@ components:
       additionalProperties: true
     QuotationLandingResponse:
       type: object
-      required: [quotation, lineItems]
+      required: [quotation, lineItems, tasks]
       description: GET `/quotations/{code}` — Yêu cầu Sales landing layout.
       properties:
         quotation:
           $ref: "#/components/schemas/Quotation"
+        currentCycle:
+          allOf:
+            - $ref: "#/components/schemas/WorkflowCycle"
+          nullable: true
+        tasks:
+          type: array
+          description: Task của chu kỳ hiện tại, kèm `slaAlertState`, `slaDeadlineAt`; báo giá `cancelled` → mọi task `normal`.
+          items:
+            $ref: "#/components/schemas/QuotationTask"
         lineItems:
           type: array
           items:
