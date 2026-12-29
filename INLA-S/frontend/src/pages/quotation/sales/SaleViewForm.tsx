@@ -70,7 +70,7 @@ export function SaleViewForm() {
         />
       </div>
       {canOpenSimilar ? (
-        <div className="mt-6 flex gap-2">
+        <div className="mt-6 flex flex-col gap-2 text-center sm:flex-row sm:flex-wrap">
           <Button to={`/quotations/similar-product?source=${encodeURIComponent(code)}`} variant="secondary">
             Báo giá tương tự theo sản phẩm
           </Button>

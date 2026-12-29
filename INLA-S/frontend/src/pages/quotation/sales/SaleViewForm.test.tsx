@@ -81,6 +81,12 @@ describe("SaleViewForm", () => {
     );
     expect(screen.getByRole("link", { name: "Báo giá tương tự theo sản phẩm" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Báo giá tương tự theo khách hàng" })).toBeInTheDocument();
+    // Mobile: mỗi nút một hàng để chữ không tràn khỏi khung nút cao cố định.
+    expect(screen.getByRole("link", { name: "Báo giá tương tự theo sản phẩm" }).parentElement).toHaveClass(
+      "flex-col",
+      "sm:flex-row",
+      "sm:flex-wrap",
+    );
   });
 
   describe("nút in form Sales", () => {
