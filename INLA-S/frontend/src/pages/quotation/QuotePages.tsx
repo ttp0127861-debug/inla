@@ -381,6 +381,7 @@ function RoleActionBar({
   pending,
   saveTestId,
   completeTestId,
+  note,
 }: {
   onSave: () => void;
   onComplete: () => void;
@@ -395,9 +396,12 @@ function RoleActionBar({
   saveTestId?: string;
   /** `data-testid` của nút Hoàn thành (SIT). */
   completeTestId?: string;
+  /** Ghi chú cạnh thanh nút (vd. ai sẽ hoàn thành bước này). */
+  note?: string;
 }) {
   return (
-    <div className="mt-6 flex justify-end gap-3">
+    <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+      {note ? <p className="text-sm text-[var(--color-text-muted)]">{note}</p> : null}
       {canComplete ? (
         <Button variant="secondary" disabled={pending || completeDisabled} onClick={onComplete} testId={completeTestId}>
           Hoàn thành
@@ -2172,6 +2176,9 @@ function QuoteQaPageBody() {
         canComplete={canCompleteRnd}
         completeTestId="rnd-complete"
         pending={pending}
+        note={
+          canEditQa && !canEditRnd ? "Sau khi QA lưu, R&D sẽ bấm Hoàn thành để chuyển báo giá sang bước Tổng hợp." : undefined
+        }
       />
     </Card>
   );
