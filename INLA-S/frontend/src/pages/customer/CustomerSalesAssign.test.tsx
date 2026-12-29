@@ -32,6 +32,14 @@ vi.mock("../../api/users", () => ({
           role: "SALES",
           enabled: true,
         },
+        {
+          username: "lead",
+          email: "lead@x.vn",
+          name: "Trưởng nhóm",
+          role: "DIRECTOR",
+          roles: ["DIRECTOR", "SALES"],
+          enabled: true,
+        },
       ],
     }),
 }));
@@ -62,6 +70,32 @@ describe("Gán Sales gửi email, không gửi username (UUID)", () => {
     api.createCustomer.mockReset().mockResolvedValue({ customer });
   });
   afterEach(cleanup);
+
+  it("liệt kê tài khoản có SALES không đứng đầu ở cả ba màn", async () => {
+    const ctx = { customer: {}, reload: vi.fn(), isAdmin: true } as unknown as CustomerCtx;
+    render(<CustomerCreateForm onSuccess={() => {}} onCancel={() => {}} />);
+    expect(await screen.findByRole("checkbox", { name: "Trưởng nhóm" })).toBeTruthy();
+    cleanup();
+    render(
+      <MemoryRouter initialEntries={["/customers/KH-1/edit"]}>
+        <Routes>
+          <Route path="/customers/:code/edit" element={<CustomerEditPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("checkbox", { name: "Trưởng nhóm" })).toBeTruthy();
+    cleanup();
+    render(
+      <MemoryRouter initialEntries={["/customers/KH-1/sales"]}>
+        <CustomerContext.Provider value={ctx}>
+          <Routes>
+            <Route path="/customers/:code/sales" element={<CustomerSalesPage />} />
+          </Routes>
+        </CustomerContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("option", { name: "Trưởng nhóm" })).toBeTruthy();
+  });
 
   it("form tạo khách", async () => {
     render(<CustomerCreateForm onSuccess={() => {}} onCancel={() => {}} />);

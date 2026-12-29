@@ -64,10 +64,10 @@ describe("PrintFormButton", () => {
   });
 
   it("lỗi API: toast lỗi từ quotationsErrorMessage, không tải file, mở khóa nút", async () => {
-    mocks.printQuotationForm.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Báo giá chưa đủ điều kiện in."));
+    mocks.printQuotationForm.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Quotation status does not allow printing this form."));
     render(<PrintFormButton code={CODE} form="rnd" />);
     fireEvent.click(screen.getByTestId("print-form-rnd"));
-    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith("Báo giá chưa đủ điều kiện in.", "error"));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith("Trạng thái báo giá hiện tại không cho in biểu mẫu này.", "error"));
     expect(mocks.downloadUrl).not.toHaveBeenCalled();
     expect(screen.getByTestId("print-form-rnd")).toBeEnabled();
   });
@@ -146,11 +146,11 @@ describe("PrintTechFormsMenu", () => {
   });
 
   it("lỗi API: toast lỗi, không tải file", async () => {
-    mocks.printQuotationForm.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Báo giá chưa đủ điều kiện in."));
+    mocks.printQuotationForm.mockRejectedValue(new QuotationsApiError(409, "CONFLICT", "Quotation status does not allow printing this form."));
     render(<PrintTechFormsMenu code={CODE} forms={["qa", "rnd"]} />);
     fireEvent.click(screen.getByTestId("print-form-menu"));
     fireEvent.click(screen.getByTestId("print-form-rnd"));
-    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith("Báo giá chưa đủ điều kiện in.", "error"));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith("Trạng thái báo giá hiện tại không cho in biểu mẫu này.", "error"));
     expect(mocks.downloadUrl).not.toHaveBeenCalled();
   });
 

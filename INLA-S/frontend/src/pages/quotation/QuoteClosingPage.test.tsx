@@ -164,7 +164,7 @@ describe("QUO-13 tab Kết quả", () => {
     fireEvent.change(byId("closing-actual-price-3"), { target: { value: "7000" } });
     fireEvent.click(submitButton());
     fireEvent.click(byId("closing-confirm-submit"));
-    await waitFor(() => expect(byId("closing-confirm").textContent).toContain("Sales closing task is not open."));
+    await waitFor(() => expect(byId("closing-confirm").textContent).toContain("Công việc đóng báo giá chưa mở hoặc đã hoàn thành."));
     expect(state.applyDetail).not.toHaveBeenCalled();
   });
 

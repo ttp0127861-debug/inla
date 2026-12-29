@@ -76,6 +76,12 @@ export function SlaConfigPage({ modal }: { modal?: "edit" | "history" }) {
     }
   }, []);
 
+  /** Thử lại từ modal: xoá lỗi để hiện lại trạng thái đang tải. */
+  const retry = useCallback(() => {
+    setError(null);
+    void reload();
+  }, [reload]);
+
   const threshold = data?.warningThresholdPercent ?? 50;
 
   return (
@@ -109,7 +115,7 @@ export function SlaConfigPage({ modal }: { modal?: "edit" | "history" }) {
           </Link>,
         ])}
       />
-      {modal === "edit" ? <SlaEditModal items={data?.items ?? null} onSaved={reload} /> : null}
+      {modal === "edit" ? <SlaEditModal items={data?.items ?? null} error={error} onRetry={retry} onSaved={reload} /> : null}
       {modal === "history" ? <SlaHistoryModal /> : null}
     </>
   );
@@ -127,7 +133,17 @@ function formFrom(current: SlaConfigurationVersion | null): EditForm {
   };
 }
 
-function SlaEditModal({ items, onSaved }: { items: SlaConfigurationItem[] | null; onSaved: () => Promise<void> }) {
+function SlaEditModal({
+  items,
+  error,
+  onRetry,
+  onSaved,
+}: {
+  items: SlaConfigurationItem[] | null;
+  error: string | null;
+  onRetry: () => void;
+  onSaved: () => Promise<void>;
+}) {
   const [params] = useSearchParams();
   const rawType = params.get("taskType");
   const taskType = isSlaTaskType(rawType) ? rawType : null;
@@ -143,7 +159,16 @@ function SlaEditModal({ items, onSaved }: { items: SlaConfigurationItem[] | null
   return (
     <Modal title={`Sửa cấu hình SLA — ${SLA_TASK_LABEL[taskType]}`} closeTo="/admin/sla">
       <Notice tone="info">{SLA_MESSAGES.effectNote}</Notice>
-      {!item ? (
+      {!item && error ? (
+        <>
+          <Notice tone="error">{error}</Notice>
+          <div className="flex justify-end">
+            <Button type="button" variant="secondary" onClick={onRetry} testId="sla-retry">
+              Thử lại
+            </Button>
+          </div>
+        </>
+      ) : !item ? (
         <p className="text-sm text-[var(--color-text-muted)]">Đang tải cấu hình...</p>
       ) : (
         <SlaEditForm key={taskType} taskType={taskType} current={item.current} onSaved={onSaved} />

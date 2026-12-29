@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Overlay } from "../../components/ui/Overlay";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -64,6 +64,7 @@ import { customerTabs } from "../../components/ui/tabLinks";
 import { CustomerCreateForm } from "./CustomerCreateForm";
 import { CUSTOMER_LONG_TEXT_MAX, CUSTOMER_NAME_MAX, CUSTOMER_OPTIONAL_TEXT_MAX } from "./customerValidation";
 import {
+  isActiveSalesUser,
   buildCustomerPayload,
   contactPayloadFromRow,
   contactRowFromApi,
@@ -332,9 +333,6 @@ export function CustomerListPage() {
   const isSalesListStatusActions = Boolean(
     user?.groups.includes("SALES") || user?.groups.includes("ADMIN"),
   );
-  const [rows, setRows] = useState<ApiCustomer[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [statusActionError, setStatusActionError] = useState<string | null>(null);
   const [statusActionCode, setStatusActionCode] = useState<string | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<ApiCustomer | null>(null);
@@ -342,10 +340,49 @@ export function CustomerListPage() {
   const [applied, setApplied] = useState<ListDraft>(emptyListDraft);
   const [provincePool, setProvincePool] = useState<ApiCustomer[]>([]);
 
-  const distinctProvinces = useMemo(() => distinctProvincesFrom(provincePool), [provincePool]);
+  // Chỉ lượt tải trang 1 mới nhất được cập nhật danh sách tỉnh/thành.
+  const provinceRequestRef = useRef(0);
+  const list = useInfinitePages<ApiCustomer>({
+    fetchPage: async (page, pageSize) => {
+      const result = await listCustomers({
+        q: applied.q || undefined,
+        customerType: (applied.customerType as CustomerType) || undefined,
+        province: applied.province || undefined,
+        status: applied.status === "1" ? 1 : applied.status === "0" ? 0 : undefined,
+        page,
+        pageSize,
+      });
+      if (page === 1) {
+        const request = ++provinceRequestRef.current;
+        let mergedPool = mergeProvinceCustomers([], result.customers);
+        let provinces = distinctProvincesFrom(mergedPool);
+        if (provinces.length < 3 && result.total > result.customers.length) {
+          for (let poolPage = 2; poolPage <= Math.ceil(result.total / 20); poolPage++) {
+            if (provinces.length >= 3 || request !== provinceRequestRef.current) break;
+            const more = await listCustomers({ page: poolPage, pageSize: 20 });
+            mergedPool = mergeProvinceCustomers(mergedPool, more.customers);
+            provinces = distinctProvincesFrom(mergedPool);
+            if (poolPage * more.pageSize >= more.total) break;
+          }
+        }
+        if (request === provinceRequestRef.current) setProvincePool(mergedPool);
+      }
+      return { items: result.customers, page: result.page, pageSize: result.pageSize, total: result.total };
+    },
+    getKey: (row) => row.code,
+    toErrorMessage: customersErrorMessage,
+    reloadKey: applied,
+    resetOnReload: true,
+    pageSize: 100,
+  });
+
+  const distinctProvinces = useMemo(
+    () => distinctProvincesFrom(mergeProvinceCustomers(provincePool, list.rows)),
+    [provincePool, list.rows],
+  );
 
   const replaceCustomerRow = (customer: ApiCustomer) => {
-    setRows((prev) => (prev ? prev.map((row) => (row.code === customer.code ? customer : row)) : prev));
+    list.setRows((prev) => prev.map((row) => (row.code === customer.code ? customer : row)));
   };
 
   const activateRow = async (row: ApiCustomer) => {
@@ -376,57 +413,10 @@ export function CustomerListPage() {
     }
   };
 
-  // Bộ lọc áp dụng đổi → bật lại loading ngay trong render, không set trong effect.
-  const [loadingFor, setLoadingFor] = useState(applied);
-  if (loadingFor !== applied) {
-    setLoadingFor(applied);
-    setLoading(true);
-    setError(null);
-  }
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const result = await listCustomers({
-          q: applied.q || undefined,
-          customerType: (applied.customerType as CustomerType) || undefined,
-          province: applied.province || undefined,
-          status: applied.status === "1" ? 1 : applied.status === "0" ? 0 : undefined,
-          pageSize: 100,
-        });
-        if (!active) return;
-        setRows(result.customers);
-        let mergedPool = mergeProvinceCustomers([], result.customers);
-        let provinces = distinctProvincesFrom(mergedPool);
-        if (provinces.length < 3 && result.total > result.customers.length) {
-          for (let page = 2; page <= Math.ceil(result.total / 20); page++) {
-            if (provinces.length >= 3) break;
-            const more = await listCustomers({ page, pageSize: 20 });
-            if (!active) return;
-            mergedPool = mergeProvinceCustomers(mergedPool, more.customers);
-            provinces = distinctProvincesFrom(mergedPool);
-            if (page * more.pageSize >= more.total) break;
-          }
-        }
-        if (!active) return;
-        setProvincePool(mergedPool);
-        setLoading(false);
-      } catch (loadError: unknown) {
-        if (!active) return;
-        setError(customersErrorMessage(loadError));
-        setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [applied]);
-
   return (
     <>
       <PageTitle title="Quản lý khách hàng" aside={<Button to="/customers/new">+ Tạo khách hàng</Button>} />
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {list.error ? <Notice tone="error">{list.error}</Notice> : null}
       {statusActionError ? <Notice tone="error">{statusActionError}</Notice> : null}
       <Card className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -494,12 +484,12 @@ export function CustomerListPage() {
         </div>
       </Card>
       <DataTable
-        loading={loading}
+        loading={list.initialLoading}
         emptyHint={FILTER_EMPTY_HINT}
         skeletonCells={["barWide", "bar", "bar", "barNarrow", "barWide", "bar", "pill"]}
         columnWidths={["15%", "7%", "11%", "9%", "18%", "14%", "7%"]}
         columns={["Tên khách hàng", "Loại KH", "Mã số thuế", "Số điện thoại", "Email", "Tỉnh/Thành phố", "Trạng thái"]}
-        rows={(rows ?? []).map((row) => [
+        rows={list.rows.map((row) => [
           <Link
             key={`${row.code}-name`}
             to={customerHref(row.code)}
@@ -538,6 +528,19 @@ export function CustomerListPage() {
             <EntityStatusIcon key={`${row.code}-status`} status={row.status} />
           ),
         ])}
+      />
+      {!list.initialLoading && !list.error ? (
+        <p className="mt-3 text-sm text-[var(--color-text-muted)]">
+          Hiển thị {list.rows.length} / tổng {list.total} khách hàng
+        </p>
+      ) : null}
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="customer-list-more"
       />
       {deactivateTarget ? (
         <Overlay>
@@ -644,7 +647,7 @@ export function CustomerFormBody({ code }: { code: string }) {
         );
         setSelectedSales(activeSales);
         setInitialSales(new Set(activeSales));
-        setSalesUsers(users.users.filter((account) => account.role === "SALES" && account.enabled));
+        setSalesUsers(users.users.filter(isActiveSalesUser));
         const activeContacts = contactList.contacts.filter((item) => item.status === 1);
         setInitialContactIds(activeContacts.map((item) => item.id));
         const contactRows =
@@ -673,7 +676,7 @@ export function CustomerFormBody({ code }: { code: string }) {
     listAllUsers()
       .then((result) => {
         if (!active) return;
-        setSalesUsers(result.users.filter((account) => account.role === "SALES" && account.enabled));
+        setSalesUsers(result.users.filter(isActiveSalesUser));
       })
       .catch(() => {});
     return () => {
@@ -1511,7 +1514,7 @@ export function CustomerSalesPage() {
   const salesOptions = useMemo(
     () =>
       accounts
-        .filter((account) => account.role === "SALES" && account.enabled)
+        .filter(isActiveSalesUser)
         .map((account) => ({ value: account.email.trim().toLowerCase(), label: account.name })),
     [accounts],
   );
@@ -1726,27 +1729,20 @@ function CustomerHistoryVersionCard({
 
 export function CustomerHistoryPage() {
   const code = useCustomerCode();
-  const [snapshots, setSnapshots] = useState<ApiCustomerHistorySnapshot[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    listCustomerHistory(code, { pageSize: 50 })
-      .then((result) => {
-        if (!active) return;
-        setSnapshots(result.snapshots);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(customersErrorMessage(loadError));
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [code]);
+  const list = useInfinitePages<ApiCustomerHistorySnapshot>({
+    fetchPage: (page, pageSize) =>
+      listCustomerHistory(code, { page, pageSize }).then((listed) => ({
+        items: listed.snapshots,
+        page: listed.page,
+        pageSize: listed.pageSize,
+        total: listed.total,
+      })),
+    getKey: (snapshot) => String(snapshot.version),
+    toErrorMessage: customersErrorMessage,
+    reloadKey: code,
+    resetOnReload: true,
+    pageSize: 50,
+  });
 
   return (
     <>
@@ -1754,20 +1750,31 @@ export function CustomerHistoryPage() {
         <h2 className="text-base font-semibold">Lịch sử thông tin khách hàng</h2>
         <Badge>Chỉ đọc</Badge>
       </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {loading ? (
+      {list.error ? <Notice tone="error">{list.error}</Notice> : null}
+      {list.initialLoading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Đang tải…</p>
-      ) : (snapshots ?? []).length === 0 ? (
+      ) : list.rows.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">Chưa có phiên bản lịch sử.</p>
       ) : (
         <div className="space-y-4">
-          {(snapshots ?? []).map((snapshot, index) => (
+          {list.rows.map((snapshot, index) => (
             <Card key={snapshot.version} className="p-0">
               <CustomerHistoryVersionCard snapshot={snapshot} defaultExpanded={index === 0} />
             </Card>
           ))}
+          <p className="text-sm text-[var(--color-text-muted)]">
+            Hiển thị {list.rows.length} / tổng {list.total} phiên bản
+          </p>
         </div>
       )}
+      <InfiniteListFooter
+        sentinelRef={list.sentinelRef}
+        hasMore={list.hasMore}
+        loadingMore={list.loadingMore}
+        moreError={list.moreError}
+        onRetry={list.loadNext}
+        testId="customer-history-more"
+      />
     </>
   );
 }
