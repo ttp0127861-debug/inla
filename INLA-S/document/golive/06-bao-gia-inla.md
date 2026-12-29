@@ -3,7 +3,7 @@
 - **Mục đích:** báo giá chi phí phát triển, triển khai và hạ tầng hệ thống INLA-S, đính kèm email gửi INLA.
 - **Người đọc:** INLA.
 - **Trạng thái:** nháp — chờ giám đốc phát triển duyệt trước khi gửi.
-- **Cập nhật:** 09/12/2026
+- **Cập nhật:** 29/12/2026
 - **Người duyệt:** giám đốc phát triển
 
 Đơn vị: VNĐ. Giá chưa gồm VAT.
@@ -47,7 +47,7 @@
 | Khoản | Chi phí (VNĐ) |
 |---|---|
 | Tên miền | 255.000 – 1.275.000 / năm |
-| Máy chủ đám mây và cơ sở dữ liệu, môi trường chính thức | khoảng 26.000 – 77.000 / tháng, theo hóa đơn thực tế |
+| Máy chủ đám mây và cơ sở dữ liệu, môi trường chính thức | khoảng 260.000 – 770.000 / tháng, theo hóa đơn thực tế |
 | Máy chủ đám mây và cơ sở dữ liệu, môi trường thử nghiệm | khoảng 78.000 – 231.000 / tháng |
 
 ## Tổng thanh toán
