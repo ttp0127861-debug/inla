@@ -67,7 +67,7 @@ for (const [name, path] of [
   test(`báo cáo ${name}`, async ({ browser }) => {
     const { page, close } = await pageAs(browser, "admin");
     try {
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.setViewportSize({ width: 1440, height: 1200 });
       await page.goto(path);
       await loaded(page);
       await page.screenshot({ path: join(OUT, `${name}.png`) });
