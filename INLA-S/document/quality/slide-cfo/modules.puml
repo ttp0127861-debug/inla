@@ -1,0 +1,49 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #F7F5F0
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam componentStyle rectangle
+skinparam ArrowColor #14213D
+skinparam component {
+  BackgroundColor #FFFEFB
+  BorderColor #14213D
+}
+skinparam rectangle {
+  BorderColor #8A4B08
+  FontColor #8A4B08
+}
+skinparam database {
+  BackgroundColor #E9EEF6
+  BorderColor #14213D
+}
+actor "Người dùng\n(7 vai trò)" as user
+component "Giao diện web\n(trình duyệt)" as web
+component "Đăng nhập\n(Cognito)" as auth
+component "Cổng API\n(kiểm tra đăng nhập)" as api
+rectangle "**Xử lý trên đám mây AWS (FaaS)**" {
+  component "Người dùng\nvà phân quyền" as users
+  component "Khách hàng" as customer
+  component "Báo giá và\nquy trình" as quotation
+  component "Cấu hình\nthời hạn" as config
+  component "Tệp đính kèm" as files
+  component "Xuất phiếu in" as print
+}
+database "Cơ sở dữ liệu\nPostgres" as db
+database "Kho tệp riêng tư\n(S3)" as s3
+user -right-> web
+web -up-> auth
+web -right-> api
+api -down-> users
+api -down-> customer
+api -down-> quotation
+api -down-> config
+api -down-> files
+quotation -[norank]-> print
+customer -down-> db
+quotation -down-> db
+config -down-> db
+files -down-> s3
+print -down-> s3
+@enduml
