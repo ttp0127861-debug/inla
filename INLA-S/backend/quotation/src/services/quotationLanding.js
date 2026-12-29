@@ -1,5 +1,6 @@
 const { query } = require("inla-s-db");
-const { mapQuotation, mapLineItemSummaryRow, mapExecutorConsolidation } = require("./mappers");
+const { mapQuotation, mapCycle, mapLineItemSummaryRow, mapExecutorConsolidation } = require("./mappers");
+const { loadTasks } = require("./aggregate");
 const { quotationCode } = require("../lib/quotationKey");
 const { isCarriedFromPreviousCycle, loadCycleRow, loadPreviousCycleResult } = require("./previousCycle");
 
@@ -43,18 +44,22 @@ const LINE_ITEMS_SUMMARY_SQL = `
 
 /**
  * GET `/quotations/{code}` landing — line-items summary plus the consolidation header (price, VAT, terms).
+ * `currentCycle` + `tasks` của vòng hiện tại (kèm `slaAlertState`, `slaDeadlineAt`) cho đầu trang và tab «Lịch sử SLA».
  * Gửi lại (2026-12-09): `quotation.currentCycleType`, cờ `carriedFromPreviousCycle` từng SKU và
  * `previousCycleResult` (kết quả vòng trước, null khi chu kỳ hiện tại không phải `re_submit`).
  * Nháp gửi lại: `resubmitReason` đang lưu, để form sửa nháp hiện và cho sửa; chu kỳ khác không có field.
  */
 async function loadQuotationLanding(quotationRow) {
   const qc = quotationCode(quotationRow);
-  const [lines, consolidation, cycle] = await Promise.all([
+  const [lines, consolidation, cycle, tasks] = await Promise.all([
     query(LINE_ITEMS_SUMMARY_SQL, [qc]),
     query(`SELECT * FROM quotation_executor_consolidation WHERE workflow_cycle_id = $1`, [
       quotationRow.current_cycle_id,
     ]),
     loadCycleRow(quotationRow.current_cycle_id),
+    quotationRow.current_cycle_id
+      ? loadTasks(quotationRow.current_cycle_id, { cancelled: quotationRow.workflow_status === "cancelled" })
+      : [],
   ]);
   const quotation = mapQuotation(quotationRow);
   // Hàng landing chỉ đọc bảng `quotations`: mã nguồn clone lấy từ bản chụp nguồn khi có.
@@ -67,6 +72,8 @@ async function loadQuotationLanding(quotationRow) {
   if (cycle) quotation.currentCycleType = cycle.cycle_type;
   return {
     quotation,
+    currentCycle: mapCycle(cycle),
+    tasks,
     ...(cycle?.cycle_type === "re_submit" ? { resubmitReason: cycle.resubmit_reason ?? null } : {}),
     lineItems: lines.rows.map((row) => ({
       ...mapLineItemSummaryRow(row),
