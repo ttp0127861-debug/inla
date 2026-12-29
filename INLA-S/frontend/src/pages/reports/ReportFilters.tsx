@@ -55,14 +55,14 @@ function DateRange({
       <div className="flex items-center gap-2">
         <input
           type="date"
-          className={selectClass}
+          className={`${selectClass} min-w-0`}
           value={fromDate}
           onChange={(event) => onChange({ fromDate: event.target.value })}
         />
         <span className="shrink-0 text-xs text-[#756e68]">đến</span>
         <input
           type="date"
-          className={selectClass}
+          className={`${selectClass} min-w-0`}
           value={toDate}
           onChange={(event) => onChange({ toDate: event.target.value })}
         />
@@ -86,7 +86,7 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
 
   return (
     <Card className="mb-6 p-6">
-      <div className="form-grid lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto] lg:items-end">
+      <div className="form-grid lg:grid-cols-2 xl:grid-cols-[minmax(20rem,1.6fr)_repeat(3,minmax(0,1fr))_auto] xl:items-end">
         <DateRange fromDate={value.fromDate} toDate={value.toDate} onChange={patch} />
 
         {variant === "ops" ? (
@@ -110,7 +110,7 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
                 options={REPORT_DEPARTMENT_OPTIONS}
               />
             ) : (
-              <div className="hidden lg:block" />
+              <div className="hidden xl:block" />
             )}
             <FilterSelect
               label="Loại vòng"
@@ -213,7 +213,7 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
           </>
         ) : null}
 
-        <div className="flex items-end lg:justify-end">
+        <div className="flex items-end xl:justify-end">
           <Button type="button" onClick={onApply} loading={loading} className="min-w-[96px]">
             Áp dụng
           </Button>

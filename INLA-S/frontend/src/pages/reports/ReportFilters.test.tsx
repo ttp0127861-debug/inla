@@ -23,3 +23,21 @@ describe("ReportFilters business variant", () => {
     expect(screen.queryByText("Nhóm khách hàng")).not.toBeInTheDocument();
   });
 });
+
+describe("ReportFilters date range layout", () => {
+  it("lets date inputs shrink and reserves width for the date column", () => {
+    const { container } = render(
+      <ReportFilters
+        variant="ops"
+        role="ADMIN"
+        value={defaultReportFilters()}
+        onChange={vi.fn()}
+        onApply={vi.fn()}
+      />,
+    );
+    const inputs = container.querySelectorAll('input[type="date"]');
+    expect(inputs).toHaveLength(2);
+    inputs.forEach((input) => expect(input).toHaveClass("min-w-0"));
+    expect(container.querySelector(".form-grid")?.className).toContain("minmax(20rem,1.6fr)");
+  });
+});
