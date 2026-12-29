@@ -45,10 +45,14 @@ test("chi tiết báo giá, form R&D đang mở", async ({ browser }) => {
     const toggle = page.getByRole("button", { name: "Mở rộng dòng 1", exact: true });
     await toggle.click();
     await loaded(page);
+    // Trong dòng còn hai mục đóng sẵn «Phân tích QA» / «Phân tích R&D»: mở mục R&D.
+    const section = page.getByRole("button", { name: /Phân tích R&D/ }).first();
+    await section.click();
+    await loaded(page);
     await page.screenshot({ path: join(OUT, "rnd-form-full.png"), fullPage: true });
-    // Đưa dòng đang mở lên đầu khung nhìn để form nằm trong ảnh.
-    await page.getByRole("button", { name: "Thu gọn dòng 1", exact: true }).evaluate((el) => el.scrollIntoView({ block: "start" }));
-    await page.mouse.wheel(0, -160);
+    // Đưa tiêu đề mục R&D lên gần đầu khung nhìn để form nằm trong ảnh.
+    await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.mouse.wheel(0, -200);
     await page.waitForTimeout(1_000);
     await page.screenshot({ path: join(OUT, "rnd-form.png") });
   } finally {
