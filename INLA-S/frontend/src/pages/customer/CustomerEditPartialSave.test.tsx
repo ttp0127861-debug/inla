@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   addSalesRelation: vi.fn(),
   createContact: vi.fn(),
   updateContact: vi.fn(),
+  updateCustomer: vi.fn(),
 }));
 
 const customer = {
@@ -24,7 +25,7 @@ vi.mock("../../api/customers", async (orig) => ({
   listSalesRelations: () => Promise.resolve({ sales: [] }),
   listContacts: () => Promise.resolve({ contacts: [contact] }),
   listCustomers: () => Promise.resolve({ customers: [] }),
-  updateCustomer: () => Promise.resolve({ customer }),
+  updateCustomer: (...a: unknown[]) => api.updateCustomer(...a),
   addSalesRelation: (...a: unknown[]) => api.addSalesRelation(...a),
   createContact: (...a: unknown[]) => api.createContact(...a),
   updateContact: (...a: unknown[]) => api.updateContact(...a),
@@ -41,6 +42,7 @@ vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: { groups: ["A
 describe("Sửa khách hàng — lưu lỗi giữa chừng rồi lưu lại", () => {
   beforeEach(() => {
     api.addSalesRelation.mockReset().mockResolvedValue(undefined);
+    api.updateCustomer.mockReset().mockResolvedValue({ customer });
     api.updateContact.mockReset().mockResolvedValue({ contact });
     api.createContact
       .mockReset()
@@ -77,5 +79,24 @@ describe("Sửa khách hàng — lưu lỗi giữa chừng rồi lưu lại", ()
     await waitFor(() => expect(api.createContact).toHaveBeenCalledTimes(3));
     expect(api.addSalesRelation).toHaveBeenCalledTimes(1);
     expect(api.updateContact.mock.calls.some((c) => c[1] === "c1")).toBe(true);
+  });
+
+  it("email liên hệ sai định dạng: đánh đỏ ô email, không gửi request nào", async () => {
+    render(
+      <MemoryRouter initialEntries={["/customers/KH-1/edit"]}>
+        <Routes>
+          <Route path="/customers/:code/edit" element={<CustomerEditPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByText("Sales B"));
+    // Ô [0] là email khách hàng, ô [1] là email người liên hệ.
+    fireEvent.change(screen.getAllByPlaceholderText("Nhập địa chỉ email")[1]!, { target: { value: "an@congty" } });
+    fireEvent.click(screen.getByRole("button", { name: /Lưu thay đổi/ }));
+    expect(await screen.findByText("Email không hợp lệ.")).toBeTruthy();
+    expect(api.updateCustomer).not.toHaveBeenCalled();
+    expect(api.addSalesRelation).not.toHaveBeenCalled();
+    expect(api.updateContact).not.toHaveBeenCalled();
+    expect(api.createContact).not.toHaveBeenCalled();
   });
 });

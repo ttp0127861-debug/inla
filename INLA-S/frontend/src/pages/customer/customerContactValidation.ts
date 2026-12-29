@@ -3,6 +3,9 @@ import type { ContactFormValues, ContactFormFieldKey } from "./customerContactFo
 export const CONTACT_TEXT_MAX = 256;
 
 const CONTACT_PHONE_PATTERN = /^\d{1,16}$/;
+// Cùng giới hạn và regex với backend customer (services/validation.js).
+const CONTACT_EMAIL_MAX = 254;
+const CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validateContactPhoneField(phone: string): string | undefined {
   const trimmed = phone.trim();
@@ -29,5 +32,8 @@ export function validateContactForm(
   if (values.department.length > CONTACT_TEXT_MAX) errors.department = "Tối đa 256 ký tự.";
   const phoneErr = validateContactPhoneField(values.phone);
   if (phoneErr) errors.phone = phoneErr;
+  const email = values.email.trim();
+  if (email.length > CONTACT_EMAIL_MAX) errors.email = "Tối đa 254 ký tự.";
+  else if (email !== "" && !CONTACT_EMAIL_PATTERN.test(email)) errors.email = "Email không hợp lệ.";
   return errors;
 }
