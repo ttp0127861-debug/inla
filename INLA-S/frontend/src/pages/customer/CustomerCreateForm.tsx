@@ -181,8 +181,17 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
     const payload = buildCreateCustomerPayload(form, contactsToCreate);
     try {
       const { customer } = await createCustomer(payload);
+      // KH đã tạo xong: lỗi gán Sales chỉ báo lại, không để form mở cho bấm Lưu tạo trùng.
+      let notice: string | undefined;
       if (isAdmin && selectedSales.size > 0) {
-        await Promise.all([...selectedSales].map((email) => addSalesRelation(customer.code, email)));
+        const emails = [...selectedSales];
+        const results = await Promise.allSettled(emails.map((email) => addSalesRelation(customer.code, email)));
+        const failed = emails
+          .filter((_, index) => results[index]!.status === "rejected")
+          .map((email) => salesUsers.find((u) => u.email.trim().toLowerCase() === email)?.name ?? email);
+        if (failed.length > 0) {
+          notice = `Đã tạo khách hàng, nhưng chưa gán được Sales: ${failed.join(", ")}. Hãy gán lại ở tab «Sales liên quan» của khách hàng.`;
+        }
       }
       // Chỉ form nhúng (drawer báo giá) cần biết contact primary vừa tạo; lỗi tra cứu không chặn việc tạo KH.
       let primaryContactId: string | undefined;
@@ -196,7 +205,8 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
         }
       }
       setSaving(false);
-      onSuccess(customer, primaryContactId);
+      if (notice) onSuccess(customer, primaryContactId, { notice });
+      else onSuccess(customer, primaryContactId);
     } catch (saveError: unknown) {
       const message = customersErrorMessage(saveError);
       if (

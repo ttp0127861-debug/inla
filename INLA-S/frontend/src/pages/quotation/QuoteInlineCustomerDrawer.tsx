@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import type { ApiCustomer } from "../../api/customers";
+import { showToast } from "../../components/ui/toast";
 import { useDrawerCloseGuard } from "../../lib/useDrawerCloseGuard";
 import { OVERLAY_BACKDROP_CLASS, OVERLAY_PANEL_CLASS } from "../../lib/overlayStacking";
 import { CustomerCreateForm } from "../customer/CustomerCreateForm";
@@ -52,7 +53,8 @@ export function QuoteInlineCustomerDrawer({
             embedded
             onCancel={requestClose}
             onFormStateChange={onFormStateChange}
-            onSuccess={(customer, primaryContactId) => {
+            onSuccess={(customer, primaryContactId, options) => {
+              if (options?.notice) showToast(options.notice, "error");
               onCreated(customer, primaryContactId);
               onClose();
             }}

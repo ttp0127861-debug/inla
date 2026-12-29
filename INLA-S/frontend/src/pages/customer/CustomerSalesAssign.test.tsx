@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustomerCreateForm } from "./CustomerCreateForm";
 import { CustomerContext, CustomerEditPage, CustomerSalesPage, type CustomerCtx } from "./CustomerPages";
 
-const api = vi.hoisted(() => ({ addSalesRelation: vi.fn() }));
+const api = vi.hoisted(() => ({ addSalesRelation: vi.fn(), createCustomer: vi.fn() }));
 
 const customer = {
   code: "KH-1", name: "Cty A", customerType: "individual", status: 1, taxId: "0101234567",
@@ -14,7 +14,7 @@ const customer = {
 vi.mock("../../api/customers", async (orig) => ({
   ...(await orig<object>()),
   getCustomer: () => Promise.resolve({ customer }),
-  createCustomer: () => Promise.resolve({ customer }),
+  createCustomer: (...a: unknown[]) => api.createCustomer(...a),
   updateCustomer: () => Promise.resolve({ customer }),
   listSalesRelations: () => Promise.resolve({ sales: [] }),
   listContacts: () => Promise.resolve({ contacts: [] }),
@@ -50,9 +50,24 @@ async function expectAssignedByEmail() {
   expect(api.addSalesRelation).toHaveBeenCalledTimes(1);
 }
 
+async function fillCreateFormAndSave() {
+  fireEvent.change(screen.getByPlaceholderText("Nhập tên khách hàng"), { target: { value: "Cty A" } });
+  fireEvent.change(screen.getByPlaceholderText("Nhập mã số thuế"), { target: { value: "0101234567" } });
+  for (const input of screen.getAllByPlaceholderText("Nhập số điện thoại")) {
+    fireEvent.change(input, { target: { value: "0901234567" } });
+  }
+  fireEvent.change(screen.getByPlaceholderText("Nhập Tỉnh/Thành phố"), { target: { value: "Hà Nội" } });
+  fireEvent.change(screen.getAllByLabelText(/Họ và tên/)[0]!, { target: { value: "Nguyễn Văn A" } });
+  const checkbox = (await screen.findByRole("checkbox", { name: "Sales B" })) as HTMLInputElement;
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /^Lưu/ }));
+}
+
 describe("Gán Sales gửi email, không gửi username (UUID)", () => {
   beforeEach(() => {
     api.addSalesRelation.mockReset().mockResolvedValue(undefined);
+    api.createCustomer.mockReset().mockResolvedValue({ customer });
   });
   afterEach(cleanup);
 
@@ -84,18 +99,21 @@ describe("Gán Sales gửi email, không gửi username (UUID)", () => {
 
   it("form tạo khách", async () => {
     render(<CustomerCreateForm onSuccess={() => {}} onCancel={() => {}} />);
-    fireEvent.change(screen.getByPlaceholderText("Nhập tên khách hàng"), { target: { value: "Cty A" } });
-    fireEvent.change(screen.getByPlaceholderText("Nhập mã số thuế"), { target: { value: "0101234567" } });
-    for (const input of screen.getAllByPlaceholderText("Nhập số điện thoại")) {
-      fireEvent.change(input, { target: { value: "0901234567" } });
-    }
-    fireEvent.change(screen.getByPlaceholderText("Nhập Tỉnh/Thành phố"), { target: { value: "Hà Nội" } });
-    fireEvent.change(screen.getAllByLabelText(/Họ và tên/)[0]!, { target: { value: "Nguyễn Văn A" } });
-    const checkbox = (await screen.findByRole("checkbox", { name: "Sales B" })) as HTMLInputElement;
-    fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /^Lưu/ }));
+    await fillCreateFormAndSave();
     await expectAssignedByEmail();
+  });
+
+  it("form tạo khách: gán lỗi vẫn onSuccess một lần kèm notice, không tạo lại", async () => {
+    api.addSalesRelation.mockRejectedValue(new Error("boom"));
+    const onSuccess = vi.fn();
+    render(<CustomerCreateForm onSuccess={onSuccess} onCancel={() => {}} />);
+    await fillCreateFormAndSave();
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onSuccess).toHaveBeenCalledWith(customer, undefined, {
+      notice: expect.stringContaining("chưa gán được Sales: Sales B."),
+    });
+    expect(api.createCustomer).toHaveBeenCalledTimes(1);
   });
 
   it("form sửa khách", async () => {
