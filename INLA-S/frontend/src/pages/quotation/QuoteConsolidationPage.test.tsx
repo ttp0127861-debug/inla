@@ -446,6 +446,23 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(completeButton()).not.toBeNull();
   });
 
+  it.each(["EXECUTOR", "ADMIN", "ACCOUNTING"])("%s: ô VAT, thanh toán, giao hàng, ghi chú có nhãn luôn hiện", (group) => {
+    state.groups = [group];
+    renderPage();
+    const editing = group === "EXECUTOR";
+    for (const label of [
+      editing ? "Thuế VAT (%) (*)" : "Thuế VAT (%)",
+      "Điều khoản thanh toán",
+      "Điều kiện giao hàng",
+      "Ghi chú tổng hợp",
+    ]) {
+      // Nhãn tĩnh nằm trong khung ô, không phải tooltip chỉ hiện khi hover / focus.
+      const node = screen.getByText((_, el) => el?.tagName === "SPAN" && el.textContent?.trim() === label);
+      expect(node.closest(".form-field")).not.toBeNull();
+      expect(node).not.toHaveAttribute("role", "tooltip");
+    }
+  });
+
   it("không còn ô Giá trị báo giá cuối", () => {
     renderPage();
     expect(screen.queryByText("Giá trị báo giá cuối")).toBeNull();
