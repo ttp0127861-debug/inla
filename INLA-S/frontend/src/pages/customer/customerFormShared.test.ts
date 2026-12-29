@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildCustomerPayload, emptyCustomerForm, validateCustomerForm } from "./customerFormShared";
+import {
+  buildCustomerPayload,
+  contactPayloadFromRow,
+  emptyCustomerForm,
+  newInlineContactRow,
+  validateCustomerForm,
+} from "./customerFormShared";
 
 describe("buildCustomerPayload email", () => {
   it("email toàn dấu cách thành null", () => {
@@ -31,5 +37,15 @@ describe("validateCustomerForm email", () => {
   it("báo lỗi sai định dạng, chấp nhận rỗng", () => {
     expect(withEmail("not-an-email")).toBe("Email không hợp lệ.");
     expect(withEmail("   ")).toBeUndefined();
+  });
+});
+
+describe("contactPayloadFromRow email", () => {
+  const payloadEmail = (email: string) => contactPayloadFromRow({ ...newInlineContactRow(true), email }).email;
+  it("email toàn dấu cách thành null", () => {
+    expect(payloadEmail("   ")).toBeNull();
+  });
+  it("email có khoảng trắng đầu/cuối được trim", () => {
+    expect(payloadEmail(" a@b.com ")).toBe("a@b.com");
   });
 });

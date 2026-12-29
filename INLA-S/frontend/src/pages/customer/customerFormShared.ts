@@ -91,7 +91,7 @@ export function contactPayloadFromRow(row: InlineContactRow): ContactInput {
     jobTitle: customerOptionalEmptyToNull(row.jobTitle),
     department: customerOptionalEmptyToNull(row.department),
     notes: customerOptionalEmptyToNull(row.notes),
-    email: customerOptionalEmptyToNull(row.email),
+    email: customerOptionalEmptyToNull(row.email.trim()),
     phone: row.phone.trim(),
     isPrimary: row.isPrimary,
   };
