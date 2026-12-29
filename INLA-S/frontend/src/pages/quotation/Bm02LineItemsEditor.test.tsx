@@ -588,6 +588,17 @@ describe("Bm02LineItemsEditor surfaces", () => {
     expect(coating.className).not.toContain("border-[#ef4444]");
   });
 
+  it("view: bảng tóm tắt rộng tối thiểu 64rem để cột Sóng không bị cắt ở 1440px (350)", () => {
+    const { container } = render(<EditorHarness surface="view" />);
+    const tables = container.querySelectorAll<HTMLTableElement>(
+      ".bm02-summary-head-table, .bm02-summary-body-table",
+    );
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      expect(table.style.minWidth).toBe("64rem");
+    }
+  });
+
   it("view: không phát sinh Maximum update depth khi render", async () => {
     const depthErrors: string[] = [];
     const errorSpy = vi.spyOn(console, "error").mockImplementation((...args) => {

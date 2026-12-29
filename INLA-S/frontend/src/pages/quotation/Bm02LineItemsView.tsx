@@ -82,7 +82,7 @@ const PRODUCTION_READONLY_VALUE_CLASS =
 const BM02_MAIN_COL_WIDTHS_VIEW = [
   "3%",
   "3%",
-  "27%",
+  "23%",
   "9%",
   "8%",
   "12%",
@@ -117,7 +117,7 @@ const actionsCol = "w-8 min-w-[2rem] max-w-[2.5rem] box-border p-0 text-center a
 const nameCell = "min-w-0 overflow-hidden";
 const narrowCell = "min-w-0";
 const dimColMin = "min-w-[11rem]";
-const BM02_SUMMARY_TABLE_MIN_W = { edit: "80rem", view: "72rem" } as const;
+const BM02_SUMMARY_TABLE_MIN_W = { edit: "80rem", view: "64rem" } as const;
 const PRODUCTION_COL_MIN_REM = 4.5;
 const PRODUCTION_COL_DEFAULT_REM: readonly number[] = [5.5, 7.5, 8.5, 6.5, 8.5, 10, 9, 10];
 const MAIN_COL_COUNT_EDIT = 9;
