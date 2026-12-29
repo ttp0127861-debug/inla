@@ -327,6 +327,17 @@ describe("form QA (QUO-06)", () => {
     expect(screen.getByTestId("qa-paper-type-1-1-1")).toHaveValue("");
   });
 
+  it.each([
+    [["QA"], true],
+    [["R&D"], false],
+    [["QA", "R&D"], false],
+  ])("ghi chú ai hoàn thành bước QA / R&D: nhóm %j → %s", (groups, shown) => {
+    state.groups = groups;
+    render(<MemoryRouter><QuoteQaPage /></MemoryRouter>);
+    expect(screen.queryByText(/R&D sẽ bấm Hoàn thành để chuyển báo giá sang bước Tổng hợp/) !== null).toBe(shown);
+    expect(screen.queryByRole("button", { name: "Hoàn thành" }) !== null).toBe(groups.includes("R&D"));
+  });
+
   it("không còn ô Kết quả đánh giá, Yêu cầu chất lượng, KCG; QA không có nút Hoàn thành", async () => {
     await openLine();
     expect(screen.queryByText(/Kết quả đánh giá chất lượng/)).toBeNull();
