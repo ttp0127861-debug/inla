@@ -2535,6 +2535,8 @@ function QuoteConsolidationPageBody() {
         <EditableOrViewField
           viewOnly={!canEdit}
           label="Thuế VAT (%)"
+          showStaticLabel
+          required
           iconKind="number"
           value={header.vatRate}
           onChange={(v) => setHeader((h) => ({ ...h, vatRate: v }))}
@@ -2543,6 +2545,7 @@ function QuoteConsolidationPageBody() {
         <EditableOrViewField
           viewOnly={!canEdit}
           label="Điều khoản thanh toán"
+          showStaticLabel
           iconKind="note"
           value={header.paymentTerms}
           onChange={(v) => setHeader((h) => ({ ...h, paymentTerms: v }))}
@@ -2550,7 +2553,8 @@ function QuoteConsolidationPageBody() {
         />
         <EditableOrViewField
           viewOnly={!canEdit}
-          label="Điều kiện giao hàng (EXC-05)"
+          label="Điều kiện giao hàng"
+          showStaticLabel
           iconKind="note"
           as="textarea"
           value={header.deliveryTerms}
@@ -2559,7 +2563,8 @@ function QuoteConsolidationPageBody() {
         />
         <EditableOrViewField
           viewOnly={!canEdit}
-          label="Ghi chú tổng hợp (EXC-06)"
+          label="Ghi chú tổng hợp"
+          showStaticLabel
           iconKind="note"
           as="textarea"
           value={header.consolidationNote}

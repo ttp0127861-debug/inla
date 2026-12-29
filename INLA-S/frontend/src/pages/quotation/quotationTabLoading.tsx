@@ -67,8 +67,8 @@ export function QuoteConsolidationTabLoading() {
       <LoadingStack className="mt-4 form-grid form-grid--2">
         <ViewOnlyFieldValueLoading label="Thuế VAT (%)" iconKind="number" />
         <ViewOnlyFieldValueLoading label="Điều khoản thanh toán" iconKind="note" />
-        <ViewOnlyFieldValueLoading label="Điều kiện giao hàng (EXC-05)" iconKind="note" />
-        <ViewOnlyFieldValueLoading label="Ghi chú tổng hợp (EXC-06)" iconKind="note" />
+        <ViewOnlyFieldValueLoading label="Điều kiện giao hàng" iconKind="note" />
+        <ViewOnlyFieldValueLoading label="Ghi chú tổng hợp" iconKind="note" />
       </LoadingStack>
       <QuotationRoleActionBarLoading />
     </Card>
