@@ -30,7 +30,8 @@ export function Header({ crumb, role, name, initials, onMenuClick, navOpen = fal
         <span aria-hidden>☰</span>
       </button>
       <p className="min-w-0 flex-1 truncate text-sm leading-5 text-[var(--color-text-muted)]">
-        Hệ thống quản lý báo giá thùng carton INLA-S / {crumb}
+        <span className="hidden md:inline">Hệ thống quản lý báo giá thùng carton INLA-S / </span>
+        {crumb}
       </p>
       <div className="ml-2 flex shrink-0 items-center gap-2 md:gap-4">
         <span className="hidden h-6 items-center sm:inline-flex rounded-[4px] bg-[#f5ebe6] px-2 text-xs leading-4 font-semibold tracking-[0.36px] text-[var(--color-brand-primary)]">
