@@ -74,7 +74,7 @@ describe("SlaConfigPage (ADM-06)", () => {
     expect(within(rows[1]).getByText("5,0")).toBeTruthy();
     expect(within(rows[1]).getByText(/Mới 6,5 giờ, Re-submit 3,0 giờ/)).toBeTruthy();
     expect(within(rows[2]).getByText("Tổng hợp báo giá")).toBeTruthy();
-    expect(within(rows[2]).getByText("EXECUTOR")).toBeTruthy();
+    expect(within(rows[2]).getByText("Trưởng phòng Kế hoạch")).toBeTruthy();
     expect(screen.queryByText("Tiếp nhận")).toBeNull();
     expect(screen.getByText(/cố định ở mức 50%/)).toBeTruthy();
   });
