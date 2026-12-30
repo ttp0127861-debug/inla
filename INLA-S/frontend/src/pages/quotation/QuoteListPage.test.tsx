@@ -212,6 +212,12 @@ describe("QuoteListPage row icons", () => {
 
 describe("QuoteListPage phân trang", () => {
   let reachBottom: () => void = () => {};
+  let observing = false;
+  /** Observer gắn trong effect, có thể sau khi dòng đã hiện: chờ gắn xong rồi mới giả lập cuộn. */
+  const scrollToBottom = async () => {
+    await waitFor(() => expect(observing).toBe(true));
+    reachBottom();
+  };
 
   beforeEach(() => {
     vi.stubGlobal(
@@ -220,7 +226,9 @@ describe("QuoteListPage phân trang", () => {
         constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
           reachBottom = () => act(() => callback([{ isIntersecting: true }]));
         }
-        observe() {}
+        observe() {
+          observing = true;
+        }
         disconnect() {}
       },
     );
@@ -235,6 +243,7 @@ describe("QuoteListPage phân trang", () => {
     listState.total = null;
     listCalls.mockReset();
     reachBottom = () => {};
+    observing = false;
   });
 
   const first = listRow("QUO-261201-963-01", "draft", "user@example.com");
@@ -245,7 +254,7 @@ describe("QuoteListPage phân trang", () => {
     expect(listCalls).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 50 }));
     expect(screen.getByTestId("quote-list-more")).toBeInTheDocument();
 
-    reachBottom();
+    await scrollToBottom();
     await screen.findByRole("link", { name: "QUO-PAGE-2" });
     expect(listCalls).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 50 }));
 
@@ -260,7 +269,7 @@ describe("QuoteListPage phân trang", () => {
   it("xóa nháp thì tải lại từ trang 1", async () => {
     const user = userEvent.setup();
     await renderRows(["SALES"], [first]);
-    reachBottom();
+    await scrollToBottom();
     await screen.findByRole("link", { name: "QUO-PAGE-2" });
     listCalls.mockClear();
 

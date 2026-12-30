@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuotationDetailResponse } from "../../api/quotations";
@@ -166,8 +166,11 @@ describe("QUO-08 form Tổng hợp của EXECUTOR", () => {
     expect(screen.queryByTestId("quote-list-page")).not.toBeInTheDocument();
     expect(input("executor-unit-price-1").value).toBe("15");
 
-    fireEvent.click(saveButton());
-    await waitFor(() => expect(state.applyDetail).toHaveBeenCalled());
+    // `act` đợi lưu xong và chạy hết effect (gỡ cảnh báo) rồi mới bấm link.
+    await act(async () => {
+      fireEvent.click(saveButton());
+    });
+    expect(state.applyDetail).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("link", { name: "Tab khác" }));
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("quote-list-page")).toBeInTheDocument();
