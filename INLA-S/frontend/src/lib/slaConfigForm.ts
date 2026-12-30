@@ -1,4 +1,5 @@
 import type { SlaHistoryState, SlaTaskType } from "../api/slaConfig";
+import { roleDisplayLabel } from "./roleLabels";
 
 /** Nhãn, thông báo (SLA spec §9.4) và kiểm dữ liệu của màn cấu hình SLA (ADM-06..08). */
 
@@ -9,7 +10,7 @@ export const SLA_TASK_LABEL: Record<SlaTaskType, string> = {
 
 export const SLA_TASK_ROLES: Record<SlaTaskType, string> = {
   qa_rnd_review: "QA, R&D",
-  executor_consolidation: "EXECUTOR",
+  executor_consolidation: roleDisplayLabel("EXECUTOR"),
 };
 
 export const HISTORY_STATE_LABEL: Record<SlaHistoryState, string> = {
