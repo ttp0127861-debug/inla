@@ -83,6 +83,8 @@ type ReportFiltersProps = {
 export function ReportFilters({ variant, role, value, onChange, onApply, loading }: ReportFiltersProps) {
   const patch = (partial: Partial<ReportFilterState>) => onChange({ ...value, ...partial });
   const showDepartment = (variant === "ops" && role !== "SALES") || variant === "departments";
+  // Ngày dạng YYYY-MM-DD nên so sánh chuỗi được; ô trống để backend dùng mặc định.
+  const invalidDateRange = Boolean(value.fromDate && value.toDate && value.fromDate > value.toDate);
 
   return (
     <Card className="mb-6 p-6">
@@ -214,11 +216,23 @@ export function ReportFilters({ variant, role, value, onChange, onApply, loading
         ) : null}
 
         <div className="flex items-end xl:justify-end">
-          <Button type="button" onClick={onApply} loading={loading} className="min-w-[96px]">
+          <Button
+            type="button"
+            onClick={() => {
+              if (!invalidDateRange) onApply();
+            }}
+            loading={loading}
+            className="min-w-[96px]"
+          >
             Áp dụng
           </Button>
         </div>
       </div>
+      {invalidDateRange ? (
+        <p role="alert" className="mt-3 text-xs font-medium text-[#b91c1c]">
+          Từ ngày phải trước hoặc bằng đến ngày
+        </p>
+      ) : null}
     </Card>
   );
 }

@@ -104,9 +104,7 @@ async function reportRequest<T>(path: string): Promise<T> {
     return await apiJsonRequest<T>(path);
   } catch (error) {
     if (error instanceof HttpRequestError) {
-      const message =
-        error.code === "NETWORK" ? "Không kết nối được máy chủ báo cáo." : error.message;
-      throw new ReportsApiError(error.status, error.code, message);
+      throw new ReportsApiError(error.status, error.code, error.message);
     }
     throw error;
   }
@@ -124,10 +122,18 @@ export class ReportsApiError extends Error {
   }
 }
 
+const REPORT_ERROR_MESSAGES: Record<string, string> = {
+  NETWORK: "Không kết nối được máy chủ báo cáo.",
+  VALIDATION_ERROR: "Bộ lọc báo cáo không hợp lệ. Vui lòng kiểm tra lại khoảng thời gian.",
+  UNAUTHORIZED: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  FORBIDDEN: "Bạn không có quyền xem báo cáo này.",
+  INTERNAL_ERROR: "Máy chủ báo cáo gặp lỗi. Vui lòng thử lại sau.",
+};
+
+/** Chọn thông báo theo `code`; không hiện `message` tiếng Anh của backend. */
 export function reportsErrorMessage(error: unknown): string {
-  if (error instanceof ReportsApiError) return error.message;
-  if (error instanceof HttpRequestError) return error.message;
-  return "Không tải được báo cáo.";
+  const code = error instanceof ReportsApiError || error instanceof HttpRequestError ? error.code : "";
+  return REPORT_ERROR_MESSAGES[code] ?? "Không tải được báo cáo.";
 }
 
 export function fetchOperationsReport(filters: ReportQueryInput & { department: string }): Promise<OperationsReportResponse> {

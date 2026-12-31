@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportFilters } from "./ReportFilters";
 import { defaultReportFilters } from "./reportConstants";
@@ -39,5 +39,34 @@ describe("ReportFilters date range layout", () => {
     expect(inputs).toHaveLength(2);
     inputs.forEach((input) => expect(input).toHaveClass("min-w-0"));
     expect(container.querySelector(".form-grid")?.className).toContain("minmax(20rem,1.6fr)");
+  });
+});
+
+describe("ReportFilters date range validation", () => {
+  const renderWith = (fromDate: string, toDate: string) => {
+    const onApply = vi.fn();
+    render(
+      <ReportFilters
+        variant="ops"
+        role="ADMIN"
+        value={{ ...defaultReportFilters(), fromDate, toDate }}
+        onChange={vi.fn()}
+        onApply={onApply}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
+    return onApply;
+  };
+
+  it("blocks apply and explains when fromDate is after toDate", () => {
+    const onApply = renderWith("2026-12-15", "2026-12-01");
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Từ ngày phải trước hoặc bằng đến ngày");
+  });
+
+  it("applies when both dates are equal", () => {
+    const onApply = renderWith("2026-12-15", "2026-12-15");
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
