@@ -34,6 +34,7 @@ import { QuotationCodeLink } from "../quotation/quotationListUi";
 import { InfiniteListFooter } from "../dashboard/InfiniteListFooter";
 import { useInfinitePages } from "../dashboard/useInfinitePages";
 import { useAuth } from "../../auth/AuthContext";
+import { canAccessPath, mapPermittedURLs } from "../../auth/routeAccess";
 import { Badge } from "../../components/ui/Badge";
 import { statusTone } from "../../components/ui/badgeTone";
 import { Button } from "../../components/ui/Button";
@@ -267,6 +268,7 @@ function CustomerLayout() {
     setError(null);
   }
 
+  const canOpenQuotationCreate = canAccessPath(mapPermittedURLs(user?.groups ?? []), "/quotations/new");
   const canCreateQuotation = customer?.status === 1;
 
   useEffect(() => {
@@ -307,7 +309,7 @@ function CustomerLayout() {
           <Button to={customerHref(code, "edit")} variant="secondary">
             Sửa thông tin
           </Button>
-          {canCreateQuotation ? (
+          {!canOpenQuotationCreate ? null : canCreateQuotation ? (
             <Button to={`/quotations/new?customer=${encodeURIComponent(customer.code)}`}>Tạo báo giá</Button>
           ) : (
             <Button disabled title="Khách hàng không ở trạng thái hoạt động.">
