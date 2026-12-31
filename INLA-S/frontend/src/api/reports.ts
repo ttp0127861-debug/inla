@@ -28,6 +28,7 @@ export type OperationsReportResponse = ReportPeriodMeta & {
 
 export type RecentLostOutcome = {
   quotationCode: string;
+  lineNumber: number;
   lostAt: string;
   reason: string;
 };
@@ -43,8 +44,8 @@ export type BusinessReportResponse = ReportPeriodMeta & {
   skuLost: number;
   /** skuWon / skuSent; null khi skuSent = 0. Tỷ lệ thắng chính (OQ-RPT-05, user chốt 2026-12-08). */
   skuWinRate: number | null;
-  /** Optional until backend adds to GET /reports/business */
-  recentLostOutcomes?: RecentLostOutcome[];
+  /** Tối đa 5 SKU thất bại, ngày chốt mới nhất trước. */
+  recentLostOutcomes: RecentLostOutcome[];
 };
 
 export type DepartmentReportRow = {

@@ -39,7 +39,7 @@ export type BusinessReportView = {
   skuWinRateLabel: string;
   /** Dòng phụ giữa donut, ví dụ «48 SKU đã chốt». */
   skuSentLabel: string;
-  recentLostOutcomes: { code: string; dateLabel: string; reason: string }[];
+  recentLostOutcomes: { code: string; lineNumber: number; dateLabel: string; reason: string }[];
 };
 
 export type DeptReportRowView = {
@@ -164,6 +164,7 @@ export function mapBusinessReport(response: BusinessReportResponse): BusinessRep
   const lostRows =
     recentLostOutcomes?.map((row) => ({
       code: row.quotationCode,
+      lineNumber: row.lineNumber,
       dateLabel: formatReportDate(row.lostAt),
       reason: row.reason?.trim() ? row.reason : "—",
     })) ?? [];

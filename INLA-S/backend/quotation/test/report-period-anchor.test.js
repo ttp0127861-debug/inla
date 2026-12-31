@@ -72,7 +72,7 @@ test("RPT-01 details: total = 0 thì không truy vấn chi tiết", async () => 
 
 test("RPT-02 lọc theo ngày Sales chốt (sự kiện close mới nhất), không theo ngày tạo", async () => {
   calls.length = 0;
-  replies = [{ rows: [] }, { rows: [{ sku_won: 0, sku_lost: 0 }] }];
+  replies = [{ rows: [] }, { rows: [{ sku_won: 0, sku_lost: 0 }] }, { rows: [] }];
   const report = await getBusinessReport(eventFor("DIRECTOR"), FILTERS);
   assert.equal(report.periodAnchor, "quotationClosedAt");
   for (const { sql, params } of calls) {
@@ -87,7 +87,7 @@ test("RPT-02 lọc theo ngày Sales chốt (sự kiện close mới nhất), kh�
 
 test("RPT-02 SALES: lọc ngày chốt và chỉ báo giá mình phụ trách", async () => {
   calls.length = 0;
-  replies = [{ rows: [] }, { rows: [{ sku_won: 0, sku_lost: 0 }] }];
+  replies = [{ rows: [] }, { rows: [{ sku_won: 0, sku_lost: 0 }] }, { rows: [] }];
   await getBusinessReport(eventFor("SALES"), FILTERS);
   for (const { sql, params } of calls) {
     assert.match(sql, /lower\(q\.sales_owner_username\) = lower\(\$3\)/);

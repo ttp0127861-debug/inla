@@ -17,9 +17,9 @@ function eventFor(role, username = "sales.a@example.com") {
   return { __principal: { role, username, groups: [role] } };
 }
 
-function run(role, quotationRows, skuRow) {
+function run(role, quotationRows, skuRow, lostRows = []) {
   calls.length = 0;
-  replies = [{ rows: quotationRows }, { rows: [skuRow] }];
+  replies = [{ rows: quotationRows }, { rows: [skuRow] }, { rows: lostRows }];
   return getBusinessReport(eventFor(role), FILTERS);
 }
 
@@ -65,4 +65,28 @@ test("RPT-02 không có SKU chốt → skuWinRate null", async () => {
   assert.equal(report.skuSent, 0);
   assert.equal(report.skuWinRate, null);
   assert.equal(report.winRate, 1);
+});
+
+test("RPT-02 recentLostOutcomes: trả mã, dòng, ngày chốt, lý do; giữ thứ tự DB", async () => {
+  const report = await run("DIRECTOR", [], { sku_won: 0, sku_lost: 2 }, [
+    { quotation_code: "QUO-261120-ABC-001", line_number: 1, sales_lost_reason: "Giá cao", closed_at: "2026-11-20T03:00:00.000Z" },
+    { quotation_code: "QUO-261120-ABC-001", line_number: 2, sales_lost_reason: "Giao chậm", closed_at: "2026-11-20T03:00:00.000Z" },
+  ]);
+  assert.deepEqual(report.recentLostOutcomes, [
+    { quotationCode: "QUO-261120-ABC-001", lineNumber: 1, lostAt: "2026-11-20T03:00:00.000Z", reason: "Giá cao" },
+    { quotationCode: "QUO-261120-ABC-001", lineNumber: 2, lostAt: "2026-11-20T03:00:00.000Z", reason: "Giao chậm" },
+  ]);
+});
+
+test("RPT-02 recentLostOutcomes: tối đa 5 SKU thất bại, ngày chốt mới nhất trước, đúng kỳ và phạm vi", async () => {
+  await run("SALES", [], { sku_won: 0, sku_lost: 0 });
+  const { sql, params } = calls[2];
+  assert.match(sql, /e\.sales_won = false/);
+  assert.match(sql, /e\.executor_rejected = false/);
+  assert.match(sql, /q\.workflow_status = 'closed'::workflow_status_enum/);
+  assert.match(sql, /c\.closed_at >= \$1::date/);
+  assert.match(sql, /lower\(q\.sales_owner_username\) = lower\(\$3\)/);
+  assert.match(sql, /ORDER BY c\.closed_at DESC/);
+  assert.match(sql, /LIMIT 5\b/);
+  assert.deepEqual(params, calls[0].params);
 });

@@ -1379,7 +1379,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/ReportPeriodMeta"
         - type: object
-          required: [sent, won, lost, skuSent, skuWon, skuLost]
+          required: [sent, won, lost, skuSent, skuWon, skuLost, recentLostOutcomes]
           properties:
             sent:
               type: integer
@@ -1406,6 +1406,27 @@ components:
               type: number
               nullable: true
               description: skuWon / skuSent when skuSent > 0, else null (main win rate, user decision 2026-12-08)
+            recentLostOutcomes:
+              type: array
+              maxItems: 5
+              description: |
+                Latest lost SKUs (`sales_won = false`) of the same closed quotations, newest Sales close date first.
+                One quotation may appear more than once (one item per SKU).
+              items:
+                type: object
+                required: [quotationCode, lineNumber, lostAt, reason]
+                properties:
+                  quotationCode:
+                    type: string
+                  lineNumber:
+                    type: integer
+                  lostAt:
+                    type: string
+                    format: date-time
+                    description: Sales close date of the quotation
+                  reason:
+                    type: string
+                    description: "`quotation_line_execution.sales_lost_reason`"
     DepartmentReportRow:
       type: object
       required: [taskType, departmentLabel, completedTasks, overSlaCount]
