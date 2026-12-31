@@ -14,10 +14,11 @@ import { quotationListLinkTo } from "../../lib/quotationAccess";
 import { useDashboardWorkList } from "./dashboardData";
 import { InfiniteListFooter } from "./InfiniteListFooter";
 
+/** undefined: đang tải; null: tải lỗi. */
 export type TaskInboxCounts = {
-  pending: number;
-  warning: number;
-  overdue: number;
+  pending: number | null | undefined;
+  warning: number | null | undefined;
+  overdue: number | null | undefined;
 };
 
 export const DASHBOARD_DATA_LOAD_ERROR = "Không tải được dữ liệu. Vui lòng thử lại sau.";
@@ -75,12 +76,10 @@ function DashboardLoadingShell() {
 
 export function TaskStatsRow({
   counts,
-  loading,
   labels,
   kpiBadges,
 }: {
   counts: TaskInboxCounts;
-  loading?: boolean;
   labels?: { pending?: string; warning?: string; overdue?: string };
   /** KPI ô màu giống Tổng quan Sales (`SalesKpiRow`). */
   kpiBadges?: boolean;
@@ -91,30 +90,30 @@ export function TaskStatsRow({
       <div className="mb-8 grid gap-4 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
         <DashboardKpiTile
           label={labels?.pending ?? "Việc chờ xử lý"}
-          value={String(counts.pending)}
+          value={String(counts.pending ?? "—")}
           badgeTone="info"
-          loading={loading}
+          loading={counts.pending === undefined}
         />
         <DashboardKpiTile
           label={labels?.warning ?? "Gần đến hạn (WARNING)"}
-          value={String(counts.warning)}
+          value={String(counts.warning ?? "—")}
           badgeTone="warning"
-          loading={loading}
+          loading={counts.warning === undefined}
         />
         <DashboardKpiTile
           label={labels?.overdue ?? "Quá hạn (OVERDUE)"}
-          value={String(counts.overdue)}
+          value={String(counts.overdue ?? "—")}
           badgeTone="danger"
-          loading={loading}
+          loading={counts.overdue === undefined}
         />
       </div>
     );
   }
   return (
     <div className="mb-8 grid gap-4 md:grid-cols-3">
-      <Stat label={labels?.pending ?? "Việc chờ xử lý"} value={String(counts.pending)} loading={loading} />
-      <Stat label={labels?.warning ?? "Gần đến hạn (WARNING)"} value={String(counts.warning)} loading={loading} />
-      <Stat label={labels?.overdue ?? "Quá hạn (OVERDUE)"} value={String(counts.overdue)} loading={loading} />
+      <Stat label={labels?.pending ?? "Việc chờ xử lý"} value={String(counts.pending ?? "—")} loading={counts.pending === undefined} />
+      <Stat label={labels?.warning ?? "Gần đến hạn (WARNING)"} value={String(counts.warning ?? "—")} loading={counts.warning === undefined} />
+      <Stat label={labels?.overdue ?? "Quá hạn (OVERDUE)"} value={String(counts.overdue ?? "—")} loading={counts.overdue === undefined} />
     </div>
   );
 }
@@ -182,7 +181,6 @@ export function TaskInboxSection({
       ) : null}
       <TaskStatsRow
         counts={list.counts}
-        loading={list.countsLoading}
         kpiBadges={!salesOnly}
         labels={
           salesOnly
@@ -363,36 +361,42 @@ export function SalesKpiRow({
   winRate,
   loading,
   error,
+  inProgressLoading,
 }: {
-  inProgress: number;
+  /** null: báo cáo vận hành lỗi. */
+  inProgress: number | null;
+  inProgressLoading?: boolean;
   sent: number;
   won: number;
   lost: number;
   winRate: number | null;
   loading?: boolean;
+  /** Lỗi báo cáo kinh doanh: ba ô của báo cáo này hiện «—». */
   error?: string | null;
 }) {
-  if (error) {
-    return <DashboardSectionError message={error} />;
-  }
+  const unavailable = loading || Boolean(error);
+  const businessValue = (value: number) => (error ? "—" : String(value));
 
-  const wonHint = loading
+  const wonHint = unavailable
     ? "Tỷ lệ Won: —"
     : sent > 0
       ? `Tỷ lệ Won: ${((winRate ?? won / sent) * 100).toFixed(0).replace(".", ",")}%`
       : "Tỷ lệ Won: —";
-  const lostHint = loading
+  const lostHint = unavailable
     ? "Tỷ lệ Lost: —"
     : sent > 0
       ? `Tỷ lệ Lost: ${((lost / sent) * 100).toFixed(0).replace(".", ",")}%`
       : "Tỷ lệ Lost: —";
 
   return (
-    <div className="mb-2 grid gap-4 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-      <DashboardKpiTile label="Báo giá đang xử lý" value={String(inProgress)} badgeTone="warning" loading={loading} />
-      <DashboardKpiTile label="Đã gửi khách hàng" value={String(sent)} badgeTone="info" loading={loading} />
-      <DashboardKpiTile label="Thành công (Won)" value={String(won)} hint={wonHint} badgeTone="ok" loading={loading} />
-      <DashboardKpiTile label="Thất bại (Lost)" value={String(lost)} hint={lostHint} badgeTone="danger" loading={loading} />
-    </div>
+    <>
+      {error ? <DashboardSectionError message={error} /> : null}
+      <div className="mb-2 grid gap-4 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
+        <DashboardKpiTile label="Báo giá đang xử lý" value={String(inProgress ?? "—")} badgeTone="warning" loading={inProgressLoading} />
+        <DashboardKpiTile label="Đã gửi khách hàng" value={businessValue(sent)} badgeTone="info" loading={loading} />
+        <DashboardKpiTile label="Thành công (Won)" value={businessValue(won)} hint={wonHint} badgeTone="ok" loading={loading} />
+        <DashboardKpiTile label="Thất bại (Lost)" value={businessValue(lost)} hint={lostHint} badgeTone="danger" loading={loading} />
+      </div>
+    </>
   );
 }

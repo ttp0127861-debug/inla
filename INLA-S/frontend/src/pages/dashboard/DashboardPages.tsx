@@ -133,7 +133,8 @@ export function DashSalesPage() {
         <SalesKpiRow
           loading={businessLoading}
           error={businessError}
-          inProgress={inProgress}
+          inProgress={operationsError ? null : inProgress}
+          inProgressLoading={operationsLoading}
           sent={sent}
           won={won}
           lost={lost}
@@ -237,11 +238,11 @@ export function DashDirectorPage() {
 }
 
 export function DashAdminPage() {
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [enabledUsers, setEnabledUsers] = useState(0);
-  const [quotationTotal, setQuotationTotal] = useState(0);
-  const [customerTotal, setCustomerTotal] = useState(0);
+  // undefined: đang tải; null: tải lỗi. Mỗi ô theo API riêng.
+  const [enabledUsers, setEnabledUsers] = useState<number | null>();
+  const [quotationTotal, setQuotationTotal] = useState<number | null>();
+  const [customerTotal, setCustomerTotal] = useState<number | null>();
   const [overdueTotal, setOverdueTotal] = useState<number | null>(null);
   const [slaLoading, setSlaLoading] = useState(true);
 
@@ -260,23 +261,25 @@ export function DashAdminPage() {
         setSlaLoading(false);
       });
 
-    Promise.all([
-      listUsers({ enabled: true, page: 1, pageSize: 1 }),
-      listCustomers({ page: 1, pageSize: 1 }),
-      listQuotations({ page: 1, pageSize: 1 }),
-    ])
-      .then(([usersRes, customersRes, quotationsRes]) => {
-        if (!active) return;
-        setEnabledUsers(usersRes.total);
-        setCustomerTotal(customersRes.total);
-        setQuotationTotal(quotationsRes.total);
-        setLoading(false);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setError(usersErrorMessage(loadError) || customersErrorMessage(loadError) || quotationsErrorMessage(loadError));
-        setLoading(false);
-      });
+    const loadTotal = (
+      request: Promise<{ total: number }>,
+      setTotal: (total: number | null) => void,
+      toErrorMessage: (error: unknown) => string,
+    ) => {
+      request
+        .then((res) => {
+          if (active) setTotal(res.total);
+        })
+        .catch((loadError: unknown) => {
+          if (!active) return;
+          setTotal(null);
+          setError(toErrorMessage(loadError));
+        });
+    };
+
+    loadTotal(listUsers({ enabled: true, page: 1, pageSize: 1 }), setEnabledUsers, usersErrorMessage);
+    loadTotal(listCustomers({ page: 1, pageSize: 1 }), setCustomerTotal, customersErrorMessage);
+    loadTotal(listQuotations({ page: 1, pageSize: 1 }), setQuotationTotal, quotationsErrorMessage);
 
     return () => {
       active = false;
@@ -291,7 +294,7 @@ export function DashAdminPage() {
     >
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Link to="/admin">
-          <Stat label="Tài khoản đang hoạt động" value={String(enabledUsers)} hint="người dùng" loading={loading} />
+          <Stat label="Tài khoản đang hoạt động" value={String(enabledUsers ?? "—")} hint="người dùng" loading={enabledUsers === undefined} />
         </Link>
         <Stat
           label="Trạng thái hệ thống & SLA"
@@ -306,10 +309,10 @@ export function DashAdminPage() {
           loading={slaLoading}
         />
         <Link to="/quotations">
-          <Stat label="Tổng số báo giá trên hệ thống" value={String(quotationTotal)} hint="báo giá" loading={loading} />
+          <Stat label="Tổng số báo giá trên hệ thống" value={String(quotationTotal ?? "—")} hint="báo giá" loading={quotationTotal === undefined} />
         </Link>
         <Link to="/customers">
-          <Stat label="Tổng số khách hàng" value={String(customerTotal)} hint="khách hàng" loading={loading} />
+          <Stat label="Tổng số khách hàng" value={String(customerTotal ?? "—")} hint="khách hàng" loading={customerTotal === undefined} />
         </Link>
       </div>
       <div className="mt-6 flex flex-wrap gap-3">

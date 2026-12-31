@@ -19,12 +19,10 @@ vi.mock("../../auth/AuthContext", () => ({
 
 vi.mock("../../api/reports", () => ({
   fetchOperationsReport: (params: unknown) => {
-    fetchOperationsReport(params);
-    return Promise.resolve({ total: operationsTotal.value, byWorkflowStatus: [] });
+    return fetchOperationsReport(params) ?? Promise.resolve({ total: operationsTotal.value, byWorkflowStatus: [] });
   },
   fetchBusinessReport: (params: unknown) => {
-    fetchBusinessReport(params);
-    return Promise.resolve({ sent: 0, won: 0, lost: 0, winRate: null });
+    return fetchBusinessReport(params) ?? Promise.resolve({ sent: 0, won: 0, lost: 0, winRate: null });
   },
 }));
 
@@ -265,5 +263,42 @@ describe("DashSalesPage quotation list", () => {
     cleanup();
     window.dispatchEvent(new CustomEvent("inla:draft-saved", { detail: { code: "X" } }));
     expect(listQuotations).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("DashSalesPage KPI khi API lỗi hoặc treo", () => {
+  const tile = (label: string) => screen.getByText(label).closest("article")!;
+
+  it.each([
+    ["lỗi", () => Promise.reject(new Error("500"))],
+    ["treo", () => new Promise(() => {})],
+  ])("báo cáo vận hành %s: ô «đang xử lý» không hiện 0, các ô kinh doanh vẫn đúng", async (kind, operations) => {
+    fetchOperationsReport.mockImplementation(operations);
+    fetchBusinessReport.mockResolvedValue({ sent: 4, won: 3, lost: 1, winRate: 0.75 });
+    listQuotations.mockResolvedValue(page([], 1, 0));
+
+    renderSales();
+
+    await waitFor(() => expect(within(tile("Đã gửi khách hàng")).getByText("4")).toBeInTheDocument());
+    const inProgress = tile("Báo giá đang xử lý");
+    if (kind === "lỗi") await waitFor(() => expect(within(inProgress).getByText("—")).toBeInTheDocument());
+    else expect(inProgress).toHaveAttribute("aria-busy", "true");
+    expect(within(inProgress).queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it("báo cáo kinh doanh lỗi: ba ô kinh doanh hiện «—», ô «đang xử lý» vẫn đúng", async () => {
+    fetchOperationsReport.mockResolvedValue({
+      total: 7,
+      byWorkflowStatus: [{ workflowStatus: "qa_rnd_review", count: 7 }],
+    });
+    fetchBusinessReport.mockRejectedValue(new Error("500"));
+    listQuotations.mockResolvedValue(page([], 1, 0));
+
+    renderSales();
+
+    await waitFor(() => expect(within(tile("Đã gửi khách hàng")).getByText("—")).toBeInTheDocument());
+    expect(within(tile("Thành công (Won)")).getByText("—")).toBeInTheDocument();
+    expect(within(tile("Thất bại (Lost)")).getByText("—")).toBeInTheDocument();
+    expect(within(tile("Báo giá đang xử lý")).getByText("7")).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashAdminPage } from "./DashboardPages";
@@ -113,5 +113,40 @@ describe("DashAdminPage loading", () => {
     renderAdmin();
     expect(await screen.findByText("Không tải được số task quá hạn")).toBeInTheDocument();
     expect(screen.queryByText("Ổn định")).not.toBeInTheDocument();
+  });
+});
+
+describe("DashAdminPage khi một API lỗi hoặc treo", () => {
+  const cases = [
+    ["listUsers", listUsers, "Tài khoản đang hoạt động"],
+    ["listQuotations", listQuotations, "Tổng số báo giá trên hệ thống"],
+    ["listCustomers", listCustomers, "Tổng số khách hàng"],
+  ] as const;
+
+  function mockAll() {
+    listUsers.mockResolvedValue({ total: 4 });
+    listQuotations.mockResolvedValue({ total: 4 });
+    listCustomers.mockResolvedValue({ total: 4 });
+    listTaskInbox.mockResolvedValue({ tasks: [], total: 0, page: 1, pageSize: 1 });
+  }
+
+  it.each(cases)("%s lỗi: chỉ ô tương ứng hiện «—»", async (_name, api, label) => {
+    mockAll();
+    api.mockRejectedValue(new Error("500"));
+    renderAdmin();
+
+    await waitFor(() => expect(screen.getAllByText("4")).toHaveLength(2));
+    const card = screen.getByText(label).closest("article")!;
+    await waitFor(() => expect(within(card).getByText("—")).toBeInTheDocument());
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it.each(cases)("%s treo: chỉ ô tương ứng còn đang tải", async (_name, api, label) => {
+    mockAll();
+    api.mockReturnValue(new Promise(() => {}));
+    renderAdmin();
+
+    await waitFor(() => expect(screen.getAllByText("4")).toHaveLength(2));
+    expect(screen.getByRole("status", { name: `${label}: đang tải` })).toBeInTheDocument();
   });
 });
