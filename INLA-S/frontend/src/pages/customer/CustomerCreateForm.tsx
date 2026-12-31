@@ -163,21 +163,18 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
     const nextErrors = validateCustomerForm(form);
     setErrors(nextErrors);
     const contactErrorsById: Record<string, Partial<Record<ContactFormFieldKey, string>>> = {};
-    if (form.customerType === "business") {
-      for (const row of inlineContacts) {
-        const rowErrors = validateContactForm(row);
-        if (Object.keys(rowErrors).length > 0) contactErrorsById[row.id] = rowErrors;
-      }
-      setInlineContactErrors(contactErrorsById);
+    for (const row of inlineContacts) {
+      const rowErrors = validateContactForm(row);
+      if (Object.keys(rowErrors).length > 0) contactErrorsById[row.id] = rowErrors;
     }
+    setInlineContactErrors(contactErrorsById);
     if (Object.keys(nextErrors).length > 0 || Object.keys(contactErrorsById).length > 0) return;
 
     setSaving(true);
     setNotice(null);
-    const contactsToCreate =
-      form.customerType === "business"
-        ? inlineContacts.filter((row) => contactFormTouched(row)).map((row) => contactPayloadFromRow(row))
-        : undefined;
+    const contactsToCreate = inlineContacts
+      .filter((row) => contactFormTouched(row))
+      .map((row) => contactPayloadFromRow(row));
     const payload = buildCreateCustomerPayload(form, contactsToCreate);
     try {
       const { customer } = await createCustomer(payload);
@@ -195,7 +192,7 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
       }
       // Chỉ form nhúng (drawer báo giá) cần biết contact primary vừa tạo; lỗi tra cứu không chặn việc tạo KH.
       let primaryContactId: string | undefined;
-      if (embedded && contactsToCreate?.length) {
+      if (embedded && contactsToCreate.length) {
         try {
           const { contacts } = await listContacts(customer.code);
           const active = contacts.filter((c) => c.status === 1);
@@ -355,53 +352,47 @@ export function CustomerCreateForm({ embedded, onSuccess, onCancel, onFormStateC
           </p>
         ) : null}
       </CollapsibleSection>
-      {form.customerType === "business" ? (
-        <CollapsibleSection
-          title="Người liên hệ"
-          open={contactsSectionOpen}
-          onToggle={() => setContactsSectionOpen((value) => !value)}
-          trailing={<CircleIconButton label="Thêm người liên hệ" variant="add" onClick={addInlineContact} />}
-        >
-          <Notice tone="info">
-            Báo giá chỉ gửi được khi doanh nghiệp có ít nhất một người liên hệ đang hoạt động. Phải giữ ít nhất một
-            người liên hệ trên form.
-          </Notice>
-          <div className="form-stack mt-[var(--form-stack-gap)]">
-            {inlineContacts.map((row, index) => {
-              const touched = contactFormTouched(row);
-              const rowErrors = inlineContactErrors[row.id] ?? {};
-              return (
-                <div key={row.id} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-4">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-[var(--color-text-strong)]">Người liên hệ {index + 1}</p>
-                    <CircleIconButton
-                      label="Xóa người liên hệ"
-                      variant="remove"
-                      disabled={inlineContacts.length <= 1}
-                      onClick={() => removeInlineContact(row.id)}
-                    />
-                  </div>
-                  <ContactFormFields
-                    values={row}
-                    errors={rowErrors}
-                    required={touched}
-                    layout="grid"
-                    primaryMode="checkbox"
-                    isPrimary={row.isPrimary}
-                    onChange={(key, value) => setContactField(row.id, key, value)}
-                    onPrimaryChange={(value) => setContactField(row.id, "isPrimary", Boolean(value))}
+      <CollapsibleSection
+        title="Người liên hệ"
+        open={contactsSectionOpen}
+        onToggle={() => setContactsSectionOpen((value) => !value)}
+        trailing={<CircleIconButton label="Thêm người liên hệ" variant="add" onClick={addInlineContact} />}
+      >
+        <Notice tone="info">
+          {form.customerType === "business"
+            ? "Báo giá chỉ gửi được khi doanh nghiệp có ít nhất một người liên hệ đang hoạt động. Phải giữ ít nhất một người liên hệ trên form."
+            : "Cá nhân không bắt buộc người liên hệ để lưu hồ sơ, nhưng cần một người liên hệ chính để tạo báo giá."}
+        </Notice>
+        <div className="form-stack mt-[var(--form-stack-gap)]">
+          {inlineContacts.map((row, index) => {
+            const touched = contactFormTouched(row);
+            const rowErrors = inlineContactErrors[row.id] ?? {};
+            return (
+              <div key={row.id} className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-[var(--color-text-strong)]">Người liên hệ {index + 1}</p>
+                  <CircleIconButton
+                    label="Xóa người liên hệ"
+                    variant="remove"
+                    disabled={inlineContacts.length <= 1}
+                    onClick={() => removeInlineContact(row.id)}
                   />
                 </div>
-              );
-            })}
-          </div>
-        </CollapsibleSection>
-      ) : null}
-      {form.customerType === "individual" ? (
-        <p className="text-sm text-[var(--color-text-muted)]">
-          Cá nhân không bắt buộc người liên hệ. Khi không có, hệ thống dùng thông tin khách hàng.
-        </p>
-      ) : null}
+                <ContactFormFields
+                  values={row}
+                  errors={rowErrors}
+                  required={touched}
+                  layout="grid"
+                  primaryMode="checkbox"
+                  isPrimary={row.isPrimary}
+                  onChange={(key, value) => setContactField(row.id, key, value)}
+                  onPrimaryChange={(value) => setContactField(row.id, "isPrimary", Boolean(value))}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </CollapsibleSection>
       {isAdmin ? (
         <>
           <p className="mt-6 mb-2 text-sm font-semibold">Nhân viên Sales liên quan</p>

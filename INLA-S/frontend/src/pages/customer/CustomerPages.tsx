@@ -1071,7 +1071,8 @@ export function CustomerFormBody({ code }: { code: string }) {
         ) : null}
         {form.customerType === "individual" ? (
           <p className="text-sm text-[var(--color-text-muted)]">
-            Cá nhân không bắt buộc người liên hệ. Khi không có, hệ thống dùng thông tin khách hàng.
+            Cá nhân không bắt buộc người liên hệ để lưu hồ sơ, nhưng cần một người liên hệ chính đang hoạt động để tạo
+            báo giá. Thêm người liên hệ ở tab «Người liên hệ» của khách hàng.
           </p>
         ) : null}
         {isAdmin ? (
@@ -1203,11 +1204,41 @@ export function CustomerDetailPage() {
   const detailFields = buildCustomerReadOnlyFields(customer);
 
   const location = useLocation();
+  const navigate = useNavigate();
   const routeNotice = (location.state as { notice?: string } | null)?.notice;
+
+  // Cá nhân được lưu không cần liên hệ, nhưng không tạo được báo giá khi thiếu liên hệ chính.
+  const [missingPrimaryFor, setMissingPrimaryFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (customer.customerType !== "individual") return;
+    let active = true;
+    listContacts(customer.code)
+      .then(({ contacts }) => {
+        if (!active) return;
+        const hasPrimary = contacts.some((row) => row.isPrimary && row.status === 1);
+        setMissingPrimaryFor(hasPrimary ? null : customer.code);
+      })
+      // Không tải được thì không kết luận là thiếu liên hệ.
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [customer.code, customer.customerType]);
 
   return (
     <Card>
       {routeNotice ? <Notice tone="error">{routeNotice}</Notice> : null}
+      {customer.customerType === "individual" && missingPrimaryFor === customer.code ? (
+        <div className="mb-4">
+          <Notice tone="info">Khách hàng chưa có người liên hệ chính nên chưa tạo được báo giá.</Notice>
+          <Button
+            variant="secondary"
+            onClick={() => navigate(customerHref(customer.code, "contacts/new"), { state: { asPrimary: true } })}
+          >
+            Thêm người liên hệ chính
+          </Button>
+        </div>
+      ) : null}
       <h2 className="mb-4 text-base font-semibold">Thông tin khách hàng</h2>
       <div className="form-grid form-grid--2">
         {detailFields.map((field) => (
@@ -1222,6 +1253,7 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
   const code = useCustomerCode();
   const navigate = useNavigate();
   const editing = Boolean(contactId);
+  const asPrimary = (useLocation().state as { asPrimary?: boolean } | null)?.asPrimary === true;
   const [form, setForm] = useState({
     fullName: "",
     jobTitle: "",
@@ -1229,7 +1261,7 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
     email: "",
     phone: "",
     notes: "",
-    isPrimary: "false",
+    isPrimary: asPrimary ? "true" : "false",
   });
   const [errors, setErrors] = useState<Partial<Record<ContactFormFieldKey, string>>>({});
   const [loading, setLoading] = useState(editing);
