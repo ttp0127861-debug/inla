@@ -147,7 +147,7 @@ export function ReportBusinessPage() {
               ) : (
                 <ul className="divide-y divide-[var(--color-border)] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white text-sm">
                   {data.recentLostOutcomes.map((row) => (
-                    <li key={row.code} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-4">
+                    <li key={`${row.code}:${row.lineNumber}`} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-4">
                       <span className="font-mono font-semibold text-[var(--color-action-primary)]">{row.code}</span>
                       <span className="text-[var(--color-text-muted)]">{row.dateLabel}</span>
                       <p className="w-full text-[var(--color-text-strong)] sm:mt-1">{row.reason}</p>

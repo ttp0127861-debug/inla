@@ -41,7 +41,7 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 4. «Theo báo giá»: 3 thẻ KPI trung tính.
 5. Hai khối cạnh nhau (một cột trên mobile):
    - «Tỷ lệ SKU thành công / thất bại»: donut (mục dưới). Ẩn khi `skuSent = 0`.
-   - «5 lý do thất bại gần nhất» (xem «Đã biết, chưa xử lý»).
+   - «5 lý do thất bại gần nhất»: `recentLostOutcomes`, mỗi dòng là một SKU thất bại (mã báo giá, ngày Sales chốt, lý do), mới nhất trước; một báo giá có thể xuất hiện nhiều lần. Kỳ không có SKU thất bại → «Chưa có lý do thất bại để hiển thị trong kỳ này.»
 
 ## Donut tỷ lệ SKU (`DonutChart`, phương án A user chọn 2026-12-08)
 
@@ -59,5 +59,4 @@ API vẫn trả `winRate` (theo báo giá); màn hình không hiện để trán
 
 ## Đã biết, chưa xử lý
 
-- «5 lý do thất bại gần nhất» luôn rỗng vì API chưa trả field; UI hiện câu trung tính «Chưa có lý do thất bại để hiển thị trong kỳ này.», không còn chữ TODO. Backend còn phải làm: frontend đọc `recentLostOutcomes` nhưng API chưa trả field này. Lý do lost có sẵn theo SKU (`quotation_line_execution.sales_lost_reason`).
 - Chỉ donut dùng tông cam; thẻ KPI «thành công / thất bại» giữ xanh lá / đỏ theo badge (user chốt 2026-12-09: các báo cáo khác giữ kiểu badge).

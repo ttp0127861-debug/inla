@@ -6,6 +6,8 @@ const { QUOTATION_LIST_CUSTOMER_NAME_JOINS } = require("./headerSnapshots");
 
 /** Số dòng tối đa của `details` (RPT-01); `total` luôn là số báo giá cả kỳ. */
 const OPERATIONS_DETAILS_LIMIT = 50;
+/** Số SKU thất bại mới nhất trong `recentLostOutcomes` (RPT-02). */
+const RECENT_LOST_LIMIT = 5;
 /**
  * Reporting period anchor, inclusive calendar days, UTC (user decisions 2026-12-08):
  * - RPT-01 operations: `quotations.created_at` (`quotationCreatedAt`).
@@ -195,6 +197,32 @@ async function getBusinessReport(event, filters) {
   const skuSent = skuWon + skuLost;
   const skuWinRate = skuSent > 0 ? skuWon / skuSent : null;
 
+  const lostResult = await query(
+    `SELECT q.quotation_code, e.line_number, e.sales_lost_reason, c.closed_at
+     FROM quotations q
+     JOIN quotation_line_execution e ON e.quotation_code = q.quotation_code
+     JOIN LATERAL (
+       SELECT max(ev.action_at) AS closed_at
+       FROM quotation_workflow_events ev
+       WHERE ev.quotation_code = q.quotation_code
+         AND ev.action_type = 'close'::workflow_action_type_enum
+     ) c ON true
+     WHERE ${whereSql}
+       AND q.workflow_status = 'closed'::workflow_status_enum
+       AND q.business_outcome IN ('won'::business_outcome_enum, 'lost'::business_outcome_enum)
+       AND e.executor_rejected = false
+       AND e.sales_won = false
+     ORDER BY c.closed_at DESC, q.quotation_code DESC, e.line_number
+     LIMIT ${RECENT_LOST_LIMIT}`,
+    params
+  );
+  const recentLostOutcomes = lostResult.rows.map((row) => ({
+    quotationCode: row.quotation_code,
+    lineNumber: row.line_number,
+    lostAt: row.closed_at,
+    reason: row.sales_lost_reason,
+  }));
+
   return {
     ...meta(filters, BUSINESS_PERIOD_ANCHOR),
     sent,
@@ -205,6 +233,7 @@ async function getBusinessReport(event, filters) {
     skuWon,
     skuLost,
     skuWinRate,
+    recentLostOutcomes,
   };
 }
 
