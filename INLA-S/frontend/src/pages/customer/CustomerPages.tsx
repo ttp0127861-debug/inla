@@ -1265,6 +1265,8 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
   });
   const [errors, setErrors] = useState<Partial<Record<ContactFormFieldKey, string>>>({});
   const [loading, setLoading] = useState(editing);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -1288,12 +1290,13 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
       .catch((loadError: unknown) => {
         if (!active) return;
         setNotice(customersErrorMessage(loadError));
+        setLoadFailed(true);
         setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [code, contactId]);
+  }, [code, contactId, reloadTick]);
 
   const save = async () => {
     const nextErrors = validateContactForm(
@@ -1343,6 +1346,26 @@ function ContactFormModal({ contactId }: { contactId?: string }) {
     >
       {loading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Đang tải…</p>
+      ) : loadFailed ? (
+        <>
+          <Notice tone="error">{notice ?? "Không tải được dữ liệu người liên hệ."}</Notice>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button to={customerHref(code, "contacts")} variant="text">
+              Đóng
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setNotice(null);
+                setLoadFailed(false);
+                setLoading(true);
+                setReloadTick((n) => n + 1);
+              }}
+            >
+              Thử lại
+            </Button>
+          </div>
+        </>
       ) : (
         <>
           {notice ? <Notice tone="error">{notice}</Notice> : null}
