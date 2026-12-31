@@ -360,5 +360,8 @@ export function mapQuotationDetailResponse(raw: unknown): QuotationDetailRespons
     customerSnapshot: mapCustomerSnapshotFromApi(r.customerSnapshot ?? r.customer_snapshot),
     lineItems,
     tasks,
+    ...(Array.isArray(r.taskHistory)
+      ? { taskHistory: r.taskHistory as QuotationDetailResponse["taskHistory"] }
+      : {}),
   };
 }

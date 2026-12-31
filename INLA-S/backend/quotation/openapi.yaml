@@ -2369,6 +2369,18 @@ components:
           description: Task của chu kỳ hiện tại, kèm `slaAlertState`, `slaDeadlineAt`; báo giá `cancelled` → mọi task `normal`.
           items:
             $ref: "#/components/schemas/QuotationTask"
+        taskHistory:
+          type: array
+          description: |
+            Task của mọi chu kỳ, kèm `cycleNumber`, xếp theo vòng rồi loại task (tab «Lịch sử SLA»). `slaAlertState`
+            tính như `tasks`.
+          items:
+            allOf:
+              - $ref: "#/components/schemas/QuotationTask"
+              - type: object
+                required: [cycleNumber]
+                properties:
+                  cycleNumber: { type: integer }
         lineItems:
           type: array
           items:
@@ -2813,6 +2825,18 @@ components:
           description: Mọi task của chu kỳ hiện tại (mọi trạng thái).
           items:
             $ref: "#/components/schemas/QuotationTask"
+        taskHistory:
+          type: array
+          description: |
+            Task của mọi chu kỳ, kèm `cycleNumber`, xếp theo vòng rồi loại task (tab «Lịch sử SLA»). `slaAlertState`
+            tính như `tasks`.
+          items:
+            allOf:
+              - $ref: "#/components/schemas/QuotationTask"
+              - type: object
+                required: [cycleNumber]
+                properties:
+                  cycleNumber: { type: integer }
         previousCycleResult:
           allOf:
             - $ref: "#/components/schemas/PreviousCycleResult"

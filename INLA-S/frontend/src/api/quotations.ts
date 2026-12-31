@@ -610,6 +610,8 @@ export type QuotationDetailResponse = {
   customerSnapshot: CustomerSnapshot | null;
   lineItems?: QuotationDetailLineItem[];
   tasks: QuotationTask[];
+  /** Task của mọi vòng (tab «Lịch sử SLA»). */
+  taskHistory?: (QuotationTask & { cycleNumber: number })[];
 };
 
 export type QuotationAttachment = {
