@@ -12,7 +12,6 @@ type WorkListSource = "quotations" | "tasks";
 
 export type DashboardWorkList = InfinitePages<TaskInboxRow> & {
   counts: TaskInboxCounts;
-  countsLoading: boolean;
   /** Lỗi đếm SLA, hoặc gợi ý khi GET `/quotations` bị chặn và đã chuyển sang `/tasks`. */
   notice: string | null;
 };
@@ -89,43 +88,38 @@ export function useWorkListPages({
  * - Ô «Báo giá (trừ nháp)» lấy `total` của trang 1.
  */
 export function useDashboardWorkList(): DashboardWorkList {
-  const { user } = useAuth();
-  const salesOnly = viewerIsSales(user);
   const { quotationListForbidden, ...list } = useWorkListPages();
 
-  const [slaCounts, setSlaCounts] = useState({ warning: 0, overdue: 0 });
+  // undefined: đang tải; null: tải lỗi. Hai lệnh đếm độc lập nhau.
+  const [warning, setWarning] = useState<number | null>();
+  const [overdue, setOverdue] = useState<number | null>();
   const [countsError, setCountsError] = useState<string | null>(null);
-  const [countsLoadedFor, setCountsLoadedFor] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      listTaskInbox({ slaAlertState: "warning", page: 1, pageSize: 1 }),
-      listTaskInbox({ slaAlertState: "overdue", page: 1, pageSize: 1 }),
-    ])
-      .then(([warning, overdue]) => {
-        if (!active) return;
-        setSlaCounts({ warning: warning.total, overdue: overdue.total });
-        setCountsError(null);
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        setCountsError(quotationsErrorMessage(loadError));
-      })
-      .finally(() => {
-        if (active) setCountsLoadedFor(salesOnly);
-      });
+    const loadCount = (slaAlertState: "warning" | "overdue", setCount: (count: number | null) => void) => {
+      listTaskInbox({ slaAlertState, page: 1, pageSize: 1 })
+        .then((inbox) => {
+          if (active) setCount(inbox.total);
+        })
+        .catch((loadError: unknown) => {
+          if (!active) return;
+          setCount(null);
+          setCountsError(quotationsErrorMessage(loadError));
+        });
+    };
+    loadCount("warning", setWarning);
+    loadCount("overdue", setOverdue);
     return () => {
       active = false;
     };
-  }, [salesOnly]);
+  }, []);
 
-  const countsLoading = countsLoadedFor !== salesOnly || list.initialLoading;
+  const pending = list.initialLoading ? undefined : list.error ? null : list.total;
 
   return {
     ...list,
-    counts: { pending: list.total, warning: slaCounts.warning, overdue: slaCounts.overdue },
-    countsLoading,
+    counts: { pending, warning, overdue },
     notice: countsError ?? (quotationListForbidden ? QUOTATION_LIST_FORBIDDEN_HINT : null),
   };
 }
