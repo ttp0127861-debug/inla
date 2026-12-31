@@ -44,6 +44,21 @@ describe("Lịch sử SLA (`/quotations/:code/sla`)", () => {
     expect(getQuotation).not.toHaveBeenCalled();
   });
 
+  it("báo giá 2 vòng: hiện task của cả hai vòng với đúng số vòng", () => {
+    const current = { id: "t2", cycleId: "c1", taskType: "executor_consolidation", slaAlertState: "normal" };
+    detailRef.value = {
+      ...detail([current]),
+      taskHistory: [
+        { id: "t1", cycleId: "c0", cycleNumber: 1, taskType: "qa_rnd_review", slaAlertState: "normal" },
+        { ...current, cycleNumber: 2 },
+      ],
+    };
+    render(<SlaHistoryPage />);
+    expect(screen.getByText("Vòng 1")).toBeInTheDocument();
+    expect(screen.getByText("Vòng 2")).toBeInTheDocument();
+    expect(screen.getByText("QA / R&D đánh giá")).toBeInTheDocument();
+  });
+
   it("danh sách task rỗng hiện «Chưa có task»", () => {
     detailRef.value = detail([]);
     render(<SlaHistoryPage />);

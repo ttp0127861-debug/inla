@@ -81,8 +81,15 @@ export function SlaHistoryPage() {
   const detail = useQuotationDetailWhenReady();
   const loading = detail == null;
   const cycle = detail?.currentCycle ?? null;
-  const rows = (detail?.tasks ?? []).map((task) => [
-    cycle && task.cycleId === cycle.id ? `Vòng ${cycle.cycleNumber}` : "—",
+  // Response không có `taskHistory` (backend bản cũ) → chỉ có task vòng hiện tại.
+  const tasks =
+    detail?.taskHistory ??
+    (detail?.tasks ?? []).map((task) => ({
+      ...task,
+      cycleNumber: cycle && task.cycleId === cycle.id ? cycle.cycleNumber : null,
+    }));
+  const rows = tasks.map((task) => [
+    task.cycleNumber != null ? `Vòng ${task.cycleNumber}` : "—",
     taskTypeLabel(task.taskType),
     formatDeadline(task.slaStartedAt ?? task.startedAt),
     formatDeadline(task.slaDeadlineAt),
