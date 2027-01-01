@@ -1811,7 +1811,7 @@ export function CustomerHistoryPage() {
       {list.initialLoading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Đang tải…</p>
       ) : list.rows.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Chưa có phiên bản lịch sử.</p>
+        list.error ? null : <p className="text-sm text-[var(--color-text-muted)]">Chưa có phiên bản lịch sử.</p>
       ) : (
         <div className="space-y-4">
           {list.rows.map((snapshot, index) => (

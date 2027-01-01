@@ -113,4 +113,18 @@ describe("Phân trang danh sách và lịch sử khách hàng", () => {
     expect(screen.getByText("Hiển thị 60 / tổng 60 phiên bản")).toBeTruthy();
     expect(screen.getByText("Phiên bản 1")).toBeTruthy();
   });
+
+  it("lịch sử tải lỗi: chỉ hiện thông báo lỗi, không hiện trạng thái rỗng", async () => {
+    api.listCustomerHistory.mockRejectedValue(new Error("boom"));
+    render(
+      <MemoryRouter initialEntries={["/customers/KH-1/history"]}>
+        <Routes>
+          <Route path="/customers/:code/history" element={<CustomerHistoryPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Không thể hoàn tất thao tác. Vui lòng thử lại.");
+    expect(screen.queryByText("Chưa có phiên bản lịch sử.")).toBeNull();
+  });
 });
