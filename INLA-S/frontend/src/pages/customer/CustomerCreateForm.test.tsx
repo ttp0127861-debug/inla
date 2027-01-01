@@ -85,6 +85,21 @@ describe("CustomerCreateForm — contact primary sau khi tạo", () => {
   });
 });
 
+describe("CustomerCreateForm — Tỉnh/Thành ngoài danh mục", () => {
+  beforeEach(() => {
+    api.createCustomer.mockReset();
+  });
+  afterEach(cleanup);
+
+  it("báo lỗi tại ô, không gọi API", () => {
+    render(<CustomerCreateForm onSuccess={() => {}} onCancel={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText("Nhập Tỉnh/Thành phố"), { target: { value: "TP HCM" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Lưu/ }));
+    expect(screen.getByText("Chọn Tỉnh/Thành phố trong danh sách.")).toBeTruthy();
+    expect(api.createCustomer).not.toHaveBeenCalled();
+  });
+});
+
 describe("CustomerCreateForm — khách Cá nhân", () => {
   beforeEach(() => {
     api.createCustomer.mockReset().mockResolvedValue({ customer });
