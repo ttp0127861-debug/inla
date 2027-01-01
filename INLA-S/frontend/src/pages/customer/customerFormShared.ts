@@ -9,6 +9,7 @@ import {
 import type { ContactFormFieldKey } from "./customerContactForm";
 import type { ApiContact } from "../../api/customers";
 import type { ApiUser } from "../../api/users";
+import { PROVINCE_OPTIONS } from "../../lib/vietnamProvinces";
 
 /** `role` chỉ là nhóm đầu; tài khoản nhiều vai trò phải xét cả `roles`. */
 export function isActiveSalesUser(account: ApiUser): boolean {
@@ -145,7 +146,9 @@ export function validateCustomerForm(form: CustomerFormState): Partial<Record<ke
   const phoneErr = validateCustomerPhoneField(form.phone);
   if (phoneErr) errors.phone = phoneErr;
   if (!form.province.trim()) errors.province = "Nhập Tỉnh/Thành phố.";
-  else if (form.province.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.province = "Tối đa 256 ký tự.";
+  else if (!(PROVINCE_OPTIONS as readonly string[]).includes(form.province.trim())) {
+    errors.province = "Chọn Tỉnh/Thành phố trong danh sách.";
+  }
   if (form.shortName.length > CUSTOMER_OPTIONAL_TEXT_MAX) errors.shortName = "Tối đa 256 ký tự.";
   const email = form.email.trim();
   if (email.length > CUSTOMER_EMAIL_MAX) errors.email = "Tối đa 254 ký tự.";

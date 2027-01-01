@@ -99,4 +99,20 @@ describe("Sửa khách hàng — lưu lỗi giữa chừng rồi lưu lại", ()
     expect(api.updateContact).not.toHaveBeenCalled();
     expect(api.createContact).not.toHaveBeenCalled();
   });
+
+  it("Tỉnh/Thành ngoài danh mục: báo lỗi tại ô, không gọi API", async () => {
+    render(
+      <MemoryRouter initialEntries={["/customers/KH-1/edit"]}>
+        <Routes>
+          <Route path="/customers/:code/edit" element={<CustomerEditPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByText("Sales B"));
+    fireEvent.change(screen.getByPlaceholderText("Nhập Tỉnh/Thành phố"), { target: { value: "TP HCM" } });
+    fireEvent.click(screen.getByRole("button", { name: /Lưu thay đổi/ }));
+    expect(await screen.findByText("Chọn Tỉnh/Thành phố trong danh sách.")).toBeTruthy();
+    expect(api.updateCustomer).not.toHaveBeenCalled();
+    expect(api.addSalesRelation).not.toHaveBeenCalled();
+  });
 });

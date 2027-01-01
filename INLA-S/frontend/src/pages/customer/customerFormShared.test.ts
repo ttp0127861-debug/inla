@@ -40,6 +40,17 @@ describe("validateCustomerForm email", () => {
   });
 });
 
+describe("validateCustomerForm province", () => {
+  const withProvince = (province: string) => validateCustomerForm({ ...emptyCustomerForm, province }).province;
+  it("chặn giá trị ngoài danh mục", () => {
+    for (const p of ["TP HCM", "Hồ Chí Minh"]) expect(withProvince(p)).toBe("Chọn Tỉnh/Thành phố trong danh sách.");
+  });
+  it("chấp nhận tên trong danh mục, báo riêng khi rỗng", () => {
+    expect(withProvince(" TP. Hồ Chí Minh ")).toBeUndefined();
+    expect(withProvince("   ")).toBe("Nhập Tỉnh/Thành phố.");
+  });
+});
+
 describe("contactPayloadFromRow email", () => {
   const payloadEmail = (email: string) => contactPayloadFromRow({ ...newInlineContactRow(true), email }).email;
   it("email toàn dấu cách thành null", () => {
